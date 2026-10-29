@@ -1,6 +1,9 @@
 #include "base_menu.h"
 #include "skin_changer.h"
 #include "imgui.h"
+#ifdef _WIN32
+#include "CsgoWeaponIcons.h"
+#endif
 #include <algorithm>
 #include <fstream>
 #include <string>
@@ -720,7 +723,16 @@ namespace {
                                 const float fs = 11.f * scale;
                                 const char* weaponText = "AK-47";
                                 const char* distanceText = "12 m";
-                                const float weaponW = weaponOn ? (weaponLabelMode == 2 ? 30.f : f->CalcTextSizeA(fs, 10000.f, 0.f, weaponText).x / scale) : 0.f;
+                                ImFont* iconFont = nullptr;
+#ifdef _WIN32
+                                iconFont = csgo_icons::font;
+#endif
+                                const char iconText[] = { 'A', '\0' }; // Bundled font: AK-47.
+                                const float iconSize = 18.f * scale;
+                                const bool useWeaponIcon = weaponLabelMode == 2 && iconFont && iconFont->IsGlyphInFont(iconText[0]);
+                                const float weaponW = weaponOn ? (useWeaponIcon
+                                    ? iconFont->CalcTextSizeA(iconSize, 10000.f, 0.f, iconText).x / scale
+                                    : f->CalcTextSizeA(fs, 10000.f, 0.f, weaponText).x / scale) : 0.f;
                                 const float distanceW = distanceOn ? f->CalcTextSizeA(fs, 10000.f, 0.f, distanceText).x / scale : 0.f;
                                 const float separatorW = weaponOn && distanceOn ? 13.f : 0.f;
                                 const float tagW = weaponW + distanceW + separatorW + 18.f;
@@ -739,17 +751,12 @@ namespace {
                                 
                                     //  The weapon label can be either text or an icon, depending on the selected mode. The distance label is always text. The labels are drawn in a single row with a separator if both are enabled.
                                 if (weaponOn) {
-                                    if (weaponLabelMode == 1) inlineText(weaponText, nextX, ink(espPalette.weapon));
-                                    else {
-                                        // Vector rifle glyph for the sample AK-47 preview.
-                                        // Actual per-weapon icons will be connected in the live ESP renderer.
-                                        const ImU32 wc = ink(espPalette.weapon);
-                                        d->AddLine(p(nextX, tagY + 12), p(nextX + 27.f, tagY + 12), wc, 2.f * scale);
-                                        d->AddLine(p(nextX + 4.f, tagY + 10), p(nextX + 11.f, tagY + 7), wc, 2.f * scale);
-                                        d->AddLine(p(nextX + 13.f, tagY + 12), p(nextX + 16.f, tagY + 18), wc, 2.f * scale);
-                                        d->AddLine(p(nextX + 16.f, tagY + 18), p(nextX + 21.f, tagY + 18), wc, 2.f * scale);
-                                        d->AddLine(p(nextX, tagY + 12), p(nextX - 2.f, tagY + 16), wc, 2.f * scale);
+                                    if (useWeaponIcon) {
+                                        const ImVec2 at = p(nextX, tagY + (23.f - iconSize / scale) * .5f);
+                                        d->AddText(iconFont, iconSize, ImVec2(at.x + scale, at.y + scale), black, iconText);
+                                        d->AddText(iconFont, iconSize, at, ink(espPalette.weapon), iconText);
                                     }
+                                    else inlineText(weaponText, nextX, ink(espPalette.weapon));
                                     nextX += weaponW;
                                 }
                                 
