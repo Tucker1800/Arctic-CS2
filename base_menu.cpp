@@ -1,9 +1,7 @@
 #include "base_menu.h"
 #include "skin_changer.h"
 #include "imgui.h"
-#ifdef _WIN32
 #include "CsgoWeaponIcons.h"
-#endif
 #include <algorithm>
 #include <fstream>
 #include <string>
@@ -503,9 +501,8 @@ namespace {
                         const float fs = 12.f * scale;
                         ImFont* f = ImGui::GetFont();
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, boxModes[boxMode]);
-                        d->AddText(f, fs, ImVec2(p(395, 253).x - ts.x * .5f, p(395, 253).y), WHITE, boxModes[boxMode]);
+                        d->AddText(f, fs, ImVec2(p(395, 261).x - ts.x * .5f, p(395, 261).y - ts.y * .5f), WHITE, boxModes[boxMode]);
                     }
-                    d->AddTriangleFilled(p(420, 259), p(427, 259), p(423.5f, 263), MUTED);
                     ImGui::SetNextWindowPos(p(357, 277), ImGuiCond_Appearing);
                     // Box mode selector popup
                     if (ImGui::BeginPopup("##boxModeOptions")) {
@@ -541,9 +538,8 @@ namespace {
                     {
                         ImFont* f = ImGui::GetFont();const float fs = 11.f * scale;
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, weaponModes[weaponLabelMode]);
-                        d->AddText(f, fs, ImVec2(p(1012, 254).x - ts.x * .5f, p(1012, 254).y), WHITE, weaponModes[weaponLabelMode]);
+                        d->AddText(f, fs, ImVec2(p(1014.5f, 261).x - ts.x * .5f, p(1014.5f, 261).y - ts.y * .5f), WHITE, weaponModes[weaponLabelMode]);
                     }
-                    d->AddTriangleFilled(p(1037, 259), p(1043, 259), p(1040, 263), MUTED);
                     
                     // Colour swatch for the weapon label colour, which is only active when the label is enabled.
                     if (colourSwatch("##weaponColour", 1050, 249, espPalette.weapon, nullptr, "Weapon label")) openColourPicker = true;
@@ -571,9 +567,8 @@ namespace {
                     {
                         ImFont* f = ImGui::GetFont();const float fs = 12.f * scale;
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, chamsModes[chamsMode]);
-                        d->AddText(f, fs, ImVec2(p(1026.5f, 531).x - ts.x * .5f, p(1026.5f, 531).y), WHITE, chamsModes[chamsMode]);
+                        d->AddText(f, fs, ImVec2(p(1027.5f, 538).x - ts.x * .5f, p(1027.5f, 538).y - ts.y * .5f), WHITE, chamsModes[chamsMode]);
                     }
-                    d->AddTriangleFilled(p(1055, 535), p(1061, 535), p(1058, 539), MUTED);
                     ImGui::SetNextWindowPos(p(988, 552), ImGuiCond_Appearing);
                     // Chams mode selector popup
                     if (ImGui::BeginPopup("##chamsStyles")) {
@@ -723,10 +718,7 @@ namespace {
                                 const float fs = 11.f * scale;
                                 const char* weaponText = "AK-47";
                                 const char* distanceText = "12 m";
-                                ImFont* iconFont = nullptr;
-#ifdef _WIN32
-                                iconFont = csgo_icons::font;
-#endif
+                                ImFont* iconFont = csgo_icons::font;
                                 const char iconText[] = { 'A', '\0' }; // Bundled font: AK-47.
                                 const float iconSize = 18.f * scale;
                                 const bool useWeaponIcon = weaponLabelMode == 2 && iconFont && iconFont->IsGlyphInFont(iconText[0]);

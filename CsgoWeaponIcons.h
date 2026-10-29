@@ -1,6 +1,8 @@
 #pragma once
 #include "imgui.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <string>
 #include <algorithm>
 #include <cctype>
@@ -16,6 +18,7 @@ inline void Reset() {font=nullptr;lastError.clear();}
 
 // Call after ImGui::CreateContext(), before the first font-atlas build/upload.
 // 'module' must be the HMODULE of this DLL, NOT GetModuleHandle(nullptr).
+#ifdef _WIN32
 inline bool LoadFromResource(HMODULE module) {
     if (font) return true;
     if (!ImGui::GetCurrentContext()) {
@@ -53,6 +56,7 @@ inline bool LoadFromResource(HMODULE module) {
     lastError.clear();
     return true;
 }
+#endif // _WIN32
 inline char Glyph(std::string weapon) {
     std::transform(weapon.begin(), weapon.end(), weapon.begin(), [](unsigned char c){return char(std::tolower(c));});
     if(weapon.rfind("weapon_",0)==0) weapon.erase(0,7);

@@ -163,3 +163,7 @@ original portable package and custom texture-loader contract.
 - `x64/Release/`: retained Windows release build with its runtime assets.
 
 Source files and build entry points remain at the project root to preserve existing include paths and build scripts. See [cleanup record](docs/CLEANUP.json) for removed generated files. Visual Studio regenerates `.vs/`; build scripts regenerate test output folders. The smoke script uses compiled objects in `Arctic-C.AABDBA90/`, which have been retained.
+
+## Mac UI preview
+
+Double-click `Preview-Mac.command` to build and open the shared UI on macOS. See [Mac preview instructions](docs/MAC-PREVIEW.md).
