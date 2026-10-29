@@ -1,4 +1,5 @@
 #pragma once
+#include "ArcticUiControls.hpp"
 // Arctic CS2 catalogue gallery: local browser only, no game modification.
 // Uses existing catalogue_data.h and catalogue_images.h; does not change image hosts.
 
@@ -227,11 +228,11 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     const ImU32 inner = IM_COL32(17,32,59,255);
     auto P = [&](float x,float y)->ImVec2 { return ImVec2(origin.x+x*scale,origin.y+y*scale*verticalRatio); };
     auto Text = [&](float x,float y,const char* value,float size,ImU32 color) {
-        draw->AddText(ImGui::GetFont(),size*scale*.85f,P(x,y),color,value);
+        draw->AddText(ImGui::GetFont(),std::clamp(size,12.f,13.f)*scale,P(x,y),color,value);
     };
     auto Panel = [&](float x,float y,float w,float h) {
-        draw->AddRectFilled(P(x,y),P(x+w,y+h),panel,10.f*scale);
-        draw->AddRect(P(x,y),P(x+w,y+h),IM_COL32(64,103,213,168),10.f*scale);
+        draw->AddRectFilled(P(x,y),P(x+w,y+h),panel,11.f*scale);
+        draw->AddRect(P(x,y),P(x+w,y+h),IM_COL32(64,103,213,168),11.f*scale);
     };
     auto ControlAt = [&](float x,float y,float w) {
         ImGui::SetCursorScreenPos(P(x,y));
@@ -243,9 +244,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     Panel(253,232,190,448);                // Weapon list
     Panel(453,232,390,448);                // Large preview and gallery
     Panel(853,232,227,448);                // Integrated controls
-    Text(266,246,"WEAPONS",12,muted);
-    Text(467,246,"SELECTED FINISH",12,muted);
-    Text(865,246,"FINISH SETTINGS",12,muted);
+    Text(266,246,"WEAPONS",13,muted);
+    Text(467,246,"SELECTED FINISH",13,muted);
+    Text(865,246,"FINISH SETTINGS",13,muted);
 
     if(db.weapons.empty() || db.skins.empty()) {
         Text(470,320,"Catalogue is not installed",16,white);
@@ -273,8 +274,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         Text(x+12,y+9,groups[i],12,selected?white:muted);
         ImGui::PopID();
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,6.f*scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(6.f*scale,4.f*scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5.f*scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(6.f*scale,std::max(0.f,(22.f*scale-ImGui::GetFontSize())*.5f)));
     ImGui::PushStyleColor(ImGuiCol_FrameBg,ImVec4(.07f,.13f,.25f,1.f));
     ImGui::PushStyleColor(ImGuiCol_Header,ImVec4(.20f,.34f,.65f,1.f));
 
@@ -326,7 +327,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     ImGui::EndChild();
     char info[80];
     std::snprintf(info,sizeof(info),"%zu models",weapons.size());
-    Text(267,580,info,11,muted);
+    Text(267,663,info,12,muted);
 
     const cs2_catalogue::Weapon* weapon=nullptr;
     for(const auto& w:db.weapons) if(w.id==st.weaponId) {weapon=&w;break;}
@@ -446,29 +447,42 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             int nearest=0;
             for(int i=1;i<5;++i) if(std::abs(chosen->wear-levels[i])<std::abs(chosen->wear-levels[nearest])) nearest=i;
             ControlAt(865,288,202);
-            if(ImGui::BeginCombo("##condition",names[nearest])) {
+            const ImVec2 conditionAt = ImGui::GetCursorScreenPos();
+            const ImVec2 conditionSize(202.f * scale, ImGui::GetFrameHeight());
+            const ImVec2 conditionText = ImGui::CalcTextSize(names[nearest]);
+            ImDrawList* conditionDraw = ImGui::GetWindowDrawList();
+            // Draw the preview label ourselves so it is centered across the full box.
+            if(ImGui::BeginCombo("##condition","",ImGuiComboFlags_NoArrowButton)) {
+                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
                 for(int i=0;i<5;++i) {
                     const bool supported=(levels[i]>=skin->minFloat && levels[i]<=skin->maxFloat);
                     if(!supported) ImGui::BeginDisabled();
                     if(ImGui::Selectable(names[i],i==nearest)) {chosen->wear=levels[i];Changed();}
                     if(!supported) ImGui::EndDisabled();
                 }
+                ImGui::PopStyleVar();
                 ImGui::EndCombo();
             }
+            conditionDraw->AddText(ImVec2(conditionAt.x + (conditionSize.x - conditionText.x) * .5f,
+                conditionAt.y + (conditionSize.y - conditionText.y) * .5f),
+                ImGui::GetColorU32(ImGuiCol_Text), names[nearest]);
             Text(865,329,"FLOAT / WEAR",11,muted);
             chosen->wear=std::max(skin->minFloat,std::min(skin->maxFloat,chosen->wear));
             ControlAt(865,347,202);
-            if(ImGui::SliderFloat("##wear",&chosen->wear,skin->minFloat,
-                                   std::max(skin->minFloat+.00001f,skin->maxFloat),"%.4f")) Changed();
+            if(arctic_ui::SliderFloat("##wear",&chosen->wear,skin->minFloat,skin->maxFloat,scale)) Changed();
+            char wearText[24];std::snprintf(wearText,sizeof(wearText),"%.4f",chosen->wear);
+            arctic_ui::SliderValue(wearText,P(1067,329),scale,white);
         } else {
             Text(865,295,"Wear not supported",12,muted);
         }
         Text(865,385,"PATTERN SEED",11,muted);
         ControlAt(865,402,202);
-        if(ImGui::SliderInt("##seed",&chosen->seed,0,1000)) Changed();
-        ImGui::SetCursorScreenPos(P(865,443));
+        if(arctic_ui::SliderInt("##seed",&chosen->seed,0,1000,scale)) Changed();
+        char seedText[24];std::snprintf(seedText,sizeof(seedText),"%d",chosen->seed);
+        arctic_ui::SliderValue(seedText,P(1067,385),scale,white);
+        Text(893,446,"StatTrak preview",12,white);
         if(!skin->statTrak) {chosen->statTrak=false;ImGui::BeginDisabled();}
-        if(ImGui::Checkbox("StatTrak preview",&chosen->statTrak)) Changed();
+        if(arctic_ui::Checkbox("##statTrak",P(865,443),&chosen->statTrak,scale)) Changed();
         if(!skin->statTrak) ImGui::EndDisabled();
         Text(865,478,"NAME TAG",11,muted);
         ControlAt(865,497,202);

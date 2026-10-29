@@ -11,8 +11,8 @@ struct PassMaterials {
         return value && std::find(items.begin(),items.end(),value)!=items.end();
     }
 };
-// Generation order is not draw order: apply this AFTER the engine's material sort.
-// Keep world geometry first, hidden player passes next and foreground passes last.
+
+
 // Preserve relative order and every field within each group.
 inline bool OrderPasses(std::vector<Primitive>& entries,const PassMaterials& materials) {
     std::vector<uintptr_t> hiddenScenes;

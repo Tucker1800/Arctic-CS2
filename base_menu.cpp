@@ -1,4 +1,5 @@
 #include "base_menu.h"
+#include "ArcticUiControls.hpp"
 #include "skin_changer.h"
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
@@ -6,6 +7,7 @@
 #include <fstream>
 #include <string>
 #include <cstdlib>
+#include <cstdio>
 
 namespace {
     // Five pages in the same order as the sidebar and icon switch.
@@ -190,7 +192,10 @@ namespace {
         static bool selectedInitialPage = false;
         if (!selectedInitialPage) {
             const char* page = std::getenv("ARCTIC_PAGE");
-            if (page && std::string(page) == "skins") activeTab = 2;
+            if (page) {
+                const char* pages[] = { "aimbot", "esp", "skins", "misc", "settings" };
+                for (int i = 0; i < 5; ++i) if (std::string(page) == pages[i]) activeTab = i;
+            }
             if (std::getenv("ARCTIC_CAPTURE")) {
                 const char* effect = std::getenv("ARCTIC_CHAMS");
                 if (effect) chamsMode = std::string(effect) == "flat" ? 1 : (std::string(effect) == "off" ? 0 : (std::string(effect) == "shaded" ? 2 : 3));
@@ -252,10 +257,10 @@ namespace {
             
             // Every swatch opens one shared picker bound directly to the live value.
             auto colourSwatch = [&](const char* id, float x, float y, ImVec4& colour, bool* enabled, const char* title) {
-                const bool clicked = hit(id, x, y, 17, 21);
+                const bool clicked = hit(id, x, y, 18, 22);
                 const bool hovered = ImGui::IsItemHovered();
-                rect(x, y + 1, 17, 20, ImGui::ColorConvertFloat4ToU32(colour), 3);
-                border(x, y + 1, 17, 20, hovered ? WHITE : IM_COL32(165, 184, 223, 180), 3);
+                rect(x, y + 2, 18, 18, ImGui::ColorConvertFloat4ToU32(colour), 2);
+                border(x, y + 2, 18, 18, hovered ? WHITE : IM_COL32(165, 184, 223, 180), 2);
                 if (clicked) {
                     editedColour = &colour;editedColourEnabled = enabled;editedColourTitle = title;
                     editedColourPopupPos = p(x + 23, y);
@@ -272,11 +277,11 @@ namespace {
                 bool clicked = hit("##button", x, y, w, h);
                 bool hovered = ImGui::IsItemHovered();
                 bool held = ImGui::IsItemActive();
-                ImU32 left = IM_COL32(38, 105, 255, 255), right = IM_COL32(28, 164, 255, 255);
-                if (hovered) { left = IM_COL32(65, 131, 255, 255);right = IM_COL32(68, 196, 255, 255); }
-                if (held) { left = IM_COL32(34, 83, 210, 255);right = IM_COL32(18, 108, 204, 255); }
+                ImU32 left = IM_COL32(35, 62, 101, 255), right = IM_COL32(72, 114, 164, 255);
+                if (hovered) { left = IM_COL32(44, 76, 119, 255);right = IM_COL32(87, 135, 185, 255); }
+                if (held) { left = IM_COL32(29, 51, 86, 255);right = IM_COL32(59, 96, 143, 255); }
                 GradientPill(d, p(x, y), p(x + w, y + h), 8.f * scale, left, right);
-                border(x, y, w, h, IM_COL32(126, 151, 255, 180), 8.f);
+                border(x, y, w, h, IM_COL32(115, 151, 194, 180), 8.f);
                 ImVec2 t = ImGui::GetFont()->CalcTextSizeA(12.75f * scale, 10000.f, 0.f, msg);
                 d->AddText(ImGui::GetFont(), 12.75f * scale,
                     ImVec2(p(x, y).x + (w * scale - t.x) * .5f, p(x, y).y + (h * scale * verticalRatio - t.y) * .5f), WHITE, msg);
@@ -284,23 +289,10 @@ namespace {
                 return clicked;
                 };
 
-            // Toggle switch with hover and click effects
-            auto toggle = [&](const char* id, float x, float y, bool& state) {
+            // Native checkboxes keep pointer and keyboard behaviour consistent on all tabs.
+            auto checkbox = [&](const char* id, float x, float y, bool& state) {
                 ImGui::PushID(id);
-                bool clicked = hit("##toggle", x, y, 80, 33);
-                bool hovered = ImGui::IsItemHovered();
-                if (clicked) { state = !state;profileSaved = false; }
-                ImU32 left = state ? IM_COL32(38, 105, 255, 255) : IM_COL32(23, 41, 76, 255);
-                ImU32 right = state ? IM_COL32(28, 164, 255, 255) : IM_COL32(18, 42, 82, 255);
-                if (hovered) {
-                    left = state ? IM_COL32(65, 131, 255, 255) : IM_COL32(35, 56, 97, 255);
-                    right = state ? IM_COL32(68, 196, 255, 255) : IM_COL32(32, 64, 104, 255);
-                }
-                GradientPill(d, p(x, y), p(x + 80, y + 33), 16.5f * scale, left, right);
-                border(x, y, 80, 33, state ? IM_COL32(145, 165, 255, 150) : IM_COL32(80, 99, 143, 160), 16.5f);
-                label(x + (state ? 13.f : 40.f), y + 8, state ? "ON" : "OFF", 12, state ? WHITE : MUTED);
-                d->AddCircleFilled(p(x + (state ? 64.f : 16.f), y + 16.5f), 12.f * scale,
-                    state ? IM_COL32(244, 247, 255, 255) : IM_COL32(178, 190, 220, 255), 32);
+                if (arctic_ui::Checkbox("##checked", p(x, y), &state, scale)) profileSaved = false;
                 ImGui::PopID();
                 };
             auto icon = [&](int type, float x, float y, ImU32 color) {
@@ -346,10 +338,10 @@ namespace {
                 if (heading && heading[0]) label(x + 13, y + 27, heading, 13, MUTED);
                 };
 
-            // Row with label and toggle switch
+            // Row with label and checkbox
             auto row = [&](float x, float y, float w, const char* title, bool& state, const char* id) {
-                label(x + 32, y + 9, title, 16, WHITE);
-                toggle(id, x + w - 108, y + 2, state);
+                label(x + 41, y + 5, title, 13, WHITE);
+                checkbox(id, x + 13, y + 5, state);
                 };
 
             // Background / header / sidebar
@@ -384,13 +376,8 @@ namespace {
                 ImGui::PushID(i);
                 float y = 135.f + i * 54.f;
                 bool selected = (i == activeTab);
-                // Draw a glowing border when the tab is selected
-                if (selected) {
-                    for (int glow = 4;glow > 0;--glow) d->AddRect(p(7 - glow, y - glow), p(212 + glow, y + 47 + glow), IM_COL32(65, 89, 255, 16), 8 * scale);
-                    GradientPill(d, p(7, y), p(212, y + 47), 8 * scale, IM_COL32(13, 63, 157, 255), IM_COL32(24, 131, 234, 255));
-                    rect(7, y + 1, 5, 45, BLUE, 3);
-                    border(7, y, 205, 47, BORDER, 8);
-                }
+                // A quiet darker inset marks the active page.
+                if (selected) rect(7, y, 205, 47, IM_COL32(6, 13, 26, 255), 8);
                 icon(i, 39, y + 23.5f, selected ? IM_COL32(143, 170, 255, 255) : IM_COL32(135, 155, 195, 255));
                 label(65, y + 12, tabs[i], 17, selected ? WHITE : MUTED);
                 if (hit("##tab", 7, y, 205, 47)) activeTab = i;
@@ -417,7 +404,7 @@ namespace {
             ImGui::PushFont(ImGui::GetFont(), 12.75f * scale);
 
             // Skin Changer has its own three-column gallery. All other pages
-            // retain the two-column toggle layout.
+            // retain the two-column checkbox layout.
             if (activeTab == 2) {
                 skin_changer::Render(d, origin, scale, activeProfile, &profileSaved, verticalRatio);
             }
@@ -437,7 +424,7 @@ namespace {
                 bool* leftValues = aimLeft;
                 bool* rightValues = aimRight;
                
-                // Set the headings and toggle labels based on the active tab
+                // Set the headings and checkbox labels based on the active tab
                 if (activeTab == 1) {
                     headingLeft = "PLAYERS";headingRight = "WORLD";
                     leftLabels = espL;rightLabels = espR;
@@ -453,37 +440,30 @@ namespace {
                     leftLabels = settingsL;rightLabels = settingsR;
                     leftValues = settingsLeft;rightValues = settingsRight;
                 }
-                // Draw the left and right columns of toggles
+                // Draw the left and right columns of checkboxes
                 if (activeTab == 1) {
                     rect(870, 103, 210, 48, INNER, 9);
                     border(870, 103, 210, 48, BORDER, 9);
-                    label(883, 120, "ESP enabled", 14, WHITE);
-                    toggle("EnableESP", 991, 110, espEnabled);
+                    label(913, 120, "ESP enabled", 14, WHITE);
+                    checkbox("EnableESP", 883, 118, espEnabled);
                     card(253, 175, 218, 270, "PLAYERS");
                     card(253, 455, 218, 158, "WORLD");
                     card(481, 175, 408, 438, "PREVIEW");
                     card(899, 175, 181, 288, "EXTRA");
                     card(899, 475, 181, 138, "CHAMS");
 
-                    // Compact row with label, toggle and optional colour swatch
+                    // Compact row with label, checkbox and optional colour swatch
                     auto compactRow = [&](const char* id, float x, float y, float w, const char* name, bool& value, ImVec4* colour) {
                         ImGui::PushID(id);
-                        label(x, y + 5, name, w < 180 ? 12.f : 13.f, espEnabled ? WHITE : MUTED);
-                        const float tx = x + w - (colour ? 65.f : 38.f);
-                        const float swatchX = x + w - 17.f;
-                        // If a colour is provided, draw the swatch and open the colour picker on click.
+                        label(x + 28, y + 5, name, w < 180 ? 12.f : 13.f, espEnabled ? WHITE : MUTED);
+                        const float checkX = x;
+                        const float swatchX = x + w - 18.f;
                         if (colour && colourSwatch("##colour", swatchX, y + 3, *colour, &value, name)) openColourPicker = true;
-                        if (hit("##toggle", tx, y, 38, 28)) { value = !value;profileSaved = false; }
-                        const bool hovered = ImGui::IsItemHovered();
-                        const ImU32 left = value ? (hovered ? IM_COL32(65, 131, 255, 255) : IM_COL32(38, 105, 255, 255)) : (hovered ? IM_COL32(35, 56, 97, 255) : IM_COL32(23, 41, 76, 255));
-                        const ImU32 right = value ? (hovered ? IM_COL32(68, 196, 255, 255) : IM_COL32(28, 164, 255, 255)) : (hovered ? IM_COL32(32, 64, 104, 255) : IM_COL32(18, 42, 82, 255));
-                        GradientPill(d, p(tx, y + 4), p(tx + 38, y + 24), 10 * scale, left, right);
-                        border(tx, y + 4, 38, 20, value ? IM_COL32(145, 165, 255, 150) : IM_COL32(80, 99, 143, 160), 10);
-                        d->AddCircleFilled(p(tx + (value ? 29.f : 9.f), y + 14), 6.f * scale, value ? WHITE : IM_COL32(178, 190, 220, 255));
+                        checkbox("##option", checkX, y + 5, value);
                         ImGui::PopID();
                         };
 
-                    // Disable all player ESP options when the master toggle is off.
+                    // Disable all player ESP options when the master checkbox is off.
                     ImGui::BeginDisabled(!espEnabled);
                     compactRow("team", 266, 220, 192, "Team check", espExtras[4], nullptr);
                     label(266, 252, "Box", 13, espEnabled ? WHITE : MUTED);
@@ -491,26 +471,28 @@ namespace {
                     int boxMode = espLeft[3] ? 2 : (espLeft[0] ? 1 : 0);
                    
                     // The box mode selector is a dropdown with the same style as the weapon mode selector.
-                    if (hit("##boxMode", 357, 247, 76, 28)) ImGui::OpenPopup("##boxModeOptions");
+                    if (hit("##boxMode", 337, 247, 96, 28)) ImGui::OpenPopup("##boxModeOptions");
                     const bool boxHovered = ImGui::IsItemHovered();
                     
-                    // Dropdowns match the dark-navy inactive toggle treatment.
-                    rect(357, 250, 76, 22, boxHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
-                    border(357, 250, 76, 22, IM_COL32(80, 105, 149, 190), 5);
+                    // Dropdowns match the dark-navy inactive checkbox treatment.
+                    rect(337, 250, 96, 22, boxHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
+                    border(337, 250, 96, 22, IM_COL32(80, 105, 149, 190), 5);
                     {
                         const float fs = 12.f * scale;
                         ImFont* f = ImGui::GetFont();
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, boxModes[boxMode]);
-                        d->AddText(f, fs, ImVec2(p(395, 261).x - ts.x * .5f, p(395, 261).y - ts.y * .5f), WHITE, boxModes[boxMode]);
+                        d->AddText(f, fs, ImVec2(p(385, 261).x - ts.x * .5f, p(385, 261).y - ts.y * .5f), WHITE, boxModes[boxMode]);
                     }
-                    ImGui::SetNextWindowPos(p(357, 277), ImGuiCond_Appearing);
+                    ImGui::SetNextWindowPos(p(337, 277), ImGuiCond_Appearing);
                     // Box mode selector popup
                     if (ImGui::BeginPopup("##boxModeOptions")) {
+                        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
                         for (int mode = 0;mode < 3;mode++) {
-                            if (ImGui::Selectable(boxModes[mode], boxMode == mode, 0, ImVec2(65 * scale, 20 * scale))) {
+                            if (ImGui::Selectable(boxModes[mode], boxMode == mode, 0, ImVec2(85 * scale, 20 * scale))) {
                                 espLeft[0] = mode == 1;espLeft[3] = mode == 2;profileSaved = false;
                             }
                         }
+                        ImGui::PopStyleVar();
                         ImGui::EndPopup();
                     }
 
@@ -525,54 +507,62 @@ namespace {
                     for (int i = 0;i < 4;i++) { ImGui::PushID(i);compactRow("world", 266, 495 + i * 27, 192, worldNames[i], espRight[i], &espPalette.world[i]);ImGui::PopID(); }
                     compactRow("snap", 912, 220, 155, "Snap lines", espExtras[0], &espPalette.snap);
                    
-                    // Weapon display selector replaces the separate weapon toggle:
+                    // Weapon display selector replaces the separate weapon checkbox:
                     // Off keeps all features disabled by default; Text / Icons enable the label.
                     label(912, 251, "Weapon", 12, espEnabled ? WHITE : MUTED);
                     const char* weaponModes[] = { "Off","Text","Icons" };
                     
                     // The weapon mode selector is a dropdown with the same style as the box mode selector.
-                    if (hit("##weaponMode", 984, 246, 61, 28)) ImGui::OpenPopup("##weaponModeOptions");
+                    if (hit("##weaponMode", 969, 246, 76, 28)) ImGui::OpenPopup("##weaponModeOptions");
                     const bool weaponHovered = ImGui::IsItemHovered();
-                    rect(984, 250, 61, 22, weaponHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
-                    border(984, 250, 61, 22, IM_COL32(80, 105, 149, 190), 5);
+                    rect(969, 250, 76, 22, weaponHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
+                    border(969, 250, 76, 22, IM_COL32(80, 105, 149, 190), 5);
                     {
                         ImFont* f = ImGui::GetFont();const float fs = 11.f * scale;
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, weaponModes[weaponLabelMode]);
-                        d->AddText(f, fs, ImVec2(p(1014.5f, 261).x - ts.x * .5f, p(1014.5f, 261).y - ts.y * .5f), WHITE, weaponModes[weaponLabelMode]);
+                        d->AddText(f, fs, ImVec2(p(1007, 261).x - ts.x * .5f, p(1007, 261).y - ts.y * .5f), WHITE, weaponModes[weaponLabelMode]);
                     }
                     
                     // Colour swatch for the weapon label colour, which is only active when the label is enabled.
                     if (colourSwatch("##weaponColour", 1050, 249, espPalette.weapon, nullptr, "Weapon label")) openColourPicker = true;
-                    ImGui::SetNextWindowPos(p(984, 277), ImGuiCond_Appearing);
+                    ImGui::SetNextWindowPos(p(969, 277), ImGuiCond_Appearing);
                    
                     // Weapon mode selector popup
                     if (ImGui::BeginPopup("##weaponModeOptions")) {
-                        for (int mode = 0;mode < 3;++mode) if (ImGui::Selectable(weaponModes[mode], weaponLabelMode == mode, 0, ImVec2(66 * scale, 20 * scale))) {
+                        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
+                        for (int mode = 0;mode < 3;++mode) if (ImGui::Selectable(weaponModes[mode], weaponLabelMode == mode, 0, ImVec2(76 * scale, 20 * scale))) {
                             weaponLabelMode = mode;espExtras[2] = mode != 0;profileSaved = false;
                         }
+                        ImGui::PopStyleVar();
                         ImGui::EndPopup();
                     }
                     static const char* details[] = { "Radar (2D)","Grenade prediction","Defuse kit","Dropped bomb","Spectator list" };
                     for (int i = 0;i < 5;i++) { ImGui::PushID(i);compactRow("detail", 912, 272 + i * 26, 155, details[i], espDetails[i], &espPalette.details[i]);ImGui::PopID(); }
                     label(912, 411, "Max distance", 12, MUTED);
-                    ImGui::SetCursorScreenPos(p(912, 434));ImGui::SetNextItemWidth(155 * scale);
-                    ImGui::SliderFloat("##range", &espRange, 1, 100, "%.0f m");
+                    // Keep native slider input and keyboard navigation, with a quieter custom track.
+                    ImGui::SetCursorScreenPos(p(912, 429));ImGui::SetNextItemWidth(155 * scale);
+                    if (arctic_ui::SliderFloat("##range", &espRange, 1.f, 100.f, scale))
+                        profileSaved = false;
+                    char rangeText[24];std::snprintf(rangeText, sizeof(rangeText), "%.0f m", espRange);
+                    arctic_ui::SliderValue(rangeText, p(1067, 411), scale, espEnabled ? WHITE : MUTED);
                     label(912, 529, "Style", 12, WHITE);
                     const char* chamsModes[] = { "Off","Flat","Shaded","Glow" };
                     // The chams mode selector is a dropdown with the same style as the box and weapon mode selectors.
-                    if (hit("##chamsMode", 988, 524, 79, 27)) ImGui::OpenPopup("##chamsStyles");
+                    if (hit("##chamsMode", 970, 524, 97, 27)) ImGui::OpenPopup("##chamsStyles");
                     const bool chamsHovered = ImGui::IsItemHovered();
-                    rect(988, 527, 79, 22, chamsHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
-                    border(988, 527, 79, 22, IM_COL32(80, 105, 149, 190), 5);
+                    rect(970, 527, 97, 22, chamsHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
+                    border(970, 527, 97, 22, IM_COL32(80, 105, 149, 190), 5);
                     {
                         ImFont* f = ImGui::GetFont();const float fs = 12.f * scale;
                         const ImVec2 ts = f->CalcTextSizeA(fs, 10000.f, 0.f, chamsModes[chamsMode]);
-                        d->AddText(f, fs, ImVec2(p(1027.5f, 538).x - ts.x * .5f, p(1027.5f, 538).y - ts.y * .5f), WHITE, chamsModes[chamsMode]);
+                        d->AddText(f, fs, ImVec2(p(1018.5f, 538).x - ts.x * .5f, p(1018.5f, 538).y - ts.y * .5f), WHITE, chamsModes[chamsMode]);
                     }
-                    ImGui::SetNextWindowPos(p(988, 552), ImGuiCond_Appearing);
+                    ImGui::SetNextWindowPos(p(970, 552), ImGuiCond_Appearing);
                     // Chams mode selector popup
                     if (ImGui::BeginPopup("##chamsStyles")) {
-                        for (int mode = 0;mode < 4;mode++) if (ImGui::Selectable(chamsModes[mode], chamsMode == mode, 0, ImVec2(65 * scale, 20 * scale))) { chamsMode = mode;profileSaved = false; }
+                        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
+                        for (int mode = 0;mode < 4;mode++) if (ImGui::Selectable(chamsModes[mode], chamsMode == mode, 0, ImVec2(85 * scale, 20 * scale))) { chamsMode = mode;profileSaved = false; }
+                        ImGui::PopStyleVar();
                         ImGui::EndPopup();
                     }
                     compactRow("chamsVisible", 912, 554, 155, "Visible", chamsInView, &chamsVisible);
@@ -784,18 +774,14 @@ namespace {
                     label(497, 601, "CHARACTER PREVIEW  /  LOCAL OVERLAYS", 10, MUTED);
                 }
                 else {
-                    const float y = 175.f, h = 429.f;
-                    card(253, y, 396, h, headingLeft);
-                    card(660, y, 420, h, headingRight);
-                    const float start = y + 60.f;
+                    const float y = 175.f, h = 270.f;
+                    card(253, y, 218, h, headingLeft);
+                    card(481, y, 218, h, headingRight);
+                    const float start = y + 45.f;
                     for (int i = 0;i < 4;++i) {
                         ImGui::PushID(i);
-                        row(253, start + 54.f * i, 396, leftLabels[i], leftValues[i], "LeftOption");
-                        row(660, start + 54.f * i, 420, rightLabels[i], rightValues[i], "RightOption");
-                        if (i < 3) {
-                            float py = start + 50.f + 54.f * i;
-                            line(285, py, 617, py);line(688, py, 1048, py);
-                        }
+                        row(253, start + 27.f * i, 218, leftLabels[i], leftValues[i], "LeftOption");
+                        row(481, start + 27.f * i, 218, rightLabels[i], rightValues[i], "RightOption");
                         ImGui::PopID();
                     }
                 }
