@@ -1,0 +1,25 @@
+// Adapter between the existing Windows host and the portable UI.
+#include "CArcticMenu.hpp"
+#include "base_menu.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "AppActions.hpp"
+void ConfigureArcticMenuFonts(ImFont* regular, ImFont* semibold) {
+    base_ui::Configure();
+    if (regular) ImGui::GetIO().FontDefault = regular;
+    base_ui::SetTitleFont(semibold);
+    base_ui::SetTitle("CS2", "INTERNAL");
+}
+void CArcticMenu::OnRenderMenu(bool* visible) {
+    bool localVisible = true;
+    base_ui::Render(visible ? visible : &localVisible, &ExitRequested());
+}
+CArcticMenu* GetArcticMenu() { static CArcticMenu menu; return &menu; }
+bool GetArcticMenuBounds(ArcticMenuBounds& output) {
+    if (!ImGui::GetCurrentContext()) return false;
+    const auto* window = ImGui::FindWindowByName("##ArcticPreview");
+    if (!window || !window->Active) return false;
+    output = {window->Pos.x, window->Pos.y, window->Size.x, window->Size.y};
+    return true;
+}
+

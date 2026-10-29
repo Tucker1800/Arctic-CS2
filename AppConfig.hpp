@@ -1,0 +1,65 @@
+#pragma once
+#include "imgui.h"
+#include <string>
+#include <filesystem>
+struct AppConfig
+{
+    int tab = 2;
+    bool searchOpen = false;
+    bool focusSearch = false;
+    char searchText[96]{};
+    int previewTeam = 0;
+    bool animations = true;
+    ImVec4 customAccent = ImVec4(.43f, .57f, 1.f, 1.f);
+    std::string aimKeyLabel = "Mouse 2 (Right)";
+    bool capturingAimKey = false;
+    int captureStartedFrame = -1;
+    bool aimEnabled = false;
+    bool visibilityCheck = true;
+    bool targetTeam = false;
+    bool ignoreFlash = false;
+    bool drawFov = true;
+    int aimMode = 2;
+    int targetBone = 0;
+    float fov = 78.f;
+    float smoothing = 5.5f;
+
+    bool espEnabled = false;
+    bool playerBoxes = true;
+    bool skeleton = false;
+    bool names = true;
+    bool health = true;
+    bool distance = false;
+    bool glow = false;
+    bool visibleOnly = false;
+    int boxStyle = 0;
+    int espTeam = 0;
+
+    bool bunnyHop = false;
+    bool autoStrafe = false;
+    bool recoilCrosshair = false;
+    bool hitMarker = true;
+    bool spectatorList = false;
+    bool watermark = true;
+    bool noScope = false;
+    bool soundIndicators = false;
+
+    int weapon = 0;
+    int paint = 0;
+    float wear = 0.08f;
+    int seed = 17;
+    bool statTrak = false;
+    bool customName = false;
+
+    int accentChoice = 0;
+    float opacity = 0.97f;
+    bool subtleGlow = true;
+    bool compactLabels = false;
+};
+
+
+AppConfig& Config();
+bool LoadConfig();
+bool SaveConfig();
+std::filesystem::path ConfigDirectory();
+const std::string& ConfigStatus();

@@ -1,0 +1,12 @@
+{
+    "Version": "1.2",
+    "Data": {
+        "Source": "c:\\users\\owner\\documents\\cheating\\arctic-internal\\csgofontresource.rc",
+        "ProvidedModule": "",
+        "Includes": [
+            "c:\\users\\owner\\documents\\cheating\\arctic-internal\\csgofontresource.h"
+        ],
+        "ImportedModules": [],
+        "ImportedHeaderUnits": []
+    }
+}

@@ -1,0 +1,87 @@
+{
+  "removed_generated_files": [
+    {
+      "path": ".vs",
+      "bytes": 491995349
+    },
+    {
+      "path": "tests/cmake-build",
+      "bytes": 90274170
+    },
+    {
+      "path": "tests/bin",
+      "bytes": 41506927
+    },
+    {
+      "path": "tests/input-bin",
+      "bytes": 56390
+    },
+    {
+      "path": "x64/ChamsFix",
+      "bytes": 96483687
+    },
+    {
+      "path": "vc140.pdb",
+      "bytes": 659456
+    },
+    {
+      "path": "merge-tests-build.log",
+      "bytes": 599
+    },
+    {
+      "path": "chams-order-build.log",
+      "bytes": 5024
+    },
+    {
+      "path": "icons-tests-build.log",
+      "bytes": 1363
+    },
+    {
+      "path": "chams-fix-build-alternate.log",
+      "bytes": 542630
+    },
+    {
+      "path": "merge-build.log",
+      "bytes": 17122
+    },
+    {
+      "path": "chams-order-tests-build.log",
+      "bytes": 651
+    },
+    {
+      "path": "chams-fix-tests-build.log",
+      "bytes": 626
+    },
+    {
+      "path": "chams-fix-build.log",
+      "bytes": 4510
+    },
+    {
+      "path": "icons-build.log",
+      "bytes": 4380
+    },
+    {
+      "path": "tests/cmake-build.log",
+      "bytes": 1884
+    },
+    {
+      "path": "tests/test-build.log",
+      "bytes": 599
+    },
+    {
+      "path": "tests/cmake-configure.log",
+      "bytes": 1371
+    },
+    {
+      "path": "tests/last-build.log",
+      "bytes": 17452
+    }
+  ],
+  "documents_moved_to_docs": [
+    "README-Previous-Host.md",
+    "INTERNAL-STATUS.md",
+    "VALIDATION.md",
+    "ARCTIC-UI-INTEGRATION.md"
+  ],
+  "source_and_build_files_unchanged": true
+}

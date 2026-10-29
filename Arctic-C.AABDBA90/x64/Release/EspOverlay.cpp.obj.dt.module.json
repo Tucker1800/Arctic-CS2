@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "revision": 0,
+    "rules": [
+        {
+            "primary-output": "Arctic-C.AABDBA90\\x64\\Release\\EspOverlay.obj",
+            "outputs": [
+                "Arctic-C.AABDBA90\\x64\\Release\\EspOverlay.cpp.obj.dt.module.json",
+                "Arctic-C.AABDBA90\\x64\\Release\\EspOverlay.cpp.obj.dt.d.json"
+            ],
+            "requires": []
+        }
+    ]
+}

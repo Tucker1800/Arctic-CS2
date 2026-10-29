@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.20)
+project(Arctic_CS2_Internal LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(IMGUI third_party/imgui)
+add_subdirectory(third_party/minhook)
+add_library(ArcticCS2Overlay SHARED
+    DllMain.cpp InternalRuntime.cpp SdlMenuInput.cpp InternalScreenshot.cpp EspOverlay.cpp CArcticMenu.cpp base_menu.cpp catalogue_images.cpp catalogue_images_dx11.cpp AppConfig.cpp WindowTracker.cpp GameState.cpp GsiServer.cpp GameStateHud.cpp
+    ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
+    ${IMGUI}/imgui_impl_win32.cpp ${IMGUI}/imgui_impl_dx11.cpp)
+set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)
+target_include_directories(ArcticCS2Overlay PRIVATE ${IMGUI})
+target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(ArcticCS2Overlay PRIVATE minhook winhttp d3d11 dxgi d3dcompiler user32 gdi32 imm32 windowscodecs ole32 shell32 ws2_32 uuid dwmapi)
+
+foreach(ASSET_DIR assets Fonts catalogue)
+ add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+   "${CMAKE_CURRENT_SOURCE_DIR}/${ASSET_DIR}"
+   "$<TARGET_FILE_DIR:ArcticCS2Overlay>/${ASSET_DIR}")
+endforeach()
+add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
+ COMMAND ${CMAKE_COMMAND} -E copy_if_different
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/minhook/LICENSE.txt"
+  "$<TARGET_FILE_DIR:ArcticCS2Overlay>/MINHOOK-LICENSE.txt")
+
+

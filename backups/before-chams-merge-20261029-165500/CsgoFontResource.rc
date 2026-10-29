@@ -1,0 +1,5 @@
+#include "CsgoFontResource.h"
+
+// Resource compiler path is resolved relative to this .rc file.
+// Keep the original font in the project's fonts directory.
+IDR_CSGO_ICON_FONT RCDATA "fonts\\csgo_icon_font.ttf"
