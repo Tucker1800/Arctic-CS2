@@ -1,14 +1,12 @@
 #include "base_menu.h"
 #include "skin_changer.h"
 #include "imgui.h"
-
 #include <algorithm>
 #include <fstream>
 #include <string>
 #include <cstdlib>
 
 namespace {
-
     // Five pages in the same order as the sidebar and icon switch.
     int activeTab = 1;
     int activeProfile = 0;
@@ -19,6 +17,7 @@ namespace {
 
     const char* tabs[5] = { "Aimbot", "ESP", "Skin Changer", "Misc", "Settings" };
 
+    // Boolean flags
     bool espEnabled = false;
     bool espLeft[4] = { false, false, false, false };
     bool espRight[4] = { false, false, false, false };
@@ -38,6 +37,7 @@ namespace {
     bool settingsLeft[4] = { false, false, false, false };
     bool settingsRight[4] = { false, false, false, false };
 
+    // Color palette for ESP and Chams.
     struct EspPalette {
         ImVec4 box = ImVec4(1.f, .19f, .39f, 1.f);
         ImVec4 name = ImVec4(.95f, .97f, 1.f, 1.f);
@@ -51,10 +51,15 @@ namespace {
         ImVec4 world[4] = { ImVec4(.3f,1.f,.55f,1.f),ImVec4(.8f,.3f,1.f,1.f),ImVec4(.95f,.45f,.85f,1.f),ImVec4(1.f,.85f,.25f,1.f) };
         ImVec4 details[5] = { ImVec4(1.f,.25f,.45f,1.f),ImVec4(.4f,.75f,1.f,1.f),ImVec4(.3f,1.f,.65f,1.f),ImVec4(1.f,.7f,.2f,1.f),ImVec4(.65f,.7f,1.f,1.f) };
     };
+
     EspPalette espPalette;
+
     ImVec4* editedColour = nullptr;
+    
     bool* editedColourEnabled = nullptr;
+    
     std::string editedColourTitle;
+    
     ImVec2 editedColourPopupPos;
 
     constexpr ImU32 WHITE = IM_COL32(242, 246, 255, 255);
@@ -64,6 +69,7 @@ namespace {
     constexpr ImU32 PANEL = IM_COL32(4, 15, 32, 255);
     constexpr ImU32 INNER = IM_COL32(16, 30, 53, 255);
     constexpr ImU32 LINE = IM_COL32(45, 74, 127, 160);
+
 
     ImVec4 Color(int r, int g, int b, float a = 1.f) {
         return ImVec4(r / 255.f, g / 255.f, b / 255.f, a);
@@ -95,8 +101,7 @@ namespace {
         profileSaved = false;
     }
 
-    // Draw a TRUE antialiased rounded gradient: recolour just the vertices
-    // emitted by AddRectFilled, keeping Dear ImGui's own AA alpha intact.
+    // Draw a graident pill with rounded corners
     void GradientPill(ImDrawList* d, ImVec2 a, ImVec2 b,
         float rounding, ImU32 left, ImU32 right) {
         const int first = d->VtxBuffer.Size;
@@ -121,10 +126,12 @@ namespace {
 
 } 
 
-namespace base_ui {
+    // Menu API
+    namespace base_ui {
 
     void Reset() { activeTab = 0; ResetValues(); }
-
+    
+    // Title
     void SetTitle(const char* title, const char* subtitle) {
         menuTitle = title ? title : "CS2";
         menuSubtitle = subtitle ? subtitle : "EXTERNAL";
@@ -132,6 +139,7 @@ namespace base_ui {
 
     void SetTitleFont(ImFont* font) { gTitleFont = font; }
 
+    // Base menu
     void Configure() {
         ImGui::StyleColorsDark();
         ImGuiStyle& style = ImGui::GetStyle();
@@ -189,6 +197,7 @@ namespace base_ui {
             }
             selectedInitialPage = true;
         }
+
         if (std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PAGE"))
             activeTab = std::string(std::getenv("ARCTIC_PAGE")) == "skins" ? 2 : 1;
         const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -219,6 +228,7 @@ namespace base_ui {
                 std::clamp(currentPos.y, 0.f, std::max(0.f, display.y - panelSize.y)));
             ImGui::SetWindowPos(boundedPos);
             const ImVec2 origin = ImGui::GetWindowPos();
+            
             auto p = [&](float x, float y) -> ImVec2 {
                 return ImVec2(origin.x + x * scale, origin.y + y * scale * verticalRatio);
                 };
@@ -238,6 +248,7 @@ namespace base_ui {
                 ImGui::SetCursorScreenPos(p(x, y));
                 return ImGui::InvisibleButton(id, ImVec2(w * scale, h * scale * verticalRatio));
                 };
+            
             // Every swatch opens one shared picker bound directly to the live value.
             auto colourSwatch = [&](const char* id, float x, float y, ImVec4& colour, bool* enabled, const char* title) {
                 const bool clicked = hit(id, x, y, 17, 21);
@@ -251,7 +262,10 @@ namespace base_ui {
                 if (hovered) ImGui::SetTooltip("Edit %s colour", title);
                 return clicked;
                 };
+           
             bool openColourPicker = false;
+
+            // Gradient button with hover and click effects
             auto gradientButton = [&](const char* id, const char* msg, float x, float y, float w, float h)->bool {
                 ImGui::PushID(id);
                 bool clicked = hit("##button", x, y, w, h);
@@ -268,6 +282,8 @@ namespace base_ui {
                 ImGui::PopID();
                 return clicked;
                 };
+
+            // Toggle switch with hover and click effects
             auto toggle = [&](const char* id, float x, float y, bool& state) {
                 ImGui::PushID(id);
                 bool clicked = hit("##toggle", x, y, 80, 33);
@@ -319,6 +335,8 @@ namespace base_ui {
                     d->AddCircleFilled(p(x - 5, y + 7), 3.f * scale, color);
                 }
                 };
+
+            // Card with heading and border
             auto card = [&](float x, float y, float w, float h, const char* heading) {
                 rect(x, y, w, h, PANEL, 11);
                 border(x, y, w, h, BORDER, 11);
@@ -326,6 +344,8 @@ namespace base_ui {
                     IM_COL32(18, 31, 55, 255), IM_COL32(13, 23, 44, 255));
                 if (heading && heading[0]) label(x + 13, y + 27, heading, 13, MUTED);
                 };
+
+            // Row with label and toggle switch
             auto row = [&](float x, float y, float w, const char* title, bool& state, const char* id) {
                 label(x + 32, y + 9, title, 16, WHITE);
                 toggle(id, x + w - 108, y + 2, state);
@@ -363,6 +383,7 @@ namespace base_ui {
                 ImGui::PushID(i);
                 float y = 135.f + i * 54.f;
                 bool selected = (i == activeTab);
+                // Draw a glowing border when the tab is selected
                 if (selected) {
                     for (int glow = 4;glow > 0;--glow) d->AddRect(p(7 - glow, y - glow), p(212 + glow, y + 47 + glow), IM_COL32(65, 89, 255, 16), 8 * scale);
                     GradientPill(d, p(7, y), p(212, y + 47), 8 * scale, IM_COL32(13, 63, 157, 255), IM_COL32(24, 131, 234, 255));
@@ -374,6 +395,8 @@ namespace base_ui {
                 if (hit("##tab", 7, y, 205, 47)) activeTab = i;
                 ImGui::PopID();
             }
+
+            // Reset button
             if (gradientButton("ResetAll", "Reset all", 18, 600, 189, 42)) ResetValues();
             rect(22, 664, 60, 25, IM_COL32(18, 34, 68, 255), 5);
             border(22, 664, 60, 25, LINE, 5);
@@ -386,10 +409,12 @@ namespace base_ui {
                 activeTab == 2 ? "Preview finishes, wear and local presets." :
                 activeTab == 3 ? "Additional interface preview options." :
                 "Change the appearance and layout.";
+
             label(253, 92, tabs[activeTab], 27, WHITE);
             label(253, 139, subtitle, 14, MUTED);
 
             ImGui::PushFont(ImGui::GetFont(), 12.75f * scale);
+
             // Skin Changer has its own three-column gallery. All other pages
             // retain the two-column toggle layout.
             if (activeTab == 2) {
@@ -410,23 +435,25 @@ namespace base_ui {
                 const char* const* rightLabels = aimR;
                 bool* leftValues = aimLeft;
                 bool* rightValues = aimRight;
+               
+                // Set the headings and toggle labels based on the active tab
                 if (activeTab == 1) {
                     headingLeft = "PLAYERS";headingRight = "WORLD";
                     leftLabels = espL;rightLabels = espR;
                     leftValues = espLeft;rightValues = espRight;
-                }
+                } // Aim tab is the default, so no need to set anything for activeTab == 0
                 else if (activeTab == 3) {
                     headingLeft = "MISCELLANEOUS";headingRight = "DISPLAY";
                     leftLabels = miscL;rightLabels = miscR;
                     leftValues = miscLeft;rightValues = miscRight;
-                }
+                } // Miscellaneous tab
                 else if (activeTab == 4) {
                     headingLeft = "INTERFACE";headingRight = "APPEARANCE";
                     leftLabels = settingsL;rightLabels = settingsR;
                     leftValues = settingsLeft;rightValues = settingsRight;
                 }
+                // Draw the left and right columns of toggles
                 if (activeTab == 1) {
-                    // The background is an original raster asset; overlays below are native UI.
                     rect(870, 103, 210, 48, INNER, 9);
                     border(870, 103, 210, 48, BORDER, 9);
                     label(883, 120, "ESP enabled", 14, WHITE);
@@ -436,11 +463,14 @@ namespace base_ui {
                     card(481, 175, 408, 438, "PREVIEW");
                     card(899, 175, 181, 288, "EXTRA");
                     card(899, 475, 181, 138, "CHAMS");
+
+                    // Compact row with label, toggle and optional colour swatch
                     auto compactRow = [&](const char* id, float x, float y, float w, const char* name, bool& value, ImVec4* colour) {
                         ImGui::PushID(id);
                         label(x, y + 5, name, w < 180 ? 12.f : 13.f, espEnabled ? WHITE : MUTED);
                         const float tx = x + w - (colour ? 65.f : 38.f);
                         const float swatchX = x + w - 17.f;
+                        // If a colour is provided, draw the swatch and open the colour picker on click.
                         if (colour && colourSwatch("##colour", swatchX, y + 3, *colour, &value, name)) openColourPicker = true;
                         if (hit("##toggle", tx, y, 38, 28)) { value = !value;profileSaved = false; }
                         const bool hovered = ImGui::IsItemHovered();
@@ -451,13 +481,18 @@ namespace base_ui {
                         d->AddCircleFilled(p(tx + (value ? 29.f : 9.f), y + 14), 6.f * scale, value ? WHITE : IM_COL32(178, 190, 220, 255));
                         ImGui::PopID();
                         };
+
+                    // Disable all player ESP options when the master toggle is off.
                     ImGui::BeginDisabled(!espEnabled);
                     compactRow("team", 266, 220, 192, "Team check", espExtras[4], nullptr);
                     label(266, 252, "Box", 13, espEnabled ? WHITE : MUTED);
                     const char* boxModes[] = { "Off","2D","3D" };
                     int boxMode = espLeft[3] ? 2 : (espLeft[0] ? 1 : 0);
+                   
+                    // The box mode selector is a dropdown with the same style as the weapon mode selector.
                     if (hit("##boxMode", 357, 247, 76, 28)) ImGui::OpenPopup("##boxModeOptions");
                     const bool boxHovered = ImGui::IsItemHovered();
+                    
                     // Dropdowns match the dark-navy inactive toggle treatment.
                     rect(357, 250, 76, 22, boxHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
                     border(357, 250, 76, 22, IM_COL32(80, 105, 149, 190), 5);
@@ -469,6 +504,7 @@ namespace base_ui {
                     }
                     d->AddTriangleFilled(p(420, 259), p(427, 259), p(423.5f, 263), MUTED);
                     ImGui::SetNextWindowPos(p(357, 277), ImGuiCond_Appearing);
+                    // Box mode selector popup
                     if (ImGui::BeginPopup("##boxModeOptions")) {
                         for (int mode = 0;mode < 3;mode++) {
                             if (ImGui::Selectable(boxModes[mode], boxMode == mode, 0, ImVec2(65 * scale, 20 * scale))) {
@@ -477,6 +513,8 @@ namespace base_ui {
                         }
                         ImGui::EndPopup();
                     }
+
+                    // Colour swatch for the box colour, which is either the 2D or 3D box colour depending on the selected mode.
                     ImVec4& boxColour = espLeft[3] ? espPalette.box3d : espPalette.box;
                     if (colourSwatch("##boxColour", 441, 250, boxColour, espLeft[3] ? &espLeft[3] : &espLeft[0], "Box")) openColourPicker = true;
                     compactRow("name", 266, 274, 192, "Player name", espLeft[1], &espPalette.name);
@@ -486,10 +524,13 @@ namespace base_ui {
                     static const char* worldNames[] = { "Weapons","Chickens","Hostages","Other entities" };
                     for (int i = 0;i < 4;i++) { ImGui::PushID(i);compactRow("world", 266, 495 + i * 27, 192, worldNames[i], espRight[i], &espPalette.world[i]);ImGui::PopID(); }
                     compactRow("snap", 912, 220, 155, "Snap lines", espExtras[0], &espPalette.snap);
+                   
                     // Weapon display selector replaces the separate weapon toggle:
                     // Off keeps all features disabled by default; Text / Icons enable the label.
                     label(912, 251, "Weapon", 12, espEnabled ? WHITE : MUTED);
                     const char* weaponModes[] = { "Off","Text","Icons" };
+                    
+                    // The weapon mode selector is a dropdown with the same style as the box mode selector.
                     if (hit("##weaponMode", 984, 246, 61, 28)) ImGui::OpenPopup("##weaponModeOptions");
                     const bool weaponHovered = ImGui::IsItemHovered();
                     rect(984, 250, 61, 22, weaponHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
@@ -500,8 +541,12 @@ namespace base_ui {
                         d->AddText(f, fs, ImVec2(p(1012, 254).x - ts.x * .5f, p(1012, 254).y), WHITE, weaponModes[weaponLabelMode]);
                     }
                     d->AddTriangleFilled(p(1037, 259), p(1043, 259), p(1040, 263), MUTED);
+                    
+                    // Colour swatch for the weapon label colour, which is only active when the label is enabled.
                     if (colourSwatch("##weaponColour", 1050, 249, espPalette.weapon, nullptr, "Weapon label")) openColourPicker = true;
                     ImGui::SetNextWindowPos(p(984, 277), ImGuiCond_Appearing);
+                   
+                    // Weapon mode selector popup
                     if (ImGui::BeginPopup("##weaponModeOptions")) {
                         for (int mode = 0;mode < 3;++mode) if (ImGui::Selectable(weaponModes[mode], weaponLabelMode == mode, 0, ImVec2(66 * scale, 20 * scale))) {
                             weaponLabelMode = mode;espExtras[2] = mode != 0;profileSaved = false;
@@ -515,6 +560,7 @@ namespace base_ui {
                     ImGui::SliderFloat("##range", &espRange, 1, 100, "%.0f m");
                     label(912, 529, "Style", 12, WHITE);
                     const char* chamsModes[] = { "Off","Flat","Shaded","Glow" };
+                    // The chams mode selector is a dropdown with the same style as the box and weapon mode selectors.
                     if (hit("##chamsMode", 988, 524, 79, 27)) ImGui::OpenPopup("##chamsStyles");
                     const bool chamsHovered = ImGui::IsItemHovered();
                     rect(988, 527, 79, 22, chamsHovered ? IM_COL32(30, 57, 94, 255) : IM_COL32(16, 37, 72, 255), 5);
@@ -526,6 +572,7 @@ namespace base_ui {
                     }
                     d->AddTriangleFilled(p(1055, 535), p(1061, 535), p(1058, 539), MUTED);
                     ImGui::SetNextWindowPos(p(988, 552), ImGuiCond_Appearing);
+                    // Chams mode selector popup
                     if (ImGui::BeginPopup("##chamsStyles")) {
                         for (int mode = 0;mode < 4;mode++) if (ImGui::Selectable(chamsModes[mode], chamsMode == mode, 0, ImVec2(65 * scale, 20 * scale))) { chamsMode = mode;profileSaved = false; }
                         ImGui::EndPopup();
@@ -533,7 +580,10 @@ namespace base_ui {
                     compactRow("chamsVisible", 912, 554, 155, "Visible", chamsInView, &chamsVisible);
                     compactRow("chamsOccluded", 912, 582, 155, "Behind walls", chamsBehindWalls, &chamsOccluded);
                     ImGui::EndDisabled();
+                    
+                    // The preview area is a 2D grid with a character texture on top. The grid is drawn first, then the character is drawn, then the chams effect is applied if enabled.
                     auto ink = [](const ImVec4& color) {return ImGui::ColorConvertFloat4ToU32(color);};
+                    
                     // Native grid background with a transparent character texture on top.
                     GradientPill(d, p(487, 216), p(883, 599), 0, IM_COL32(6, 17, 34, 255), IM_COL32(12, 24, 47, 255));
                     d->PushClipRect(p(487, 216), p(883, 599), true);
@@ -547,6 +597,7 @@ namespace base_ui {
                     }
                     for (int i = 12;i > 0;i--) d->AddEllipseFilled(p(681, 430), ImVec2((48 + i * 5.f) * scale, (58 + i * 5.f) * scale), IM_COL32(49, 78, 163, 3));
                     d->AddEllipseFilled(p(681, 563), ImVec2(60 * scale, 8 * scale), IM_COL32(2, 7, 18, 160));
+                    
                     // Preview artwork uses transparent padding; a wider display rect keeps the figure natural.
                     const float characterLeft = 517.f, characterRight = 845.f;
                     const float characterTop = 303.f, characterBottom = 563.f;
@@ -554,6 +605,8 @@ namespace base_ui {
                     const ImTextureID mask = catalogue_images::GetESPPreviewMask();
                     const bool showChams = espEnabled && chamsMode != 0 && mask;
                     const bool wallPreview = espEnabled && chamsBehindWalls;
+                   
+                    // The chams effect is applied by drawing the mask and character textures with the selected colour and opacity. The effect varies based on the selected chams mode.
                     auto effect = [&](const ImVec4& color) {
                         if (chamsMode == 1) d->AddImage(mask, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(color));
                         else if (chamsMode == 2) d->AddImage(character, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(color));
@@ -569,6 +622,8 @@ namespace base_ui {
                             d->AddImage(mask, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(wash));
                         }
                         };
+                  
+                     // The character texture is drawn first, then the chams effect is applied on top if enabled. If the character texture is not yet loaded, a loading message is displayed instead.
                     if (character) d->AddImage(character, p(characterLeft, characterTop), p(characterRight, characterBottom));
                     else label(617, 400, "Loading character...", 14, MUTED);
                     if (showChams && chamsInView) effect(chamsVisible);
@@ -580,6 +635,8 @@ namespace base_ui {
                         label(734, 335, "WALL", 9, MUTED);
                     }
                     d->PopClipRect();
+
+                    // The ESP preview is drawn on top of the character and chams effect. It includes a box, name label, health bar, and snap line if enabled.
                     if (espEnabled) {
                         {
                             // Match the live overlay: precisely centred navy labels, thin box,
@@ -611,6 +668,8 @@ namespace base_ui {
                                 d->AddText(font, fontPixels, centredAt, textColour, txt);
                                 return tagH;
                                 };
+                           
+                                // The ESP preview box is drawn with a filled rectangle, a border, and highlighted corners. The name label, health bar, and snap line are drawn based on the enabled options.
                             if (espLeft[0] || espLeft[3]) {
                                 d->AddRectFilled(p(cx - halfWidth, top), p(cx + halfWidth, bottom), IM_COL32(5, 12, 27, 14));
                                 d->AddRect(p(cx - halfWidth - 1, top - 1), p(cx + halfWidth + 1, bottom + 1), IM_COL32(0, 0, 0, 235), 0, 0, 3.f * scale);
@@ -622,12 +681,16 @@ namespace base_ui {
                                     d->AddLine(p(x, y), p(x, y + sy * cornerLength), black, 1.8f * scale);
                                 }
                             }
+
+                            // The name label is drawn above the box, the health bar is drawn to the left of the box, and the snap line is drawn from the bottom of the box to a fixed point on the screen.
                             if (espLeft[1]) centredPreviewLabel("Enemy", top - 30.f, 11.f, ink(espPalette.name), true);
                             if (espLeft[2]) {
                                 rect(cx - halfWidth - 8.f, top - 1.f, 5.f, bottom - top + 2.f, IM_COL32(0, 0, 0, 225), 1);
                                 rect(cx - halfWidth - 7.f, top, 3.f, bottom - top, IM_COL32(32, 46, 70, 210));
                                 rect(cx - halfWidth - 7.f, top, 3.f, bottom - top, ink(espPalette.health));
                             }
+
+                            // The snap line is drawn from the bottom of the box to a fixed point on the screen, using the snap line colour from the ESP palette.
                             if (espExtras[0]) d->AddLine(p(685, 597), p(cx, bottom), ink(espPalette.snap), scale);
                             if (espLeft[3]) {
                                 const ImU32 boxColor = ink(espPalette.box3d);
@@ -637,6 +700,8 @@ namespace base_ui {
                                 d->AddLine(p(cx + halfWidth, top), p(cx + halfWidth + 8, top - 8), boxColor);
                                 d->AddLine(p(cx - halfWidth, bottom), p(cx - halfWidth + 8, bottom - 8), boxColor);
                             }
+                           
+                            //  The skeleton is drawn as a circle for the head, a line for the spine, and lines for the arms and legs. The skeleton colour is taken from the ESP palette.
                             if (espExtras[1]) {
                                 const ImU32 skeletonColor = ink(espPalette.skeleton);
                                 const float bodyHeight = bottom - top;
@@ -646,6 +711,7 @@ namespace base_ui {
                                 d->AddLine(p(cx, top + bodyHeight * .57f), p(cx + 25, bottom - 3), skeletonColor);
                                 d->AddLine(p(cx - 30, top + bodyHeight * .3f), p(cx + 30, top + bodyHeight * .3f), skeletonColor);
                             }
+
                             // Single expanding dark tag: Weapon | Distance, or the one enabled item.
                             const bool weaponOn = espExtras[2] && weaponLabelMode != 0;
                             const bool distanceOn = espExtras[3];
@@ -663,11 +729,15 @@ namespace base_ui {
                                 rect(left, tagY, tagW, 23.f, navy, 4);
                                 border(left, tagY, tagW, 23.f, tagBorder, 4);
                                 float nextX = left + 9.f;
+                               
+                                // Draw the weapon and distance labels with a shadow effect for better visibility. The inlineText lambda function handles the text rendering with a shadow.
                                 auto inlineText = [&](const char* txt, float x, ImU32 colour) {
                                     const ImVec2 at = p(x, tagY + 5.f);
                                     d->AddText(f, fs, ImVec2(at.x + scale, at.y + scale), black, txt);
                                     d->AddText(f, fs, at, colour, txt);
                                     };
+                                
+                                    //  The weapon label can be either text or an icon, depending on the selected mode. The distance label is always text. The labels are drawn in a single row with a separator if both are enabled.
                                 if (weaponOn) {
                                     if (weaponLabelMode == 1) inlineText(weaponText, nextX, ink(espPalette.weapon));
                                     else {
@@ -682,6 +752,8 @@ namespace base_ui {
                                     }
                                     nextX += weaponW;
                                 }
+                                
+                                //  The separator is drawn as a vertical line between the weapon and distance labels if both are enabled. The distance label is drawn to the right of the separator.
                                 if (weaponOn && distanceOn) {
                                     inlineText("|", nextX + 4.f, IM_COL32(114, 142, 188, 255));
                                     nextX += separatorW;
@@ -689,6 +761,8 @@ namespace base_ui {
                                 if (distanceOn) inlineText(distanceText, nextX, ink(espPalette.distance));
                             }
                         }
+                        
+                        //  The world ESP preview is drawn as a series of boxes with labels for weapons, chickens, hostages, and other entities. The boxes are drawn with a border and filled with the corresponding colour from the ESP palette. The labels are drawn above the boxes with a shadow effect for better visibility.
                         if (espRight[0] && espExtras[2]) { rect(501, 557, 91, 27, IM_COL32(4, 15, 30, 210), 4);border(501, 557, 91, 27, ink(espPalette.world[0]), 4);label(510, 564, "AK-47  â€¢  12 m", 11, ink(espPalette.weapon)); }
                         for (int item = 1;item < 4;item++) if (espRight[item]) {
                             const char* labels[] = { "","Chicken","Hostage","Entity" };
@@ -696,6 +770,8 @@ namespace base_ui {
                             border(501, yy, 83, 23, ink(espPalette.world[item]), 3);
                             label(508, yy + 5, labels[item], 10, ink(espPalette.world[item]));
                         }
+
+                        // The extra ESP preview is drawn as a series of labels for team filter, trajectory, kit, bomb, and spectators. The labels are drawn with a shadow effect for better visibility. The trajectory is drawn as a cubic Bezier curve with the corresponding colour from the ESP palette.
                         if (espExtras[4]) label(766, 228, "TEAM FILTER", 10, ink(espPalette.team));
                         if (espDetails[1]) {
                             d->AddBezierCubic(p(780, 557), p(800, 472), p(836, 472), p(859, 557), ink(espPalette.details[1]), 1.5f * scale);
@@ -727,6 +803,7 @@ namespace base_ui {
             }
 
             ImGui::PopFont();
+            
             // Clean footer: profile controls removed (skin presets remain in sidecar).
             if (openColourPicker) {
                 ImGui::OpenPopup("##LiveColourPicker");
@@ -734,6 +811,7 @@ namespace base_ui {
             }
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12 * scale, 12 * scale));
             ImGui::PushFont(ImGui::GetFont(), 13.f * scale);
+            // Live colour picker popup: updates the preview in real time as the user adjusts the colour sliders. The editedColour pointer is set to the selected colour, and the editedColourEnabled pointer is set to true if the colour is enabled.
             if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                 if (editedColour) {
                     ImGui::TextUnformatted(editedColourTitle.c_str());
@@ -754,4 +832,4 @@ namespace base_ui {
         ImGui::PopStyleVar();
     }
 
-} // namespace base_ui
+}

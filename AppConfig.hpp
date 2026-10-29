@@ -2,8 +2,9 @@
 #include "imgui.h"
 #include <string>
 #include <filesystem>
+
 struct AppConfig
-{
+{   // General settings
     int tab = 2;
     bool searchOpen = false;
     bool focusSearch = false;
@@ -59,7 +60,11 @@ struct AppConfig
 
 
 AppConfig& Config();
+
 bool LoadConfig();
+
 bool SaveConfig();
+
 std::filesystem::path ConfigDirectory();
+
 const std::string& ConfigStatus();
