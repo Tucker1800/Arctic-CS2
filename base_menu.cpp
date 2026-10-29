@@ -3,11 +3,14 @@
 #include "skin_changer.h"
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
+#include "EspVisualStyle.hpp"
 #include <algorithm>
 #include <fstream>
 #include <string>
 #include <cstdlib>
 #include <cstdio>
+#include <sstream>
+#include <vector>
 
 namespace {
     // Five pages in the same order as the sidebar and icon switch.
@@ -62,6 +65,115 @@ namespace {
     bool miscRight[4] = { false, false, false, false };
     bool settingsLeft[4] = { false, false, false, false };
     bool settingsRight[4] = { false, false, false, false };
+
+
+    struct MenuSearchResult {
+        int tab;
+        std::string section, label, keywords;
+        int weapon = -1, skin = -1;
+    };
+    struct MenuSearchResponse {
+        std::vector<MenuSearchResult> results;
+        int total = 0;
+    };
+    char menuSearchQuery[96]{};
+    std::string searchRevealLabel;
+    int searchRevealTab = -1;
+    bool searchNeedsScroll = false;
+    double searchHighlightUntil = 0;
+
+    MenuSearchResponse SearchEntireMenu(const std::string& query) {
+        static const MenuSearchResult settings[] = {
+            {0,"Targeting","Enable Aimbot","master aim"},{0,"Targeting","Aim Key","bind hotkey mouse keyboard"},
+            {0,"Targeting","Aim Mode","hold toggle"},{0,"Targeting","Target Bone","head neck chest stomach pelvis"},
+            {0,"Targeting","Smoothness","smooth aim slider"},{0,"Targeting","FOV","field of view"},
+            {0,"Targeting","Reaction Delay","reaction time milliseconds"},
+            {0,"Filters & Tweaks","Target Players",""},{0,"Filters & Tweaks","Target Enemies Only",""},
+            {0,"Filters & Tweaks","Target Team","teammates"},{0,"Filters & Tweaks","Visibility Check","visible"},
+            {0,"Filters & Tweaks","Smoke Check",""},{0,"Filters & Tweaks","Flash Check","flashbanged"},
+            {0,"Filters & Tweaks","Recoil Control",""},{0,"Filters & Tweaks","Silent Aim",""},{0,"Filters & Tweaks","Auto Stop",""},
+            {1,"Players & world","ESP enabled","master overlay"},{1,"Players & world","Team check","team filter"},
+            {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Player name","names"},
+            {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
+            {1,"Players & world","Distance label","range metres"},
+            {1,"World","Weapons","dropped weapons"},{1,"World","Chickens",""},{1,"World","Hostages",""},
+            {1,"World","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
+            {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
+            {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
+            {1,"Extra","Radar (2D)","radar"},{1,"Extra","Grenade prediction","trajectory"},
+            {1,"Extra","Defuse kit",""},{1,"Extra","Dropped bomb","c4"},
+            {1,"Extra","Spectator list","spectators"},{1,"Extra","Max distance","range metres slider"},
+            {2,"Finish settings","Condition","factory new minimal wear field tested well worn battle scarred"},
+            {2,"Finish settings","Float / Wear","float wear slider"},{2,"Finish settings","Pattern Seed","seed pattern slider"},
+            {2,"Finish settings","StatTrak preview","stat trak kills counter"},{2,"Finish settings","Name Tag","name"},
+            {2,"Presets","Save preset","profile config"},{2,"Presets","Load preset","profile config"},
+            {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
+            {2,"Catalogue","Other",""},
+            {3,"General","Show status",""},{3,"General","Display counters",""},{3,"General","Screen indicators",""},
+            {3,"General","Debug labels",""},{3,"Visuals","Compact overlay",""},{3,"Visuals","Highlight items",""},
+            {3,"Visuals","Show notifications",""},{3,"Visuals","Extra markers",""},
+            {4,"Interface","Enable animations",""},{4,"Interface","Compact mode",""},{4,"Interface","Debug layout",""},
+            {4,"Interface","Extra borders",""},{4,"Appearance & session","Blue accents","colours colors theme"},
+            {4,"Appearance & session","Preview grid",""},{4,"Appearance & session","Show status",""},
+            {4,"Appearance & session","Extra markers",""},{4,"Session","Unload","close exit quit"}
+        };
+        std::string lowered=query;
+        std::transform(lowered.begin(),lowered.end(),lowered.begin(),[](unsigned char c){return char(std::tolower(c));});
+        std::vector<std::string> tokens;
+        std::istringstream words(lowered);std::string token;
+        while(words>>token)tokens.push_back(token);
+        MenuSearchResponse response;
+        if(tokens.empty())return response;
+        auto add=[&](const MenuSearchResult& result) {
+            std::string text=std::string(tabs[result.tab])+" "+result.section+" "+result.label+" "+result.keywords;
+            std::transform(text.begin(),text.end(),text.begin(),[](unsigned char c){return char(std::tolower(c));});
+            for(const auto& word:tokens)if(text.find(word)==std::string::npos)return;
+            ++response.total;
+            if(response.results.size()<100)response.results.push_back(result);
+        };
+        for(const auto& setting:settings)add(setting);
+        const auto& catalogue=cs2_catalogue::Get();
+        for(int i=0;i<int(catalogue.weapons.size());++i) {
+            const auto& weapon=catalogue.weapons[i];
+            add({2,"Weapons",weapon.name,weapon.category,i,-1});
+        }
+        for(int i=0;i<int(catalogue.skins.size());++i) {
+            const auto& skin=catalogue.skins[i];
+            add({2,"Finishes",skin.name,skin.phase+" "+skin.collections,-1,i});
+        }
+        return response;
+    }
+
+    void NavigateSearchResult(const MenuSearchResult& result) {
+        activeTab=result.tab;menuSearchQuery[0]=0;capturingAimKey=false;
+        searchRevealTab=result.tab;searchRevealLabel=result.label;
+        searchNeedsScroll=true;searchHighlightUntil=ImGui::GetTime()+3.0;
+        if(result.tab!=2)return;
+        auto& state=skin_changer::Get();
+        auto& catalogue=cs2_catalogue::Get();
+        state.weaponSearch[0]=state.skinSearch[0]=0;
+        state.categoryFilter.clear();state.rarityFilter.clear();
+        int weaponIndex=result.weapon;
+        if(result.skin>=0) {
+            const auto& skin=catalogue.skins[result.skin];
+            for(int i=0;i<int(catalogue.weapons.size());++i)
+                if(catalogue.weapons[i].id==skin.weaponId){weaponIndex=i;break;}
+        }
+        if(weaponIndex>=0) {
+            const auto& weapon=catalogue.weapons[weaponIndex];
+            state.group=skin_changer::GroupFor(weapon);state.weaponId=weapon.id;
+            state.scrollWeapon=true;
+            if(result.skin>=0) {
+                const auto& skin=catalogue.skins[result.skin];
+                auto& chosen=state.perWeapon[weapon.id];
+                chosen.skinId=skin.id;chosen.wear=skin.hasWearRange?skin.minFloat:.07f;
+                chosen.seed=321;chosen.statTrak=false;state.scrollSkin=true;profileSaved=false;
+            }
+        } else if(result.section=="Catalogue") {
+            const char* groups[]={"Weapons","Knives","Gloves","Other"};
+            for(int i=0;i<4;++i)if(result.label==groups[i]){state.group=i;state.weaponId.clear();break;}
+        }
+    }
 
     // Color palette for ESP and Chams.
     struct EspPalette {
@@ -150,221 +262,117 @@ namespace {
     }
 
     void DrawEspPreview(ImVec2 at, ImVec2 available) {
-        ImDrawList* d = ImGui::GetWindowDrawList();
-        const float scale = std::max(.1f, std::min(available.x / 396.f, available.y / 383.f));
-        const ImVec2 offset(at.x + (available.x - 396.f * scale) * .5f,
-            at.y + (available.y - 383.f * scale) * .5f);
-        auto p = [&](float x, float y) { return ImVec2(offset.x + (x - 487.f) * scale, offset.y + (y - 216.f) * scale); };
-        auto rect = [&](float x, float y, float w, float h, ImU32 colour, float radius = 0.f) {
-            d->AddRectFilled(p(x,y), p(x+w,y+h), colour, radius * scale);
-        };
-        auto border = [&](float x, float y, float w, float h, ImU32 colour, float radius = 0.f) {
-            d->AddRect(p(x,y), p(x+w,y+h), colour, radius * scale);
-        };
-        auto label = [&](float x, float y, const char* text, float size, ImU32 colour) {
-            d->AddText(ImGui::GetFont(), size * scale, p(x,y), colour, text);
-        };
-auto ink = [](const ImVec4& color) {return ImGui::ColorConvertFloat4ToU32(color);};
-
-// Native grid background with a transparent character texture on top.
-GradientPill(d, p(487, 216), p(883, 599), 0, IM_COL32(6, 17, 34, 255), IM_COL32(12, 24, 47, 255));
-d->PushClipRect(p(487, 216), p(883, 599), true);
-for (int i = 0;i <= 17;i++) {
-    const float xx = 487 + i * 24.f;
-    d->AddLine(p(xx, 216), p(xx, 599), i % 4 == 0 ? IM_COL32(72, 105, 163, 43) : IM_COL32(62, 89, 139, 25), scale);
-}
-for (int i = 0;i <= 13;i++) {
-    const float yy = 216 + i * 30.f;
-    d->AddLine(p(487, yy), p(883, yy), i % 4 == 0 ? IM_COL32(72, 105, 163, 43) : IM_COL32(62, 89, 139, 25), scale);
-}
-for (int i = 12;i > 0;i--) d->AddEllipseFilled(p(681, 430), ImVec2((48 + i * 5.f) * scale, (58 + i * 5.f) * scale), IM_COL32(49, 78, 163, 3));
-d->AddEllipseFilled(p(681, 563), ImVec2(60 * scale, 8 * scale), IM_COL32(2, 7, 18, 160));
-
-// Preview artwork uses transparent padding; a wider display rect keeps the figure natural.
-const float characterLeft = 517.f, characterRight = 845.f;
-const float characterTop = 303.f, characterBottom = 563.f;
-ImTextureID character = catalogue_images::GetESPPreview();
-const ImTextureID mask = catalogue_images::GetESPPreviewMask();
-const bool showChams = espEnabled && chamsMode != 0 && mask;
-const bool wallPreview = espEnabled && chamsBehindWalls;
-
-// The chams effect is applied by drawing the mask and character textures with the selected colour and opacity. The effect varies based on the selected chams mode.
-auto effect = [&](const ImVec4& color) {
-    if (chamsMode == 1) d->AddImage(mask, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(color));
-    else if (chamsMode == 2) d->AddImage(character, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(color));
-    else {
-        for (int ring = 5;ring >= 1;ring--) for (int direction = 0;direction < 8;direction++) {
-            const float angle = direction * 3.14159265f / 4.f;
-            const float dx = std::cos(angle) * ring, dy = std::sin(angle) * ring;
-            ImVec4 halo = color;halo.w *= .04f;
-            d->AddImage(mask, p(characterLeft + dx, characterTop + dy), p(characterRight + dx, characterBottom + dy), ImVec2(0, 0), ImVec2(1, 1), ink(halo));
-        }
-        d->AddImage(character, p(characterLeft, characterTop), p(characterRight, characterBottom));
-        ImVec4 wash = color;wash.w *= .22f;
-        d->AddImage(mask, p(characterLeft, characterTop), p(characterRight, characterBottom), ImVec2(0, 0), ImVec2(1, 1), ink(wash));
-    }
-    };
-
- // The character texture is drawn first, then the chams effect is applied on top if enabled. If the character texture is not yet loaded, a loading message is displayed instead.
-if (character) d->AddImage(character, p(characterLeft, characterTop), p(characterRight, characterBottom));
-else label(617, 400, "Loading character...", 14, MUTED);
-if (showChams && chamsInView) effect(chamsVisible);
-if (wallPreview) {
-    rect(681, 327, 80, 237, IM_COL32(21, 34, 55, 255), 3);
-    border(681, 327, 80, 237, IM_COL32(67, 89, 126, 210), 3);
-    for (int y = 349;y < 560;y += 28) d->AddLine(p(683, y), p(759, y), IM_COL32(53, 73, 106, 100), scale);
-    if (showChams) { d->PushClipRect(p(681, 327), p(761, 564), true);effect(chamsOccluded);d->PopClipRect(); }
-    label(734, 335, "WALL", 9, MUTED);
-}
-d->PopClipRect();
-
-// The ESP preview is drawn on top of the character and chams effect. It includes a box, name label, health bar, and snap line if enabled.
-if (espEnabled) {
-    {
-        // Match the live overlay: precisely centred navy labels, thin box,
-        // highlighted corners, and a slim outlined health bar.
-        const float cx = 681.f;
-        const float top = 305.f, bottom = 563.f;
-        const float halfWidth = 52.f;
-        const float cornerLength = 12.f;
-        const ImU32 c = ink(espLeft[3] ? espPalette.box3d : espPalette.box);
-        const ImU32 navy = IM_COL32(6, 16, 37, 226);
-        const ImU32 tagBorder = IM_COL32(66, 101, 194, 200);
-        const ImU32 black = IM_COL32(0, 0, 0, 255);
-
-        // These labels have constant font sizes; only their *positions*
-        // use the preview scale, never the size of the character.
-        auto centredPreviewLabel = [&](const char* txt, float y, float fontSize, ImU32 textColour, bool tag) {
-            ImFont* font = ImGui::GetFont();
-            const float fontPixels = fontSize * scale;
-            const ImVec2 textSize = font->CalcTextSizeA(fontPixels, 10000.f, 0.f, txt);
-            const float tagW = textSize.x / scale + 16.f;
-            const float tagH = fontSize + 9.f;
-            if (tag) {
-                rect(cx - tagW * .5f, y, tagW, tagH, navy, 4);
-                border(cx - tagW * .5f, y, tagW, tagH, tagBorder, 4);
-            }
-            const ImVec2 at = p(cx - tagW * .5f + 8.f, y + (tag ? 3.f : 0.f));
-            const ImVec2 centredAt(p(cx, y).x - textSize.x * .5f, at.y);
-            d->AddText(font, fontPixels, ImVec2(centredAt.x + scale, centredAt.y + scale), black, txt);
-            d->AddText(font, fontPixels, centredAt, textColour, txt);
-            return tagH;
-            };
-
-            // The ESP preview box is drawn with a filled rectangle, a border, and highlighted corners. The name label, health bar, and snap line are drawn based on the enabled options.
-        if (espLeft[0] || espLeft[3]) {
-            d->AddRectFilled(p(cx - halfWidth, top), p(cx + halfWidth, bottom), IM_COL32(5, 12, 27, 14));
-            d->AddRect(p(cx - halfWidth - 1, top - 1), p(cx + halfWidth + 1, bottom + 1), IM_COL32(0, 0, 0, 235), 0, 0, 3.f * scale);
-            d->AddRect(p(cx - halfWidth, top), p(cx + halfWidth, bottom), c, 0, 0, 1.2f * scale);
-            for (int ix = 0;ix < 2;++ix) for (int iy = 0;iy < 2;++iy) {
-                const float x = cx + (ix ? halfWidth : -halfWidth), y = iy ? bottom : top;
-                const float sx = ix ? -1.f : 1.f, sy = iy ? -1.f : 1.f;
-                d->AddLine(p(x, y), p(x + sx * cornerLength, y), black, 1.8f * scale);
-                d->AddLine(p(x, y), p(x, y + sy * cornerLength), black, 1.8f * scale);
-            }
-        }
-
-        // The name label is drawn above the box, the health bar is drawn to the left of the box, and the snap line is drawn from the bottom of the box to a fixed point on the screen.
-        if (espLeft[1]) centredPreviewLabel("Enemy", top - 30.f, 11.f, ink(espPalette.name), true);
-        if (espLeft[2]) {
-            rect(cx - halfWidth - 8.f, top - 1.f, 5.f, bottom - top + 2.f, IM_COL32(0, 0, 0, 225), 1);
-            rect(cx - halfWidth - 7.f, top, 3.f, bottom - top, IM_COL32(32, 46, 70, 210));
-            rect(cx - halfWidth - 7.f, top, 3.f, bottom - top, ink(espPalette.health));
-        }
-
-        // The snap line is drawn from the bottom of the box to a fixed point on the screen, using the snap line colour from the ESP palette.
-        if (espExtras[0]) d->AddLine(p(685, 597), p(cx, bottom), ink(espPalette.snap), scale);
-        if (espLeft[3]) {
-            const ImU32 boxColor = ink(espPalette.box3d);
-            d->AddRect(p(cx - halfWidth + 8, top - 8), p(cx + halfWidth + 8, bottom - 8), boxColor);
-            d->AddLine(p(cx - halfWidth, top), p(cx - halfWidth + 8, top - 8), boxColor);
-            d->AddLine(p(cx + halfWidth, bottom), p(cx + halfWidth + 8, bottom - 8), boxColor);
-            d->AddLine(p(cx + halfWidth, top), p(cx + halfWidth + 8, top - 8), boxColor);
-            d->AddLine(p(cx - halfWidth, bottom), p(cx - halfWidth + 8, bottom - 8), boxColor);
-        }
-
-        //  The skeleton is drawn as a circle for the head, a line for the spine, and lines for the arms and legs. The skeleton colour is taken from the ESP palette.
-        if (espExtras[1]) {
-            const ImU32 skeletonColor = ink(espPalette.skeleton);
-            const float bodyHeight = bottom - top;
-            d->AddCircle(p(cx, top + bodyHeight * .08f), 9 * scale, skeletonColor);
-            d->AddLine(p(cx, top + bodyHeight * .15f), p(cx, top + bodyHeight * .57f), skeletonColor);
-            d->AddLine(p(cx, top + bodyHeight * .57f), p(cx - 25, bottom - 3), skeletonColor);
-            d->AddLine(p(cx, top + bodyHeight * .57f), p(cx + 25, bottom - 3), skeletonColor);
-            d->AddLine(p(cx - 30, top + bodyHeight * .3f), p(cx + 30, top + bodyHeight * .3f), skeletonColor);
-        }
-
-        // Single expanding dark tag: Weapon | Distance, or the one enabled item.
-        const bool weaponOn = espExtras[2] && weaponLabelMode != 0;
-        const bool distanceOn = espExtras[3];
-        if (weaponOn || distanceOn) {
-            ImFont* f = ImGui::GetFont();
-            const float fs = 11.f * scale;
-            const char* weaponText = "AK-47";
-            const char* distanceText = "12 m";
-            ImFont* iconFont = csgo_icons::font;
-            const char iconText[] = { 'A', '\0' }; // Bundled font: AK-47.
-            const float iconSize = 18.f * scale;
-            const bool useWeaponIcon = weaponLabelMode == 2 && iconFont && iconFont->IsGlyphInFont(iconText[0]);
-            const float weaponW = weaponOn ? (useWeaponIcon
-                ? iconFont->CalcTextSizeA(iconSize, 10000.f, 0.f, iconText).x / scale
-                : f->CalcTextSizeA(fs, 10000.f, 0.f, weaponText).x / scale) : 0.f;
-            const float distanceW = distanceOn ? f->CalcTextSizeA(fs, 10000.f, 0.f, distanceText).x / scale : 0.f;
-            const float separatorW = weaponOn && distanceOn ? 13.f : 0.f;
-            const float tagW = weaponW + distanceW + separatorW + 18.f;
-            const float tagY = bottom + 6.f;
-            const float left = cx - tagW * .5f;
-            rect(left, tagY, tagW, 23.f, navy, 4);
-            border(left, tagY, tagW, 23.f, tagBorder, 4);
-            float nextX = left + 9.f;
-
-            // Draw the weapon and distance labels with a shadow effect for better visibility. The inlineText lambda function handles the text rendering with a shadow.
-            auto inlineText = [&](const char* txt, float x, ImU32 colour) {
-                const ImVec2 at = p(x, tagY + 5.f);
-                d->AddText(f, fs, ImVec2(at.x + scale, at.y + scale), black, txt);
-                d->AddText(f, fs, at, colour, txt);
-                };
-
-                //  The weapon label can be either text or an icon, depending on the selected mode. The distance label is always text. The labels are drawn in a single row with a separator if both are enabled.
-            if (weaponOn) {
-                if (useWeaponIcon) {
-                    const ImVec2 at = p(nextX, tagY + (23.f - iconSize / scale) * .5f);
-                    d->AddText(iconFont, iconSize, ImVec2(at.x + scale, at.y + scale), black, iconText);
-                    d->AddText(iconFont, iconSize, at, ink(espPalette.weapon), iconText);
+        ImDrawList* draw=ImGui::GetWindowDrawList();
+        const float uiScale=ImGui::GetFontSize()/13.f;
+        const ImVec2 end(at.x+available.x,at.y+available.y);
+        draw->PushClipRect(at,end,true);
+        GradientPill(draw,at,end,0,IM_COL32(6,17,34,255),IM_COL32(12,24,47,255));
+        const float grid=24.f*uiScale;
+        for(float x=at.x;x<end.x;x+=grid)draw->AddLine(ImVec2(x,at.y),ImVec2(x,end.y),IM_COL32(63,91,138,36));
+        for(float y=at.y;y<end.y;y+=grid)draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(63,91,138,36));
+        // Render a cropped view of the supplied canvas without changing the image file.
+        constexpr float cropX=150,cropY=35,cropW=1550,cropH=850;
+        const float fit=std::min(available.x/cropW,available.y/cropH);
+        const ImVec2 start(at.x+(available.x-cropW*fit)*.5f,at.y+(available.y-cropH*fit)*.5f);
+        const ImVec2 finish(start.x+cropW*fit,start.y+cropH*fit);
+        auto point=[&](float x,float y){return ImVec2(start.x+(x-cropX)*fit,start.y+(y-cropY)*fit);};
+        const ImVec2 uv0(cropX/1774.f,cropY/887.f),uv1((cropX+cropW)/1774.f,(cropY+cropH)/887.f);
+        const ImTextureID scene=catalogue_images::GetESPPreview();
+        const ImTextureID mask=catalogue_images::GetESPPreviewMask();
+        if(scene)draw->AddImage(scene,start,finish,uv0,uv1);
+        if(!espEnabled){draw->PopClipRect();return;}
+        const ImVec2 a=point(754,163),b=point(1025,754);
+        const float cx=(a.x+b.x)*.5f,height=b.y-a.y;
+        auto ink=[](const ImVec4& c){return ImGui::ColorConvertFloat4ToU32(c);};
+        if(chamsMode && mask) {
+            draw->PushClipRect(ImVec2(a.x-8*uiScale,a.y-8*uiScale),ImVec2(b.x+8*uiScale,b.y+8*uiScale),true);
+            if(chamsInView) {
+                if(chamsMode==3)for(int ring=5;ring>0;--ring)for(int direction=0;direction<8;++direction) {
+                    const float angle=direction*3.14159265f/4;
+                    const ImVec2 shift(std::cos(angle)*ring*uiScale,std::sin(angle)*ring*uiScale);
+                    ImVec4 glow=chamsVisible;glow.w*=.04f;
+                    draw->AddImage(mask,ImVec2(start.x+shift.x,start.y+shift.y),ImVec2(finish.x+shift.x,finish.y+shift.y),uv0,uv1,ink(glow));
                 }
-                else inlineText(weaponText, nextX, ink(espPalette.weapon));
-                nextX += weaponW;
+                ImVec4 wash=chamsVisible;if(chamsMode==3)wash.w*=.22f;
+                draw->AddImage(chamsMode==2?scene:mask,start,finish,uv0,uv1,ink(wash));
             }
-
-            //  The separator is drawn as a vertical line between the weapon and distance labels if both are enabled. The distance label is drawn to the right of the separator.
-            if (weaponOn && distanceOn) {
-                inlineText("|", nextX + 4.f, IM_COL32(114, 142, 188, 255));
-                nextX += separatorW;
+            if(chamsBehindWalls) {
+                const ImVec2 wallMin(cx,a.y+height*.28f),wallMax(b.x+6*uiScale,b.y);
+                draw->AddRectFilled(wallMin,wallMax,IM_COL32(21,34,55,255),3*uiScale);
+                draw->AddRect(wallMin,wallMax,IM_COL32(67,89,126,210),3*uiScale);
+                draw->PushClipRect(wallMin,wallMax,true);
+                draw->AddImage(chamsMode==2?scene:mask,start,finish,uv0,uv1,ink(chamsOccluded));
+                draw->PopClipRect();
             }
-            if (distanceOn) inlineText(distanceText, nextX, ink(espPalette.distance));
+            draw->PopClipRect();
         }
-    }
-
-    //  The world ESP preview is drawn as a series of boxes with labels for weapons, chickens, hostages, and other entities. The boxes are drawn with a border and filled with the corresponding colour from the ESP palette. The labels are drawn above the boxes with a shadow effect for better visibility.
-    if (espRight[0] && espExtras[2]) { rect(501, 557, 91, 27, IM_COL32(4, 15, 30, 210), 4);border(501, 557, 91, 27, ink(espPalette.world[0]), 4);label(510, 564, "AK-47  â€¢  12 m", 11, ink(espPalette.weapon)); }
-    for (int item = 1;item < 4;item++) if (espRight[item]) {
-        const char* labels[] = { "","Chicken","Hostage","Entity" };
-        const float yy = 465.f + (item - 1) * 28.f;
-        border(501, yy, 83, 23, ink(espPalette.world[item]), 3);
-        label(508, yy + 5, labels[item], 10, ink(espPalette.world[item]));
-    }
-
-    // The extra ESP preview is drawn as a series of labels for team filter, trajectory, kit, bomb, and spectators. The labels are drawn with a shadow effect for better visibility. The trajectory is drawn as a cubic Bezier curve with the corresponding colour from the ESP palette.
-    if (espExtras[4]) label(766, 228, "TEAM FILTER", 10, ink(espPalette.team));
-    if (espDetails[1]) {
-        d->AddBezierCubic(p(780, 557), p(800, 472), p(836, 472), p(859, 557), ink(espPalette.details[1]), 1.5f * scale);
-        label(789, 561, "TRAJECTORY", 9, ink(espPalette.details[1]));
-    }
-    if (espDetails[2]) { border(840, 508, 18, 18, ink(espPalette.details[2]), 3);label(797, 513, "KIT", 9, ink(espPalette.details[2])); }
-    if (espDetails[3]) { rect(840, 539, 18, 12, ink(espPalette.details[3]), 2);label(797, 539, "BOMB", 9, ink(espPalette.details[3])); }
-    if (espDetails[4]) label(766, 250, "SPECTATORS  2", 10, ink(espPalette.details[4]));
-    if (espDetails[0]) { d->AddCircleFilled(p(552, 260), 32 * scale, IM_COL32(6, 17, 33, 210));d->AddCircle(p(552, 260), 32 * scale, IM_COL32(92, 160, 240, 255));d->AddLine(p(523, 260), p(581, 260), LINE);d->AddLine(p(552, 231), p(552, 289), LINE);for (int i = 0;i < 3;i++) d->AddCircleFilled(p(540 + i * 10, 250 + i * 7), 2.5f * scale, ink(espPalette.details[0])); }
-}
+        ImFont* font=ImGui::GetFont();const float size=12.f*uiScale;
+        auto measure=[&](const char* text){return font->CalcTextSizeA(size,FLT_MAX,0,text).x;};
+        if(espRange>=12.f) {
+            if(espLeft[0])esp_style::Box2D(draw,a,b,ink(espPalette.box),uiScale);
+            if(espLeft[3]) {
+                const ImVec2 shift(7*uiScale,-7*uiScale);
+                const ImU32 colour=ink(espPalette.box3d);
+                draw->AddRect(a,b,colour);draw->AddRect(ImVec2(a.x+shift.x,a.y+shift.y),ImVec2(b.x+shift.x,b.y+shift.y),colour);
+                for(ImVec2 corner:{a,ImVec2(a.x,b.y),ImVec2(b.x,a.y),b})draw->AddLine(corner,ImVec2(corner.x+shift.x,corner.y+shift.y),colour);
+            }
+            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y,ink(espPalette.name),uiScale);
+            if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),uiScale);
+            if(espExtras[0])draw->AddLine(ImVec2((at.x+end.x)*.5f,end.y),ImVec2(cx,b.y),ink(espPalette.snap),uiScale);
+            if(espExtras[1]) {
+                const ImU32 colour=ink(espPalette.skeleton);
+                auto bone=[&](float x1,float y1,float x2,float y2){draw->AddLine(ImVec2(cx+x1*(b.x-a.x),a.y+y1*height),ImVec2(cx+x2*(b.x-a.x),a.y+y2*height),colour,uiScale);};
+                draw->AddCircle(ImVec2(cx,a.y+.085f*height),.035f*height,colour);
+                bone(0,.13f,0,.58f);bone(0,.58f,-.30f,.96f);bone(0,.58f,.32f,.96f);
+                bone(-.32f,.30f,.32f,.30f);bone(0,.13f,0,.30f);
+            }
+            const bool weapon=espExtras[2] && weaponLabelMode!=0,distance=espExtras[3],kit=espDetails[2];
+            if(weapon || distance || kit) {
+                const char glyph[]={csgo_icons::Glyph("ak47"),0};
+                const bool icon=weaponLabelMode==2 && csgo_icons::font && csgo_icons::font->IsGlyphInFont(glyph[0]);
+                const float iconSize=18*uiScale;
+                const float weaponW=weapon?(icon?csgo_icons::font->CalcTextSizeA(iconSize,FLT_MAX,0,glyph).x:measure("AK-47")):0;
+                const float distanceW=distance?measure("12 m"):0,kitW=kit?measure("KIT"):0;
+                const int count=int(weapon)+int(distance)+int(kit);
+                const float width=weaponW+distanceW+kitW+(count-1)*15*uiScale+18*uiScale,h=size+9*uiScale;
+                const ImVec2 strip(std::floor(cx-width*.5f),std::floor(b.y+5*uiScale));
+                draw->AddRectFilled(strip,ImVec2(strip.x+width,strip.y+h),IM_COL32(6,16,37,225),4*uiScale);
+                draw->AddRect(strip,ImVec2(strip.x+width,strip.y+h),IM_COL32(66,101,194,185),4*uiScale);
+                float x=strip.x+9*uiScale;bool previous=false;
+                auto separator=[&](){x+=7*uiScale;draw->AddLine(ImVec2(x,strip.y+5*uiScale),ImVec2(x,strip.y+h-5*uiScale),IM_COL32(109,140,192,180),uiScale);x+=8*uiScale;};
+                if(weapon) {
+                    if(icon) {
+                        const ImVec2 ts=csgo_icons::font->CalcTextSizeA(iconSize,FLT_MAX,0,glyph);
+                        const ImVec2 pos(x,strip.y+(h-ts.y)*.5f);
+                        draw->AddText(csgo_icons::font,iconSize,ImVec2(pos.x+uiScale,pos.y+uiScale),IM_COL32(0,0,0,255),glyph);
+                        draw->AddText(csgo_icons::font,iconSize,pos,ink(espPalette.weapon),glyph);
+                    } else esp_style::OutlinedLabel(draw,font,size,"AK-47",x+weaponW*.5f,strip.y+(h-size)*.5f,ink(espPalette.weapon),uiScale);
+                    x+=weaponW;previous=true;
+                }
+                if(distance){if(previous)separator();esp_style::OutlinedLabel(draw,font,size,"12 m",x+distanceW*.5f,strip.y+(h-size)*.5f,ink(espPalette.distance),uiScale);x+=distanceW;previous=true;}
+                if(kit){if(previous)separator();esp_style::OutlinedLabel(draw,font,size,"KIT",x+kitW*.5f,strip.y+(h-size)*.5f,ink(espPalette.details[2]),uiScale);}
+            }
+        }
+        // The same precision box style is used for live world entities.
+        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour) {
+            const ImVec2 min=point(left,top),max=point(right,bottom);
+            esp_style::Box2D(draw,min,max,colour,uiScale);
+            const ImVec2 text=ImGui::CalcTextSize(label);
+            draw->AddText(ImVec2((min.x+max.x-text.x)*.5f,max.y+3*uiScale),colour,label);
+        };
+        if(espRight[0] && espRange>=8)world("ak47",205,508,514,590,ink(espPalette.world[0]));
+        if(espRight[1] && espRange>=4)world("Chicken",1275,450,1379,557,ink(espPalette.world[1]));
+        if(espDetails[3] && espRange>=6)world("Bomb",1505,584,1658,679,ink(espPalette.details[3]));
+        if(espDetails[0]) {
+            const ImVec2 centre(at.x+30*uiScale,at.y+30*uiScale);
+            draw->AddCircleFilled(centre,23*uiScale,IM_COL32(6,17,33,210));
+            draw->AddCircle(centre,23*uiScale,ink(espPalette.details[0]));
+            draw->AddCircleFilled(ImVec2(centre.x+5*uiScale,centre.y-7*uiScale),2*uiScale,ink(espPalette.details[0]));
+        }
+        if(espDetails[1])draw->AddBezierCubic(point(1050,700),point(1140,350),point(1350,350),point(1430,680),ink(espPalette.details[1]),uiScale);
+        if(espExtras[4])esp_style::OutlinedLabel(draw,font,size,"TEAM FILTER",at.x+70*uiScale,at.y+7*uiScale,ink(espPalette.team),uiScale);
+        if(espDetails[4])esp_style::OutlinedLabel(draw,font,size,"SPECTATORS  2",end.x-65*uiScale,at.y+7*uiScale,ink(espPalette.details[4]),uiScale);
+        draw->PopClipRect();
     }
 
 }
@@ -441,10 +449,17 @@ if (espEnabled) {
                 for (int i = 0; i < 5; ++i) if (std::string(page) == pages[i]) activeTab = i;
             }
             if (std::getenv("ARCTIC_CAPTURE")) {
+                if(std::getenv("ARCTIC_ESP_SAMPLE")) {
+                    espEnabled=true;espLeft[0]=espLeft[1]=espLeft[2]=true;
+                    espRight[0]=espRight[1]=true;espDetails[3]=true;
+                    espExtras[2]=espExtras[3]=true;weaponLabelMode=2;
+                }
                 const char* effect = std::getenv("ARCTIC_CHAMS");
                 if (effect) chamsMode = std::string(effect) == "flat" ? 1 : (std::string(effect) == "off" ? 0 : (std::string(effect) == "shaded" ? 2 : 3));
                 chamsBehindWalls = std::getenv("ARCTIC_OCCLUDED") != nullptr;
             }
+            if(const char* initialSearch=std::getenv("ARCTIC_SEARCH"))
+                std::snprintf(menuSearchQuery,sizeof(menuSearchQuery),"%s",initialSearch);
             selectedInitialPage = true;
         }
 
@@ -494,15 +509,13 @@ if (espEnabled) {
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,5.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(8*scale,6*scale));
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
-            static char settingsSearch[96]{};
+            auto& settingsSearch=menuSearchQuery;
             ImGui::PushFont(ImGui::GetFont(),14.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,18.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(40*scale,11*scale));
             ImGui::SetCursorScreenPos(p(446,12));ImGui::SetNextItemWidth(390*scale);
-            if(activeTab==2) {
-                auto& skins=skin_changer::Get();
-                ImGui::InputTextWithHint("##settingsSearch","Search weapons...",skins.weaponSearch,sizeof(skins.weaponSearch));
-            } else ImGui::InputTextWithHint("##settingsSearch","Search settings...",settingsSearch,sizeof(settingsSearch));
+            const bool submitSearch=ImGui::InputTextWithHint("##settingsSearch","Search entire menu...",settingsSearch,sizeof(settingsSearch),ImGuiInputTextFlags_EnterReturnsTrue);
+            if(settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape,false))settingsSearch[0]=0;
             draw->AddCircle(p(466,28),6.f*scale,MUTED,32,1.6f*scale);
             draw->AddLine(p(470.5f,32.5f),p(475,37),MUTED,1.6f*scale);
             ImGui::PopStyleVar(2);ImGui::PopFont();
@@ -511,6 +524,16 @@ if (espEnabled) {
                 std::transform(label.begin(),label.end(),label.begin(),[](unsigned char c){return char(std::tolower(c));});
                 std::transform(query.begin(),query.end(),query.begin(),[](unsigned char c){return char(std::tolower(c));});
                 return query.empty() || label.find(query)!=std::string::npos;
+            };
+            static std::string cachedSearch;
+            static MenuSearchResponse searchResponse;
+            if(cachedSearch!=settingsSearch) {cachedSearch=settingsSearch;searchResponse=SearchEntireMenu(cachedSearch);}
+            if(submitSearch && !searchResponse.results.empty())NavigateSearchResult(searchResponse.results.front());
+            auto reveal=[&](const char* title) {
+                if(activeTab!=searchRevealTab || searchRevealLabel!=title || ImGui::GetTime()>searchHighlightUntil)return;
+                if(searchNeedsScroll) {ImGui::SetScrollHereY(.35f);searchNeedsScroll=false;}
+                const ImVec2 min=ImGui::GetItemRectMin(),max=ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x-3*scale,min.y-2*scale),ImVec2(max.x+3*scale,max.y+2*scale),IM_COL32(92,155,238,200),4*scale,0,scale);
             };
             auto icon=[&](int index,ImVec2 centre,ImU32 colour) {
                 auto q=[&](float x,float y){return ImVec2(centre.x+x*scale,centre.y+y*scale);};
@@ -547,10 +570,13 @@ if (espEnabled) {
                 if(button("##tab",10,y,48,42)) {activeTab=i;settingsSearch[0]=0;capturingAimKey=false;}
                 ImGui::PopID();
             }
-            text(94,80,tabs[activeTab],24,WHITE);
+            text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,WHITE);
             const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player and world overlay previews.",
                 "Choose finishes and adjust local presets.","Additional interface preview options.","Appearance, interface and session settings."};
-            text(94,114,descriptions[activeTab],12,MUTED);
+            if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,MUTED);
+            else if(activeTab==searchRevealTab && ImGui::GetTime()<searchHighlightUntil)
+                text(94,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
+            else text(94,114,descriptions[activeTab],12,MUTED);
             bool openColourPicker=false;
             auto beginCard=[&](const char* id,const char* title,float x,float y,float w,float h) {
                 ImGui::SetCursorScreenPos(p(x,y));
@@ -579,7 +605,7 @@ if (espEnabled) {
                 if(arctic_ui::Checkbox("##check",ImGui::GetCursorScreenPos(),&value,scale))profileSaved=false;
                 ImGui::SameLine(0,9*scale);ImGui::TextUnformatted(title);
                 if(colour)swatch("##colour",*colour,&value,title);
-                ImGui::EndGroup();ImGui::PopID();
+                ImGui::EndGroup();reveal(title);ImGui::PopID();
             };
             auto select=[&](const char* id,const char* title,const char* const* options,int count,int& value,ImVec4* colour=nullptr) {
                 if(!matches(title))return;
@@ -599,9 +625,30 @@ if (espEnabled) {
                 const ImVec2 size=ImGui::CalcTextSize(options[value]);
                 list->AddText(ImVec2(at.x+(width-size.x)*.5f,at.y+(height-size.y)*.5f),ImGui::GetColorU32(ImGuiCol_Text),options[value]);
                 if(colour)swatch("##colour",*colour,nullptr,title);
-                ImGui::PopID();
+                reveal(title);ImGui::PopID();
             };
-            if(activeTab==0) {
+            if(settingsSearch[0]) {
+                beginCard("##menuSearchResults","Entire menu",94,152,744,468);
+                if(searchResponse.results.empty())ImGui::TextDisabled("No matches. Try a feature, weapon or finish name.");
+                else {
+                    ImGui::TextDisabled("%d matches",searchResponse.total);
+                    ImGui::Spacing();
+                    for(int i=0;i<int(searchResponse.results.size());++i) {
+                        const auto& result=searchResponse.results[i];
+                        ImGui::PushID(i);
+                        const ImVec2 at=ImGui::GetCursorScreenPos();
+                        const bool selected=ImGui::Selectable("##result",false,0,ImVec2(0,44*scale));
+                        ImDrawList* list=ImGui::GetWindowDrawList();
+                        list->AddText(ImGui::GetFont(),13*scale,ImVec2(at.x+8*scale,at.y+5*scale),WHITE,result.label.c_str());
+                        const std::string path=std::string(tabs[result.tab])+" / "+result.section;
+                        list->AddText(ImGui::GetFont(),11*scale,ImVec2(at.x+8*scale,at.y+25*scale),MUTED,path.c_str());
+                        ImGui::PopID();
+                        if(selected){NavigateSearchResult(result);break;}
+                    }
+                    if(searchResponse.total>int(searchResponse.results.size()))ImGui::TextDisabled("Showing the first 100 matches. Refine your search for more.");
+                }
+                endCard();
+            } else if(activeTab==0) {
                 beginCard("##aimGeneral","Targeting",94,152,364,468);
                 check("aimEnabled","Enable Aimbot",aimSettings.enabled,nullptr,true);
                 if(!aimSettings.enabled)capturingAimKey=false;
@@ -613,6 +660,7 @@ if (espEnabled) {
                     if(ImGui::Button(keyText,ImVec2(ImGui::GetContentRegionAvail().x,0))) {
                         capturingAimKey=true;aimCaptureFrame=ImGui::GetFrameCount();
                     }
+                    reveal("Aim Key");
                 }
                 if(capturingAimKey && ImGui::GetFrameCount()>aimCaptureFrame+1) {
                     if(ImGui::IsKeyPressed(ImGuiKey_Escape,false))capturingAimKey=false;
@@ -635,6 +683,7 @@ if (espEnabled) {
                     arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
+                    reveal(title);
                 };
                 aimSlider("##smoothness","Smoothness",aimSettings.smoothness,1,10,"%.1f");
                 aimSlider("##fov","FOV",aimSettings.fov,1,180);
@@ -645,6 +694,7 @@ if (espEnabled) {
                     arctic_ui::SliderValue(delay,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,at.y),scale,WHITE);
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderInt("##reactionDelay",&aimSettings.reactionDelay,0,500,scale))profileSaved=false;
+                    reveal("Reaction Delay");
                 }
                 ImGui::EndDisabled();endCard();
                 beginCard("##aimFilters","Filters & Tweaks",474,152,364,468);
@@ -668,7 +718,7 @@ if (espEnabled) {
                 ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {
-                beginCard("##playerCard","Players & world",94,152,364,468);
+                beginCard("##playerCard","Players & world",94,152,324,468);
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("PLAYERS");check("team","Team check",espExtras[4]);
@@ -688,9 +738,9 @@ if (espEnabled) {
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
                 ImGui::EndDisabled();endCard();
-                beginCard("##previewCard","Preview",474,152,364,250);
+                beginCard("##previewCard","Preview",434,152,404,250);
                 DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
-                beginCard("##extraCard","Extra",474,418,364,202);
+                beginCard("##extraCard","Extra",434,418,404,202);
                 ImGui::BeginDisabled(!espEnabled);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
                 const char* weapons[]={"Off","Text","Icons"};
@@ -703,6 +753,7 @@ if (espEnabled) {
                     arctic_ui::SliderValue(distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat("##range",&espRange,1,100,scale))profileSaved=false;
+                    reveal("Max distance");
                 }
                 ImGui::EndDisabled();endCard();
             } else {
@@ -721,6 +772,7 @@ if (espEnabled) {
                 if(activeTab==4) {
                     section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
                     if(ImGui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
+                    reveal("Unload");
                 }
                 endCard();
             }

@@ -27,3 +27,7 @@ For a rendering check that writes a screenshot and exits:
 bash preview/mac/build.sh
 "build/mac/Arctic UI Preview.app/Contents/MacOS/ArcticPreview" --smoke-test /tmp/arctic-preview.png
 ```
+
+The header search covers all tabs, setting names, weapons and finishes. Click a
+result or press Return to open the first match. Escape clears the search.
+Searching never turns features on or executes actions such as Unload.

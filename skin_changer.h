@@ -304,7 +304,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 st.rarityFilter.clear(); st.skinSearch[0]=0;
                 Changed();
             }
-            if(chosen && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY(.3f);
+            if(chosen && (ImGui::IsWindowAppearing() || st.scrollWeapon)) {
+                ImGui::SetScrollHereY(.3f);st.scrollWeapon=false;
+            }
             if(ImGui::IsItemVisible()) {
                 ImDrawList* listDraw=ImGui::GetWindowDrawList();
                 const auto matches=db.byWeapon.find(w.id);
@@ -407,7 +409,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             ImGui::SetCursorPos(ImVec2(3.f*scale+col*(cw+gap),3.f*scale+row*(ch+gap)));
             const bool clicked=ImGui::InvisibleButton("##finish",ImVec2(cw,ch));
             const bool active=chosen && chosen->skinId==s.id;
-            if(active && ImGui::IsWindowAppearing()) ImGui::SetScrollY(row*(ch+gap));
+            if(active && (ImGui::IsWindowAppearing() || st.scrollSkin)) {
+                ImGui::SetScrollY(row*(ch+gap));st.scrollSkin=false;
+            }
             const ImVec2 a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();
             ImDrawList* cd=ImGui::GetWindowDrawList();
             AddPreviewGlow(cd,a,b,6.f*scale,scale,active,ImGui::IsItemHovered());

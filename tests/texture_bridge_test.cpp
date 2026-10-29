@@ -10,7 +10,7 @@ catalogue_images::Texture fake(const catalogue_images::TextureRequest& request,v
 int main(){
     using namespace catalogue_images;
     assert(GetESPPreview()==ImTextureID());SetAssetRoot("outputs/Arctic-UI-Base");SetTextureLoader(fake,nullptr);
-    assert(GetESPPreview()!=ImTextureID());assert(!mask && !trim && source.find("esp-character-cutout-v4.png")!=std::string::npos);
+    assert(GetESPPreview()!=ImTextureID());assert(!mask && !trim && source.find("esp-tactical-scene.png")!=std::string::npos);
     assert(calls==1);GetESPPreview();assert(calls==1);
     GetESPPreviewMask();assert(calls==2 && mask && !trim);
     const char* url="https://example.invalid/unused-mock.png";Get(url);assert(!mask && trim && source==url);

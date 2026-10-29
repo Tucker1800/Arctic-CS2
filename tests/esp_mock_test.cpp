@@ -79,8 +79,23 @@ int main(){
  put(weapon+kOwner,std::uint32_t(0xffffffffu));put(weapon+kScene,weaponNode);
  put(weaponNode+kDormant,std::uint8_t(0));put(weaponNode+kOrigin,Vec3{0,0,0});
  std::vector<unsigned char> weaponText(63,0);std::memcpy(weaponText.data(),"weapon_ak47",11);mem[weaponName]=weaponText;
+ // Valid collision bounds, rotation and safe fallback are used for world boxes.
+ uintptr_t collision=0xe0000000;put(weapon+kCollision,collision);
+ put(collision+kBoundsMin,Vec3{-24,-6,-3});put(collision+kBoundsMax,Vec3{24,6,8});
+ put(weaponNode+kRotation,Vec3{0,0,0});
+ WorldWeapon sample{weapon,weaponNode,"ak47",0};ImVec2 worldMin,worldMax;
+ assert(projectWorldBounds(sample,Vec3{0,0,0},io.DisplaySize,worldMin,worldMax));
+ const float unrotatedWidth=worldMax.x-worldMin.x;
+ put(weaponNode+kRotation,Vec3{0,90,0});
+ assert(projectWorldBounds(sample,Vec3{0,0,0},io.DisplaySize,worldMin,worldMax));
+ assert(worldMax.x-worldMin.x<unrotatedWidth);
+ put(weaponNode+kRotation,Vec3{0,0,0});
+ put(collision+kBoundsMin,Vec3{100,100,100}); // Invalid bounds fall back safely.
+ for(int kind:{0,1,3}){sample.kind=kind;assert(projectWorldBounds(sample,Vec3{0,0,0},io.DisplaySize,worldMin,worldMax));}
+ const float oldW=matrix[15];matrix[15]=-1;
+ assert(!projectWorldBounds(sample,Vec3{0,0,0},io.DisplaySize,worldMin,worldMax));matrix[15]=oldW;
  settings.droppedWeapons=true;settings.weaponWorldColour=IM_COL32(255,255,255,255);
- ImGui::NewFrame();esp_overlay::Render((HWND)1);ImGui::Render();assert(weapons.size()==1);assert(ImGui::GetDrawData()->TotalVtxCount>0);
+ ImGui::NewFrame();esp_overlay::Render((HWND)1);ImGui::Render();assert(weapons.size()==1);assert(ImGui::GetDrawData()->TotalVtxCount>40);
  put(weapon+kOwner,std::uint32_t(5));ImGui::NewFrame();esp_overlay::Render((HWND)1);ImGui::Render();assert(ImGui::GetDrawData()->TotalVtxCount==0);
  settings.droppedWeapons=false;
  std::vector<esp_overlay::ChamsTarget> targets;
@@ -102,6 +117,6 @@ int main(){
  settings.teamCheck=true;put(pawn+kTeam,std::uint8_t(2));ImGui::NewFrame();esp_overlay::Render((HWND)1);ImGui::Render();assert(players.size()==1);assert(std::strstr(esp_overlay::Diagnostics(),"On screen: 0"));assert(ImGui::GetDrawData()->TotalVtxCount==0);
  assert(esp_overlay::ChamsTargets(targets) && targets.empty());
  put(e+kBuildNumber,0);esp_overlay::Shutdown();ImGui::NewFrame();esp_overlay::Render((HWND)1);ImGui::Render();assert(!process);assert(std::strstr(esp_overlay::Status(),"unsupported"));
- ImGui::DestroyContext();std::puts("PASS: mock ESP, chams independent range, tint restoration, team filter, build mismatch");
+ ImGui::DestroyContext();std::puts("PASS: mock ESP, world boxes/rotation/fallback/near-plane, chams independent range, tint restoration, team filter, build mismatch");
 }
 

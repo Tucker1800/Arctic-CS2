@@ -1,3 +1,4 @@
+#include "EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
 #include "base_menu.h"
 #include "imgui.h"
@@ -49,6 +50,8 @@ namespace {
 
 
     constexpr uintptr_t kRenderColour = 3232;
+    // Optional collision data from the bundled schema; failed reads use type bounds.
+    constexpr uintptr_t kCollision = 832, kBoundsMin = 64, kBoundsMax = 76, kRotation = 212;
 
     struct Vec3 { float x, y, z; };
 
@@ -260,6 +263,46 @@ namespace {
         out = ImVec2((x + 1) * size.x * .5f, (1 - y) * size.y * .5f);return true;
     }
 
+    bool projectWorldBounds(const WorldWeapon& entity, const Vec3& origin, const ImVec2& size, ImVec2& min, ImVec2& max) {
+        Vec3 low{},high{};
+        switch(entity.kind) {
+        case 0: low={-24,-6,-3};high={24,6,8};break;
+        case 1: low={-8,-8,0};high={8,8,20};break;
+        case 3: low={-10,-8,0};high={10,8,8};break;
+        default:return false;
+        }
+        uintptr_t collision=0;Vec3 actualLow{},actualHigh{};
+        auto validAxis=[](float a,float b){return std::isfinite(a) && std::isfinite(b) &&
+            std::fabs(a)<=512 && std::fabs(b)<=512 && b-a>.01f && b-a<512;};
+        if(read(entity.entity+kCollision,collision) && collision && read(collision+kBoundsMin,actualLow) &&
+            read(collision+kBoundsMax,actualHigh) && validAxis(actualLow.x,actualHigh.x) &&
+            validAxis(actualLow.y,actualHigh.y) && validAxis(actualLow.z,actualHigh.z)) {
+            low=actualLow;high=actualHigh;
+        }
+        Vec3 angles{};
+        if(!read(entity.node+kRotation,angles) || !std::isfinite(angles.x) || !std::isfinite(angles.y) ||
+            !std::isfinite(angles.z) || std::fabs(angles.x)>3600 || std::fabs(angles.y)>3600 || std::fabs(angles.z)>3600)angles={};
+        constexpr float radians=3.14159265f/180.f;
+        const float cp=std::cos(angles.x*radians),sp=std::sin(angles.x*radians);
+        const float cy=std::cos(angles.y*radians),sy=std::sin(angles.y*radians);
+        const float cr=std::cos(angles.z*radians),sr=std::sin(angles.z*radians);
+        min=ImVec2(FLT_MAX,FLT_MAX);max=ImVec2(-FLT_MAX,-FLT_MAX);
+        for(int i=0;i<8;++i) {
+            const Vec3 local{(i&1)?high.x:low.x,(i&2)?high.y:low.y,(i&4)?high.z:low.z};
+            const Vec3 world{
+                origin.x+cy*cp*local.x+(cy*sp*sr-sy*cr)*local.y+(cy*sp*cr+sy*sr)*local.z,
+                origin.y+sy*cp*local.x+(sy*sp*sr+cy*cr)*local.y+(sy*sp*cr-cy*sr)*local.z,
+                origin.z-sp*local.x+cp*sr*local.y+cp*cr*local.z};
+            ImVec2 screen;
+            if(!project(world,size,screen))return false;
+            min.x=std::min(min.x,screen.x);min.y=std::min(min.y,screen.y);
+            max.x=std::max(max.x,screen.x);max.y=std::max(max.y,screen.y);
+        }
+        return std::isfinite(min.x) && std::isfinite(min.y) && std::isfinite(max.x) && std::isfinite(max.y) &&
+            max.x-min.x>1 && max.y-min.y>1 && max.x-min.x<size.x*2 && max.y-min.y<size.y*2 &&
+            max.x>=0 && max.y>=0 && min.x<=size.x && min.y<=size.y;
+    }
+
     template<class T> bool writeTint(uintptr_t address, const T& value) {
         SIZE_T count = 0;
         return tintProcess && WriteProcessMemory(tintProcess, reinterpret_cast<LPVOID>(address), &value, sizeof(value), &count) && count == sizeof(value);
@@ -438,6 +481,11 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             const ImVec2 textSize = ImGui::CalcTextSize(weapon.name.c_str());
             const ImU32 colour = weapon.kind == 1 ? settings.chickenColour : weapon.kind == 2 ? settings.hostageColour :
                 weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
+            ImVec2 boxMin,boxMax;
+            if(projectWorldBounds(weapon,pos,size,boxMin,boxMax)) {
+                esp_style::Box2D(draw,boxMin,boxMax,colour);
+                screen=ImVec2((boxMin.x+boxMax.x)*.5f,boxMax.y+3.f);
+            }
             draw->AddText(ImVec2(screen.x - textSize.x * .5f, screen.y), colour, weapon.name.c_str());
         }
 
@@ -516,22 +564,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             // 2D box draw
             const ImU32 accent = settings.boxColour;
 
-            const float corner = std::clamp(std::min(half * 0.48f, height * 0.12f), 4.f, 13.f);
-
-            if (settings.box2d) {
-                draw->AddRectFilled(a, b, IM_COL32(5, 12, 27, 13), 0.f);
-                draw->AddRect(ImVec2(a.x - 1.f, a.y - 1.f), ImVec2(b.x + 1.f, b.y + 1.f), IM_COL32(1, 5, 14, 235), 0.f, 0, 3.f);
-                draw->AddRect(a, b, accent, 0.f, 0, 1.15f);
-
-
-                // Four short precision corners, rather than thick full-length borders.
-                for (int ix = 0;ix < 2;++ix) for (int iy = 0;iy < 2;++iy) {
-                    const float x = ix ? b.x : a.x, y = iy ? b.y : a.y;
-                    const float sx = ix ? -1.f : 1.f, sy = iy ? -1.f : 1.f;
-                    draw->AddLine(ImVec2(x, y), ImVec2(x + sx * corner, y), IM_COL32(0, 0, 0, 255), 1.75f);
-                    draw->AddLine(ImVec2(x, y), ImVec2(x, y + sy * corner), IM_COL32(0, 0, 0, 255), 1.75f);
-                }
-            }
+            if(settings.box2d)esp_style::Box2D(draw,a,b,accent);
 
             ImFont* labelFont = ImGui::GetFont();
             const float labelSize = 12.0f; // fixed size, does not scale with distance
@@ -539,21 +572,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 return labelFont->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, t);
                 };
             auto centredOutlinedLabel = [&](const char* text, float centreX, float y, ImU32 colour) {
-                const ImVec2 ts = measureLabel(text);
-                const ImVec2 pos(
-                    std::floor(centreX - ts.x * 0.5f),
-                    std::floor(y)
-                );
-
-                const ImU32 black = IM_COL32(0, 0, 0, 255);
-
-                draw->AddText(labelFont, labelSize, ImVec2(pos.x - 1.f, pos.y), black, text);
-                draw->AddText(labelFont, labelSize, ImVec2(pos.x + 1.f, pos.y), black, text);
-                draw->AddText(labelFont, labelSize, ImVec2(pos.x, pos.y - 1.f), black, text);
-                draw->AddText(labelFont, labelSize, ImVec2(pos.x, pos.y + 1.f), black, text);
-
-                draw->AddText(labelFont, labelSize, pos, colour, text);
-                };
+                esp_style::OutlinedLabel(draw,labelFont,labelSize,text,centreX,y,colour);
+            };
 
             if (settings.box3d) {
                 ImVec2 corners[8]; bool valid[8];
@@ -571,23 +591,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 }
             }
 
-            if (settings.health) {
-                const float barX = a.x - 7.f, barW = 3.f;
-                const float h = height * std::clamp(p.health / 100.f, 0.f, 1.f);
-                draw->AddRectFilled(ImVec2(barX - 1.f, a.y - 1.f), ImVec2(barX + barW + 1.f, b.y + 1.f), IM_COL32(1, 6, 17, 225), 1.f);
-                draw->AddRectFilled(ImVec2(barX, a.y), ImVec2(barX + barW, b.y), IM_COL32(36, 48, 71, 185));
-                draw->AddRectFilled(ImVec2(barX, b.y - h), ImVec2(barX + barW, b.y), settings.healthColour);
-            }
-
-            if (settings.name) {
-                const ImVec2 ts = measureLabel(p.name);
-                const float tagW = ts.x + 14.0f;
-                const float tagH = labelSize + 7.0f;
-                const ImVec2 tl(std::floor(boxCenterX - tagW * 0.5f), std::floor(a.y - tagH - 7.0f));
-                draw->AddRectFilled(tl, ImVec2(tl.x + tagW, tl.y + tagH), IM_COL32(6, 16, 37, 218), 4.0f);
-                draw->AddRect(tl, ImVec2(tl.x + tagW, tl.y + tagH), IM_COL32(66, 101, 194, 185), 4.0f);
-                centredOutlinedLabel(p.name, boxCenterX, tl.y + 3.0f, settings.nameColour);
-            }
+            if(settings.health)esp_style::HealthBar(draw,a,b,float(p.health),settings.healthColour);
+            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,p.name,boxCenterX,a.y,settings.nameColour);
 
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.

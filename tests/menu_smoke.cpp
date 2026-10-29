@@ -10,6 +10,7 @@ int main() {
     auto& io=ImGui::GetIO(); io.IniFilename=nullptr;
     io.Fonts->AddFontDefault();
     ConfigureArcticMenuFonts(io.Fonts->Fonts[0], nullptr);
+    catalogue_images::SetAssetRoot(".");
     unsigned char* pixels; int w,h; io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
     int frames=0;
     for (auto size : {ImVec2(1920,1080),ImVec2(1280,720),ImVec2(800,600),ImVec2(480,320)}) {
@@ -44,6 +45,28 @@ int main() {
         click(34, 103.f + tab*52.f);
         assert(activeTab==tab);
     }
+    // Global search finds other tabs and never activates a feature or session action.
+    auto smoke=SearchEntireMenu("SMOKE CHECK");
+    assert(!smoke.results.empty() && smoke.results.front().tab==0 && smoke.results.front().label=="Smoke Check");
+    auto seed=SearchEntireMenu("pattern seed");
+    assert(!seed.results.empty() && seed.results.front().tab==2);
+    auto weapon=SearchEntireMenu("ak-47");
+    bool foundWeapon=false,foundFinish=false;
+    for(const auto& result:weapon.results) {foundWeapon|=result.weapon>=0;foundFinish|=result.skin>=0;}
+    assert(foundWeapon && foundFinish);
+    assert(SearchEntireMenu("__arctic_no_match__").results.empty());
+    activeTab=0;std::snprintf(menuSearchQuery,sizeof(menuSearchQuery),"esp max distance");frame();frame();
+    click(600,30);io.AddKeyEvent(ImGuiKey_Enter,true);frame();
+    io.AddKeyEvent(ImGuiKey_Enter,false);frame();frame();
+    assert(activeTab==1 && !menuSearchQuery[0] && !espEnabled && espRange==50.f);
+    ImGuiWindow* extraCard=nullptr;
+    for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
+        if(std::strstr(window->Name,"##extraCard"))extraCard=window;
+    assert(extraCard && extraCard->Scroll.y>0 && !extraCard->ScrollbarY);
+    std::snprintf(menuSearchQuery,sizeof(menuSearchQuery),"unload");frame();frame();
+    click(600,30);io.AddKeyEvent(ImGuiKey_Enter,true);frame();
+    io.AddKeyEvent(ImGuiKey_Enter,false);frame();frame();
+    assert(activeTab==4 && !ExitRequested() && !menuSearchQuery[0]);
     // Features start off; master-disabled controls reject clicks.
     assert(!aimSettings.enabled && !aimSettings.players && !aimSettings.enemiesOnly && !aimSettings.team &&
         !aimSettings.visibilityCheck && !aimSettings.smokeCheck && !aimSettings.flashCheck &&
@@ -88,5 +111,5 @@ int main() {
     activeTab=4; frame();frame();
     click(650,372); assert(ExitRequested());
     ImGui::DestroyContext();
-    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; master gating, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
+    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; global search/navigation, master gating, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
 }
