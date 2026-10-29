@@ -293,7 +293,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
 
     ImGui::SetCursorScreenPos(P(265,307));
     if(ImGui::BeginChild("##weapons",ImVec2(166.f*scale,348.f*scale),false,
-                         ImGuiWindowFlags_NoBackground)) {
+                         ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar)) {
         for(int idx:weapons) {
             const auto& w=db.weapons[idx];
             ImGui::PushID(w.id.c_str());
@@ -397,7 +397,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     ImGui::InputTextWithHint("##finishSearch","Search finishes...",st.skinSearch,sizeof(st.skinSearch));
     ImGui::SetCursorScreenPos(P(464,531));
     if(ImGui::BeginChild("##finishGallery",ImVec2(369.f*scale,144.f*scale),false,
-                         ImGuiWindowFlags_NoBackground)) {
+                         ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar)) {
         const float cw=102.f*scale,ch=62.f*scale,gap=10.f*scale;
         for(int n=0;n<(int)finishes.size();++n) {
             const auto& s=db.skins[finishes[n]];

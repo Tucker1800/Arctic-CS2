@@ -2,8 +2,8 @@
 
 Double-click `Preview-Mac.command` in the project folder. It builds and opens a
 native Mac window using the same `base_menu.cpp`, menu adapter, fonts and local
-artwork as the Windows DLL. Run it again after editing the UI to rebuild; quit
-the existing preview first so the updated app opens.
+artwork as the Windows DLL. Run it again after editing the UI to rebuild. It opens a new instance of the
+updated app; close any earlier preview windows to avoid confusing versions.
 
 The first build requires Apple's Command Line Tools (`xcode-select --install`).
 No Homebrew packages or additional downloads are needed. The bundled ImGui
@@ -12,7 +12,7 @@ Metal and macOS backends match the project's ImGui version and retain its MIT li
 Use the menu normally to test tabs, controls, colours, spacing, scaling, the
 character preview and weapon icons. Resize the window to check smaller screens.
 Choose **Arctic UI Preview → Show Menu** (Command-M) if the menu is hidden, or
-Command-Q to quit. The menu's close button also quits the preview.
+Command-Q to quit. Choose Settings → Unload to close the preview.
 
 This is a UI preview: game memory, hooks, live ESP, live Chams and injection are
 not included. Catalogue images use the bundled offline cache; missing online

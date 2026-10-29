@@ -72,15 +72,15 @@ inline void EndSliderStyle(float progress, float scale) {
     progress = std::clamp(progress, 0.f, 1.f);
     const float x = left + (right - left) * progress;
     draw->AddRectFilled(ImVec2(left, y - 2.f * scale), ImVec2(right, y + 2.f * scale),
-        IM_COL32(36, 55, 85, 255), 2.f * scale);
+        ImGui::GetColorU32(IM_COL32(36, 55, 85, 255)), 2.f * scale);
     if (progress > 0.f)
         GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale),
-            2.f * scale, IM_COL32(52, 109, 255, 255), IM_COL32(54, 187, 255, 255));
+            2.f * scale, ImGui::GetColorU32(IM_COL32(52, 109, 255, 255)), ImGui::GetColorU32(IM_COL32(54, 187, 255, 255)));
     if (hovered || active)
-        draw->AddCircleFilled(ImVec2(x, y), 10.f * scale, IM_COL32(67, 153, 255, 35));
-    draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, IM_COL32(0, 0, 0, 80));
-    draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale, IM_COL32(242, 246, 255, 255));
-    draw->AddCircle(ImVec2(x, y), 5.5f * scale, IM_COL32(94, 166, 255, 255), 0, scale);
+        draw->AddCircleFilled(ImVec2(x, y), 10.f * scale, ImGui::GetColorU32(IM_COL32(67, 153, 255, 35)));
+    draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
+    draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(IM_COL32(242, 246, 255, 255)));
+    draw->AddCircle(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(IM_COL32(94, 166, 255, 255)), 0, scale);
 }
 
 inline bool SliderFloat(const char* id, float* value, float min, float max, float scale) {
@@ -101,7 +101,7 @@ inline void SliderValue(const char* text, ImVec2 right, float scale, ImU32 colou
     ImFont* font = ImGui::GetFont();
     const float size = 11.f * scale;
     const ImVec2 measured = font->CalcTextSizeA(size, 10000.f, 0.f, text);
-    ImGui::GetWindowDrawList()->AddText(font, size, ImVec2(right.x - measured.x, right.y), colour, text);
+    ImGui::GetWindowDrawList()->AddText(font, size, ImVec2(right.x - measured.x, right.y), ImGui::GetColorU32(colour), text);
 }
 
 }

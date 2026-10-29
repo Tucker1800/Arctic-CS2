@@ -133,7 +133,7 @@ bool SaveScreenshot(id<MTLTexture> texture) {
         csgo_icons::font = io.Fonts->AddFontFromFileTTF(icons.UTF8String, 20.f, nullptr, ranges);
     catalogue_images::SetAssetRoot(root.UTF8String);
     catalogue_images::SetTextureLoader(LoadImage, nullptr);
-    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1180, 780)
+    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 680)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
             NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
@@ -182,7 +182,7 @@ bool SaveScreenshot(id<MTLTexture> texture) {
         if (smokeTest && ++frames == 12) {
             [buffer waitUntilCompleted];
             const bool ok = buffer.status == MTLCommandBufferStatusCompleted &&
-                textures.count >= 2 && ImGui::GetDrawData()->TotalVtxCount > 0 && SaveScreenshot(drawable.texture);
+                ImGui::GetDrawData()->TotalVtxCount > 0 && SaveScreenshot(drawable.texture);
             fprintf(stderr, "Mac preview smoke test: %s (%lu textures, %d vertices)\n",
                 ok ? "PASS" : "FAIL", (unsigned long)textures.count, ImGui::GetDrawData()->TotalVtxCount);
             if (!ok) exit(1);

@@ -4,6 +4,7 @@
 #include "imgui_internal.h"
 #include <cassert>
 #include <iostream>
+#include <cstring>
 int main() {
     ImGui::CreateContext();
     auto& io=ImGui::GetIO(); io.IniFilename=nullptr;
@@ -20,14 +21,14 @@ int main() {
                 assert(ImGui::GetDrawData()->TotalVtxCount>0);
                 ArcticMenuBounds bounds; assert(GetArcticMenuBounds(bounds));
                 assert(bounds.width<=size.x && bounds.height<=size.y);
-                if(size.x>=1120 && size.y>=740) { assert(bounds.width==1100); assert(bounds.height==720); }
+                if(size.x>=880 && size.y>=660) { assert(bounds.width==860); assert(bounds.height==640); }
                 assert(bounds.x>=0 && bounds.y>=0);
                 assert(bounds.x+bounds.width<=size.x+1 && bounds.y+bounds.height<=size.y+1);
                 ++frames;
             }
         }
     }
-    // Drive the adapter's minimize and exit controls using actual mouse events.
+    // Exercise icon navigation and the Settings unload action using pointer events.
     io.DisplaySize=ImVec2(1280,800);
     bool visible=true;
     auto frame=[&]() { ImGui::NewFrame(); GetArcticMenu()->OnRenderMenu(&visible); ImGui::Render(); };
@@ -40,11 +41,52 @@ int main() {
     };
     // Exercise navigation with real ImGui pointer events, not direct tab changes.
     for (int tab=0; tab<5; ++tab) {
-        click(100, 158.f + tab*54.f);
+        click(34, 103.f + tab*52.f);
         assert(activeTab==tab);
     }
-    click(1010,30); assert(!visible);
-    visible=true; frame(); click(1060,30); assert(ExitRequested());
+    // Features start off; master-disabled controls reject clicks.
+    assert(!aimSettings.enabled && !aimSettings.players && !aimSettings.enemiesOnly && !aimSettings.team &&
+        !aimSettings.visibilityCheck && !aimSettings.smokeCheck && !aimSettings.flashCheck &&
+        !aimSettings.recoilControl && !aimSettings.silentAim && !aimSettings.autoStop);
+    // Check the screenshot controls using pointer and keyboard input.
+    activeTab=0;frame();frame();
+    click(350,240);assert(!capturingAimKey);
+    click(497,211);assert(!aimSettings.players);
+    click(497,411);assert(!aimSettings.autoStop);
+    click(430,363);assert(aimSettings.smoothness==5.f);
+    click(117,211);assert(aimSettings.enabled);
+    click(350,240);assert(capturingAimKey);frame();frame();
+    io.AddKeyEvent(ImGuiKey_K,true);frame();
+    assert(!capturingAimKey && aimSettings.key==ImGuiKey_K);
+    io.AddKeyEvent(ImGuiKey_K,false);frame();
+    click(350,240);assert(capturingAimKey);frame();frame();
+    io.AddKeyEvent(ImGuiKey_Escape,true);frame();
+    assert(!capturingAimKey && aimSettings.key==ImGuiKey_K);
+    io.AddKeyEvent(ImGuiKey_Escape,false);frame();
+    click(497,211);assert(aimSettings.players);
+    click(497,411);assert(aimSettings.autoStop);
+    click(430,363);assert(aimSettings.smoothness>9.5f && aimSettings.smoothness<=10.f);
+    click(430,481);assert(aimSettings.reactionDelay>450 && aimSettings.reactionDelay<=500);
+    click(117,211);assert(!aimSettings.enabled);
+    click(497,211);assert(aimSettings.players);
+    const float previousSmoothness=aimSettings.smoothness;
+    click(200,363);assert(aimSettings.smoothness==previousSmoothness);
+    // Overflowing ESP cards scroll with their scrollbar hidden.
+    activeTab=1; espEnabled=false; frame(); frame();
+    click(117,272);assert(!espExtras[4]);
+    click(117,211);assert(espEnabled);
+    click(117,272);assert(espExtras[4]);
+    click(117,211);assert(!espEnabled);
+    click(117,272);assert(espExtras[4]);
+    espEnabled=true;frame();frame();
+    ImGuiWindow* playerCard=nullptr;
+    for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
+        if(std::strstr(window->Name,"##playerCard"))playerCard=window;
+    assert(playerCard && playerCard->ScrollMax.y>0 && !playerCard->ScrollbarY);
+    ImGui::SetScrollY(playerCard,playerCard->ScrollMax.y);frame();frame();
+    assert(playerCard->Scroll.y>0 && !playerCard->ScrollbarY);
+    activeTab=4; frame();frame();
+    click(650,372); assert(ExitRequested());
     ImGui::DestroyContext();
-    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; minimize and exit adapter actions\n";
+    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; master gating, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
 }

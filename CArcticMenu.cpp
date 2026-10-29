@@ -10,7 +10,7 @@ void ConfigureArcticMenuFonts(ImFont* regular, ImFont* semibold) {
     base_ui::Configure();
     if (regular) ImGui::GetIO().FontDefault = regular;
     base_ui::SetTitleFont(semibold);
-    base_ui::SetTitle("CS2", "INTERNAL");
+    base_ui::SetTitle("ARCTIC", "INTERNAL");
 }
 
 // Renders the Arctic menu. If the visible pointer is provided, it will be used to determine whether the menu should be rendered. If the visible pointer is not provided, the menu will always be rendered. The stopRequested pointer is used to determine whether the menu should stop rendering. If the stopRequested pointer is not provided, the menu will always continue rendering.

@@ -6,4 +6,4 @@ if ! /bin/bash "$root/preview/mac/build.sh"; then
     read -r -p "Press Return to close…" reply
     exit 1
 fi
-open "$root/build/mac/Arctic UI Preview.app"
+open -n "$root/build/mac/Arctic UI Preview.app"

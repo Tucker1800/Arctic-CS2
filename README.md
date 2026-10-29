@@ -39,7 +39,7 @@ once, from third_party/imgui. Do not add a second ImGui copy.
 
 ## Menu size
 
-The normal panel size is 1100 x 720 pixels. It only shrinks if the host viewport
+The normal panel size is 860 x 640 pixels. It only shrinks if the host viewport
 cannot fit it with a small margin. All five tabs use the new proportions. The weapon list and finish gallery have
 more vertical space, and finish cards have larger image areas.
 
