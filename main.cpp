@@ -199,8 +199,7 @@ int RunArcticOverlay(HINSTANCE instance) {
         nullptr, nullptr, instance, nullptr);
     if (!gOverlay) { UnregisterClassW(kWindowClass, instance); return 1; }
 
-    // The opaque global alpha enables the layered-window hit-test rules;
-    // DirectComposition still supplies the visual's per-pixel alpha.
+    // Layered windows can be made fully opaque with SetLayeredWindowAttributes. This is required for DirectComposition to work correctly, and it also prevents the window from being treated as a "ghost" window by the DWM.
     if (!SetLayeredWindowAttributes(gOverlay, 0, 255, LWA_ALPHA)) {
         DestroyWindow(gOverlay);
         UnregisterClassW(kWindowClass, instance);
@@ -209,8 +208,7 @@ int RunArcticOverlay(HINSTANCE instance) {
         return 1;
     }
 
-    // DirectComposition supplies true per-pixel alpha. No black colour key and
-    // no DWM frame extension: both could leave black artefacts at the corners.
+    // Initialize DirectComposition and Direct3D 11. If this fails, we clean up and show an error message.
     if (!InitializeD3D(gOverlay)) {
         ShutdownD3D();
         DestroyWindow(gOverlay);
@@ -220,6 +218,7 @@ int RunArcticOverlay(HINSTANCE instance) {
         return 1;
     }
 
+    // Initialize ImGui context and configure it for keyboard navigation. We also set the ImGui ini filename to nullptr to prevent it from saving settings to disk.
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -268,6 +267,7 @@ int RunArcticOverlay(HINSTANCE instance) {
     }
     ShowWindow(gOverlay, SW_SHOWNOACTIVATE);
 
+    // Add a system tray icon with a tooltip and a right-click menu. The tooltip shows the name of the overlay and the hotkey to open the menu. The right-click menu has an option to exit the overlay. We use NOTIFYICONDATAW to specify the icon, tooltip, and callback message. We also set the icon to the default application icon.
     NOTIFYICONDATAW tray{}; tray.cbSize=sizeof(tray); tray.hWnd=gOverlay; tray.uID=1;
     tray.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP; tray.uCallbackMessage=WM_APP+1;
     tray.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
@@ -356,8 +356,8 @@ int RunArcticOverlay(HINSTANCE instance) {
             ImGui::TextUnformatted(gScreenshotMessage.c_str());
             ImGui::End();
         }
-        // Sample positions and camera after building the menu, as close to
-        // submission as possible. The background draw list stays behind it.
+
+        // Sample positions and camera after building the menu, as close to the render call as possible. This ensures that the overlay is always in sync with the game, even if the menu is open.
         esp_overlay::Render(gGame);
         ImGui::Render();
 

@@ -16,9 +16,12 @@
 
 namespace cs2_catalogue {
 
+// Weapon and skin data structures. The catalogue is loaded from the catalogue directory, which can be overridden by the CS2_CATALOGUE_DIR environment variable. The default location is the "catalogue" subdirectory of the executable directory on macOS, or the current working directory on other platforms. The catalogue consists of two TSV files: weapons.tsv and skins.tsv. The weapons.tsv file contains the weapon ID, name, category, and image URL. The skins.tsv file contains the skin ID, weapon ID, name, paint index, rarity, rarity color, wear range (min and max float), statTrak and souvenir flags, image URL, phase, wears, and collections.
 struct Weapon {
     std::string id, name, category, image;
 };
+
+// Skin data structure. The skin ID is a unique identifier for the skin, and the weapon ID is the ID of the weapon that the skin belongs to. The name is the display name of the skin, and the paint index is a unique identifier for the paint job. The rarity is a string representing the rarity of the skin, and the rarity color is a string representing the color of the rarity. The min and max float values represent the wear range of the skin, and the hasWearRange flag indicates whether the wear range is valid. The statTrak and souvenir flags indicate whether the skin has StatTrak or Souvenir features. The image is a URL to an image of the skin, and the phase, wears, and collections are additional metadata about the skin.
 struct Skin {
     std::string id, weaponId, name, paintIndex, rarity, rarityColor;
     float minFloat = 0.f, maxFloat = 1.f;
@@ -27,6 +30,7 @@ struct Skin {
     std::string image, phase, wears, collections;
 };
 
+// Splits a string into parts based on tab characters. Returns a vector of strings containing the parts. If the input string is empty, returns a vector with a single empty string. If the input string contains only tabs, returns a vector with empty strings for each tab-separated part.
 inline std::vector<std::string> SplitTabs(const std::string& s) {
     std::vector<std::string> parts;
     std::string::size_type start = 0;
@@ -39,6 +43,7 @@ inline std::vector<std::string> SplitTabs(const std::string& s) {
     return parts;
 }
 
+// Returns the directory where the catalogue files are located. The directory can be overridden by the CS2_CATALOGUE_DIR environment variable. On macOS, the default location is the "catalogue" subdirectory of the executable directory. On other platforms, the default location is the current working directory. If the catalogue files are not found, the Load() function will return false and set the status message to indicate that the catalogue is missing.
 inline std::string Directory() {
     const char* custom = std::getenv("CS2_CATALOGUE_DIR");
     if (custom && *custom) return std::string(custom);
@@ -58,6 +63,7 @@ inline std::string Directory() {
     return "catalogue";
 }
 
+// Data structure that holds the loaded catalogue data. The Load() function reads the weapons.tsv and skins.tsv files from the catalogue directory and populates the weapons, skins, and byWeapon members. The status member indicates whether the catalogue was loaded successfully or if there was an error. The location member stores the directory where the catalogue files were loaded from.
 struct Data {
     std::vector<Weapon> weapons;
     std::vector<Skin> skins;
@@ -104,6 +110,7 @@ struct Data {
             newIndex[s.weaponId].push_back(static_cast<int>(newSkins.size()));
             newSkins.push_back(std::move(s));
         }
+        // If the catalogue is empty, do not replace the existing data. This prevents accidental loss of data if the catalogue files are missing or corrupted. The status message indicates that the catalogue is empty and refuses to replace the cached data.
         if (newWeapons.empty() || newSkins.empty()) {
             status = "Empty catalogue; refusing to replace cached data";
             return false;
@@ -117,6 +124,7 @@ struct Data {
     }
 };
 
+// Returns a reference to the singleton Data instance. The first time this function is called, it will load the catalogue data from the catalogue directory. Subsequent calls will return the cached data. If the catalogue fails to load, the status message will indicate the error.
 inline Data& Get() {
     static Data result;
     static bool once = result.Load();
@@ -124,6 +132,7 @@ inline Data& Get() {
     return result;
 }
 
+// Performs a case-insensitive search for a substring within a string. Returns true if the needle is found in the haystack, ignoring case. If the needle is empty, returns true. This function is used to perform case-insensitive searches in the catalogue data, such as searching for weapon or skin names.
 inline bool ContainsInsensitive(const std::string& haystack, const std::string& needle) {
     if (needle.empty()) return true;
     auto match = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(),
@@ -131,4 +140,4 @@ inline bool ContainsInsensitive(const std::string& haystack, const std::string& 
     return match != haystack.end();
 }
 
-} // namespace cs2_catalogue
+} 

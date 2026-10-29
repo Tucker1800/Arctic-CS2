@@ -689,6 +689,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         for (auto it = motion.begin();it != motion.end();) {
             if (now - it->second.seen > 1000) it = motion.erase(it); else ++it;
         }
+        // Update diagnostics string for the overlay window.
         if (status == "ESP: connected") {
             diagnostics = "Controllers: " + std::to_string(controllersFound) +
                 "  Pawns: " + std::to_string(pawnsFound) +
@@ -700,7 +701,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
     const char* Status() { return status.c_str(); }
 
     const char* Diagnostics() { return diagnostics.c_str(); }
-
 
     const char* TintStatus() { static std::string snapshot;std::lock_guard<std::mutex> lock(stateMutex);snapshot = tintStatus;return snapshot.c_str(); }
 

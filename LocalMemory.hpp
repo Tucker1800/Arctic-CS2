@@ -3,11 +3,13 @@
 #include <cstdint>
 #include <cstring>
 
+// LocalMemory.hpp
 namespace local_memory {
 #ifdef ARCTIC_MOCK_MEMORY
 bool Read(uintptr_t address, void* destination, size_t size);
 bool Write(uintptr_t address, const void* source, size_t size);
 #else
+
 // Only access violations are expected from stale game pointers. Do not swallow
 // unrelated exceptions or change page protection to force a write to succeed.
 inline int Filter(DWORD code) {

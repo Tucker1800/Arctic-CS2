@@ -2,6 +2,7 @@
 struct ImFont;
 
 namespace base_ui {
+// Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
 struct LiveEspSettings {
     bool enabled, box2d, name, health, teamCheck, box3d;
     unsigned int boxColour, nameColour, healthColour;

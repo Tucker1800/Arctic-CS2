@@ -4,8 +4,9 @@
 #include <cstddef>
 #include <limits>
 
+// ChamsPrimitives.hpp
+// Data structures and functions for manipulating the chams primitives buffer. The PrimitiveBuffer structure represents a
 namespace chams {
-// Build-14193 scene output. See research/chams-abi.txt and upstream attribution.
 struct PrimitiveBuffer {
     uintptr_t fixedData;
     int fixedCapacity, fixedCount, overflowCount;

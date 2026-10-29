@@ -1,6 +1,8 @@
 #include "GameState.hpp"
 #include "third_party/json.hpp"
+
 using nlohmann::json;
+
 bool DecodeGameState(const std::string& body,const std::string& token,GameState& output) {
     if(body.size()>262144) return false;
     try {

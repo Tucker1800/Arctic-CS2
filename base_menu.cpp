@@ -811,6 +811,7 @@ namespace {
             }
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12 * scale, 12 * scale));
             ImGui::PushFont(ImGui::GetFont(), 13.f * scale);
+            
             // Live colour picker popup: updates the preview in real time as the user adjusts the colour sliders. The editedColour pointer is set to the selected colour, and the editedColourEnabled pointer is set to true if the colour is enabled.
             if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                 if (editedColour) {

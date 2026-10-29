@@ -10,6 +10,7 @@
 #include <vector>
 #include <array>
 
+// Adapter between the existing Windows host and the portable UI.
 namespace {
 using Generate=std::int64_t(__fastcall*)(void*,void*,void*,void*);
 struct Kv3 {std::uint64_t metadata=0,payload=0;};
@@ -46,6 +47,7 @@ std::array<std::array<bool,2>,3> attempted{};
 uintptr_t activeVisible=0,activeHidden=0;
 ULONGLONG retryAfter=0;
 
+// Validates that the module at the given base address has the expected timestamp and image size. Returns the base address if valid, or 0 if invalid. This is used to ensure that we are hooking into the correct version of the game modules.
 uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize) {
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(name));
     IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
@@ -54,11 +56,15 @@ uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize) {
        nt.FileHeader.TimeDateStamp!=timestamp || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
     return base;
 }
+
+// Checks if the given pointer points to an executable memory region. This is used to validate that function pointers we are hooking into are valid and executable.
 bool Executable(uintptr_t p) {
     MEMORY_BASIC_INFORMATION info{};
     return p && VirtualQuery(reinterpret_cast<void*>(p),&info,sizeof(info)) && info.State==MEM_COMMIT &&
         !(info.Protect&(PAGE_GUARD|PAGE_NOACCESS)) && (info.Protect&(PAGE_EXECUTE|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY));
 }
+
+// Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Exact inspected module identities, not guessed offsets on arbitrary builds.
     const auto scene=CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000);
@@ -103,6 +109,8 @@ __declspec(noinline) bool CreateOne(const char* text,const char* name,Material* 
     }
     return ok;
 }
+
+// Generates the material text for a given style and visibility. The material text is in KV3 format and specifies the shader, color tint, and other properties. The function returns the material text as a string.
 std::string MaterialText(int style,bool hidden) {
     std::string text="<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->\n{\n";
     text+=style==1?"shader = \"csgo_unlitgeneric.vfx\"\n":style==2?"shader = \"csgo_complex.vfx\"\n":"shader = \"csgo_effects.vfx\"\n";
@@ -114,6 +122,8 @@ std::string MaterialText(int style,bool hidden) {
     if(style==3) text+="F_ADDITIVE_BLEND = 1\nF_BLEND_MODE = 1\nF_TRANSLUCENT = 1\ng_flFresnelExponent = 1.5\ng_flFresnelFalloff = 5.0\ng_flFresnelMax = 0.0\ng_flFresnelMin = 1.0\ng_flColorBoost = 8.0\ng_flOpacityScale = 0.8\ng_tMask1 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\ng_tMask2 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\ng_tMask3 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\n";
     return text+"}\n";
 }
+
+// Returns the material object for the given style and visibility. If the material has not been created yet, it will be created using the MaterialText function and stored in the materials array. The function returns the material object as a uintptr_t.
 uintptr_t GetMaterial(int style,bool hidden) {
     auto& item=materials[style-1][hidden?1:0];
     auto& tried=attempted[style-1][hidden?1:0];
@@ -125,6 +135,8 @@ uintptr_t GetMaterial(int style,bool hidden) {
     }
     return item.object;
 }
+
+// Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count) {
     originalSort(system,view,entries,count);
     if(!entries || count<2 || count>65536) return;
@@ -141,6 +153,8 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
         }
     } catch(const std::bad_alloc&) {++sortFailures;}
 }
+
+// Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {
     if(!enabled.load(std::memory_order_acquire)) return original(desc,scene,view,output);
     std::uint32_t owner=0;
@@ -178,8 +192,12 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
     return pass(config.visible?visibleMat:0,config.visibleColour,false);
 }
 }
+
+// Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
 namespace chams {
 void Update() {
+
+    // If the hooks are installed but the scene generation hook is not ready, we clear the state and set the status message to indicate that a restart is required. This can happen if the game has been updated or if the hooks were not installed correctly.
     if(installed && !generationReady) {Clear();status="Chams: scene hook enable failed; restart required";return;}
     const auto config=base_ui::GetLiveChamsSettings();
     if(config.style<1 || config.style>3 || (!config.visible && !config.behindWalls)) {Clear();status="Chams: off";return;}
@@ -205,6 +223,7 @@ void Update() {
     }
     const uintptr_t vis=config.visible?GetMaterial(config.style,false):0;
     const uintptr_t hidden=config.behindWalls?GetMaterial(config.style,true):0;
+    // If the materials could not be created, we clear the state and set the status message to indicate that a restart is required. This can happen if the material system is not available or if the material creation failed for some reason.
     if((config.visible && !vis) || (config.behindWalls && !hidden)) {Clear();status="Chams: material creation failed (restart to retry)";return;}
     {
         std::lock_guard<std::mutex> lock(snapshotMutex);
@@ -216,6 +235,8 @@ void Update() {
         "\nVisible primitives: "+std::to_string(visibleChanged.load())+" | hidden primitives: "+std::to_string(hiddenChanged.load())+
         "\nEmpty hidden calls: "+std::to_string(emptyHidden.load())+" | reordered lists: "+std::to_string(sortedLists.load())+" | sort failures: "+std::to_string(sortFailures.load());
 }
+
+// Clears the chams state and disables the hooks. This function is called when the chams are turned off or when the game is shutting down. It retains the materials for queued draws, but stops applying them to new draws.
 void Clear(){enabled=false;std::lock_guard<std::mutex> lock(snapshotMutex);targets.clear();sampledAt=0;}
 bool Stop(){
     Clear();if(!installed) return true;

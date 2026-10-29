@@ -17,6 +17,7 @@
 #include <thread>
 #pragma comment(lib, "winhttp.lib")
 
+// Cache for downloading and storing images from the Steam community CDN. The cache is stored in the LocalAppData\Arctic\catalogue-cache directory. The cache uses a FNV-1a hash of the URL to generate a unique filename for each image. The cache will not attempt to download the same URL more than once per minute. The cache will reject empty or invalid images, and will only accept PNG or JPEG images. The cache will not exceed 8 MB per image.
 namespace catalogue_downloads {
 class Cache {
     struct Internet {
@@ -41,6 +42,7 @@ class Cache {
             static_cast<unsigned long long>(hash));
         return directory / name;
     }
+    // Fetches the image from the given URL and saves it to the cache directory. Returns true if the image was successfully downloaded and saved, false otherwise. The function will reject empty or invalid images, and will only accept PNG or JPEG images. The function will not attempt to download the same URL more than once per minute.
     bool fetch(const std::string& url) {
         if (url.rfind(prefix,0)!=0) return false;
         const std::wstring object(url.begin()+std::string("https://community.akamai.steamstatic.com").size(), url.end());
@@ -87,6 +89,7 @@ class Cache {
         }
         return false;
     }
+    // The worker thread function that processes the download queue. It waits for new URLs to be added to the queue, fetches them, and updates the attempted map with the time of the last attempt. The function will exit when stopping is set to true.
     void run() {
         for(;;) {
             std::string url;
