@@ -5,6 +5,7 @@
 #include <cfloat>
 
 namespace arctic_ui {
+inline bool animationsEnabled=false;
 inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, ImU32 left, ImU32 right) {
     const int first = draw->VtxBuffer.Size;
     draw->AddRectFilled(min, max, left, rounding);
@@ -34,7 +35,13 @@ inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     if(hovered){left.x+=.035f;left.y+=.035f;left.z+=.035f;right.x+=.035f;right.y+=.035f;right.z+=.035f;}
     GradientRect(draw,min,max,9*scale,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
     draw->AddRect(min,max,ImGui::GetColorU32(ImVec4(.31f,.42f,.60f,.65f)),9*scale,0,scale);
-    const ImVec2 knob(min.x+(*value?27:9)*scale,min.y+9*scale);
+    auto* storage=ImGui::GetStateStorage();
+    const ImGuiID animationId=ImGui::GetID(id)^0x7139u;
+    const float target=*value?1.f:0.f;
+    float progress=storage->GetFloat(animationId,target);
+    progress=animationsEnabled?progress+(target-progress)*std::min(1.f,ImGui::GetIO().DeltaTime*18.f):target;
+    storage->SetFloat(animationId,progress);
+    const ImVec2 knob(min.x+(9+18*progress)*scale,min.y+9*scale);
     draw->AddCircleFilled(ImVec2(knob.x,knob.y+scale),6.5f*scale,ImGui::GetColorU32(IM_COL32(0,0,0,80)));
     draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(*value?ImVec4(.96f,.98f,1,1):ImVec4(.57f,.65f,.77f,1)),24);
     if(ImGui::IsItemFocused())draw->AddRect(ImVec2(min.x-2*scale,min.y-2*scale),ImVec2(max.x+2*scale,max.y+2*scale),ImGui::GetColorU32(IM_COL32(96,165,255,220)),11*scale,0,scale);

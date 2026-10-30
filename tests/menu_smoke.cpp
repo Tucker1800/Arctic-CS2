@@ -6,11 +6,47 @@
 #include <iostream>
 #include <cstring>
 int main() {
+    // Round-trip every persisted field, validate failed imports are atomic, and exercise disk storage.
+    configsInitialized=true; // Never read the user's startup config in a test.
+    auto initial=CaptureConfig();
+    aimSettings.enabled=true;aimSettings.fov=73;espEnabled=true;espRange=88;
+    miscMovement[2]=true;settingsLeft[0]=true;espPalette.box.x=.42f;
+    auto& selection=skin_changer::Get().perWeapon["weapon_ak47"];
+    selection.skinId="test-finish";selection.wear=.23f;selection.seed=999;selection.statTrak=true;
+    std::strcpy(selection.nameTag,"Test tag");
+    auto saved=CaptureConfig();assert(ApplyConfig(initial));assert(ApplyConfig(saved));assert(CaptureConfig()==saved);
+    auto invalid=saved;invalid["settings"]["aim.fov"]=9999;
+    assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
+    invalid=saved;invalid["settings"]["espEnabled"]="yes";assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
+    invalid=saved;invalid["skins"]["selections"]["weapon_ak47"]["wear"]=-1;
+    assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
+    assert(SafeConfigName("../escape").empty());assert(SafeConfigName("My config")=="My config");
+    const auto testFile=std::filesystem::temp_directory_path()/"arctic-config-smoke"/"roundtrip.json";
+    assert(WriteConfigFile(testFile,saved));assert(ApplyConfig(initial));assert(ReadConfigFile(testFile));assert(CaptureConfig()==saved);
+    setenv("ARCTIC_CONFIG_DIR",testFile.parent_path().string().c_str(),1);
+    {std::ofstream out(testFile.parent_path()/"default.txt");out<<"roundtrip";}
+    assert(ApplyConfig(initial));configsInitialized=false;InitializeConfigs();
+    assert(CaptureConfig()==saved);assert(selectedConfig=="roundtrip");
+    assert(WriteConfigFile(testFile.parent_path()/"keep.json",initial));
+    assert(!DeleteConfig("../escape"));
+    assert(DeleteConfig("roundtrip"));assert(CaptureConfig()==saved);
+    assert(!std::filesystem::exists(testFile));assert(!std::filesystem::exists(testFile.parent_path()/"default.txt"));
+    assert(std::filesystem::exists(testFile.parent_path()/"keep.json"));assert(selectedConfig.empty());
+    std::filesystem::remove_all(testFile.parent_path());assert(ApplyConfig(initial));
+    configStatus.clear();selectedConfig.clear();configNames.clear();
     ImGui::CreateContext();
     auto& io=ImGui::GetIO(); io.IniFilename=nullptr;
     io.Fonts->AddFontDefault();
     ConfigureArcticMenuFonts(io.Fonts->Fonts[0], nullptr);
     catalogue_images::SetAssetRoot(".");
+    assert(SearchEntireMenu("import clipboard").total==1);
+    for(int group:{1,2})for(int idx:skin_changer::WeaponChoices(cs2_catalogue::Get(),group,"","")) {
+        const auto& model=cs2_catalogue::Get().weapons[idx];
+        const auto art=skin_changer::FindBaseArtwork(cs2_catalogue::Get(),model);
+        assert(!art.image.empty());
+        if(group==1)assert(!art.paintedReference);
+    }
+
     unsigned char* pixels; int w,h; io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
     int frames=0;
     for (auto size : {ImVec2(1920,1080),ImVec2(1280,720),ImVec2(800,600),ImVec2(480,320)}) {
@@ -146,8 +182,38 @@ int main() {
     assert(playerCard && playerCard->ScrollMax.y>0 && !playerCard->ScrollbarY);
     ImGui::SetScrollY(playerCard,playerCard->ScrollMax.y);frame();frame();
     assert(playerCard->Scroll.y>0 && !playerCard->ScrollbarY);
+    // The studio grid selects a finish; filtering never replaces it, and Remove returns to Vanilla.
+    activeTab=2;auto& studio=skin_changer::Get();studio.group=0;studio.weaponId="weapon_ak47";
+    studio.skinSearch[0]=0;studio.scrollSkin=false;frame();frame();
+    ImGuiWindow* gallery=nullptr;
+    for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
+        if(std::strstr(window->Name,"##finishGallery"))gallery=window;
+    assert(gallery && gallery->ScrollMax.y>0 && !gallery->ScrollbarY);
+    ImGui::SetScrollY(gallery,0);frame();frame();
+    auto* studioRoot=ImGui::FindWindowByName("##ArcticPreview");
+    click(gallery->Pos.x+gallery->Size.x*.3f-studioRoot->Pos.x,gallery->Pos.y+35-studioRoot->Pos.y);
+    const auto selectedFinish=studio.perWeapon[studio.weaponId].skinId;assert(!selectedFinish.empty());
+    std::strcpy(studio.skinSearch,"__no_matching_finish__");frame();frame();
+    assert(studio.perWeapon[studio.weaponId].skinId==selectedFinish);
+    studio.skinSearch[0]=0;frame();frame();click(701,387);
+    assert(studio.perWeapon[studio.weaponId].skinId.empty());
     activeTab=4; frame();frame();
-    click(650,372); assert(ExitRequested());
+    assert(WriteConfigFile(ConfigDirectory()/"Delete test.json",CaptureConfig()));
+    selectedConfig="Delete test";RefreshConfigs();frame();frame();
+    ImGuiWindow* configList=nullptr;
+    for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
+        if(std::strstr(window->Name,"##configs"))configList=window;
+    assert(configList);
+    const auto* menuWindow=ImGui::FindWindowByName("##ArcticPreview");
+    click(configList->WorkRect.Max.x-12-menuWindow->Pos.x,configList->DC.CursorStartPos.y+12-menuWindow->Pos.y);
+    assert(selectedConfig.empty());assert(!std::filesystem::exists(ConfigDirectory()/"Delete test.json"));
+    std::filesystem::remove_all(ConfigDirectory());
+    // Locate the actual Unload button after the expanded interface controls.
+    ImGuiWindow* session=nullptr;
+    for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
+        if(std::strstr(window->Name,"##visualCard"))session=window;
+    assert(session);
+    click(650,472); assert(ExitRequested());
     ImGui::DestroyContext();
-    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; Misc controls/defaults, global search/navigation, master gating/colour menus, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
+    std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; JSON configs/defaults/validation, Misc controls/defaults, global search/navigation, master gating/colour menus, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
 }
