@@ -61,8 +61,12 @@ namespace {
         default: return ImGui::GetKeyName(key);
         }
     }
-    bool miscLeft[4] = { false, false, false, false };
-    bool miscRight[4] = { false, false, false, false };
+    const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",
+        "Standalone Quick Stop","Strafe Assist","Edge Jump","Slow Walk","Fast Ladder"};
+    const char* miscFeatureLabels[]={"Quick Switch","Super Toss","Prevent AFK Kick","Unlock Loadout","Hit Sound",
+        "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
+    const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
+    bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
     bool settingsLeft[4] = { false, false, false, false };
     bool settingsRight[4] = { false, false, false, false };
 
@@ -109,9 +113,16 @@ namespace {
             {2,"Presets","Save preset","profile config"},{2,"Presets","Load preset","profile config"},
             {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
             {2,"Catalogue","Other",""},
-            {3,"General","Show status",""},{3,"General","Display counters",""},{3,"General","Screen indicators",""},
-            {3,"General","Debug labels",""},{3,"Visuals","Compact overlay",""},{3,"Visuals","Highlight items",""},
-            {3,"Visuals","Show notifications",""},{3,"Visuals","Extra markers",""},
+            {3,"Movement","Bunny Hop","bhop jump"},{3,"Movement","Air Strafe","autostrafe"},
+            {3,"Movement","Jump Bug",""},{3,"Movement","No Fall Damage","jumpbug fall"},
+            {3,"Movement","Standalone Quick Stop","stop movement"},{3,"Movement","Strafe Assist",""},
+            {3,"Movement","Edge Jump",""},{3,"Movement","Slow Walk",""},{3,"Movement","Fast Ladder",""},
+            {3,"Features","Quick Switch","weapon switch"},{3,"Features","Super Toss","grenade"},
+            {3,"Features","Prevent AFK Kick","anti afk"},{3,"Features","Unlock Loadout","inventory loadout unlock"},
+            {3,"Features","Hit Sound","hitsound audio"},
+            {3,"Features","Automatic Purchase","auto buy autobuy"},{3,"Features","Automatic Grenade Release",""},
+            {3,"Features","Auto-Accept Matchmaking","auto accept queue"},
+            {3,"Features","Log Events","hits misses damage purchases round events logs"},
             {4,"Interface","Enable animations",""},{4,"Interface","Compact mode",""},{4,"Interface","Debug layout",""},
             {4,"Interface","Extra borders",""},{4,"Appearance & session","Blue accents","colours colors theme"},
             {4,"Appearance & session","Preview grid",""},{4,"Appearance & session","Show status",""},
@@ -225,14 +236,15 @@ namespace {
         for (int i = 0; i < 4; ++i) {
             espLeft[i] = leftDefault[i];
             espRight[i] = rightDefault[i];
-            miscLeft[i] = false;
-            miscRight[i] = false;
             settingsLeft[i] = false;
             settingsRight[i] = false;
         }
         const bool extraDefaults[5] = { false, false, false, false, false };
         const bool detailDefaults[5] = { false, false, false, false, false };
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
+        for(bool& enabled:miscMovement)enabled=false;
+        for(bool& enabled:miscFeatures)enabled=false;
+        for(bool& enabled:miscLogEvents)enabled=false;
         espRange = 50.f;
         skin_changer::Reset();
         profileSaved = false;
@@ -491,6 +503,22 @@ namespace {
                 ImGui::SetCursorScreenPos(p(x,y));return ImGui::InvisibleButton(id,ImVec2(w*scale,h*scale));
             };
             box(0,0,860,640,IM_COL32(6,14,26,255),12);
+            // Subtle hexagonal tiles add depth beneath the content cards.
+            draw->PushClipRect(p(69,61),p(848,628),true);
+            const ImU32 tileColour=IM_COL32(117,151,194,7);
+            const float tileRadius=22.f,tileHalfHeight=19.05256f;
+            for(int column=0;column<26;++column) {
+                const float cx=68.f+column*tileRadius*1.5f;
+                for(float cy=60.f+(column%2)*tileHalfHeight;cy<660;cy+=tileHalfHeight*2.f) {
+                    // Three shared edges per tile avoid doubling the line opacity.
+                    const ImVec2 corners[]={p(cx,cy-tileHalfHeight),p(cx+tileRadius*.5f,cy-tileHalfHeight),
+                        p(cx+tileRadius,cy),p(cx+tileRadius*.5f,cy+tileHalfHeight)};
+                    draw->AddLine(p(cx-tileRadius*.5f,cy-tileHalfHeight),corners[1],tileColour,scale);
+                    draw->AddLine(corners[1],corners[2],tileColour,scale);
+                    draw->AddLine(corners[2],corners[3],tileColour,scale);
+                }
+            }
+            draw->PopClipRect();
             box(1,1,858,58,IM_COL32(9,19,34,255),11);
             box(1,60,67,579,IM_COL32(8,17,31,255),11);
             draw->AddRect(p(0,0),p(860,640),IM_COL32(52,75,106,210),12*scale);
@@ -572,12 +600,17 @@ namespace {
             }
             text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,WHITE);
             const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player and world overlay previews.",
-                "Choose finishes and adjust local presets.","Additional interface preview options.","Appearance, interface and session settings."};
+                "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Appearance, interface and session settings."};
             if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,MUTED);
             else if(activeTab==searchRevealTab && ImGui::GetTime()<searchHighlightUntil)
                 text(94,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
             else text(94,114,descriptions[activeTab],12,MUTED);
             bool openColourPicker=false;
+            static bool pickerPreviewShown=false;
+            if(std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
+                editedColour=&espPalette.name;editedColourTitle="Player name";editedColourPopupPos=p(320,150);
+                openColourPicker=true;pickerPreviewShown=true;
+            }
             auto beginCard=[&](const char* id,const char* title,float x,float y,float w,float h) {
                 ImGui::SetCursorScreenPos(p(x,y));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
@@ -590,41 +623,43 @@ namespace {
             };
             auto endCard=[&]() {ImGui::EndChild();ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);};
             auto section=[&](const char* title){ImGui::Spacing();ImGui::TextDisabled("%s",title);ImGui::Separator();};
-            auto swatch=[&](const char* id,ImVec4& colour,bool* enabled,const char* title) {
-                ImGui::SameLine();
-                ImGui::SetCursorPosX(ImGui::GetWindowWidth()-32.f*scale);
-                if(ImGui::ColorButton(id,colour,ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoDragDrop,ImVec2(18*scale,18*scale))) {
-                    editedColour=&colour;editedColourEnabled=enabled;editedColourTitle=title;
-                    editedColourPopupPos=ImGui::GetItemRectMin();openColourPicker=true;
-                }
-            };
             auto check=[&](const char* id,const char* title,bool& value,ImVec4* colour=nullptr,bool always=false) {
                 if(!always && !matches(title))return;
-                ImGui::PushID(id);
-                ImGui::BeginGroup();
-                if(arctic_ui::Checkbox("##check",ImGui::GetCursorScreenPos(),&value,scale))profileSaved=false;
-                ImGui::SameLine(0,9*scale);ImGui::TextUnformatted(title);
-                if(colour)swatch("##colour",*colour,&value,title);
+                ImGui::PushID(id);ImGui::BeginGroup();
+                const ImVec2 at=ImGui::GetCursorScreenPos();
+                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(),13*scale,ImVec2(at.x,at.y+2*scale),ImGui::GetColorU32(ImGuiCol_Text),title);
+                if(colour) {
+                    ImGui::SetCursorPosX(ImGui::GetWindowWidth()-76.f*scale);
+                    const bool clicked=ImGui::InvisibleButton("##colour",ImVec2(18*scale,18*scale),ImGuiButtonFlags_EnableNav);
+                    const ImVec2 dots=ImGui::GetItemRectMin();
+                    const ImU32 dotColour=ImGui::GetColorU32(ImGui::IsItemHovered()?ImGuiCol_Text:ImGuiCol_TextDisabled);
+                    for(int i=0;i<3;++i)ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dots.x+(4+5*i)*scale,dots.y+9*scale),1.4f*scale,dotColour,12);
+                    if(clicked){editedColour=colour;editedColourEnabled=nullptr;editedColourTitle=title;editedColourPopupPos=dots;openColourPicker=true;}
+                }
+                if(arctic_ui::Toggle("##toggle",ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-50*scale,at.y),&value,scale))profileSaved=false;
                 ImGui::EndGroup();reveal(title);ImGui::PopID();
             };
             auto select=[&](const char* id,const char* title,const char* const* options,int count,int& value,ImVec4* colour=nullptr) {
                 if(!matches(title))return;
                 ImGui::PushID(id);
                 ImGui::AlignTextToFramePadding();ImGui::TextUnformatted(title);
-                const float rightPadding=colour?42.f:0.f;
                 ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
-                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-rightPadding*scale);
-                const ImVec2 at=ImGui::GetCursorScreenPos();
-                const float width=ImGui::CalcItemWidth(), height=ImGui::GetFrameHeight();
-                ImDrawList* list=ImGui::GetWindowDrawList();
-                if(ImGui::BeginCombo("##select","",ImGuiComboFlags_NoArrowButton)) {
-                    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
-                    for(int n=0;n<count;++n)if(ImGui::Selectable(options[n],n==value)){value=n;profileSaved=false;}
-                    ImGui::PopStyleVar();ImGui::EndCombo();
+                const ImVec2 rowAt=ImGui::GetCursorScreenPos();
+                    const ImVec2 at(rowAt.x+28*scale,rowAt.y);
+                const float width=ImGui::GetContentRegionAvail().x-28*scale,height=ImGui::GetFrameHeight();
+                ImGui::SetCursorScreenPos(at);
+                    if(arctic_ui::DropdownButton("##select",options[value],width,scale))ImGui::OpenPopup("##options");
+                ImGui::SameLine();
+                const ImVec2 more(at.x-28*scale,at.y+(height-18*scale)*.5f);
+                if(arctic_ui::MoreButton("##more",more,scale)) {
+                    if(colour){editedColour=colour;editedColourEnabled=nullptr;editedColourTitle=title;editedColourPopupPos=more;openColourPicker=true;}
+                    else ImGui::OpenPopup("##options");
                 }
-                const ImVec2 size=ImGui::CalcTextSize(options[value]);
-                list->AddText(ImVec2(at.x+(width-size.x)*.5f,at.y+(height-size.y)*.5f),ImGui::GetColorU32(ImGuiCol_Text),options[value]);
-                if(colour)swatch("##colour",*colour,nullptr,title);
+                if(arctic_ui::BeginDropdownPopup("##options",at,width,height,scale)) {
+                    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
+                    for(int n=0;n<count;++n)if(ImGui::Selectable(options[n],n==value,0,ImVec2(0,24*scale))){value=n;profileSaved=false;}
+                    ImGui::PopStyleVar();arctic_ui::EndDropdownPopup();
+                }
                 reveal(title);ImGui::PopID();
             };
             if(settingsSearch[0]) {
@@ -756,15 +791,38 @@ namespace {
                     reveal("Max distance");
                 }
                 ImGui::EndDisabled();endCard();
+            } else if(activeTab==3) {
+                beginCard("##miscMovement","Movement",94,152,364,468);
+                for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);ImGui::PopID();}
+                endCard();
+                beginCard("##miscFeatures","Features",474,152,364,468);
+                for(int i=0;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);ImGui::PopID();}
+                if(matches("Log Events")) {
+                    ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
+                    ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
+                    const ImVec2 rowAt=ImGui::GetCursorScreenPos();
+                    const ImVec2 at(rowAt.x+28*scale,rowAt.y);
+                    const float width=ImGui::GetContentRegionAvail().x-28*scale,height=ImGui::GetFrameHeight();
+                    int count=0;for(bool enabled:miscLogEvents)count+=int(enabled);
+                    const std::string summary=count?std::to_string(count)+" selected":"Off";
+                    ImGui::SetCursorScreenPos(at);
+                    if(arctic_ui::DropdownButton("##logEvents",summary.c_str(),width,scale))ImGui::OpenPopup("##eventOptions");
+                    ImGui::SameLine();
+                    if(arctic_ui::MoreButton("##eventMore",ImVec2(at.x-28*scale,at.y+(height-18*scale)*.5f),scale))ImGui::OpenPopup("##eventOptions");
+                    if(arctic_ui::BeginDropdownPopup("##eventOptions",at,std::max(width,210*scale),height,scale)) {
+                        for(int i=0;i<5;++i){ImGui::PushID(i);check("event",miscLogLabels[i],miscLogEvents[i]);ImGui::PopID();}
+                        arctic_ui::EndDropdownPopup();
+                    }
+                    reveal("Log Events");
+                }
+                endCard();
             } else {
-                const char* miscGeneral[]={"Show status","Display counters","Screen indicators","Debug labels"};
-                const char* miscVisual[]={"Compact overlay","Highlight items","Show notifications","Extra markers"};
                 const char* settingGeneral[]={"Enable animations","Compact mode","Debug layout","Extra borders"};
                 const char* settingVisual[]={"Blue accents","Preview grid","Show status","Extra markers"};
-                const char* const* left=activeTab==3?miscGeneral:settingGeneral;
-                const char* const* right=activeTab==3?miscVisual:settingVisual;
-                bool* leftState=activeTab==3?miscLeft:settingsLeft;
-                bool* rightState=activeTab==3?miscRight:settingsRight;
+                const char* const* left=settingGeneral;
+                const char* const* right=settingVisual;
+                bool* leftState=settingsLeft;
+                bool* rightState=settingsRight;
                 beginCard("##generalCard",activeTab==4?"Interface":"General",94,152,364,468);
                 for(int i=0;i<4;++i){ImGui::PushID(i);check("left",left[i],leftState[i]);ImGui::PopID();}endCard();
                 beginCard("##visualCard",activeTab==4?"Appearance & session":"Visuals",474,152,364,468);
@@ -776,18 +834,50 @@ namespace {
                 }
                 endCard();
             }
-            if(openColourPicker) {ImGui::OpenPopup("##LiveColourPicker");ImGui::SetNextWindowPos(editedColourPopupPos,ImGuiCond_Appearing);}
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(12*scale,12*scale));
-            if(ImGui::BeginPopup("##LiveColourPicker",ImGuiWindowFlags_NoMove)) {
+            if(openColourPicker) {
+                ImGui::OpenPopup("##LiveColourPicker");
+                ImGui::SetNextWindowPos(ImVec2(std::clamp(editedColourPopupPos.x,12.f,std::max(12.f,display.x-264*scale-12)),
+                    std::clamp(editedColourPopupPos.y,12.f,std::max(12.f,display.y-480*scale-12))),ImGuiCond_Appearing);
+            }
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,12*scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,6*scale);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.03f,.065f,.12f,1));
+            ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
+            ImGui::SetNextWindowSize(ImVec2(264*scale,0),ImGuiCond_Always);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(264*scale,0),ImVec2(264*scale,display.y-24));
+            if(ImGui::BeginPopup("##LiveColourPicker",ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar)) {
                 if(editedColour) {
-                    ImGui::TextUnformatted(editedColourTitle.c_str());ImGui::SetNextItemWidth(236*scale);
-                    if(ImGui::ColorPicker4("##liveValue",&editedColour->x,ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_AlphaBar|ImGuiColorEditFlags_NoSidePreview|ImGuiColorEditFlags_NoOptions)) {
-                        if(editedColourEnabled)*editedColourEnabled=true;profileSaved=false;
+                    ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted("Colour");ImGui::PopFont();
+                    ImGui::TextDisabled("%s",editedColourTitle.c_str());ImGui::Separator();
+                    ImGui::SetNextItemWidth(236*scale);
+                    const ImGuiColorEditFlags pickerFlags=ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoInputs|
+                        ImGuiColorEditFlags_NoSidePreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoLabel|
+                        ImGuiColorEditFlags_PickerHueBar|ImGuiColorEditFlags_InputRGB;
+                    if(ImGui::ColorPicker4("##liveValue",&editedColour->x,pickerFlags))profileSaved=false;
+                    ImGui::Spacing();ImGui::TextDisabled("Presets");
+                    const ImVec4 presets[]={ImVec4(.96f,.98f,1,1),ImVec4(.25f,.55f,1,1),ImVec4(.25f,.85f,1,1),
+                        ImVec4(1,.25f,.4f,1),ImVec4(.25f,1,.55f,1),ImVec4(1,.7f,.2f,1),ImVec4(.8f,.35f,1,1)};
+                    for(int i=0;i<7;++i) {
+                        ImGui::PushID(i);if(i)ImGui::SameLine(0,9*scale);
+                        if(ImGui::ColorButton("##preset",presets[i],ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoDragDrop,ImVec2(26*scale,20*scale))) {
+                            const float alpha=editedColour->w;*editedColour=presets[i];editedColour->w=alpha;profileSaved=false;
+                        }
+                        ImGui::PopID();
                     }
+                    ImGui::Spacing();ImGui::TextDisabled("Hex colour");ImGui::SetNextItemWidth(-1);
+                    if(ImGui::ColorEdit4("##hex",&editedColour->x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_InputRGB|
+                        ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
+                    ImGui::Spacing();ImGui::TextUnformatted("Opacity");
+                    const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.0f%%",editedColour->w*100);
+                    arctic_ui::SliderValue(alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
+                    ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;
                 }
                 ImGui::EndPopup();
             }
-            ImGui::PopStyleVar();ImGui::PopStyleVar(3);ImGui::PopFont();
+            ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
+            ImGui::PopStyleVar(3);ImGui::PopFont();
         }
         ImGui::End();ImGui::PopStyleVar();
     }

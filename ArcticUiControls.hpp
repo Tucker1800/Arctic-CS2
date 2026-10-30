@@ -1,6 +1,8 @@
 #pragma once
 #include "imgui.h"
 #include <algorithm>
+#include <string>
+#include <cfloat>
 
 namespace arctic_ui {
 inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, ImU32 left, ImU32 right) {
@@ -19,40 +21,56 @@ inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
     }
 }
 
-// Retain native checkbox input and navigation while drawing the shared navy gradient.
-inline bool Checkbox(const char* id, ImVec2 position, bool* value, float scale) {
+// Native button behaviour preserves pointer, keyboard and disabled-state handling.
+inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     ImGui::SetCursorScreenPos(position);
-    ImGui::PushFont(ImGui::GetFont(), 18.f * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 2.f * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
-    for (ImGuiCol colour : { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_CheckMark })
-        ImGui::PushStyleColor(colour, ImVec4(0, 0, 0, 0));
-    const bool changed = ImGui::Checkbox(id, value);
-    const bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
-    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar(3);
-    ImGui::PopFont();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec4 left = *value ? ImVec4(.14f, .24f, .40f, 1) : ImVec4(.10f, .17f, .28f, 1);
-    ImVec4 right = *value ? ImVec4(.28f, .45f, .64f, 1) : ImVec4(.19f, .29f, .43f, 1);
-    if (hovered || held) {
-        left.x += .04f; left.y += .05f; left.z += .06f;
-        right.x += .04f; right.y += .05f; right.z += .06f;
-    }
-    GradientRect(draw, min, max, 2.f * scale, ImGui::GetColorU32(left), ImGui::GetColorU32(right));
-    draw->AddRect(min, max, ImGui::GetColorU32(ImVec4(.39f, .53f, .70f, .8f)), 2.f * scale, 0, scale);
-    if (*value) {
-        const ImU32 ink = ImGui::GetColorU32(ImGuiCol_CheckMark);
-        const ImVec2 a(min.x + 4.f * scale, min.y + 9.f * scale);
-        const ImVec2 b(min.x + 7.5f * scale, min.y + 12.5f * scale);
-        const ImVec2 c(min.x + 14.f * scale, min.y + 5.5f * scale);
-        draw->AddLine(a, b, ink, 2.f * scale);
-        draw->AddLine(b, c, ink, 2.f * scale);
-    }
+    const bool changed=ImGui::InvisibleButton(id,ImVec2(36*scale,18*scale),ImGuiButtonFlags_EnableNav);
+    if(changed)*value=!*value;
+    const bool hovered=ImGui::IsItemHovered();
+    const ImVec2 min=ImGui::GetItemRectMin(),max=ImGui::GetItemRectMax();
+    ImDrawList* draw=ImGui::GetWindowDrawList();
+    ImVec4 left=*value?ImVec4(.13f,.36f,.81f,1):ImVec4(.075f,.12f,.20f,1);
+    ImVec4 right=*value?ImVec4(.18f,.56f,.93f,1):ImVec4(.13f,.21f,.32f,1);
+    if(hovered){left.x+=.035f;left.y+=.035f;left.z+=.035f;right.x+=.035f;right.y+=.035f;right.z+=.035f;}
+    GradientRect(draw,min,max,9*scale,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
+    draw->AddRect(min,max,ImGui::GetColorU32(ImVec4(.31f,.42f,.60f,.65f)),9*scale,0,scale);
+    const ImVec2 knob(min.x+(*value?27:9)*scale,min.y+9*scale);
+    draw->AddCircleFilled(ImVec2(knob.x,knob.y+scale),6.5f*scale,ImGui::GetColorU32(IM_COL32(0,0,0,80)));
+    draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(*value?ImVec4(.96f,.98f,1,1):ImVec4(.57f,.65f,.77f,1)),24);
+    if(ImGui::IsItemFocused())draw->AddRect(ImVec2(min.x-2*scale,min.y-2*scale),ImVec2(max.x+2*scale,max.y+2*scale),ImGui::GetColorU32(IM_COL32(96,165,255,220)),11*scale,0,scale);
     return changed;
 }
+inline bool MoreButton(const char* id,ImVec2 position,float scale) {
+    ImGui::SetCursorScreenPos(position);
+    const bool pressed=ImGui::InvisibleButton(id,ImVec2(18*scale,18*scale),ImGuiButtonFlags_EnableNav);
+    ImDrawList* draw=ImGui::GetWindowDrawList();
+    const ImU32 colour=ImGui::GetColorU32(ImGui::IsItemHovered()?ImGuiCol_Text:ImGuiCol_TextDisabled);
+    for(int i=0;i<3;++i)draw->AddCircleFilled(ImVec2(position.x+(4+5*i)*scale,position.y+9*scale),1.4f*scale,colour,12);
+    return pressed;
+}
+inline bool DropdownButton(const char* id,const char* label,float width,float scale) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign,ImVec2(.5f,.5f));
+    ImGui::PushStyleColor(ImGuiCol_Button,ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
+    const std::string text=std::string(label)+"###"+id;
+    const bool pressed=ImGui::Button(text.c_str(),ImVec2(width,ImGui::GetFrameHeight()));
+    ImGui::PopStyleColor(3);ImGui::PopStyleVar(2);return pressed;
+}
+inline bool BeginDropdownPopup(const char* id,ImVec2 at,float width,float height,float scale) {
+    ImGui::SetNextWindowPos(ImVec2(at.x,at.y+height+6*scale),ImGuiCond_Appearing);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width,0),ImVec2(width,FLT_MAX));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,10*scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(8*scale,8*scale));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.03f,.065f,.12f,1));
+    ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,ImVec4(.13f,.25f,.43f,1));
+    if(ImGui::BeginPopup(id,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar))return true;
+    ImGui::PopStyleColor(3);ImGui::PopStyleVar(3);return false;
+}
+inline void EndDropdownPopup(){ImGui::EndPopup();ImGui::PopStyleColor(3);ImGui::PopStyleVar(3);}
 inline void BeginSliderStyle(float scale) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 6.f * scale));
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 14.f * scale);

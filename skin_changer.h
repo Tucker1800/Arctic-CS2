@@ -450,26 +450,22 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             const char* names[]={"Factory New","Minimal Wear","Field-Tested","Well-Worn","Battle-Scarred"};
             int nearest=0;
             for(int i=1;i<5;++i) if(std::abs(chosen->wear-levels[i])<std::abs(chosen->wear-levels[nearest])) nearest=i;
-            ControlAt(865,288,202);
-            const ImVec2 conditionAt = ImGui::GetCursorScreenPos();
-            const ImVec2 conditionSize(202.f * scale, ImGui::GetFrameHeight());
-            const ImVec2 conditionText = ImGui::CalcTextSize(names[nearest]);
-            ImDrawList* conditionDraw = ImGui::GetWindowDrawList();
-            // Draw the preview label ourselves so it is centered across the full box.
-            if(ImGui::BeginCombo("##condition","",ImGuiComboFlags_NoArrowButton)) {
-                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
+            ControlAt(891,288,176);
+            const ImVec2 conditionAt=ImGui::GetCursorScreenPos();
+            const float conditionWidth=176*scale,conditionHeight=ImGui::GetFrameHeight();
+            if(arctic_ui::DropdownButton("##condition",names[nearest],conditionWidth,scale))ImGui::OpenPopup("##conditionOptions");
+            ImGui::SameLine();
+            if(arctic_ui::MoreButton("##conditionMore",P(865,288+(conditionHeight/scale-18)*.5f),scale))ImGui::OpenPopup("##conditionOptions");
+            if(arctic_ui::BeginDropdownPopup("##conditionOptions",conditionAt,conditionWidth,conditionHeight,scale)) {
+                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
                 for(int i=0;i<5;++i) {
-                    const bool supported=(levels[i]>=skin->minFloat && levels[i]<=skin->maxFloat);
-                    if(!supported) ImGui::BeginDisabled();
-                    if(ImGui::Selectable(names[i],i==nearest)) {chosen->wear=levels[i];Changed();}
-                    if(!supported) ImGui::EndDisabled();
+                    const bool supported=levels[i]>=skin->minFloat && levels[i]<=skin->maxFloat;
+                    ImGui::BeginDisabled(!supported);
+                    if(ImGui::Selectable(names[i],i==nearest,0,ImVec2(0,24*scale))){chosen->wear=levels[i];Changed();}
+                    ImGui::EndDisabled();
                 }
-                ImGui::PopStyleVar();
-                ImGui::EndCombo();
+                ImGui::PopStyleVar();arctic_ui::EndDropdownPopup();
             }
-            conditionDraw->AddText(ImVec2(conditionAt.x + (conditionSize.x - conditionText.x) * .5f,
-                conditionAt.y + (conditionSize.y - conditionText.y) * .5f),
-                ImGui::GetColorU32(ImGuiCol_Text), names[nearest]);
             Text(865,329,"FLOAT / WEAR",11,muted);
             chosen->wear=std::max(skin->minFloat,std::min(skin->maxFloat,chosen->wear));
             ControlAt(865,347,202);
@@ -484,9 +480,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(arctic_ui::SliderInt("##seed",&chosen->seed,0,1000,scale)) Changed();
         char seedText[24];std::snprintf(seedText,sizeof(seedText),"%d",chosen->seed);
         arctic_ui::SliderValue(seedText,P(1067,385),scale,white);
-        Text(893,446,"StatTrak preview",12,white);
+        Text(865,446,"StatTrak preview",12,white);
         if(!skin->statTrak) {chosen->statTrak=false;ImGui::BeginDisabled();}
-        if(arctic_ui::Checkbox("##statTrak",P(865,443),&chosen->statTrak,scale)) Changed();
+        if(arctic_ui::Toggle("##statTrak",P(1031,443),&chosen->statTrak,scale)) Changed();
         if(!skin->statTrak) ImGui::EndDisabled();
         Text(865,478,"NAME TAG",11,muted);
         ControlAt(865,497,202);
