@@ -44,6 +44,7 @@ namespace {
     int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
     bool chamsInView = false;
     bool chamsBehindWalls = false;
+    ImVec4 chamsVisibleGlow=ImVec4(.25f,.85f,1.f,1.f),chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
     ImVec4 chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
     ImVec4 chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
     // Menu configuration only; no aiming or input automation is performed here.
@@ -267,6 +268,7 @@ namespace {
         colour("colour.weapon",espPalette.weapon);
         for(int i=0;i<4;++i)colour("colour.world."+std::to_string(i),espPalette.world[i]);
         for(int i=0;i<5;++i)colour("colour.details."+std::to_string(i),espPalette.details[i]);
+        colour("colour.chamsVisibleGlow",chamsVisibleGlow);colour("colour.chamsHiddenGlow",chamsHiddenGlow);
         colour("colour.chamsVisible",chamsVisible);colour("colour.chamsOccluded",chamsOccluded);
     }
     ConfigJson CaptureConfig() {
@@ -426,6 +428,7 @@ namespace {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
+        chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
         espEnabled = false;
         aimSettings = AimSettings(); capturingAimKey = false;
@@ -500,10 +503,10 @@ namespace {
                 if(chamsMode==3)for(int ring=5;ring>0;--ring)for(int direction=0;direction<8;++direction) {
                     const float angle=direction*3.14159265f/4;
                     const ImVec2 shift(std::cos(angle)*ring*uiScale,std::sin(angle)*ring*uiScale);
-                    ImVec4 glow=chamsVisible;glow.w*=.04f;
+                    ImVec4 glow=chamsVisibleGlow;glow.w*=.04f;
                     draw->AddImage(mask,ImVec2(start.x+shift.x,start.y+shift.y),ImVec2(finish.x+shift.x,finish.y+shift.y),uv0,uv1,ink(glow));
                 }
-                ImVec4 wash=chamsVisible;if(chamsMode==3)wash.w*=.22f;
+                ImVec4 wash=chamsVisible;
                 draw->AddImage(chamsMode==2?scene:mask,start,finish,uv0,uv1,ink(wash));
             }
             if(chamsBehindWalls) {
@@ -641,12 +644,13 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), espDetails[0],
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
-            ImGui::ColorConvertFloat4ToU32(chamsVisible) };
+            ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton) };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
         return { espEnabled ? chamsMode : 0,chamsInView,chamsBehindWalls,
-            ImGui::ColorConvertFloat4ToU32(chamsVisible),ImGui::ColorConvertFloat4ToU32(chamsOccluded) };
+            ImGui::ColorConvertFloat4ToU32(chamsVisible),ImGui::ColorConvertFloat4ToU32(chamsOccluded),
+            ImGui::ColorConvertFloat4ToU32(chamsVisibleGlow),ImGui::ColorConvertFloat4ToU32(chamsHiddenGlow) };
     }
 
     void Render(bool* visible, bool* stopRequested) {
@@ -973,7 +977,8 @@ namespace {
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
-                ImGui::EndDisabled();endCard();
+                ImGui::EndDisabled();
+                endCard();
                 beginCard("##previewCard","Preview",434,152,404,250);
                 DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
                 beginCard("##extraCard","Extra",434,418,404,202);
@@ -1110,6 +1115,16 @@ namespace {
                 if(editedColour) {
                     ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted("Colour");ImGui::PopFont();
                     ImGui::TextDisabled("%s",editedColourTitle.c_str());ImGui::Separator();
+                    const bool visibleChams=editedColour==&chamsVisible || editedColour==&chamsVisibleGlow;
+                    const bool hiddenChams=editedColour==&chamsOccluded || editedColour==&chamsHiddenGlow;
+                    if(chamsMode==3 && (visibleChams || hiddenChams)) {
+                        ImVec4* model=visibleChams?&chamsVisible:&chamsOccluded;
+                        ImVec4* glow=visibleChams?&chamsVisibleGlow:&chamsHiddenGlow;
+                        if(ImGui::RadioButton("Model",editedColour==model)) editedColour=model;
+                        ImGui::SameLine();
+                        if(ImGui::RadioButton("Glow",editedColour==glow)) editedColour=glow;
+                        ImGui::Separator();
+                    }
                     ImGui::SetNextItemWidth(236*scale);
                     const ImGuiColorEditFlags pickerFlags=ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoInputs|
                         ImGuiColorEditFlags_NoSidePreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoLabel|
@@ -1128,7 +1143,7 @@ namespace {
                     ImGui::Spacing();ImGui::TextDisabled("Hex colour");ImGui::SetNextItemWidth(-1);
                     if(ImGui::ColorEdit4("##hex",&editedColour->x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_InputRGB|
                         ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
-                    ImGui::Spacing();ImGui::TextUnformatted("Opacity");
+                    ImGui::Spacing();ImGui::TextUnformatted((editedColour==&chamsVisible || editedColour==&chamsOccluded)?"Model opacity":(editedColour==&chamsVisibleGlow || editedColour==&chamsHiddenGlow)?"Glow opacity":"Opacity");
                     const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.0f%%",editedColour->w*100);
                     arctic_ui::SliderValue(alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
                     ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;

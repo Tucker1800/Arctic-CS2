@@ -23,14 +23,14 @@
 namespace base_ui { int GetWeaponLabelMode(); }
 
 namespace {
-    // Offset snapshot for expected build 14193; validate after game updates.
+    // Offset snapshot for expected build 14194; validate after game updates.
     // An exact build match is required before using any offsets.
 
-    constexpr int kExpectedBuild = 14193;
+    constexpr int kExpectedBuild = 14194;
 
     constexpr uintptr_t kBuildNumber = 7053352;
 
-    constexpr uintptr_t kEntityList = 41020168;
+    constexpr uintptr_t kEntityList = 41020200;
 
     constexpr uintptr_t kLocalPawn = 39229640;
 
@@ -52,6 +52,21 @@ namespace {
     constexpr uintptr_t kRenderColour = 3232;
     // Optional collision data from the bundled schema; failed reads use type bounds.
     constexpr uintptr_t kCollision = 832, kBoundsMin = 64, kBoundsMax = 76, kRotation = 212;
+
+    int NamedBone(uintptr_t pawn,uintptr_t moduleBase,const char* name) {
+#ifdef ARCTIC_MOCK_MEMORY
+        return -1;
+#else
+        constexpr unsigned char expected[]={0x40,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x89,0x30,0x03,0x00,0x00,0x48,0x8b,0xda,0x48,0x8b,0x01,0xff,0x50,0x68,0x48,0x8b};
+        unsigned char actual[sizeof(expected)]{};
+        SIZE_T bytes=0;
+        if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(moduleBase+0x954090),actual,sizeof(actual),&bytes) ||
+           bytes!=sizeof(actual) || std::memcmp(actual,expected,sizeof(actual))) return -1;
+        using Lookup=int(__fastcall*)(void*,const char*);
+        __try {const int index=reinterpret_cast<Lookup>(moduleBase+0x954090)(reinterpret_cast<void*>(pawn),name);return index>=0 && index<256?index:-1;}
+        __except(GetExceptionCode()==EXCEPTION_ACCESS_VIOLATION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH) {return -1;}
+#endif
+    }
 
     struct Vec3 { float x, y, z; };
 
@@ -592,6 +607,43 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             }
 
             if(settings.health)esp_style::HealthBar(draw,a,b,float(p.health),settings.healthColour);
+            if(settings.skeleton) {
+                // Build-gated CSkeletonInstance modelState(0x140) + bone pointer(0x80).
+                // Each world-space bone transform is 32 bytes. Resolve model-specific indices by name.
+                uintptr_t bones=0;
+                if(read(p.node+0x1c0,bones) && bones) {
+                    constexpr int links[][2]={{6,5},{5,4},{4,2},{2,0},
+                        {5,8},{8,9},{9,10},{5,13},{13,14},{14,15},
+                        {0,22},{22,23},{23,24},{0,25},{25,26},{26,27}};
+                    struct Joint {int slot;const char* name;};
+                    constexpr Joint joints[]={{0,"pelvis"},{2,"spine_0"},{4,"spine_2"},{5,"neck_0"},{6,"head"},
+                        {8,"arm_upper_L"},{9,"arm_lower_L"},{10,"hand_L"},
+                        {13,"arm_upper_R"},{14,"arm_lower_R"},{15,"hand_R"},
+                        {22,"leg_upper_L"},{23,"leg_lower_L"},{24,"ankle_L"},
+                        {25,"leg_upper_R"},{26,"leg_lower_R"},{27,"ankle_R"}};
+                    int indices[28];std::fill(std::begin(indices),std::end(indices),-1);
+                    for(const auto& joint:joints) indices[joint.slot]=NamedBone(p.pawn,client,joint.name);
+                    Vec3 points[28]{};bool valid[28]{};
+                    for(int i=0;i<28;++i) {
+                        if(indices[i]<0 || !read(bones+uintptr_t(indices[i])*32,points[i])) continue;
+                        const auto& q=points[i];
+                        const float dx=q.x-position.x,dy=q.y-position.y,dz=q.z-position.z;
+                        valid[i]=std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz) &&
+                            dx*dx+dy*dy+dz*dz<160.f*160.f;
+                    }
+                    for(const auto& link:links) {
+                        const int i=link[0],j=link[1];ImVec2 from,to;
+                        if(!valid[i] || !valid[j]) continue;
+                        const auto& u=points[i];const auto& v=points[j];
+                        const float dx=u.x-v.x,dy=u.y-v.y,dz=u.z-v.z;
+                        if(dx*dx+dy*dy+dz*dz>80.f*80.f) continue;
+                        if(project(u,size,from) && project(v,size,to)) {
+                            draw->AddLine(from,to,IM_COL32(0,0,0,180),3.f);
+                            draw->AddLine(from,to,settings.skeletonColour,1.4f);
+                        }
+                    }
+                }
+            }
             if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,p.name,boxCenterX,a.y,settings.nameColour);
 
             // A single compact information strip below the player.

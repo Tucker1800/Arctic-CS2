@@ -29,7 +29,7 @@ inline bool LoadFromResource(HMODULE module) {
         lastError = "Missing DLL module handle";
         return false;
     }
-    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_CSGO_ICON_FONT), RT_RCDATA);
+    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_CSGO_ICON_FONT), MAKEINTRESOURCEW(10));
     if (!resource) {
         lastError = "Embedded icon font resource not found";
         return false;
@@ -107,3 +107,4 @@ inline char Glyph(std::string weapon) {
     return '\0'; // Fall back to text for anything not present in this font.
 }
 }
+

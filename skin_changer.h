@@ -1,6 +1,7 @@
 #pragma once
 #include "ArcticUiControls.hpp"
-// Arctic CS2 catalogue gallery: local browser only, no game modification.
+#include "SkinRuntime.hpp"
+// Arctic CS2 catalogue gallery with queued local inventory/loadout actions.
 // Uses existing catalogue_data.h and catalogue_images.h; does not change image hosts.
 
 #include "imgui.h"
@@ -12,6 +13,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <sstream>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <string>
@@ -55,7 +58,7 @@ struct State {
     char skinSearch[64] = {};
     std::string rarityFilter;
     std::string categoryFilter;
-    std::string status = "Catalogue preview only";
+    std::string status = "Choose a finish and open Inventory...";
     int group = 0;          // 0 Weapons, 1 Knives, 2 Gloves, 3 Other
     int keyboardTarget = 0; // 0 weapon list, 1 finish grid
     bool scrollWeapon = false;
@@ -70,6 +73,37 @@ inline const char* FileName(int profile) {
 }
 
 // Preset format remains compatible with the previous Skin Changer revision.
+// Publish the complete saved profile even while the skin page is closed.
+inline void SyncLiveSelections() {
+    if(!skin_runtime::submit)return;
+    static std::map<std::string,std::string> published;
+    const auto& selections=Get().perWeapon;const auto& db=cs2_catalogue::Get();
+    if(db.weapons.empty())return;
+    for(auto it=published.begin();it!=published.end();) {
+        if(selections.find(it->first)==selections.end()) {
+            skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Clear;request.weaponId=it->first;request.team=0;
+            skin_runtime::submit(std::move(request));it=published.erase(it);
+        } else ++it;
+    }
+    for(const auto& entry:selections) {
+        const auto& selected=entry.second;
+        std::ostringstream key;key<<selected.skinId<<'|'<<std::setprecision(9)<<selected.wear<<'|'<<selected.seed<<'|'<<selected.statTrak<<'|'<<selected.nameTag;
+        const auto prior=published.find(entry.first);
+        if(prior!=published.end() && prior->second==key.str())continue;
+        if(selected.skinId.empty() && prior==published.end())continue;
+        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.weaponId=entry.first;request.team=0;
+        request.skinId=selected.skinId;request.seed=selected.seed;request.wear=selected.wear;
+        request.statTrak=selected.statTrak;request.name=selected.nameTag;
+        bool found=selected.skinId.empty();
+        const auto choices=db.byWeapon.find(entry.first);
+        if(choices!=db.byWeapon.end())for(const int index:choices->second)if(db.skins[index].id==selected.skinId) {
+            request.paintKit=std::atoi(db.skins[index].paintIndex.c_str());found=true;break;
+        }
+        if(!found)continue;
+        skin_runtime::submit(std::move(request));published[entry.first]=key.str();
+    }
+}
+
 inline bool Save(int profile) {
     const State& state = Get();
     std::ofstream out(FileName(profile), std::ios::out | std::ios::trunc);
@@ -243,7 +277,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     const ImU32 panel=IM_COL32(9,19,32,255),border=IM_COL32(37,57,82,255);
     auto P=[&](float x,float y){return ImVec2(origin.x+(253+x)*scale,origin.y+(174+y)*scale*verticalRatio);};
     auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
-    auto changed=[&](){if(profileSaved)*profileSaved=false;};
+    bool liveChanged=false;
+    auto changed=[&](){liveChanged=true;if(profileSaved)*profileSaved=false;};
     auto text=[&](float x,float y,const std::string& value,ImU32 colour){draw->AddText(P(x,y),colour,value.c_str());};
     auto image=[&](const std::string& url,ImVec2 center,float width,float height,ImDrawList* target){
         const auto texture=catalogue_images::Get(url.c_str());if(!texture)return false;
@@ -305,12 +340,33 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(arctic_ui::SliderFloat("##wear",&chosen->wear,low,high,scale))changed();ImGui::EndDisabled();
         text(540,120,"Pattern Seed",muted);std::snprintf(number,sizeof(number),"%d",chosen->seed);arctic_ui::SliderValue(number,P(810,120),scale,white);
         at(540,139,270);if(arctic_ui::SliderInt("##seed",&chosen->seed,0,1000,scale))changed();
-        text(540,178,"StatTrak preview",white);ImGui::BeginDisabled(!skin || !skin->statTrak);
+        text(540,178,"StatTrak",white);ImGui::BeginDisabled(!skin || !skin->statTrak);
         if(arctic_ui::Toggle("##statTrak",P(774,174),&chosen->statTrak,scale))changed();ImGui::EndDisabled();
         text(540,210,"Name Tag",muted);at(626,203,184);
         if(ImGui::InputTextWithHint("##nameTag","Name this weapon",chosen->nameTag,sizeof(chosen->nameTag)))changed();
-        at(540,247,270);ImGui::BeginDisabled(chosen->skinId.empty());
-        if(ImGui::Button("Remove skin",ImVec2(270*scale,28*scale))){*chosen=Selection();changed();}ImGui::EndDisabled();
+        at(540,247,270);ImGui::BeginDisabled(!weapon);
+        if(ImGui::Button("Inventory...",ImVec2(270*scale,28*scale)))ImGui::OpenPopup("##inventoryActions");
+        ImGui::EndDisabled();
+        if(ImGui::BeginPopup("##inventoryActions")) {
+            static int equipTeam=2;
+            ImGui::RadioButton("T",&equipTeam,2);ImGui::SameLine();ImGui::RadioButton("CT",&equipTeam,3);
+            auto inventoryAction=[&](skin_runtime::Action action) {
+                skin_runtime::ItemRequest request;
+                request.action=action;request.weaponId=weapon->id;request.skinId=chosen->skinId;request.paintKit=skin?std::atoi(skin->paintIndex.c_str()):0;
+                request.seed=chosen->seed;request.wear=chosen->wear;request.statTrak=chosen->statTrak;
+                request.name=chosen->nameTag;request.equip=false;request.team=equipTeam;
+                const std::string rarity=skin?skin->rarity:"";
+                request.rarity=rarity=="Covert" || rarity=="Extraordinary"?6:rarity=="Classified"?5:rarity=="Restricted"?4:rarity=="Mil-Spec Grade"?3:rarity=="Industrial Grade"?2:1;
+                skin_runtime::submit(std::move(request));
+            };
+            ImGui::BeginDisabled(!skin_runtime::submit);
+            if(ImGui::Selectable("Add to inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Add);
+            if(ImGui::Selectable("Remove from inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Remove);
+            ImGui::EndDisabled();
+            if(ImGui::Selectable("Clear selection")){*chosen=Selection();changed();}
+            if(skin_runtime::statusProvider){ImGui::Separator();ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+280*scale);ImGui::TextUnformatted(skin_runtime::statusProvider().c_str());ImGui::PopTextWrapPos();}
+            ImGui::EndPopup();
+        }
     }
     ImGui::SetCursorScreenPos(P(0,306));
     if(ImGui::BeginChild("##finishGallery",ImVec2(827*scale,200*scale),0,ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar)) {
@@ -335,6 +391,13 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(tile==0)ImGui::TextDisabled("No matching finishes.");
         ImGui::SetCursorPos(ImVec2(0,((tile+4)/5)*(ch+gap)));ImGui::Dummy(ImVec2(1,1));
     }ImGui::EndChild();
+    if(liveChanged && weapon && chosen && skin_runtime::submit) {
+        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.team=0;
+        request.weaponId=weapon->id;request.skinId=chosen->skinId;request.seed=chosen->seed;
+        request.wear=chosen->wear;request.statTrak=chosen->statTrak;request.name=chosen->nameTag;
+        if(!chosen->skinId.empty())for(const auto& finish:db.skins)if(finish.id==chosen->skinId){request.paintKit=std::atoi(finish.paintIndex.c_str());break;}
+        skin_runtime::submit(std::move(request));
+    }
     ImGui::PopStyleVar(2);ImGui::PopID();
 }
 

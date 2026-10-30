@@ -19,5 +19,11 @@ int main() {
     output.overflowCount=0;output.fixedCount=-1;assert(output.Count()==-1);
     output.fixedCount=1;output.fixedData=0;assert(output.Count()==-1);
     output.fixedData=1;assert(chams::ReplaceNew(output,0,100,44,0)==0);
+    chams::Primitive attached[2]{};attached[0].scene=100;attached[1].scene=200;
+    chams::PrimitiveBuffer attachedOutput{reinterpret_cast<uintptr_t>(attached),2,2,0,0,0,0,0};
+    assert(chams::ReplaceNew(attachedOutput,0,100,44,0xff00ffff)==1);
+    assert(attached[1].material==0);
+    assert(chams::ReplaceNew(attachedOutput,0,100,55,0xff00ffff,true)==2);
+    assert(attached[0].material==55 && attached[1].material==55);
     std::puts("PASS: chams fixed/overflow output, append-only changes, scene filtering, preserved fields and invalid buffers");
 }

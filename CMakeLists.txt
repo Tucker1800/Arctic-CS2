@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
-    CsgoFontResource.rc DllMain.cpp Chams.cpp ModuleQuiescence.cpp InternalRuntime.cpp SdlMenuInput.cpp InternalScreenshot.cpp EspOverlay.cpp CArcticMenu.cpp base_menu.cpp catalogue_images.cpp catalogue_images_dx11.cpp AppConfig.cpp WindowTracker.cpp GameState.cpp GsiServer.cpp GameStateHud.cpp
+    CsgoFontResource.rc DllMain.cpp SkinRuntime.cpp third_party/lootline/game_inventory.cpp Chams.cpp ModuleQuiescence.cpp InternalRuntime.cpp SdlMenuInput.cpp InternalScreenshot.cpp EspOverlay.cpp CArcticMenu.cpp base_menu.cpp catalogue_images.cpp catalogue_images_dx11.cpp AppConfig.cpp WindowTracker.cpp GameState.cpp GsiServer.cpp GameStateHud.cpp
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/imgui_impl_win32.cpp ${IMGUI}/imgui_impl_dx11.cpp)
 set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)

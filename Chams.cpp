@@ -44,7 +44,7 @@ std::string status="Chams: off";
 struct Material {uintptr_t binding=0,object=0;};
 std::array<std::array<Material,2>,3> materials{};
 std::array<std::array<bool,2>,3> attempted{};
-uintptr_t activeVisible=0,activeHidden=0;
+uintptr_t activeVisible=0,activeHidden=0,activeVisibleBase=0,activeHiddenBase=0;
 ULONGLONG retryAfter=0;
 
 // Validates that the module at the given base address has the expected timestamp and image size. Returns the base address if valid, or 0 if invalid. This is used to ensure that we are hooking into the correct version of the game modules.
@@ -114,12 +114,17 @@ __declspec(noinline) bool CreateOne(const char* text,const char* name,Material* 
 std::string MaterialText(int style,bool hidden) {
     std::string text="<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->\n{\n";
     text+=style==1?"shader = \"csgo_unlitgeneric.vfx\"\n":style==2?"shader = \"csgo_complex.vfx\"\n":"shader = \"csgo_effects.vfx\"\n";
-    text+="g_vColorTint = [1.0, 1.0, 1.0, 1.0]\nF_PAINT_VERTEX_COLORS = 1\nF_RENDER_BACKFACES = 0\n";
+    text+=style==3?"g_vColorTint = [1.0, 1.0, 1.0, 0.0]\n":"g_vColorTint = [1.0, 1.0, 1.0, 1.0]\n";
+    text+="F_PAINT_VERTEX_COLORS = 1\nF_RENDER_BACKFACES = 0\n";
+    if(style==1) text+="g_flModelTintAmount = 1.0\ng_flOpacityScale = 1.0\n";
     text+=hidden?"F_DISABLE_Z_BUFFERING = 1\nF_DISABLE_Z_WRITE = 1\nF_IGNOREZ = 1\n":"F_DISABLE_Z_BUFFERING = 0\nF_IGNOREZ = 0\n";
-    if(hidden && style!=3) text+="F_TRANSLUCENT = 1\nF_BLEND_MODE = 1\n";
-    text+="g_tColor = resource:\"materials/dev/primary_white_color_tga_21186c76.vtex\"\ng_tNormal = resource:\"materials/default/default_normal_tga_7652cb.vtex\"\n";
+    if(style!=3) text+="F_TRANSLUCENT = 1\nF_BLEND_MODE = 1\n";
+    text+=style==3?"g_tColor = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n":"g_tColor = resource:\"materials/dev/primary_white_color_tga_21186c76.vtex\"\n";
+    text+="g_tNormal = resource:\"materials/default/default_normal_tga_7652cb.vtex\"\n";
     if(style==2) text+="g_flModelTintAmount = 1.0\ng_flOpacityScale = 1.0\ng_tAmbientOcclusion = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tTintMask = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n";
-    if(style==3) text+="F_ADDITIVE_BLEND = 1\nF_BLEND_MODE = 1\nF_TRANSLUCENT = 1\ng_flFresnelExponent = 1.5\ng_flFresnelFalloff = 5.0\ng_flFresnelMax = 0.0\ng_flFresnelMin = 1.0\ng_flColorBoost = 8.0\ng_flOpacityScale = 0.8\ng_tMask1 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\ng_tMask2 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\ng_tMask3 = resource:\"materials/default/default_mask_tga_344101f8.vtex\"\n";
+    // Supplied Source 2 outline material: zero diffuse alpha, Fresnel rim and neutral masks.
+    // Source 1 envmap min/max values cannot be copied directly into this shader.
+    if(style==3) text+="F_ADDITIVE_BLEND = 1\nF_BLEND_MODE = 1\nF_TRANSLUCENT = 1\ng_flFresnelExponent = 0.75\ng_flFresnelFalloff = 1.0\ng_flFresnelMax = 0.0\ng_flFresnelMin = 1.0\ng_flColorBoost = 2.25\ng_flOpacityScale = 0.45\ng_flToolsVisCubemapReflectionRoughness = 1.0\ng_flBeginMixingRoughness = 1.0\ng_tMask1 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tMask2 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tMask3 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tSceneDepth = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n";
     return text+"}\n";
 }
 
@@ -130,7 +135,7 @@ uintptr_t GetMaterial(int style,bool hidden) {
     if(!tried) {
         tried=true;
         const auto text=MaterialText(style,hidden);
-        const auto name=std::string("materials/arctic/chams_14193_r3_")+std::to_string(style)+(hidden?"_hidden.vmat":"_visible.vmat");
+        const auto name=std::string("materials/arctic/chams_14193_r9_")+std::to_string(style)+(hidden?"_hidden.vmat":"_visible.vmat");
         if(!CreateOne(text.c_str(),name.c_str(),&item)) item.object=0;
     }
     return item.object;
@@ -161,14 +166,15 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
     if(!local_memory::Read(reinterpret_cast<uintptr_t>(scene)+0xc0,&owner,sizeof(owner))) return original(desc,scene,view,output);
     base_ui::LiveChamsSettings config;
     esp_overlay::ChamsTarget player{};
-    uintptr_t visibleMat=0,hiddenMat=0;
+    uintptr_t visibleMat=0,hiddenMat=0,visibleBase=0,hiddenBase=0;
     {
         std::lock_guard<std::mutex> lock(snapshotMutex);
         if(GetTickCount64()-sampledAt<=250) {
             for(const auto& p:targets) if(p.handle==owner) {player=p;break;}
         }
-        config=settings;visibleMat=activeVisible;hiddenMat=activeHidden;
+        config=settings;visibleMat=activeVisible;hiddenMat=activeHidden;visibleBase=activeVisibleBase;hiddenBase=activeHiddenBase;
     }
+    if(config.style<1 || config.style>3) return original(desc,scene,view,output);
     std::uint32_t current=0;int health=0;
     if(!player.pawn || !local_memory::Read(player.controller+2348,&current,sizeof(current)) || current!=owner ||
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
@@ -186,11 +192,17 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
         else visibleChanged+=replaced;
         return result;
     };
+    if(config.style==3) {
+        if(config.behindWalls && hiddenMat) {pass(hiddenBase,config.hiddenColour,true);pass(hiddenMat,config.hiddenGlowColour,true);}
+        const auto result=pass(config.visible?visibleBase:0,config.visibleColour,false);
+        if(config.visible && visibleMat) return pass(visibleMat,config.visibleGlowColour,false);
+        return result;
+    }
     if(config.behindWalls && hiddenMat) pass(hiddenMat,config.hiddenColour,true);
     // Always retain a depth-tested foreground pass. With visible disabled the
     // original material covers visible pixels from the hidden-colour pass.
     return pass(config.visible?visibleMat:0,config.visibleColour,false);
-}
+ }
 }
 
 // Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
@@ -200,7 +212,8 @@ void Update() {
     // If the hooks are installed but the scene generation hook is not ready, we clear the state and set the status message to indicate that a restart is required. This can happen if the game has been updated or if the hooks were not installed correctly.
     if(installed && !generationReady) {Clear();status="Chams: scene hook enable failed; restart required";return;}
     const auto config=base_ui::GetLiveChamsSettings();
-    if(config.style<1 || config.style>3 || (!config.visible && !config.behindWalls)) {Clear();status="Chams: off";return;}
+    const bool playerOn=config.style>=1 && config.style<=3 && (config.visible || config.behindWalls);
+    if(!playerOn) {Clear();status="Chams: off";return;}
     std::vector<esp_overlay::ChamsTarget> next;
     if(!esp_overlay::ChamsTargets(next)) {Clear();status="Chams: waiting for supported game/player data";return;}
     if(!installed) {
@@ -221,14 +234,18 @@ void Update() {
         generationReady=MH_EnableHook(hookAddress)==MH_OK;
         if(!generationReady) {status="Chams: scene hook enable failed; restart required";return;}
     }
-    const uintptr_t vis=config.visible?GetMaterial(config.style,false):0;
-    const uintptr_t hidden=config.behindWalls?GetMaterial(config.style,true):0;
+    const uintptr_t vis=playerOn && config.visible?GetMaterial(config.style,false):0;
+    const uintptr_t hidden=playerOn && config.behindWalls?GetMaterial(config.style,true):0;
     // If the materials could not be created, we clear the state and set the status message to indicate that a restart is required. This can happen if the material system is not available or if the material creation failed for some reason.
-    if((config.visible && !vis) || (config.behindWalls && !hidden)) {Clear();status="Chams: material creation failed (restart to retry)";return;}
+    // Flat and the Glow model layer deliberately share the exact same solid material.
+    const uintptr_t visBase=config.style==3 && config.visible?GetMaterial(1,false):0;
+    const uintptr_t hidBase=config.style==3 && config.behindWalls?GetMaterial(1,true):0;
+    if(config.style==3 && ((config.visible && !visBase) || (config.behindWalls && !hidBase))) {Clear();status="Chams: model material creation failed";return;}
+    if(playerOn && ((config.visible && !vis) || (config.behindWalls && !hidden))) {Clear();status="Chams: material creation failed (restart to retry)";return;}
     {
         std::lock_guard<std::mutex> lock(snapshotMutex);
         for(int i=0;i<3;++i) {passMaterials.visible[i]=materials[i][0].object;passMaterials.hidden[i]=materials[i][1].object;}
-        settings=config;targets=std::move(next);sampledAt=GetTickCount64();activeVisible=vis;activeHidden=hidden;
+        settings=config;targets=std::move(next);sampledAt=GetTickCount64();activeVisible=vis;activeHidden=hidden;activeVisibleBase=visBase;activeHiddenBase=hidBase;
     }
     enabled.store(true,std::memory_order_release);
     status="Chams: active (independent of ESP range) | targets: "+std::to_string(targets.size())+

@@ -25,15 +25,14 @@ inline bool OrderPasses(std::vector<Primitive>& entries,const PassMaterials& mat
     std::sort(hiddenScenes.begin(),hiddenScenes.end());
     hiddenScenes.erase(std::unique(hiddenScenes.begin(),hiddenScenes.end()),hiddenScenes.end());
     auto group=[&](const Primitive& entry) {
-        if(PassMaterials::Contains(materials.hidden,entry.material)) return 1;
+        if(PassMaterials::Contains(materials.hidden,entry.material)) return entry.material==materials.hidden[2]?2:1;
         // Hidden-only mode still needs the original foreground model last.
         if(PassMaterials::Contains(materials.visible,entry.material) ||
-           (entry.scene && std::binary_search(hiddenScenes.begin(),hiddenScenes.end(),entry.scene))) return 2;
+           (entry.scene && std::binary_search(hiddenScenes.begin(),hiddenScenes.end(),entry.scene))) return entry.material==materials.visible[2]?4:3;
         return 0;
     };
     if(std::is_sorted(entries.begin(),entries.end(),[&](const auto& a,const auto& b){return group(a)<group(b);})) return false;
-    auto first=std::stable_partition(entries.begin(),entries.end(),[&](const auto& entry){return group(entry)==0;});
-    std::stable_partition(first,entries.end(),[&](const auto& entry){return group(entry)==1;});
+    std::stable_sort(entries.begin(),entries.end(),[&](const auto& a,const auto& b){return group(a)<group(b);});
     return true;
 }
 }

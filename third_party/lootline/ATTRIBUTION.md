@@ -1,0 +1,1 @@
+Local source supplied by the user: Lootline v1.5.4. game_inventory.cpp/.h adapted for Arctic. Original comments retained. No license file was found in the supplied project root; this is not a claim of redistribution permission. Excludes its injector, menu, tool interception and case-opening code.

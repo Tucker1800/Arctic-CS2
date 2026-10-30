@@ -17,6 +17,8 @@ struct LiveEspSettings {
     unsigned int radarColour = 0;
     bool experimentalTint = false;
     unsigned int tintColour = 0;
+    bool skeleton=false;
+    unsigned skeletonColour=0;
 };
 
 LiveEspSettings GetLiveEspSettings();
@@ -24,6 +26,7 @@ struct LiveChamsSettings {
     int style=0; // Off, Flat, Shaded, Glow
     bool visible=true, behindWalls=false;
     unsigned visibleColour=0, hiddenColour=0;
+    unsigned visibleGlowColour=0,hiddenGlowColour=0;
 };
 
 LiveChamsSettings GetLiveChamsSettings();

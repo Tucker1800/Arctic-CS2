@@ -1,0 +1,17 @@
+**********************************************************************
+** Visual Studio 2026 Developer Command Prompt v18.11.1
+** Copyright (c) 2026 Microsoft Corporation
+**********************************************************************
+internal_dx11_host.cpp
+crash_debugger.cpp
+local_memory_test.cpp
+esp_mock_test.cpp
+tests\esp_mock_test.cpp(45): warning C4312: 'type cast': conversion from 'int' to 'HMODULE' of greater size
+sdl3_fixture.cpp
+   Creating library tests\input-bin\SDL3.lib and object tests\input-bin\SDL3.exp
+sdl_input_test.cpp
+SdlMenuInput.cpp
+Generating Code...
+chams_primitives_test.cpp
+chams_ordering_test.cpp
+weapon_icons_test.cpp

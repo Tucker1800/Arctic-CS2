@@ -40,14 +40,14 @@ static_assert(sizeof(PrimitiveBuffer)==0x28);
 static_assert(offsetof(PrimitiveBuffer,overflowData)==0x18);
 static_assert(sizeof(Primitive)==0x70);
 static_assert(offsetof(Primitive,colour)==0x50);
-inline int ReplaceNew(const PrimitiveBuffer& buffer,int before,uintptr_t scene,uintptr_t material,std::uint32_t colour) {
+inline int ReplaceNew(const PrimitiveBuffer& buffer,int before,uintptr_t scene,uintptr_t material,std::uint32_t colour,bool includeAttachments=false) {
     const int after=buffer.Count();
     if(!scene || !material || before<0 || after<before || after-before>4096) return 0;
     int replaced=0;
     for(int i=before;i<after;++i) {
         Primitive primitive{};
         const uintptr_t address=buffer.At(i);
-        if(!address || !local_memory::Read(address,&primitive,sizeof(primitive)) || primitive.scene!=scene) continue;
+        if(!address || !local_memory::Read(address,&primitive,sizeof(primitive)) || (!includeAttachments && primitive.scene!=scene)) continue;
         primitive.material=primitive.materialCopy=material;
         primitive.colour=colour;
         if(local_memory::Write(address,&primitive,sizeof(primitive))) ++replaced;

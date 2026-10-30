@@ -25,6 +25,10 @@ if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++17 /MD /DNOMINMAX tests\chams_ordering_test.cpp /Fo:tests\bin\ordering.obj /Fe:tests\bin\chams_ordering_test.exe
 if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++17 /MD /I. /Ithird_party\imgui tests\weapon_icons_test.cpp /Fo:tests\bin\icons.obj /Fe:tests\bin\weapon_icons_test.exe Arctic-C.AABDBA90\x64\Release\imgui.obj Arctic-C.AABDBA90\x64\Release\imgui_draw.obj Arctic-C.AABDBA90\x64\Release\imgui_widgets.obj Arctic-C.AABDBA90\x64\Release\imgui_tables.obj /link user32.lib imm32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /EHsc /std:c++17 /MD /DNOMINMAX /I. /Ithird_party\imgui tests\skin_runtime_test.cpp /Fo:tests\bin\inventory.obj /Fe:tests\bin\skin_runtime_test.exe Arctic-C.AABDBA90\x64\Release\game_inventory.obj Arctic-C.AABDBA90\x64\Release\buffer.obj Arctic-C.AABDBA90\x64\Release\hook.obj Arctic-C.AABDBA90\x64\Release\trampoline.obj Arctic-C.AABDBA90\x64\Release\hde64.obj /link user32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /EHsc /std:c++17 /MD /DNOMINMAX /I. /Ithird_party\imgui tests\skin_selection_sync_test.cpp /Fo:tests\bin\skin_sync.obj /Fe:tests\bin\skin_selection_sync_test.exe Arctic-C.AABDBA90\x64\Release\imgui.obj Arctic-C.AABDBA90\x64\Release\imgui_draw.obj Arctic-C.AABDBA90\x64\Release\imgui_widgets.obj Arctic-C.AABDBA90\x64\Release\imgui_tables.obj /link user32.lib imm32.lib
 exit /b %errorlevel%
 
 

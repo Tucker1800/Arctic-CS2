@@ -17,6 +17,8 @@
 #include "catalogue_images_dx11.h"
 #include "SdlMenuInput.hpp"
 #include "Chams.hpp"
+#include "SkinRuntime.hpp"
+#include "skin_changer.h"
 #include "CsgoWeaponIcons.h"
 #include "ModuleQuiescence.hpp"
 #include <fstream>
@@ -173,6 +175,8 @@ void Draw(IDXGISwapChain* chain) {
     }
     esp_overlay::Render(gameWindow);
     chams::Update();
+    skin_runtime::Update();
+    skin_changer::SyncLiveSelections();
     ImGui::Render();
     vertices=static_cast<unsigned>(ImGui::GetDrawData()->TotalVtxCount);
     // ImGui backs up shaders and pipeline state, but not output attachments.
@@ -300,9 +304,10 @@ bool RunArcticInternal(HMODULE module) {
     const bool presentRemoved=MH_DisableHook(presentAddress)==MH_OK;
     const bool resizeRemoved=MH_DisableHook(resizeAddress)==MH_OK;
     const bool mouseRemoved=menu_input::Disable();
+    const bool skinsRemoved=skin_runtime::Stop();
     const bool chamsRemoved=chams::Stop();
     runtimeState=3;
-    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && !windowCallbackRetained &&
+    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved && !windowCallbackRetained &&
        WaitForModuleCallbacks(module,10000) && MH_Uninitialize()==MH_OK) return false;
     runtimeState=5;
     try {

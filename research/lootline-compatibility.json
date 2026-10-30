@@ -1,0 +1,38 @@
+{
+  "FrameStageNotify": {
+    "matches": 1,
+    "fileOffsets": [
+      11985504
+    ]
+  },
+  "BuildModernSkin": {
+    "matches": 1,
+    "fileOffsets": [
+      14960592
+    ]
+  },
+  "RegenerateSkins": {
+    "matches": 1,
+    "fileOffsets": [
+      8562480
+    ]
+  },
+  "SetMeshGroupMask": {
+    "matches": 1,
+    "fileOffsets": [
+      11291920
+    ]
+  },
+  "InventoryManager": {
+    "matches": 1,
+    "fileOffsets": [
+      8626704
+    ]
+  },
+  "GloveCreatePaintKit": {
+    "matches": 1,
+    "fileOffsets": [
+      18415040
+    ]
+  }
+}
