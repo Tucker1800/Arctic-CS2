@@ -2,10 +2,10 @@
 
 ## Movement and Untrusted Mode
 
-Misc > Movement now has an **Untrusted Mode** button above all nine movement
+Misc > Movement now has an **Untrusted Mode** button above the movement options and Quick Switch
 controls. It is off by default. The button turns red when enabled, and the
-movement options are labelled **RED FLAGS**, with a locked/unlocked indicator.
-All nine controls are disabled until this mode is enabled. Turning it off stops
+button unlocks the movement options.
+All these controls are disabled until this mode is enabled. Turning it off stops
 runtime movement immediately while retaining the selected options for later.
 The mode is saved with menu configurations; older configurations default it off.
 
@@ -61,7 +61,7 @@ The pulse can move the player's aim slightly. No buttons are held and no game
 memory is written. Actual prevention of server kicks has not been verified.
 It is unavailable in the Mac preview and the old external host.
 
-The remaining menu options are preview-only, with explanatory hover text:
+The remaining menu options are preview-only:
 
 - Air Strafe, Jump Bug, Standalone Quick Stop, Strafe Assist,
   Edge Jump, Slow Walk and Fast Ladder need movement/input data and command
@@ -70,7 +70,7 @@ The remaining menu options are preview-only, with explanatory hover text:
   transitions or timing. These features have not been implemented.
 - No Fall Damage cannot be implemented reliably by changing local state;
   damage is determined by the server.
-- Quick Switch, Super Toss and Automatic Grenade Release need weapon action
+- Quick Switch and Automatic Grenade Release need weapon action
   state and command integration.
 - Unlock Loadout and Auto-Accept Matchmaking need game interfaces that are
   not exposed by the current runtime.

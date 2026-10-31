@@ -67,12 +67,12 @@ namespace {
             {2,"Finish settings","Remove skin","vanilla default finish"},
             {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
             {2,"Catalogue","Other",""},
-            {3,"Movement","Untrusted Mode","red flags unlock movement"},
+            {3,"Movement","Untrusted Mode","unlock movement"},
             {3,"Movement","Bunny Hop","bhop jump"},{3,"Movement","Air Strafe","autostrafe"},
             {3,"Movement","Jump Bug",""},{3,"Movement","No Fall Damage","jumpbug fall"},
             {3,"Movement","Standalone Quick Stop","stop movement"},{3,"Movement","Strafe Assist",""},
             {3,"Movement","Edge Jump",""},{3,"Movement","Slow Walk",""},{3,"Movement","Fast Ladder",""},
-            {3,"Features","Quick Switch","weapon switch"},{3,"Features","Super Toss","grenade"},
+            {3,"Movement","Quick Switch","weapon switch untrusted"},
             {3,"Features","Prevent AFK Kick","anti afk"},{3,"Features","Unlock Loadout","inventory loadout unlock"},
             {3,"Features","Hit Sound","hitsound audio"},
             {3,"Features","Automatic Purchase","auto buy autobuy"},{3,"Features","Automatic Grenade Release",""},
@@ -755,23 +755,16 @@ namespace {
                     miscUntrustedMode=!miscUntrustedMode;profileSaved=false;
                 }
                 if(untrustedColour)ImGui::PopStyleColor(3);
-                ImGui::TextColored(ImVec4(.96f,.30f,.35f,1),"RED FLAGS | %s",miscUntrustedMode?"UNLOCKED":"LOCKED");
                 ImGui::Spacing();
                 ImGui::BeginDisabled(!miscUntrustedMode);
                 ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(.96f,.43f,.47f,1));
                 for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);
-                    if(ImGui::IsItemHovered())ImGui::SetTooltip(i==0
-                        ? "Experimental Windows DLL feature: hold Space to hop. Requires supported build and runtime movement offsets. See Internal status."
-                        : "Preview only: movement command integration is not implemented.");
                     ImGui::PopID();}
+                check("quickSwitch",miscFeatureLabels[0],miscFeatures[0]);
                 ImGui::PopStyleColor();ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscFeatures","Features",474,152,364,468);
-                for(int i=0;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
-                    if(ImGui::IsItemHovered())ImGui::SetTooltip(i==2
-                        ? "Experimental Windows DLL feature: small alternating mouse movement after 30 seconds idle. Requires supported build, living player, game focus and closed menu."
-                        : i==4 ? "Experimental Windows DLL feature: system sound when the local player's server hit counter increases."
-                        : "Preview only: required game integration is not implemented.");
+                for(int i=2;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
                     ImGui::PopID();}
                 if(matches("Log Events")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
@@ -787,10 +780,6 @@ namespace {
                     if(arctic_ui::MoreButton("##eventMore",ImVec2(at.x-28*scale,at.y+(height-18*scale)*.5f),scale))ImGui::OpenPopup("##eventOptions");
                     if(arctic_ui::BeginDropdownPopup("##eventOptions",at,std::max(width,210*scale),height,scale)) {
                         for(int i=0;i<5;++i){ImGui::PushID(i);check("event",miscLogLabels[i],miscLogEvents[i]);
-                            if(ImGui::IsItemHovered())ImGui::SetTooltip(i==0
-                                ? "Experimental Windows DLL feature: shows increases in your server hit counter. No target or damage attribution."
-                                : i==2 ? "Experimental Windows DLL feature: shows your health loss, including fall and world damage."
-                                : "Preview only: game event source is unavailable.");
                             ImGui::PopID();}
                         arctic_ui::EndDropdownPopup();
                     }
