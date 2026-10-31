@@ -31,7 +31,7 @@ namespace {
     std::string menuSubtitle = "EXTERNAL";
     ImFont* gTitleFont = nullptr;
 
-    const char* tabs[5] = { "Aimbot", "ESP", "Skin Changer", "Misc", "Settings" };
+    const char* tabs[5] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings" };
 
     // Boolean flags
     bool espEnabled = false;
