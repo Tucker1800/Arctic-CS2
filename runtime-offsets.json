@@ -1,0 +1,98 @@
+{
+  "source": "https://github.com/idk-this/RuntimeCS2OffsetDumper/blob/master/config.json",
+  "modules": [
+    {
+      "name": "client.dll",
+      "patterns": [
+        {
+          "name": "dwCSGOInput",
+          "sig": "48 89 05 ? ? ? ? 0F 57 C0 0F 11 05",
+          "offset": 3,
+          "size": 7,
+          "rip": true,
+          "sub_name": "dwViewAngles",
+          "sub_sig": "F2 42 0F 10 84 28 ? ? ? ?",
+          "sub_offset": 6
+        },
+        {
+          "name": "dwEntityList",
+          "sig": "48 89 0D ? ? ? ? E9 ? ? ? ? CC",
+          "offset": 3,
+          "size": 7,
+          "rip": true
+        },
+        {
+          "name": "dwGameEntitySystem_highestEntityIndex",
+          "sig": "FF 81 ? ? ? ? 48 85 D2",
+          "offset": 2,
+          "size": 4,
+          "rip": false
+        },
+        {
+          "name": "dwPrediction",
+          "sig": "CC CC CC CC 48 8D 05 ? ? ? ? C3 CC CC CC CC CC CC CC CC 40 53 56 41 54 41 56 41 57",
+          "offset": 7,
+          "size": 11,
+          "rip": true,
+          "sub_name": "dwLocalPlayerPawn",
+          "sub_sig": "4C 39 B6 ? ? ? ? 74 ? 44 88 BE",
+          "sub_offset": 3
+        },
+        {
+          "name": "dwViewMatrix",
+          "sig": "48 8D 0D ? ? ? ? 48 C1 E0 06",
+          "offset": 3,
+          "size": 7,
+          "rip": true
+        },
+        {
+          "name": "dwCreateMove",
+          "sig": "48 8B C4 4C 89 40 ?? 48 89 48 ?? 55 53 41 54",
+          "offset": 0,
+          "size": 0,
+          "rip": false,
+          "address": true
+        }
+      ]
+    },
+    {
+      "name": "engine2.dll",
+      "patterns": [
+        {
+          "name": "dwBuildNumber",
+          "sig": "89 05 ? ? ? ? 48 8D 0D ? ? ? ? FF 15 ? ? ? ? 48 8B 0D",
+          "offset": 2,
+          "size": 6,
+          "rip": true
+        },
+        {
+          "name": "dwNetworkGameClient",
+          "sig": "48 89 3D ? ? ? ? FF 87",
+          "offset": 3,
+          "size": 7,
+          "rip": true
+        },
+        {
+          "name": "dwNetworkGameClient_clientTickCount",
+          "sig": "8B 81 ? ? ? ? C3 CC CC CC CC CC CC CC CC CC 8B 81 4C 02 00 00 C3",
+          "offset": 2,
+          "size": 4,
+          "rip": false
+        }
+      ]
+    },
+    {
+      "name": "schemasystem.dll",
+      "patterns": [
+        {
+          "name": "dwSchemaSystem",
+          "sig": "4C 8D 35 ? ? ? ? 0F 28 45",
+          "offset": 3,
+          "size": 7,
+          "rip": true
+        }
+      ]
+    }
+  ],
+  "bhop_source": "https://github.com/Moms-Spaggeti02/SpaggetiHop/blob/main/CreateMoveDLL/src/MainDLL.cpp"
+}

@@ -18,6 +18,9 @@
 #include "SdlMenuInput.hpp"
 #include "Chams.hpp"
 #include "SkinRuntime.hpp"
+#include "MiscRuntime.hpp"
+#include "RuntimeOffsets.hpp"
+#include "BunnyHop.hpp"
 #include "src/menu/skin_changer.h"
 #include "CsgoWeaponIcons.h"
 #include "ModuleQuiescence.hpp"
@@ -88,6 +91,8 @@ void Cleanup() {
         } else if(current!=reinterpret_cast<LONG_PTR>(oldWindowProc)) windowCallbackRetained=true;
     }
     // Keep the forwarding address valid until already-dispatched calls drain.
+    bunny_hop::SetContext(nullptr,false,true);
+    misc_runtime::Reset();
     esp_overlay::Shutdown();
     chams::Clear();
     if(ui) {
@@ -161,6 +166,8 @@ void Draw(IDXGISwapChain* chain) {
         ImGui::Begin("Internal status",nullptr,ImGuiWindowFlags_AlwaysAutoResize);
         ImGui::TextUnformatted("DirectX 11 internal | Insert: menu | End: stop");
         ImGui::TextUnformatted(menu_input::Status());
+        ImGui::TextUnformatted(runtime_offsets::Status().c_str());
+        ImGui::TextUnformatted(bunny_hop::Status().c_str());
         ImGui::TextUnformatted(esp_overlay::Status());
         ImGui::TextUnformatted(esp_overlay::Diagnostics());
         ImGui::TextUnformatted(chams::Status());
@@ -173,6 +180,8 @@ void Draw(IDXGISwapChain* chain) {
         if(ImGui::Button("Stop Arctic")) gArcticStopRequested=true;
         ImGui::End();
     }
+    bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
+    if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
     chams::Update();
     skin_runtime::Update();
@@ -280,6 +289,11 @@ bool RunArcticInternal(HMODULE module) {
     moduleHandle=module;
     LoadConfig();
     if(gArcticStopRequested.load()) {runtimeState=3;return false;}
+    wchar_t dllPath[32768]{};
+    const DWORD pathLength=GetModuleFileNameW(module,dllPath,32768);
+    const auto offsetsConfig=pathLength && pathLength<32768
+        ? std::filesystem::path(dllPath).parent_path()/"runtime-offsets.json" : std::filesystem::path{};
+    if(!offsetsConfig.empty()) runtime_offsets::Refresh(offsetsConfig);
     if(!FindMethods() || MH_Initialize()!=MH_OK) {runtimeState=4;return false;}
     if(MH_CreateHook(presentAddress,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&originalPresent))!=MH_OK ||
        MH_CreateHook(resizeAddress,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&originalResize))!=MH_OK) {
@@ -291,7 +305,16 @@ bool RunArcticInternal(HMODULE module) {
         MH_DisableHook(resizeAddress);runtimeState=4;return true;
     }
     menu_input::Install();
-    while(!gArcticStopRequested.load()) Sleep(20);
+    ULONGLONG nextOffsetScan=GetTickCount64()+30000;
+    while(!gArcticStopRequested.load()) {
+        if(GetTickCount64()>=nextOffsetScan && !offsetsConfig.empty()) {
+            runtime_offsets::Refresh(offsetsConfig);
+            nextOffsetScan=GetTickCount64()+30000;
+        }
+        bunny_hop::Maintain();
+        Sleep(20);
+    }
+    const bool bhopRemoved=bunny_hop::Stop();
     // Cleanup must run on the render thread that owns the ImGui and COM state.
     // If presentation has stopped, retain callbacks until a frame can clean up.
     for(;;) {
@@ -307,7 +330,7 @@ bool RunArcticInternal(HMODULE module) {
     const bool skinsRemoved=skin_runtime::Stop();
     const bool chamsRemoved=chams::Stop();
     runtimeState=3;
-    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved && !windowCallbackRetained &&
+    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved && bhopRemoved && !windowCallbackRetained &&
        WaitForModuleCallbacks(module,10000) && MH_Uninitialize()==MH_OK) return false;
     runtimeState=5;
     try {

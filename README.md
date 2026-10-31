@@ -1,5 +1,8 @@
 > Internal DLL conversion: see [INTERNAL-STATUS.md](docs/INTERNAL-STATUS.md). The documentation below describes the original external host.
 
+The internal DLL supports [runtime offset discovery](docs/RUNTIME-OFFSETS.md)
+for Misc and ESP reads. Keep `runtime-offsets.json` beside the built DLL.
+
 # Arctic Windows UI integration
 
 ## Source organisation

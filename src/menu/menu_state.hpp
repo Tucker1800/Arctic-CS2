@@ -58,6 +58,7 @@ namespace arctic_menu {
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
     inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
+    inline bool miscUntrustedMode = false;
     inline bool settingsLeft[4] = { false, false, false, false };
     inline bool settingsRight[4] = { false, false, false, false };
 

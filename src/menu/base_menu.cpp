@@ -67,6 +67,7 @@ namespace {
             {2,"Finish settings","Remove skin","vanilla default finish"},
             {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
             {2,"Catalogue","Other",""},
+            {3,"Movement","Untrusted Mode","red flags unlock movement"},
             {3,"Movement","Bunny Hop","bhop jump"},{3,"Movement","Air Strafe","autostrafe"},
             {3,"Movement","Jump Bug",""},{3,"Movement","No Fall Damage","jumpbug fall"},
             {3,"Movement","Standalone Quick Stop","stop movement"},{3,"Movement","Strafe Assist",""},
@@ -184,6 +185,7 @@ namespace {
         const bool detailDefaults[5] = { false, false, false, false, false };
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for(bool& enabled:miscMovement)enabled=false;
+        miscUntrustedMode=false;
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
         espRange = 50.f;
@@ -385,6 +387,10 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton) };
+    }
+
+    LiveMiscSettings GetLiveMiscSettings() {
+        return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0]};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -739,10 +745,34 @@ namespace {
                 ImGui::EndDisabled();endCard();
             } else if(activeTab==3) {
                 beginCard("##miscMovement","Movement",94,152,364,468);
-                for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);ImGui::PopID();}
+                const bool untrustedColour=miscUntrustedMode;
+                if(untrustedColour) {
+                    ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(.65f,.10f,.14f,1));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.80f,.15f,.20f,1));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.90f,.18f,.23f,1));
+                }
+                if(ImGui::Button("Untrusted Mode",ImVec2(-1,28*scale))) {
+                    miscUntrustedMode=!miscUntrustedMode;profileSaved=false;
+                }
+                if(untrustedColour)ImGui::PopStyleColor(3);
+                ImGui::TextColored(ImVec4(.96f,.30f,.35f,1),"RED FLAGS | %s",miscUntrustedMode?"UNLOCKED":"LOCKED");
+                ImGui::Spacing();
+                ImGui::BeginDisabled(!miscUntrustedMode);
+                ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(.96f,.43f,.47f,1));
+                for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip(i==0
+                        ? "Experimental Windows DLL feature: hold Space to hop. Requires supported build and runtime movement offsets. See Internal status."
+                        : "Preview only: movement command integration is not implemented.");
+                    ImGui::PopID();}
+                ImGui::PopStyleColor();ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscFeatures","Features",474,152,364,468);
-                for(int i=0;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);ImGui::PopID();}
+                for(int i=0;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip(i==2
+                        ? "Experimental Windows DLL feature: small alternating mouse movement after 30 seconds idle. Requires supported build, living player, game focus and closed menu."
+                        : i==4 ? "Experimental Windows DLL feature: system sound when the local player's server hit counter increases."
+                        : "Preview only: required game integration is not implemented.");
+                    ImGui::PopID();}
                 if(matches("Log Events")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
@@ -756,7 +786,12 @@ namespace {
                     ImGui::SameLine();
                     if(arctic_ui::MoreButton("##eventMore",ImVec2(at.x-28*scale,at.y+(height-18*scale)*.5f),scale))ImGui::OpenPopup("##eventOptions");
                     if(arctic_ui::BeginDropdownPopup("##eventOptions",at,std::max(width,210*scale),height,scale)) {
-                        for(int i=0;i<5;++i){ImGui::PushID(i);check("event",miscLogLabels[i],miscLogEvents[i]);ImGui::PopID();}
+                        for(int i=0;i<5;++i){ImGui::PushID(i);check("event",miscLogLabels[i],miscLogEvents[i]);
+                            if(ImGui::IsItemHovered())ImGui::SetTooltip(i==0
+                                ? "Experimental Windows DLL feature: shows increases in your server hit counter. No target or damage attribution."
+                                : i==2 ? "Experimental Windows DLL feature: shows your health loss, including fall and world damage."
+                                : "Preview only: game event source is unavailable.");
+                            ImGui::PopID();}
                         arctic_ui::EndDropdownPopup();
                     }
                     reveal("Log Events");

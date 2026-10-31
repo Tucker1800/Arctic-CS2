@@ -17,6 +17,9 @@ int main() {
     auto saved=CaptureConfig();assert(ApplyConfig(initial));assert(ApplyConfig(saved));assert(CaptureConfig()==saved);
     auto invalid=saved;invalid["settings"]["aim.fov"]=9999;
     assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
+    auto legacy=saved;legacy["settings"].erase("miscUntrustedMode");
+    miscUntrustedMode=true;assert(ApplyConfig(legacy));assert(!miscUntrustedMode);
+    assert(ApplyConfig(saved));
     invalid=saved;invalid["settings"]["espEnabled"]="yes";assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
     invalid=saved;invalid["skins"]["selections"]["weapon_ak47"]["wear"]=-1;
     assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
@@ -109,7 +112,12 @@ int main() {
     for(bool enabled:miscFeatures)assert(!enabled);
     for(bool enabled:miscLogEvents)assert(!enabled);
     activeTab=3;frame();frame();
-    click(426,211);assert(miscMovement[0]);
+    assert(!miscUntrustedMode);
+    click(426,265);assert(!miscMovement[0]);
+    click(270,216);assert(miscUntrustedMode);
+    click(426,265);assert(miscMovement[0] && base_ui::GetLiveMiscSettings().bunnyHop);
+    click(270,216);assert(!miscUntrustedMode && miscMovement[0] && !base_ui::GetLiveMiscSettings().bunnyHop);
+    click(270,216);assert(miscUntrustedMode && base_ui::GetLiveMiscSettings().bunnyHop);
     click(806,211);assert(miscFeatures[0]);
     for(int i=1;i<9;++i)assert(!miscMovement[i]);
     for(int i=1;i<8;++i)assert(!miscFeatures[i]);

@@ -1,5 +1,6 @@
 #include "src/menu/EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
+#include "RuntimeOffsets.hpp"
 #include "src/menu/base_menu.h"
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
@@ -28,30 +29,65 @@ namespace {
 
     constexpr int kExpectedBuild = 14194;
 
-    constexpr uintptr_t kBuildNumber = 7053352;
+    uintptr_t kBuildNumber = 7053352;
 
-    constexpr uintptr_t kEntityList = 41020200;
+    uintptr_t kEntityList = 41020200;
 
-    constexpr uintptr_t kLocalPawn = 39229640;
+    uintptr_t kLocalPawn = 39229640;
 
-    constexpr uintptr_t kViewMatrix = 39252432;
+    uintptr_t kViewMatrix = 39252432;
 
-    constexpr uintptr_t kViewAngles = 39321608;
+    uintptr_t kViewAngles = 39321608;
 
-    constexpr uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
+    uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
 
-    constexpr uintptr_t kOrigin = 200, kDormant = 259;
+    uintptr_t kOrigin = 200, kDormant = 259;
 
-    constexpr uintptr_t kPawnHandle = 2348, kPlayerName = 1788;
+    uintptr_t kPawnHandle = 2348, kPlayerName = 1788;
 
     constexpr uintptr_t kEntityStride = 112;
 
-    constexpr uintptr_t kHighestEntityIndex = 8480, kIdentity = 16, kDesignerName = 32, kOwner = 1312;
+    uintptr_t kHighestEntityIndex = 8480, kIdentity = 16, kDesignerName = 32, kOwner = 1312;
 
 
-    constexpr uintptr_t kRenderColour = 3232;
+    uintptr_t kRenderColour = 3232;
     // Optional collision data from the bundled schema; failed reads use type bounds.
-    constexpr uintptr_t kCollision = 832, kBoundsMin = 64, kBoundsMax = 76, kRotation = 212;
+    uintptr_t kCollision = 832, kBoundsMin = 64, kBoundsMax = 76, kRotation = 212;
+
+    uintptr_t kWeaponServices = 4848, kActiveWeapon = 96, kItemServices = 4856, kHasDefuser = 72;
+    std::shared_ptr<const runtime_offsets::Snapshot> attachedOffsets;
+    void SelectOffsets(const std::shared_ptr<const runtime_offsets::Snapshot>& snapshot) {
+        struct Binding { uintptr_t* target; uintptr_t fallback; const char* name; bool global; };
+        static const Binding bindings[]{
+            {&kBuildNumber, kBuildNumber, "dwBuildNumber", true},
+            {&kEntityList, kEntityList, "dwEntityList", true},
+            {&kLocalPawn, kLocalPawn, "dwLocalPlayerPawn", true},
+            {&kViewMatrix, kViewMatrix, "dwViewMatrix", true},
+            {&kViewAngles, kViewAngles, "dwViewAngles", true},
+            {&kHighestEntityIndex, kHighestEntityIndex, "dwGameEntitySystem_highestEntityIndex", true},
+            {&kHealth, kHealth, "C_BaseEntity::m_iHealth", false},
+            {&kTeam, kTeam, "C_BaseEntity::m_iTeamNum", false},
+            {&kScene, kScene, "C_BaseEntity::m_pGameSceneNode", false},
+            {&kOrigin, kOrigin, "CGameSceneNode::m_vecAbsOrigin", false},
+            {&kDormant, kDormant, "CGameSceneNode::m_bDormant", false},
+            {&kPawnHandle, kPawnHandle, "CCSPlayerController::m_hPlayerPawn", false},
+            {&kPlayerName, kPlayerName, "CBasePlayerController::m_iszPlayerName", false},
+            {&kIdentity, kIdentity, "CEntityInstance::m_pEntity", false},
+            {&kDesignerName, kDesignerName, "CEntityIdentity::m_designerName", false},
+            {&kOwner, kOwner, "C_BaseEntity::m_hOwnerEntity", false},
+            {&kRenderColour, kRenderColour, "C_BaseModelEntity::m_clrRender", false},
+            {&kCollision, kCollision, "C_BaseEntity::m_pCollision", false},
+            {&kBoundsMin, kBoundsMin, "CCollisionProperty::m_vecMins", false},
+            {&kBoundsMax, kBoundsMax, "CCollisionProperty::m_vecMaxs", false},
+            {&kRotation, kRotation, "CGameSceneNode::m_angAbsRotation", false},
+            {&kWeaponServices, kWeaponServices, "C_BasePlayerPawn::m_pWeaponServices", false},
+            {&kActiveWeapon, kActiveWeapon, "CPlayer_WeaponServices::m_hActiveWeapon", false},
+            {&kItemServices, kItemServices, "C_BasePlayerPawn::m_pItemServices", false},
+            {&kHasDefuser, kHasDefuser, "CCSPlayer_ItemServices::m_bHasDefuser", false},
+        };
+        for (const auto& binding : bindings)
+            *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
+    }
 
     int NamedBone(uintptr_t pawn,uintptr_t moduleBase,const char* name) {
 #ifdef ARCTIC_MOCK_MEMORY
@@ -169,6 +205,12 @@ namespace {
         if (attachedPid && (pid != attachedPid || (process && WaitForSingleObject(process, 0) != WAIT_TIMEOUT))) {
             disconnect();retryAt = 0;
         }
+        auto snapshot = runtime_offsets::Current();
+        if (snapshot && (!snapshot->espReady || snapshot->build != kExpectedBuild || pid != GetCurrentProcessId() ||
+            snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
+            snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
+            snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) snapshot.reset();
+        if (process && snapshot != attachedOffsets) { disconnect(); retryAt = 0; }
         if (process) return true;
         if (now < retryAt) return false;
         retryAt = now + 3000;
@@ -176,6 +218,8 @@ namespace {
         process = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
         if (!process) { status = "ESP: process access denied";return false; }
         attachedPid = pid;
+        SelectOffsets(snapshot);
+        attachedOffsets = snapshot;
         client = module(pid, L"client.dll");engine = module(pid, L"engine2.dll");
         int build = 0;
         if (!client || !engine || !read(engine + kBuildNumber, build)) {
@@ -653,8 +697,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 uintptr_t services = 0;
                 std::uint32_t handle = 0;
                 char weaponName[64]{};
-                if (read(p.pawn + 4848, services) && services &&
-                    read(services + 96, handle) && handle != 0xffffffffu) {
+                if (read(p.pawn + kWeaponServices, services) && services &&
+                    read(services + kActiveWeapon, handle) && handle != 0xffffffffu) {
                     const uintptr_t active = resolve(entityList, handle);
                     if (active && designerName(active, weaponName) &&
                         std::strncmp(weaponName, "weapon_", 7) == 0 && weaponName[7]) {
@@ -668,8 +712,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             if (settings.defuseKit) {
                 uintptr_t services = 0;
                 std::uint8_t kit = 0;
-                hasKit = read(p.pawn + 4856, services) && services &&
-                    read(services + 72, kit) && kit == 1;
+                hasKit = read(p.pawn + kItemServices, services) && services &&
+                    read(services + kHasDefuser, kit) && kit == 1;
             }
 
             char distanceText[32]{};

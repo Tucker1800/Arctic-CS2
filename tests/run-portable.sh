@@ -3,6 +3,12 @@ set -eu
 cd "$(dirname "$0")/.."
 ARCTIC_TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$ARCTIC_TEST_DIR"' EXIT
+c++ -std=c++17 -I. tests/runtime_offsets_test.cpp -o "$ARCTIC_TEST_DIR/offsets"
+"$ARCTIC_TEST_DIR/offsets"
+c++ -std=c++17 -I. tests/bunny_hop_tick_test.cpp -o "$ARCTIC_TEST_DIR/bhop"
+"$ARCTIC_TEST_DIR/bhop"
+c++ -std=c++17 -Itests/bhop_win32_mocks -I. tests/bunny_hop_mock_test.cpp -o "$ARCTIC_TEST_DIR/bhop-adapter"
+"$ARCTIC_TEST_DIR/bhop-adapter"
 c++ -std=c++17 -I. tests/game_state_tests.cpp GameState.cpp -o "$ARCTIC_TEST_DIR/state"
 "$ARCTIC_TEST_DIR/state"
 c++ -std=c++17 -I. -Ithird_party/imgui tests/texture_bridge_test.cpp catalogue_images.cpp -o "$ARCTIC_TEST_DIR/bridge"

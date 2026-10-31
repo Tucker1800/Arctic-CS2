@@ -50,6 +50,7 @@ using namespace arctic_menu;
         for(int i=0;i<5;++i)visit(std::string("espExtras.")+std::to_string(i),espExtras[i]);
         for(int i=0;i<5;++i)visit(std::string("espDetails.")+std::to_string(i),espDetails[i]);
         for(int i=0;i<9;++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
+        visit("miscUntrustedMode",miscUntrustedMode);
         for(int i=0;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
         for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
@@ -89,6 +90,7 @@ using namespace arctic_menu;
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;
+                if(key=="miscUntrustedMode" && !values.contains(key))return;
                 const auto& v=values.at(key);
                 if constexpr(std::is_same_v<T,bool>) {if(!v.is_boolean())throw std::runtime_error("Expected toggle");}
                 else {
@@ -119,7 +121,10 @@ using namespace arctic_menu;
                 if(it.key().size()>256 || selection.skinId.size()>256 || tag.size()>31 || !std::isfinite(selection.wear) || selection.wear<0 || selection.wear>1 || selection.seed<0 || selection.seed>1000)throw std::runtime_error("Invalid finish settings");
                 std::snprintf(selection.nameTag,sizeof(selection.nameTag),"%s",tag.c_str());skin.perWeapon[it.key()]=selection;
             }
-            VisitConfig([&](const std::string& key,auto& value){using T=std::decay_t<decltype(value)>;value=values.at(key).get<T>();});
+            VisitConfig([&](const std::string& key,auto& value){
+                using T=std::decay_t<decltype(value)>;
+                value=key=="miscUntrustedMode" && !values.contains(key)?T{}:values.at(key).get<T>();
+            });
             skin_changer::Get()=std::move(skin);capturingAimKey=false;profileSaved=true;return true;
         } catch(const std::exception& e) {configStatus=std::string("Config not loaded: ")+e.what();return false;}
     }
