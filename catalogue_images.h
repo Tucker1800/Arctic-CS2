@@ -20,5 +20,6 @@ bool GetSize(const char* httpsUrl, float* width, float* height);
 ImTextureID GetLocalPreview();
 ImTextureID GetESPPreview();
 ImTextureID GetESPPreviewMask();
+ImTextureID GetMenuHeader();
 void Shutdown();
 }

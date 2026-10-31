@@ -115,6 +115,7 @@
     <ClInclude Include="src\menu\EspVisualStyle.hpp" />
     <ClInclude Include="src\settings\settings.hpp" />
     <ClInclude Include="CsgoWeaponIcons.h" />
+    <ClInclude Include="src/menu/MenuTheme.hpp" />
     <ClInclude Include="BunnyHop.hpp" />
     <ClInclude Include="BunnyHopTick.hpp" />
     <ClInclude Include="RuntimeOffsets.hpp" />

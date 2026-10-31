@@ -7,6 +7,8 @@
 #endif
 #include "settings.hpp"
 #include "../menu/menu_state.hpp"
+#include "../menu/MenuTheme.hpp"
+#include "../menu/ArcticUiControls.hpp"
 #include "../menu/skin_changer.h"
 #include <algorithm>
 #include <cmath>
@@ -71,6 +73,7 @@ using namespace arctic_menu;
         for(int i=0;i<5;++i)colour("colour.details."+std::to_string(i),espPalette.details[i]);
         colour("colour.chamsVisibleGlow",chamsVisibleGlow);colour("colour.chamsHiddenGlow",chamsHiddenGlow);
         colour("colour.chamsVisible",chamsVisible);colour("colour.chamsOccluded",chamsOccluded);
+
     }
     ConfigJson CaptureConfig() {
         ConfigJson j={{"format","arctic-menu"},{"version",1},{"settings",ConfigJson::object()}};
@@ -86,7 +89,7 @@ using namespace arctic_menu;
     bool ApplyConfig(const ConfigJson& j) {
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
-            const auto& values=j.at("settings");
+            auto values=j.at("settings");
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;
@@ -281,10 +284,9 @@ void Render(const PanelContext& context) {
                 if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
                 beginCard("##visualCard","Interface & session",474,152,364,468);
+                section("INTERFACE");
                 const char* options[]={"Enable animations","Compact mode","Debug layout","Extra borders"};
-                const char* appearance[]={"Blue accents","Preview grid","Show status","Extra markers"};
                 for(int i=0;i<4;++i){ImGui::PushID(i);check("interface",options[i],settingsLeft[i]);ImGui::PopID();}
-                for(int i=0;i<4;++i){ImGui::PushID(i+4);check("appearance",appearance[i],settingsRight[i]);ImGui::PopID();}
                 section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
                 if(ImGui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
                 reveal("Unload");endCard();

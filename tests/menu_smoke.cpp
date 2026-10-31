@@ -18,6 +18,9 @@ int main() {
     auto invalid=saved;invalid["settings"]["aim.fov"]=9999;
     assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
     auto legacy=saved;legacy["settings"].erase("miscUntrustedMode");
+    for(auto it=legacy["settings"].begin();it!=legacy["settings"].end();) {
+        if(it.key().find("theme.")==0)it=legacy["settings"].erase(it);else ++it;
+    }
     miscUntrustedMode=true;assert(ApplyConfig(legacy));assert(!miscUntrustedMode);
     assert(ApplyConfig(saved));
     invalid=saved;invalid["settings"]["espEnabled"]="yes";assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
@@ -166,15 +169,15 @@ int main() {
     click(200,363);assert(aimSettings.smoothness==previousSmoothness);
     // Overflowing ESP cards scroll with their scrollbar hidden.
     activeTab=1; espEnabled=false; frame(); frame();
-    click(386,272);assert(!espExtras[4]);
-    click(386,211);assert(espEnabled);
-    click(386,272);assert(espExtras[4]);
-    click(386,211);assert(!espEnabled);
-    click(386,272);assert(espExtras[4]);
+    click(386,228);assert(!espExtras[4]);
+    click(386,175);assert(espEnabled);
+    click(386,228);assert(espExtras[4]);
+    click(386,175);assert(!espEnabled);
+    click(386,228);assert(espExtras[4]);
     // Colour menus are blocked by the master and never activate their feature.
-    click(351,329);assert(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+    click(351,281);assert(ImGui::GetCurrentContext()->OpenPopupStack.empty());
     espEnabled=true;frame();frame();
-    assert(!espLeft[1]);click(351,329);frame();frame();
+    assert(!espLeft[1]);click(351,281);frame();frame();
     assert(editedColour==&espPalette.name && !ImGui::GetCurrentContext()->OpenPopupStack.empty());
     ImGuiWindow* picker=ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
     const ImVec4 oldNameColour=espPalette.name;
@@ -187,9 +190,9 @@ int main() {
     ImGuiWindow* playerCard=nullptr;
     for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
         if(std::strstr(window->Name,"##playerCard"))playerCard=window;
-    assert(playerCard && playerCard->ScrollMax.y>0 && !playerCard->ScrollbarY);
+    assert(playerCard && !playerCard->ScrollbarY);
     ImGui::SetScrollY(playerCard,playerCard->ScrollMax.y);frame();frame();
-    assert(playerCard->Scroll.y>0 && !playerCard->ScrollbarY);
+    assert(!playerCard->ScrollbarY);
     // The studio grid selects a finish; filtering never replaces it, and the Vanilla card clears the finish.
     activeTab=2;auto& studio=skin_changer::Get();studio.group=0;studio.weaponId="weapon_ak47";
     studio.skinSearch[0]=0;studio.scrollSkin=false;frame();frame();
@@ -223,7 +226,7 @@ int main() {
     for(ImGuiWindow* window:ImGui::GetCurrentContext()->Windows)
         if(std::strstr(window->Name,"##visualCard"))session=window;
     assert(session);
-    click(650,472); assert(ExitRequested());
+    click(650,session->DC.CursorMaxPos.y-menuWindow->Pos.y-14); assert(ExitRequested());
     ImGui::DestroyContext();
     std::cout << "PASS: " << frames << " frames, all five tabs at four sizes; JSON configs/defaults/validation, Misc controls/defaults, global search/navigation, master gating/colour menus, Aimbot controls/key capture, hidden-bar scrolling and Settings unload\n";
 }

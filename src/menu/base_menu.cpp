@@ -82,9 +82,8 @@ namespace {
             {4,"Configurations","Set Default","startup config profile"},{4,"Configurations","Export to Clipboard","json config copy"},
             {4,"Configurations","Import from Clipboard","json config paste"},
             {4,"Interface","Enable animations",""},{4,"Interface","Compact mode",""},{4,"Interface","Debug layout",""},
-            {4,"Interface","Extra borders",""},{4,"Appearance & session","Blue accents","colours colors theme"},
-            {4,"Appearance & session","Preview grid",""},{4,"Appearance & session","Show status",""},
-            {4,"Appearance & session","Extra markers",""},{4,"Session","Unload","close exit quit"}
+            {4,"Interface","Extra borders",""},
+            {4,"Session","Unload","close exit quit"}
         };
         std::string lowered=query;
         std::transform(lowered.begin(),lowered.end(),lowered.begin(),[](unsigned char c){return char(std::tolower(c));});
@@ -152,8 +151,8 @@ namespace {
 
     ImVec2 editedColourPopupPos;
 
-    constexpr ImU32 WHITE = IM_COL32(242, 246, 255, 255);
-    constexpr ImU32 MUTED = IM_COL32(150, 179, 204, 255);
+    ImU32 ThemeText() { return ImGui::ColorConvertFloat4ToU32(arctic_theme::Text()); }
+    ImU32 ThemeMuted() { return ImGui::ColorConvertFloat4ToU32(arctic_theme::Muted()); }
     constexpr ImU32 BLUE = IM_COL32(68, 109, 255, 255);
     constexpr ImU32 BORDER = IM_COL32(65, 86, 137, 150);
     constexpr ImU32 PANEL = IM_COL32(4, 15, 32, 255);
@@ -188,6 +187,8 @@ namespace {
         miscUntrustedMode=false;
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
+        settingsLeft[0]=true;
+        arctic_theme::Reset();
         espRange = 50.f;
         skin_changer::Reset();
         profileSaved = false;
@@ -403,6 +404,7 @@ namespace {
         if (!visible || !*visible || !stopRequested) return;
         InitializeConfigs();
         arctic_ui::animationsEnabled=settingsLeft[0];
+        arctic_theme::Scope themeScope;
         static bool selectedInitialPage = false;
         if (!selectedInitialPage) {
             const char* page = std::getenv("ARCTIC_PAGE");
@@ -452,7 +454,7 @@ namespace {
             auto button=[&](const char* id,float x,float y,float w,float h) {
                 ImGui::SetCursorScreenPos(p(x,y));return ImGui::InvisibleButton(id,ImVec2(w*scale,h*scale));
             };
-            box(0,0,860,640,IM_COL32(6,14,26,255),12);
+            box(0,0,860,640,ImGui::GetColorU32(arctic_theme::Surface()),12);
             // Subtle hexagonal tiles add depth beneath the content cards.
             draw->PushClipRect(p(69,61),p(848,628),true);
             const ImU32 tileColour=IM_COL32(117,151,194,7);
@@ -469,15 +471,18 @@ namespace {
                 }
             }
             draw->PopClipRect();
-            box(1,1,858,58,IM_COL32(9,19,34,255),11);
-            box(1,60,67,579,IM_COL32(8,17,31,255),11);
+            box(1,1,858,58,ImGui::GetColorU32(arctic_theme::Surface(1.35f)),11);
+            if(const auto header=catalogue_images::GetMenuHeader())
+                draw->AddImageRounded(header,p(1,1),p(859,59),ImVec2(0,0),ImVec2(1,1),IM_COL32_WHITE,11*scale,ImDrawFlags_RoundCornersTop);
+            box(1,60,67,579,ImGui::GetColorU32(arctic_theme::Surface(1.2f)),11);
             draw->AddRect(p(0,0),p(860,640),IM_COL32(52,75,106,210),12*scale);
             draw->AddLine(p(0,60),p(860,60),IM_COL32(31,48,72,255));
             draw->AddLine(p(68,60),p(68,640),IM_COL32(31,48,72,255));
             ImFont* titleFont=gTitleFont?gTitleFont:ImGui::GetFont();
-            draw->AddText(titleFont,20*scale,p(24,18),WHITE,"ARCTIC");
+            draw->AddText(titleFont,20*scale,p(24,18),ThemeText(),"ARCTIC");
             const float brandWidth=titleFont->CalcTextSizeA(20*scale,10000,0,"ARCTIC").x/scale;
-            text(24+brandWidth+12,25,"INTERNAL",10,MUTED);
+            draw->AddLine(p(24+brandWidth+12,19),p(24+brandWidth+12,38),ImGui::GetColorU32(arctic_theme::Accent()),scale);
+            text(24+brandWidth+24,25,"INTERNAL",10,ImGui::GetColorU32(arctic_theme::Accent()));
             button("##dragHeader",238,4,192,48);
             if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                 const ImVec2 delta=ImGui::GetIO().MouseDelta;
@@ -489,13 +494,14 @@ namespace {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
             auto& settingsSearch=menuSearchQuery;
             ImGui::PushFont(ImGui::GetFont(),14.f*scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,18.f*scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,8.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(40*scale,11*scale));
             ImGui::SetCursorScreenPos(p(446,12));ImGui::SetNextItemWidth(390*scale);
+            if(!capturingAimKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K,false))ImGui::SetKeyboardFocusHere();
             const bool submitSearch=ImGui::InputTextWithHint("##settingsSearch","Search entire menu...",settingsSearch,sizeof(settingsSearch),ImGuiInputTextFlags_EnterReturnsTrue);
             if(settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape,false))settingsSearch[0]=0;
-            draw->AddCircle(p(466,28),6.f*scale,MUTED,32,1.6f*scale);
-            draw->AddLine(p(470.5f,32.5f),p(475,37),MUTED,1.6f*scale);
+            draw->AddCircle(p(466,28),6.f*scale,ThemeMuted(),32,1.6f*scale);
+            draw->AddLine(p(470.5f,32.5f),p(475,37),ThemeMuted(),1.6f*scale);
             ImGui::PopStyleVar(2);ImGui::PopFont();
             auto matches=[&](const char* value) {
                 std::string label=value, query=settingsSearch;
@@ -537,24 +543,42 @@ namespace {
                     draw->AddCircleFilled(q(-4,7),2.6f*scale,colour);
                 }
             };
+            const float targetTabY=82.f+activeTab*52.f;
+            auto* tabStorage=ImGui::GetStateStorage();
+            const ImGuiID tabAnimationId=ImGui::GetID("##tabSlide");
+            float tabY=tabStorage->GetFloat(tabAnimationId,targetTabY);
+            tabY=settingsLeft[0]?tabY+(targetTabY-tabY)*(1.f-std::exp(-ImGui::GetIO().DeltaTime*18.f)):targetTabY;
+            tabStorage->SetFloat(tabAnimationId,tabY);
+            for(int ring=5;ring>0;--ring) {
+                const float pad=float(ring)*.6f;
+                draw->AddRect(p(10-pad,tabY-pad),p(58+pad,tabY+42+pad),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,.045f)),(8+pad)*scale,0,2*scale);
+            }
+            arctic_ui::GlassRect(draw,p(10,tabY),p(58,tabY+42),8*scale,
+                arctic_theme::Tone(arctic_theme::Accent(),.34f),arctic_theme::Surface());
+            draw->AddRect(p(10,tabY),p(58,tabY+42),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.6f)),8*scale,0,scale);
             for(int i=0;i<5;++i) {
                 ImGui::PushID(i);const float y=82.f+i*52.f;
                 const bool selected=i==activeTab;
-                if(selected) {
-                    box(10,y,48,42,IM_COL32(15,29,48,255),8);
-                    draw->AddRect(p(10,y),p(58,y+42),IM_COL32(77,119,179,120),8*scale,0,scale);
-                }
-                icon(i,p(34,y+21),selected?IM_COL32(223,233,246,255):IM_COL32(137,158,188,255));
+                icon(i,p(34,y+21),selected?ThemeText():ThemeMuted());
                 if(button("##tab",10,y,48,42)) {activeTab=i;settingsSearch[0]=0;capturingAimKey=false;}
                 ImGui::PopID();
             }
-            text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,WHITE);
+            const ImGuiID lastTabId=ImGui::GetID("##lastContentTab");
+            const ImGuiID tabTimeId=ImGui::GetID("##tabFadeTime");
+            const int lastTab=tabStorage->GetInt(lastTabId,activeTab);
+            if(lastTab!=activeTab)tabStorage->SetFloat(tabTimeId,float(ImGui::GetTime()));
+            tabStorage->SetInt(lastTabId,activeTab);
+            const float elapsed=float(ImGui::GetTime())-tabStorage->GetFloat(tabTimeId,-1.f);
+            const float fade=settingsLeft[0]?.35f+.65f*std::clamp(elapsed/.18f,0.f,1.f):1.f;
+            ImGui::PushStyleVar(ImGuiStyleVar_Alpha,ImGui::GetStyle().Alpha*fade);
+            box(82,82,2,21,ImGui::GetColorU32(arctic_theme::Accent()),1);
+            text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,ThemeText());
             const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player and world overlay previews.",
-                "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Appearance, interface and session settings."};
-            if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,MUTED);
+                "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Interface and session settings."};
+            if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,ThemeMuted());
             else if(activeTab==searchRevealTab && ImGui::GetTime()<searchHighlightUntil)
                 text(94,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
-            else text(94,114,descriptions[activeTab],12,MUTED);
+            else text(94,114,descriptions[activeTab],12,ThemeMuted());
             bool openColourPicker=false;
             static bool pickerPreviewShown=false;
             if(std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
@@ -565,14 +589,23 @@ namespace {
                 ImGui::SetCursorScreenPos(p(x,y));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
                 ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,9*scale);
-                ImGui::PushStyleColor(ImGuiCol_ChildBg,ImVec4(.041f,.073f,.123f,1));
-                ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.15f,.23f,.35f,.7f));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg,arctic_theme::Surface(1.5f));
+                ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
                 ImGui::BeginChild(id,ImVec2(w*scale,h*scale),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar);
-                ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted(title);ImGui::PopFont();
-                ImGui::Separator();ImGui::Spacing();
+                const ImVec2 panelAt=ImGui::GetWindowPos(),panelSize=ImGui::GetWindowSize();
+                arctic_ui::GlassRect(ImGui::GetWindowDrawList(),ImVec2(panelAt.x+scale,panelAt.y+scale),
+                    ImVec2(panelAt.x+panelSize.x-scale,panelAt.y+panelSize.y-scale),9*scale,
+                    arctic_theme::Surface(1.65f),arctic_theme::Tone(arctic_theme::Surface(),.8f));
+                if(title && *title) {
+                    ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted(title);ImGui::PopFont();
+                    const ImVec2 lineAt=ImGui::GetCursorScreenPos();
+                    arctic_ui::GradientRect(ImGui::GetWindowDrawList(),lineAt,ImVec2(lineAt.x+ImGui::GetContentRegionAvail().x,lineAt.y+scale),0,
+                        ImGui::GetColorU32(arctic_theme::Accent()),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.2f,.25f)));
+                    ImGui::Separator();ImGui::Spacing();
+                }
             };
             auto endCard=[&]() {ImGui::EndChild();ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);};
-            auto section=[&](const char* title){ImGui::Spacing();ImGui::TextDisabled("%s",title);ImGui::Separator();};
+            auto section=[&](const char* title){ImGui::Spacing();ImGui::TextColored(arctic_theme::Accent(),"%s",title);ImGui::Separator();};
             auto check=[&](const char* id,const char* title,bool& value,ImVec4* colour=nullptr,bool always=false) {
                 if(!always && !matches(title))return;
                 ImGui::PushID(id);ImGui::BeginGroup();
@@ -625,9 +658,9 @@ namespace {
                         const ImVec2 at=ImGui::GetCursorScreenPos();
                         const bool selected=ImGui::Selectable("##result",false,0,ImVec2(0,44*scale));
                         ImDrawList* list=ImGui::GetWindowDrawList();
-                        list->AddText(ImGui::GetFont(),13*scale,ImVec2(at.x+8*scale,at.y+5*scale),WHITE,result.label.c_str());
+                        list->AddText(ImGui::GetFont(),13*scale,ImVec2(at.x+8*scale,at.y+5*scale),ThemeText(),result.label.c_str());
                         const std::string path=std::string(tabs[result.tab])+" / "+result.section;
-                        list->AddText(ImGui::GetFont(),11*scale,ImVec2(at.x+8*scale,at.y+25*scale),MUTED,path.c_str());
+                        list->AddText(ImGui::GetFont(),11*scale,ImVec2(at.x+8*scale,at.y+25*scale),ThemeMuted(),path.c_str());
                         ImGui::PopID();
                         if(selected){NavigateSearchResult(result);break;}
                     }
@@ -666,7 +699,7 @@ namespace {
                     ImGui::Spacing();ImGui::TextUnformatted(title);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
                     char number[24];std::snprintf(number,sizeof(number),format,value);
-                    arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
+                    arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
                     reveal(title);
@@ -677,7 +710,7 @@ namespace {
                     ImGui::Spacing();ImGui::TextUnformatted("Reaction Delay");
                     const ImVec2 at=ImGui::GetItemRectMin();
                     char delay[24];std::snprintf(delay,sizeof(delay),"%d ms",aimSettings.reactionDelay);
-                    arctic_ui::SliderValue(delay,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,at.y),scale,WHITE);
+                    arctic_ui::SliderValue(delay,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,at.y),scale,ThemeText());
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderInt("##reactionDelay",&aimSettings.reactionDelay,0,500,scale))profileSaved=false;
                     reveal("Reaction Delay");
@@ -704,7 +737,8 @@ namespace {
                 ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {
-                beginCard("##playerCard","Players & world",94,152,324,468);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,5*scale));
+                beginCard("##playerCard","",94,152,324,468);
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("PLAYERS");check("team","Team check",espExtras[4]);
@@ -737,12 +771,13 @@ namespace {
                 if(matches("Max distance")) {
                     ImGui::TextUnformatted("Max distance");char distance[24];std::snprintf(distance,sizeof(distance),"%.0f m",espRange);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
-                    arctic_ui::SliderValue(distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
+                    arctic_ui::SliderValue(distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat("##range",&espRange,1,100,scale))profileSaved=false;
                     reveal("Max distance");
                 }
                 ImGui::EndDisabled();endCard();
+                ImGui::PopStyleVar();
             } else if(activeTab==3) {
                 beginCard("##miscMovement","Movement",94,152,364,468);
                 const bool untrustedColour=miscUntrustedMode;
@@ -799,7 +834,7 @@ namespace {
             ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,12*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,6*scale);
-            ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.03f,.065f,.12f,1));
+            ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Surface(1.4f));
             ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
             ImGui::SetNextWindowSize(ImVec2(264*scale,0),ImGuiCond_Always);
             ImGui::SetNextWindowSizeConstraints(ImVec2(264*scale,0),ImVec2(264*scale,display.y-24));
@@ -837,12 +872,13 @@ namespace {
                         ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
                     ImGui::Spacing();ImGui::TextUnformatted((editedColour==&chamsVisible || editedColour==&chamsOccluded)?"Model opacity":(editedColour==&chamsVisibleGlow || editedColour==&chamsHiddenGlow)?"Glow opacity":"Opacity");
                     const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.0f%%",editedColour->w*100);
-                    arctic_ui::SliderValue(alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,WHITE);
+                    arctic_ui::SliderValue(alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
                     ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;
                 }
                 ImGui::EndPopup();
             }
             ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
+            ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }
         ImGui::End();ImGui::PopStyleVar();

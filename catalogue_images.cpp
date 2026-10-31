@@ -52,5 +52,9 @@ bool GetSize(const char* url,float* width,float* height) {
 ImTextureID GetLocalPreview(){return load("studio",join("assets/esp-courtyard.png"),false,false);}
 ImTextureID GetESPPreview(){return load("character",join("assets/esp-tactical-scene.png"),false,false);}
 ImTextureID GetESPPreviewMask(){return load("character-mask",join("assets/esp-tactical-scene.png"),true,false);}
+ImTextureID GetMenuHeader() {
+    return load("header-navy",join("assets/menu/arctic_navy_header_background.png"),false,false);
+}
+
 void Shutdown(){textures.clear();loader=nullptr;loaderData=nullptr;}
 }
