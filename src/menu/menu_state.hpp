@@ -54,7 +54,8 @@ namespace arctic_menu {
     }
     inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",
         "Standalone Quick Stop","Strafe Assist","Edge Jump","Slow Walk","Fast Ladder"};
-    inline const char* miscFeatureLabels[]={"Quick Switch","Super Toss","Prevent AFK Kick","Unlock Loadout","Hit Sound",
+    // Slot 1 stays reserved to preserve existing configuration indices.
+    inline const char* miscFeatureLabels[]={"Quick Switch","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
     inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
