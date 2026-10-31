@@ -2,6 +2,11 @@
 
 # Arctic Windows UI integration
 
+## Source organisation
+
+The menu lives in `src/menu/`. Configuration storage and the Settings tab live in `src/settings/settings.cpp`, with their public interface in `settings.hpp`. See [source layout](src/README.md). Both the Mac preview and Windows DLL compile these shared modules.
+
+
 This project combines the supplied CS2 External Win32/DX11/DirectComposition host
 with the supplied Arctic five-tab Dear ImGui UI. The ESP tab includes an
 experimental read-only live overlay for compatible CS2 builds. The host's existing GSI source is retained, but

@@ -1,6 +1,6 @@
-#include "EspVisualStyle.hpp"
+#include "src/menu/EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
-#include "base_menu.h"
+#include "src/menu/base_menu.h"
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
 #include <tlhelp32.h>

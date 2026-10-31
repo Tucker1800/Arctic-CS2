@@ -18,7 +18,7 @@
 #include "SdlMenuInput.hpp"
 #include "Chams.hpp"
 #include "SkinRuntime.hpp"
-#include "skin_changer.h"
+#include "src/menu/skin_changer.h"
 #include "CsgoWeaponIcons.h"
 #include "ModuleQuiescence.hpp"
 #include <fstream>

@@ -1,0 +1,83 @@
+#pragma once
+#include "imgui.h"
+#include <string>
+
+namespace arctic_menu {
+    // Five pages in the same order as the sidebar and icon switch.
+    inline int activeTab = 1;
+    inline int activeProfile = 0;
+    inline bool profileSaved = false;
+    inline std::string menuTitle = "CS2";
+    inline std::string menuSubtitle = "EXTERNAL";
+    inline ImFont* gTitleFont = nullptr;
+
+    inline const char* tabs[5] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings" };
+
+    // Boolean flags
+    inline bool espEnabled = false;
+    inline bool espLeft[4] = { false, false, false, false };
+    inline bool espRight[4] = { false, false, false, false };
+    inline bool espExtras[5] = { false, false, false, false, false };
+    inline bool espDetails[5] = { false, false, false, false, false };
+    inline float espRange = 50.f;
+    inline int chamsMode = 0; // Material style: Off, Flat, Shaded, Glow.
+    inline int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
+    inline bool chamsInView = false;
+    inline bool chamsBehindWalls = false;
+    inline ImVec4 chamsVisibleGlow=ImVec4(.25f,.85f,1.f,1.f),chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
+    inline ImVec4 chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
+    inline ImVec4 chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
+    // Menu configuration only; no aiming or input automation is performed here.
+    struct AimSettings {
+        bool enabled = false;
+        ImGuiKey key = ImGuiKey_MouseRight;
+        int mode = 0, bone = 0;
+        float smoothness = 5.f, fov = 120.f;
+        int reactionDelay = 0;
+        bool players = false, enemiesOnly = false, team = false;
+        bool visibilityCheck = false, smokeCheck = false, flashCheck = false;
+        bool recoilControl = false, silentAim = false, autoStop = false;
+    };
+    inline AimSettings aimSettings;
+    inline bool capturingAimKey = false;
+    inline int aimCaptureFrame = 0;
+
+    inline const char* AimKeyName(ImGuiKey key) {
+        switch(key) {
+        case ImGuiKey_MouseLeft: return "Mouse 1";
+        case ImGuiKey_MouseRight: return "Mouse 2";
+        case ImGuiKey_MouseMiddle: return "Mouse 3";
+        case ImGuiKey_MouseX1: return "Mouse 4";
+        case ImGuiKey_MouseX2: return "Mouse 5";
+        default: return ImGui::GetKeyName(key);
+        }
+    }
+    inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",
+        "Standalone Quick Stop","Strafe Assist","Edge Jump","Slow Walk","Fast Ladder"};
+    inline const char* miscFeatureLabels[]={"Quick Switch","Super Toss","Prevent AFK Kick","Unlock Loadout","Hit Sound",
+        "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
+    inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
+    inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
+    inline bool settingsLeft[4] = { false, false, false, false };
+    inline bool settingsRight[4] = { false, false, false, false };
+
+
+
+    // Color palette for ESP and Chams.
+    struct EspPalette {
+        ImVec4 box = ImVec4(1.f, .19f, .39f, 1.f);
+        ImVec4 name = ImVec4(.95f, .97f, 1.f, 1.f);
+        ImVec4 health = ImVec4(.25f, .96f, .53f, 1.f);
+        ImVec4 box3d = ImVec4(.65f, .42f, 1.f, 1.f);
+        ImVec4 skeleton = ImVec4(.4f, .8f, 1.f, 1.f);
+        ImVec4 distance = ImVec4(.65f, .85f, 1.f, 1.f);
+        ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
+        ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
+        ImVec4 weapon = ImVec4(.3f, 1.f, .55f, 1.f);
+        ImVec4 world[4] = { ImVec4(.3f,1.f,.55f,1.f),ImVec4(.8f,.3f,1.f,1.f),ImVec4(.95f,.45f,.85f,1.f),ImVec4(1.f,.85f,.25f,1.f) };
+        ImVec4 details[5] = { ImVec4(1.f,.25f,.45f,1.f),ImVec4(.4f,.75f,1.f,1.f),ImVec4(.3f,1.f,.65f,1.f),ImVec4(1.f,.7f,.2f,1.f),ImVec4(.65f,.7f,1.f,1.f) };
+    };
+
+    inline EspPalette espPalette;
+
+}

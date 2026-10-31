@@ -1,4 +1,4 @@
-#include "base_menu.cpp"
+#include "src/menu/base_menu.cpp"
 #include "CArcticMenu.hpp"
 #include "AppActions.hpp"
 #include "imgui_internal.h"
@@ -91,7 +91,7 @@ int main() {
     for(const auto& result:weapon.results) {foundWeapon|=result.weapon>=0;foundFinish|=result.skin>=0;}
     assert(foundWeapon && foundFinish);
     assert(SearchEntireMenu("__arctic_no_match__").results.empty());
-    activeTab=0;std::snprintf(menuSearchQuery,sizeof(menuSearchQuery),"esp max distance");frame();frame();
+    activeTab=0;std::snprintf(menuSearchQuery,sizeof(menuSearchQuery),"visuals max distance");frame();frame();
     click(600,30);io.AddKeyEvent(ImGuiKey_Enter,true);frame();
     io.AddKeyEvent(ImGuiKey_Enter,false);frame();frame();
     assert(activeTab==1 && !menuSearchQuery[0] && !espEnabled && espRange==50.f);
@@ -182,7 +182,7 @@ int main() {
     assert(playerCard && playerCard->ScrollMax.y>0 && !playerCard->ScrollbarY);
     ImGui::SetScrollY(playerCard,playerCard->ScrollMax.y);frame();frame();
     assert(playerCard->Scroll.y>0 && !playerCard->ScrollbarY);
-    // The studio grid selects a finish; filtering never replaces it, and Remove returns to Vanilla.
+    // The studio grid selects a finish; filtering never replaces it, and the Vanilla card clears the finish.
     activeTab=2;auto& studio=skin_changer::Get();studio.group=0;studio.weaponId="weapon_ak47";
     studio.skinSearch[0]=0;studio.scrollSkin=false;frame();frame();
     ImGuiWindow* gallery=nullptr;
@@ -195,7 +195,9 @@ int main() {
     const auto selectedFinish=studio.perWeapon[studio.weaponId].skinId;assert(!selectedFinish.empty());
     std::strcpy(studio.skinSearch,"__no_matching_finish__");frame();frame();
     assert(studio.perWeapon[studio.weaponId].skinId==selectedFinish);
-    studio.skinSearch[0]=0;frame();frame();click(701,387);
+    studio.skinSearch[0]=0;frame();frame();
+    ImGui::SetScrollY(gallery,0);frame();frame();
+    click(gallery->Pos.x+gallery->Size.x*.1f-studioRoot->Pos.x,gallery->Pos.y+35-studioRoot->Pos.y);
     assert(studio.perWeapon[studio.weaponId].skinId.empty());
     activeTab=4; frame();frame();
     assert(WriteConfigFile(ConfigDirectory()/"Delete test.json",CaptureConfig()));

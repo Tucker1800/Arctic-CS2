@@ -1,6 +1,25 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <cwctype>
+#include <algorithm>
+
+// CRT helpers used by the Windows implementation in portable mock tests.
+inline int _wcsicmp(const wchar_t* a,const wchar_t* b) {
+    while(*a && std::towlower(*a)==std::towlower(*b)){++a;++b;}
+    return int(std::towlower(*a))-int(std::towlower(*b));
+}
+inline constexpr std::size_t _TRUNCATE=std::size_t(-1);
+inline int strncpy_s(char* destination,std::size_t capacity,const char* source,std::size_t count) {
+    if(!destination || !capacity || !source)return 22;
+    const auto length=std::strlen(source);
+    if(count!=_TRUNCATE && std::min(length,count)>=capacity){destination[0]=0;return 34;}
+    const auto copied=std::min(capacity-1,std::min(length,count));
+    std::memcpy(destination,source,copied);destination[copied]=0;
+    return count==_TRUNCATE && copied<length?80:0;
+}
+
 using HANDLE=void*; using HWND=void*; using DWORD=unsigned long; using SIZE_T=std::size_t; using LPCVOID=const void*; using LPVOID=void*; using ULONGLONG=unsigned long long; using BOOL=int;
 using HMODULE=void*;
 #define GetCurrentProcessId MockGetCurrentProcessId

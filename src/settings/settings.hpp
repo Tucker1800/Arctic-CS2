@@ -1,0 +1,34 @@
+#pragma once
+#include "../../third_party/json.hpp"
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace arctic_settings {
+using ConfigJson=nlohmann::json;
+extern std::string configStatus, selectedConfig;
+extern char configName[49];
+extern std::vector<std::string> configNames;
+extern bool configsInitialized;
+ConfigJson CaptureConfig();
+bool ApplyConfig(const ConfigJson& json);
+std::filesystem::path ConfigDirectory();
+std::string SafeConfigName(std::string name);
+bool WriteConfigFile(const std::filesystem::path& path,const ConfigJson& json);
+bool ReadConfigFile(const std::filesystem::path& path);
+void RefreshConfigs();
+bool DeleteConfig(const std::string& name);
+void InitializeConfigs();
+struct PanelContext {
+    float scale;
+    bool* stopRequested;
+    bool revealConfig;
+    std::string revealLabel;
+    std::function<void(const char*,const char*,float,float,float,float)> beginCard;
+    std::function<void()> endCard;
+    std::function<void(const char*,const char*,bool&)> check;
+    std::function<void(const char*)> section, reveal;
+};
+void Render(const PanelContext& context);
+}

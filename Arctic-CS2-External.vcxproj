@@ -42,7 +42,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <Optimization>Disabled</Optimization>
@@ -56,7 +56,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <LanguageStandard>stdcpp17</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <Optimization>MaxSpeed</Optimization>
@@ -86,7 +86,8 @@
     <ClCompile Include="GsiServer.cpp" />
     <ClCompile Include="GameStateHud.cpp" />
     <ClCompile Include="CArcticMenu.cpp" />
-    <ClCompile Include="base_menu.cpp" />
+    <ClCompile Include="src/menu/base_menu.cpp" />
+    <ClCompile Include="src\settings\settings.cpp" />
     <ClCompile Include="catalogue_images.cpp" />
     <ClCompile Include="catalogue_images_dx11.cpp" />
     <ClCompile Include="third_party\imgui\imgui.cpp" />
@@ -105,6 +106,12 @@
     <ClInclude Include="ChamsOrdering.hpp" />
     <ClInclude Include="ModuleQuiescence.hpp" />
     <ClInclude Include="CArcticMenu.hpp" />
+    <ClInclude Include="src\menu\base_menu.h" />
+    <ClInclude Include="src\menu\menu_state.hpp" />
+    <ClInclude Include="src\menu\ArcticUiControls.hpp" />
+    <ClInclude Include="src\menu\skin_changer.h" />
+    <ClInclude Include="src\menu\EspVisualStyle.hpp" />
+    <ClInclude Include="src\settings\settings.hpp" />
     <ClInclude Include="CsgoWeaponIcons.h" />
     <ClInclude Include="EspOverlay.hpp" />
     <ClInclude Include="AppConfig.hpp" />

@@ -1,5 +1,5 @@
 #pragma once
-#include "ArcticUiControls.hpp"
+#include "src/menu/ArcticUiControls.hpp"
 #include "SkinRuntime.hpp"
 // Arctic CS2 catalogue gallery with queued local inventory/loadout actions.
 // Uses existing catalogue_data.h and catalogue_images.h; does not change image hosts.
