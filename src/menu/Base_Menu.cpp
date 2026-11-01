@@ -82,8 +82,7 @@ namespace {
             {4,"Configurations","Save","json config profile"},{4,"Configurations","Load","json config profile"},
             {4,"Configurations","Set Default","startup config profile"},{4,"Configurations","Export to Clipboard","json config copy"},
             {4,"Configurations","Import from Clipboard","json config paste"},
-            {4,"Interface","Enable animations",""},{4,"Interface","Compact mode",""},{4,"Interface","Debug layout",""},
-            {4,"Interface","Extra borders",""},
+            {4,"Interface","Enable animations",""},{4,"Interface","Compact mode",""},
             {4,"Session","Unload","close exit quit"}
         };
         std::string lowered=query;
