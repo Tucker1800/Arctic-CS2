@@ -52,12 +52,14 @@ namespace arctic_menu {
         default: return ImGui::GetKeyName(key);
         }
     }
+
     inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",
         "Standalone Quick Stop","Strafe Assist","Edge Jump","Slow Walk","Fast Ladder"};
-    // Slot 1 stays reserved to preserve existing configuration indices.
+
     inline const char* miscFeatureLabels[]={"Quick Switch","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
+    
     inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
     inline bool miscUntrustedMode = false;
     inline bool settingsLeft[4] = { true, false, false, false };
