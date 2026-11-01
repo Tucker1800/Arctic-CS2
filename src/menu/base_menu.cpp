@@ -52,7 +52,8 @@ namespace {
             {0,"Filters & Tweaks","Smoke Check",""},{0,"Filters & Tweaks","Flash Check","flashbanged"},
             {0,"Filters & Tweaks","Recoil Control",""},{0,"Filters & Tweaks","Silent Aim",""},{0,"Filters & Tweaks","Auto Stop",""},
             {1,"Players & world","ESP enabled","master overlay"},{1,"Players & world","Team check","team filter"},
-            {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Player name","names"},
+            {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Box fill","tint opacity colour color"},
+            {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
             {1,"Players & world","Distance label","range metres"},
             {1,"World","Weapons","dropped weapons"},{1,"World","Chickens",""},{1,"World","Hostages",""},
@@ -167,6 +168,7 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
+        espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,1);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
@@ -265,9 +267,19 @@ namespace {
         ImFont* font=ImGui::GetFont();const float size=12.f*uiScale;
         auto measure=[&](const char* text){return font->CalcTextSizeA(size,FLT_MAX,0,text).x;};
         if(espRange>=12.f) {
-            if(espLeft[0])esp_style::Box2D(draw,a,b,ink(espPalette.box),uiScale);
+            if(espLeft[0]) {
+                if(espBoxFill)draw->AddRectFilled(a,b,ink(espBoxFillColour));
+                esp_style::Box2D(draw,a,b,ink(espPalette.box),uiScale);
+            }
             if(espLeft[3]) {
                 const ImVec2 shift(7*uiScale,-7*uiScale);
+                if(espBoxFill) {
+                    ImVec2 corners[8];bool valid[8];
+                    for(int i=0;i<8;++i) {
+                        corners[i]=ImVec2((i&1?b.x:a.x)+(i&4?shift.x:0),(i&2?b.y:a.y)+(i&4?shift.y:0));valid[i]=true;
+                    }
+                    esp_style::FillBox3D(draw,corners,valid,ink(espBoxFillColour));
+                }
                 const ImU32 colour=ink(espPalette.box3d);
                 draw->AddRect(a,b,colour);draw->AddRect(ImVec2(a.x+shift.x,a.y+shift.y),ImVec2(b.x+shift.x,b.y+shift.y),colour);
                 for(ImVec2 corner:{a,ImVec2(a.x,b.y),ImVec2(b.x,a.y),b})draw->AddLine(corner,ImVec2(corner.x+shift.x,corner.y+shift.y),colour);
@@ -387,7 +399,8 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), espDetails[0],
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
-            ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton) };
+            ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour) };
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
@@ -746,6 +759,9 @@ namespace {
                 const char* boxes[]={"Off","2D","3D"};
                 select("box","Box",boxes,3,boxMode,espLeft[3]?&espPalette.box3d:&espPalette.box);
                 espLeft[0]=boxMode==1;espLeft[3]=boxMode==2;
+                ImGui::BeginDisabled(boxMode==0);
+                check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
+                ImGui::EndDisabled();
                 check("name","Player name",espLeft[1],&espPalette.name);
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);

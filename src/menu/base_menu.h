@@ -24,6 +24,8 @@ struct LiveEspSettings {
     unsigned int tintColour = 0;
     bool skeleton=false;
     unsigned skeletonColour=0;
+    bool boxFill=false;
+    unsigned boxFillColour=0;
 };
 
 LiveEspSettings GetLiveEspSettings();

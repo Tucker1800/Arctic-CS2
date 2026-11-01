@@ -1,11 +1,37 @@
 #pragma once
 #include "imgui.h"
+#include <array>
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
 
 // Shared by live ESP and the menu preview; sizes stay constant at normal UI scale.
 namespace esp_style {
+// Fill the projected cuboid silhouette once, so overlapping faces do not
+// multiply opacity. Reject partial/invalid projections at the near plane.
+inline bool FillBox3D(ImDrawList* draw,const ImVec2* corners,const bool* valid,ImU32 colour) {
+    std::array<ImVec2,8> points;
+    for(int i=0;i<8;++i) {
+        if(!valid[i] || !std::isfinite(corners[i].x) || !std::isfinite(corners[i].y))return false;
+        points[i]=corners[i];
+    }
+    std::sort(points.begin(),points.end(),[](const ImVec2& a,const ImVec2& b){return a.x<b.x || (a.x==b.x && a.y<b.y);});
+    const int count=int(std::unique(points.begin(),points.end(),[](const ImVec2& a,const ImVec2& b){return a.x==b.x && a.y==b.y;})-points.begin());
+    if(count<3)return false;
+    auto cross=[](ImVec2 a,ImVec2 b,ImVec2 c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);};
+    std::array<ImVec2,16> hull;int n=0;
+    for(int i=0;i<count;++i) {
+        while(n>=2 && cross(hull[n-2],hull[n-1],points[i])<=0)--n;
+        hull[n++]=points[i];
+    }
+    const int lower=n+1;
+    for(int i=count-2;i>=0;--i) {
+        while(n>=lower && cross(hull[n-2],hull[n-1],points[i])<=0)--n;
+        hull[n++]=points[i];
+    }
+    if(--n<3)return false;
+    draw->AddConvexPolyFilled(hull.data(),n,colour);return true;
+}
 inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char* text,
                           float centreX, float y, ImU32 colour, float scale=1.f) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
@@ -19,7 +45,6 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
 }
 inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scale=1.f) {
     const float corner=std::clamp(std::min((b.x-a.x)*.24f,(b.y-a.y)*.12f),4.f*scale,13.f*scale);
-    draw->AddRectFilled(a,b,IM_COL32(5,12,27,13));
     draw->AddRect(ImVec2(a.x-scale,a.y-scale),ImVec2(b.x+scale,b.y+scale),IM_COL32(1,5,14,235),0,0,3*scale);
     draw->AddRect(a,b,colour,0,0,1.15f*scale);
     for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy) {

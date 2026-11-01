@@ -48,6 +48,7 @@ using namespace arctic_menu;
         visit("aim.silentAim",aimSettings.silentAim);
         visit("aim.autoStop",aimSettings.autoStop);
         for(int i=0;i<4;++i)visit(std::string("espLeft.")+std::to_string(i),espLeft[i]);
+        visit("espBoxFill",espBoxFill);
         for(int i=0;i<4;++i)visit(std::string("espRight.")+std::to_string(i),espRight[i]);
         for(int i=0;i<5;++i)visit(std::string("espExtras.")+std::to_string(i),espExtras[i]);
         for(int i=0;i<5;++i)visit(std::string("espDetails.")+std::to_string(i),espDetails[i]);
@@ -61,6 +62,7 @@ using namespace arctic_menu;
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
         };
         colour("colour.box",espPalette.box);
+        colour("colour.boxFill",espBoxFillColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
         colour("colour.box3d",espPalette.box3d);
@@ -90,6 +92,11 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            if(!values.contains("espBoxFill"))values["espBoxFill"]=false;
+            for(const char* channel:{"r","g","b","a"}) {
+                const std::string key=std::string("colour.boxFill.")+channel;
+                if(!values.contains(key))values[key]=std::string(channel)=="a"?1.f:0.f;
+            }
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;

@@ -11,3 +11,10 @@ change the Navy palette. ESP and Chams colour controls remain available.
 Settings > Interface & session retains the animation controls. Animations slide
 the sidebar selection and toggle knobs and fade page contents without moving
 hit areas. Untrusted Mode retains its red enabled button.
+
+Visuals > Box fill sits below Box and applies to player 2D and 3D boxes. It is
+available when ESP and a box mode are enabled. The toggle defaults off, with an
+opaque black fill selected. Its three-dot picker edits RGB and opacity; fill
+settings are saved with configurations. Older configs load with fill off.
+The 3D renderer fills the projected cuboid silhouette once, rejecting invalid
+or partially behind-camera projections, then draws the existing box edges.

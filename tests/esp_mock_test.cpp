@@ -47,6 +47,14 @@ HMODULE GetModuleHandleW(const wchar_t* name){return (HMODULE)(std::wcscmp(name,
 int main(){
  ImGui::CreateContext(); auto& io=ImGui::GetIO();io.DisplaySize=ImVec2(1280,720);io.DeltaTime=1.f/60;io.IniFilename=nullptr;
  unsigned char* pixels;int w,h;io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
+ ImGui::NewFrame();
+ ImVec2 fillCorners[8]={{10,10},{20,10},{10,30},{20,30},{15,5},{25,5},{15,25},{25,25}};
+ bool fillValid[8]={true,true,true,true,true,true,true,true};
+ auto* fillDraw=ImGui::GetBackgroundDrawList();
+ assert(esp_style::FillBox3D(fillDraw,fillCorners,fillValid,IM_COL32(0,0,0,128)));
+ const int filledVertices=fillDraw->VtxBuffer.Size;assert(filledVertices>0);
+ fillValid[0]=false;assert(!esp_style::FillBox3D(fillDraw,fillCorners,fillValid,IM_COL32(0,0,0,128)));
+ assert(fillDraw->VtxBuffer.Size==filledVertices);ImGui::Render();
  uintptr_t c=0x10000000,e=0x20000000,list=0x30000000,chunk=0x40000000;
  uintptr_t local=0x50000000,controller=0x60000000,pawn=0x70000000,node=0x80000000;
  put(e+kBuildNumber,kExpectedBuild);put(c+kEntityList,list);put(c+kLocalPawn,local);
