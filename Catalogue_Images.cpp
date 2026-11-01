@@ -41,7 +41,9 @@ void SetAssetRoot(const char* directory) {
 ImTextureID Get(const char* url) {
     if(!url || !*url) return ImTextureID();
     std::string source=cachedFile(url);
+#ifndef _WIN32
     if(!std::ifstream(source,std::ios::binary)) source=url;
+#endif
     return load(url,source,false,true);
 }
 bool GetSize(const char* url,float* width,float* height) {

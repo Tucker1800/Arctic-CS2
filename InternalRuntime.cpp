@@ -23,6 +23,7 @@
 #include "BunnyHop.hpp"
 #include "src/menu/Skin_Changer.h"
 #include "CsgoWeaponIcons.h"
+#include "EmbeddedAssets.hpp"
 #include "ModuleQuiescence.hpp"
 #include <fstream>
 
@@ -123,9 +124,11 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     if(!length || length>=1024) {Cleanup();return false;}
     auto root=std::filesystem::path(path).parent_path();
     auto loadFont=[&](const char* name,float size)->ImFont* {
-        auto font=root/"Fonts"/name;
-        std::error_code error;
-        return std::filesystem::exists(font,error) && !error ? io.Fonts->AddFontFromFileTTF(font.u8string().c_str(),size) : nullptr;
+        const auto bytes=embedded_assets::Find(std::string("Fonts/")+name);
+        if(!bytes)return nullptr;
+        ImFontConfig config{};
+        config.FontDataOwnedByAtlas=false;
+        return io.Fonts->AddFontFromMemoryTTF(const_cast<void*>(bytes.data),static_cast<int>(bytes.size),size,&config);
     };
     auto regular=loadFont("Ubuntu-Regular.ttf",18.f);
     auto bold=loadFont("Ubuntu-Bold.ttf",20.f);

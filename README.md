@@ -1,3 +1,5 @@
+> Windows offline asset update: fonts, preview artwork, catalogue data and smaller thumbnails are now embedded in the DLL; no runtime asset folders or image downloads are required. See [offline asset notes](docs/OFFLINE-ASSETS.md). Older deployment instructions below describe the previous packaging.
+
 > Internal DLL conversion: see [INTERNAL-STATUS.md](docs/INTERNAL-STATUS.md). The documentation below describes the original external host.
 
 The internal DLL supports [runtime offset discovery](docs/RUNTIME-OFFSETS.md)

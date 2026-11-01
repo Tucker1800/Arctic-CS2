@@ -1,3 +1,6 @@
 
 # Mac preview build output
 /build/
+
+generated/
+build-offline/

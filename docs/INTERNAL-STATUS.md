@@ -33,7 +33,7 @@ process-memory reads; the chams renderer uses guarded in-process access.
 
 ## Use and limits
 
-Keep Fonts, assets and catalogue beside the DLL. Select a chams style and enable
+Fonts, artwork and catalogue are now embedded in the DLL; see [offline assets](OFFLINE-ASSETS.md). Select a chams style and enable
 Visible and/or Behind walls with ESP enabled. The Internal status panel reports
 material/hook readiness and primitive counts.
 

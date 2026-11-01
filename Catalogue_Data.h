@@ -6,6 +6,10 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
+#ifdef _WIN32
+#include "EmbeddedAssets.hpp"
+#endif
 #include <map>
 #include <string>
 #include <vector>
@@ -72,9 +76,19 @@ struct Data {
     std::string location;
 
     bool Load() {
+#ifdef _WIN32
+        const auto weaponsText=embedded_assets::Text("catalogue/weapons.tsv");
+        const auto skinsText=embedded_assets::Text("catalogue/skins.tsv");
+        if(weaponsText.empty() || skinsText.empty()) {
+            status="Embedded catalogue missing";
+            return false;
+        }
+        std::istringstream wf(weaponsText), sf(skinsText);
+#else
         const std::string folder = Directory();
         std::ifstream wf(folder + "/weapons.tsv", std::ios::binary);
         std::ifstream sf(folder + "/skins.tsv", std::ios::binary);
+#endif
         if (!wf || !sf) {
             status = "Catalogue missing: run python3 tools/update_catalogue.py";
             return false;
@@ -84,6 +98,7 @@ struct Data {
         std::map<std::string, std::vector<int> > newIndex;
         std::string line;
         while (std::getline(wf, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.empty() || line[0] == '#') continue;
             const auto v = SplitTabs(line);
             if (v.size() != 4 || v[0].empty() || v[1].empty()) {
@@ -93,6 +108,7 @@ struct Data {
             newWeapons.push_back(std::move(w));
         }
         while (std::getline(sf, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.empty() || line[0] == '#') continue;
             const auto v = SplitTabs(line);
             if (v.size() != 14 || v[0].empty() || v[1].empty()) {
@@ -118,7 +134,11 @@ struct Data {
         weapons.swap(newWeapons);
         skins.swap(newSkins);
         byWeapon.swap(newIndex);
+#ifdef _WIN32
+        location="Embedded in DLL";
+#else
         location=folder;
+#endif
         status="Loaded offline CS2 item catalogue";
         return true;
     }
@@ -140,4 +160,4 @@ inline bool ContainsInsensitive(const std::string& haystack, const std::string& 
     return match != haystack.end();
 }
 
-} 
+}

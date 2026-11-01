@@ -12,7 +12,7 @@
 #include <vector>
 #include <string>
 #include <limits>
-#include "Catalogue_Downloads.h"
+#include "EmbeddedAssets.hpp"
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"windowscodecs.lib")
 #pragma comment(lib,"ole32.lib")
@@ -22,23 +22,17 @@ ComPtr<ID3D11Device> device;
 ComPtr<IWICImagingFactory> factory;
 std::vector<ComPtr<ID3D11ShaderResourceView>> views;
 bool ownsCOM=false;
-catalogue_downloads::Cache downloadCache;
-std::wstring wide(const char* path){
-    const int n=MultiByteToWideChar(CP_UTF8,0,path,-1,nullptr,0);
-    if(n<=0)return std::wstring();
-    std::wstring result(n,L'\0');MultiByteToWideChar(CP_UTF8,0,path,-1,&result[0],n);result.resize(n-1);return result;
-}
+
 catalogue_images::Texture LoadWIC(const catalogue_images::TextureRequest& request,void*){
     catalogue_images::Texture result;
     if(!device || !factory)return result;
-    const std::string source=request.source;
-    const std::wstring path=source.rfind("https://",0)==0
-        ? downloadCache.resolve(source) : wide(request.source);
-    if(path.empty())return result;
-    // Missing HTTPS thumbnails queue in the background and appear on later frames.
-    if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES)return result;
+    const auto bytes=embedded_assets::Find(request.source);
+    if(!bytes)return result;
+    ComPtr<IWICStream> stream;
+    if(FAILED(factory->CreateStream(&stream)) ||
+       FAILED(stream->InitializeFromMemory(static_cast<BYTE*>(const_cast<void*>(bytes.data)),bytes.size)))return result;
     ComPtr<IWICBitmapDecoder> decoder;
-    if(FAILED(factory->CreateDecoderFromFilename(path.c_str(),nullptr,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&decoder)))return result;
+    if(FAILED(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnLoad,&decoder)))return result;
     ComPtr<IWICBitmapFrameDecode> frame;if(FAILED(decoder->GetFrame(0,&frame)))return result;
     UINT width=0,height=0;if(FAILED(frame->GetSize(&width,&height)) || !width || !height || width>4096 || height>4096)return result;
     ComPtr<IWICFormatConverter> converter;if(FAILED(factory->CreateFormatConverter(&converter)))return result;
@@ -71,8 +65,8 @@ bool InitializeDX11(ID3D11Device* hostDevice,const char* assetRoot){
     if(FAILED(hr) && hr!=RPC_E_CHANGED_MODE)return false;ownsCOM=SUCCEEDED(hr);
     device=hostDevice;
     if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(factory.GetAddressOf())))){ShutdownDX11();return false;}
-    downloadCache.start();SetAssetRoot(assetRoot);SetTextureLoader(LoadWIC,nullptr);return true;
+    SetAssetRoot(assetRoot);SetTextureLoader(LoadWIC,nullptr);return true;
 }
-void ShutdownDX11(){downloadCache.stop();Shutdown();views.clear();factory.Reset();device.Reset();if(ownsCOM){CoUninitialize();ownsCOM=false;}}
+void ShutdownDX11(){Shutdown();views.clear();factory.Reset();device.Reset();if(ownsCOM){CoUninitialize();ownsCOM=false;}}
 }
 #endif

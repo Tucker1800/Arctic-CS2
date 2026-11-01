@@ -139,16 +139,18 @@
     <ClInclude Include="third_party\imgui\imstb_truetype.h" />
   </ItemGroup>
   <ItemGroup>
-    <ArcticAssets Include="assets\**\*;Fonts\**\*;catalogue\**\*" />
-  </ItemGroup>
-  <ItemGroup>
     <ResourceCompile Include="CsgoFontResource.rc" />
+    <ResourceCompile Include="$(IntDir)embedded-assets\ArcticAssets.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyArcticAssets" AfterTargets="Build">
+    <Copy SourceFiles="Licenses\Ubuntu-Font-Notices.txt" DestinationFiles="$(OutDir)Ubuntu-Font-Notices.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="Runtime-Offsets.json" DestinationFiles="$(OutDir)Runtime-Offsets.json" SkipUnchangedFiles="true" />
     <Copy SourceFiles="third_party\games8th-reference\LICENSE" DestinationFiles="$(OutDir)GAMES8TH-REFERENCE-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="third_party\minhook\LICENSE.txt" DestinationFiles="$(OutDir)MINHOOK-LICENSE.txt" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(ArcticAssets)" DestinationFiles="@(ArcticAssets->'$(OutDir)%(Identity)')" SkipUnchangedFiles="true" />
+
+  </Target>
+  <Target Name="GenerateEmbeddedAssets" BeforeTargets="ResourceCompile">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)tools\Build-EmbeddedAssets.ps1&quot; -OutputDirectory &quot;$(IntDir)embedded-assets&quot;" WorkingDirectory="$(ProjectDir)" />
   </Target>
 </Project>
