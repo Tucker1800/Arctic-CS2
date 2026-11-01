@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+ARCTIC_TEST_DIR=$(mktemp -d)
+trap 'rm -rf "$ARCTIC_TEST_DIR"' EXIT
+c++ -std=c++17 -I. tests/Runtime_Offsets_Test.cpp -o "$ARCTIC_TEST_DIR/offsets"
+"$ARCTIC_TEST_DIR/offsets"
+c++ -std=c++17 -I. tests/Bunny_Hop_Tick_Test.cpp -o "$ARCTIC_TEST_DIR/bhop"
+"$ARCTIC_TEST_DIR/bhop"
+c++ -std=c++17 -Itests/bhop_win32_mocks -I. tests/Bunny_Hop_Mock_Test.cpp -o "$ARCTIC_TEST_DIR/bhop-adapter"
+"$ARCTIC_TEST_DIR/bhop-adapter"
+c++ -std=c++17 -I. tests/Game_State_Tests.cpp GameState.cpp -o "$ARCTIC_TEST_DIR/state"
+"$ARCTIC_TEST_DIR/state"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Texture_Bridge_Test.cpp Catalogue_Images.cpp -o "$ARCTIC_TEST_DIR/bridge"
+"$ARCTIC_TEST_DIR/bridge"
+IMGUI_SRC="third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/imgui_tables.cpp"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Colour_Interaction_Test.cpp src/settings/Settings.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/colour"
+"$ARCTIC_TEST_DIR/colour"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Menu_Smoke.cpp src/settings/Settings.cpp CArcticMenu.cpp Catalogue_Images.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/menu"
+"$ARCTIC_TEST_DIR/menu"
+
+c++ -std=c++17 -Itests/win32_mocks -I. -Ithird_party/imgui tests/Esp_Mock_Test.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/esp"
+"$ARCTIC_TEST_DIR/esp"

@@ -1,13 +1,13 @@
 > Internal DLL conversion: see [INTERNAL-STATUS.md](docs/INTERNAL-STATUS.md). The documentation below describes the original external host.
 
 The internal DLL supports [runtime offset discovery](docs/RUNTIME-OFFSETS.md)
-for Misc and ESP reads. Keep `runtime-offsets.json` beside the built DLL.
+for Misc and ESP reads. Keep `Runtime-Offsets.json` beside the built DLL.
 
 # Arctic Windows UI integration
 
 ## Source organisation
 
-The menu lives in `src/menu/`. Configuration storage and the Settings tab live in `src/settings/settings.cpp`, with their public interface in `settings.hpp`. See [source layout](src/README.md). Both the Mac preview and Windows DLL compile these shared modules.
+The menu lives in `src/menu/`. Configuration storage and the Settings tab live in `src/settings/Settings.cpp`, with their public interface in `Settings.hpp`. See [source layout](src/README.md). Both the Mac preview and Windows DLL compile these shared modules.
 
 
 This project combines the supplied CS2 External Win32/DX11/DirectComposition host
@@ -24,7 +24,7 @@ the application does not start its server or render its HUD in this build.
    and a Windows SDK installed.
 3. Select Release / x64 and build. The supplied project retains your v145 toolset.
    If your installation uses another toolset, retarget the project first.
-   Alternatively, run Build-x64.cmd with the matching Visual Studio installed.
+   Alternatively, run Build-X64.cmd with the matching Visual Studio installed.
 4. Launch x64/Release/ArcticCS2Overlay.exe. Press Insert to show/hide the menu.
    F9 captures the menu into Screenshots beside the executable.
    The minimize button restores click-through; the close button exits the app.
@@ -148,7 +148,7 @@ catalogue/image-audit.json records the complete current cache audit.
 
 CArcticMenu.cpp adapts the existing host calls to base_ui::Render, handles the
 font/style setup and exposes panel bounds for screenshot cropping.
-main.cpp initializes the WIC/DX11 loader after the backends, releases textures
+Main.cpp initializes the WIC/DX11 loader after the backends, releases textures
 before destroying the device, and reinstalls the loader after device recovery.
 The downloader stops before teardown; WIC decoding and GPU uploads remain on the
 render thread. Downloads use HTTPS, timeouts, bounded file sizes and temporary files.

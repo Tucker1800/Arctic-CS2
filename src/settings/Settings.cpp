@@ -5,11 +5,11 @@
 #include <windows.h>
 #include <shlobj.h>
 #endif
-#include "settings.hpp"
-#include "../menu/menu_state.hpp"
+#include "Settings.hpp"
+#include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
 #include "../menu/ArcticUiControls.hpp"
-#include "../menu/skin_changer.h"
+#include "../menu/Skin_Changer.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

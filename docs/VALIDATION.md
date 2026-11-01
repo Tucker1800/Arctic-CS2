@@ -14,7 +14,7 @@ Passed:
 - ESP compiled with simulated Win32 declarations and passed a mock-memory test
   covering attachment, projection/drawing, diagnostic counts, team filtering and build rejection.
 
-Run the portable checks with: sh tests/run-portable.sh
+Run the portable checks with: sh tests/Run-Portable.sh
 
 Not verified here:
 - MSVC compilation, Windows launch, WIC decoding and DirectComposition output.

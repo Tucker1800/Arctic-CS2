@@ -14,14 +14,14 @@
 #include "AppConfig.hpp"
 #include "AppActions.hpp"
 #include "WindowTracker.hpp"
-#include "catalogue_images_dx11.h"
+#include "Catalogue_Images_Dx11.h"
 #include "SdlMenuInput.hpp"
 #include "Chams.hpp"
 #include "SkinRuntime.hpp"
 #include "MiscRuntime.hpp"
 #include "RuntimeOffsets.hpp"
 #include "BunnyHop.hpp"
-#include "src/menu/skin_changer.h"
+#include "src/menu/Skin_Changer.h"
 #include "CsgoWeaponIcons.h"
 #include "ModuleQuiescence.hpp"
 #include <fstream>
@@ -292,7 +292,7 @@ bool RunArcticInternal(HMODULE module) {
     wchar_t dllPath[32768]{};
     const DWORD pathLength=GetModuleFileNameW(module,dllPath,32768);
     const auto offsetsConfig=pathLength && pathLength<32768
-        ? std::filesystem::path(dllPath).parent_path()/"runtime-offsets.json" : std::filesystem::path{};
+        ? std::filesystem::path(dllPath).parent_path()/"Runtime-Offsets.json" : std::filesystem::path{};
     if(!offsetsConfig.empty()) runtime_offsets::Refresh(offsetsConfig);
     if(!FindMethods() || MH_Initialize()!=MH_OK) {runtimeState=4;return false;}
     if(MH_CreateHook(presentAddress,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&originalPresent))!=MH_OK ||

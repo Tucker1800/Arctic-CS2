@@ -1,8 +1,8 @@
 # Source layout
 
 - `menu/`: menu rendering, shared controls, Skin Changer UI, visual styles and shared menu state.
-- `settings/settings.hpp`: public config and Settings panel interface.
-- `settings/settings.cpp`: JSON serialization and validation, config files, defaults, clipboard actions, delete and Settings panel rendering.
+- `settings/Settings.hpp`: public config and Settings panel interface.
+- `settings/Settings.cpp`: JSON serialization and validation, config files, defaults, clipboard actions, delete and Settings panel rendering.
 
 `CArcticMenu.cpp` remains the host adapter. Both the Mac preview and Windows DLL compile the same menu and settings modules. Existing JSON keys and Documents/Arctic storage remain compatible.
 

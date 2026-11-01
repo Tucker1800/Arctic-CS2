@@ -7,7 +7,7 @@
 #include "LocalMemory.hpp"
 #include "MiscOffsets.hpp"
 #include "RuntimeOffsets.hpp"
-#include "src/menu/base_menu.h"
+#include "src/menu/Base_Menu.h"
 #include "imgui.h"
 
 namespace misc_runtime {

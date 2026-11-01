@@ -7,7 +7,7 @@
 #include "CArcticMenu.hpp"
 #include "CsgoWeaponIcons.h"
 #include "AppActions.hpp"
-#include "catalogue_images.h"
+#include "Catalogue_Images.h"
 #include <algorithm>
 #include <vector>
 

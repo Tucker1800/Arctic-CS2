@@ -5,9 +5,9 @@
 #include <windows.h>
 #include <shlobj.h>
 #endif
-#include "src/menu/base_menu.h"
+#include "src/menu/Base_Menu.h"
 #include "src/menu/ArcticUiControls.hpp"
-#include "src/menu/skin_changer.h"
+#include "src/menu/Skin_Changer.h"
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
 #include "src/menu/EspVisualStyle.hpp"
@@ -20,8 +20,8 @@
 #include <vector>
 #include <filesystem>
 #include <cmath>
-#include "src/menu/menu_state.hpp"
-#include "src/settings/settings.hpp"
+#include "src/menu/Menu_State.hpp"
+#include "src/settings/Settings.hpp"
 
 namespace {
     using namespace arctic_menu;

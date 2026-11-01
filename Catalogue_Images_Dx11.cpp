@@ -2,8 +2,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include "catalogue_images.h"
-#include "catalogue_images_dx11.h"
+#include "Catalogue_Images.h"
+#include "Catalogue_Images_Dx11.h"
 #include <windows.h>
 #include <d3d11.h>
 #include <wincodec.h>
@@ -12,7 +12,7 @@
 #include <vector>
 #include <string>
 #include <limits>
-#include "catalogue_downloads.h"
+#include "Catalogue_Downloads.h"
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"windowscodecs.lib")
 #pragma comment(lib,"ole32.lib")

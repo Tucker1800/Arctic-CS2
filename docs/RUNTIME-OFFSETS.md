@@ -10,7 +10,7 @@ on that project's `config.json` and C++ implementation, inspected 2026-11-01.
 
 ## Automatic behaviour
 
-Both Windows build routes copy `runtime-offsets.json` beside
+Both Windows build routes copy `Runtime-Offsets.json` beside
 `ArcticCS2Internal.dll`. Leave it there. The existing DLL worker scans on startup,
 then checks every 30 seconds for changed module identities or a changed config.
 A complete unchanged result is cached for the current process. Incomplete
@@ -63,7 +63,7 @@ updates.
 
 ## Limited verification
 
-`tests/runtime_offsets_test.cpp` checks signature parsing, duplicate matches,
+`tests/Runtime_Offsets_Test.cpp` checks signature parsing, duplicate matches,
 negative RIP displacements, truncated instructions, missing fields, valid
 zero-offset fields, invalid counts and cyclic schema chains with synthetic
 memory. The existing ESP mock check verifies the build-pinned fallback. Shared

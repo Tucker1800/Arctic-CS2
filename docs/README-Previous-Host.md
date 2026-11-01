@@ -8,7 +8,7 @@ Exclusive fullscreen is not supported by this desktop overlay.
 ## Build
 
 Install Visual Studio 2022 **Desktop development with C++**, MSVC v143 and a
-Windows 10/11 SDK. Run `Build-x64.cmd`, or open `Arctic-CS2-External.sln` and
+Windows 10/11 SDK. Run `Build-X64.cmd`, or open `Arctic-CS2-External.sln` and
 Rebuild `Release | x64`. Output: `x64/Release/ArcticCS2Overlay.exe`.
 For Debug, select `Debug | x64` in Visual Studio.
 An x64 cross-compiled candidate is included at `bin/ArcticCS2Overlay-crossbuilt.exe`;
@@ -69,7 +69,7 @@ CS2 uses the `game/csgo/cfg` location; test payload availability in the target g
 
 | File | Responsibility / changes |
 | --- | --- |
-| `main.cpp` | Application lifecycle, hotkeys, focus, tray, deferred resizing, device recovery, waiting/reacquisition |
+| `Main.cpp` | Application lifecycle, hotkeys, focus, tray, deferred resizing, device recovery, waiting/reacquisition |
 | `CArcticMenu.cpp` | Existing menu preserved; real preferences/GSI display; unsupported controls disabled; resize bounds clamping |
 | `AppConfig.hpp/.cpp` | Typed settings, range validation, versioned JSON, atomic replacement in LocalAppData; transient search/capture state excluded |
 | `Renderer.hpp/.cpp` | Existing DX11/DirectComposition implementation and PNG capture extracted from main |
@@ -79,7 +79,7 @@ CS2 uses the `game/csgo/cfg` location; test payload availability in the target g
 | `GameStateHud.cpp` | ImGui presentation of GSI snapshots, separate from receiver/data |
 | `AppActions.hpp` | UI exit command consumed by application loop |
 | `.vcxproj`, `CMakeLists.txt` | Register modules, v143/x64 settings, Winsock/Shell dependencies |
-| `Build-x64.cmd` | Locate installed Visual Studio and rebuild Release x64 |
+| `Build-X64.cmd` | Locate installed Visual Studio and rebuild Release x64 |
 | `third_party/json.hpp`, `JSON-LICENSE.MIT` | Bundled nlohmann JSON 3.11.3 (MIT) |
 | `tests/` | Decoder tests, headless menu smoke test, Windows HTTP integration script |
 

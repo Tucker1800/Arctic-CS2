@@ -1,7 +1,7 @@
 # Mac UI preview
 
 Double-click `Preview-Mac.command` in the project folder. It builds and opens a
-native Mac window using the same `base_menu.cpp`, menu adapter, fonts and local
+native Mac window using the same `Base_Menu.cpp`, menu adapter, fonts and local
 artwork as the Windows DLL. Run it again after editing the UI to rebuild. It opens a new instance of the
 updated app; close any earlier preview windows to avoid confusing versions.
 
@@ -24,7 +24,7 @@ Generated app files are excluded from Git. The Windows build is unchanged.
 For a rendering check that writes a screenshot and exits:
 
 ```sh
-bash preview/mac/build.sh
+bash preview/mac/Build.sh
 "build/mac/Arctic UI Preview.app/Contents/MacOS/ArcticPreview" --smoke-test /tmp/arctic-preview.png
 ```
 

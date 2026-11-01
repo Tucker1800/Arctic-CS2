@@ -8,26 +8,26 @@ This is editable UI source, not a Mac executable. It contains the current five-t
 
 Compile these three files:
 
-- `base_menu.cpp`
-- `catalogue_images.cpp`
-- `catalogue_images_dx11.cpp` (the supplied optional Direct3D 11 texture adapter)
+- `Base_Menu.cpp`
+- `Catalogue_Images.cpp`
+- `Catalogue_Images_Dx11.cpp` (the supplied optional Direct3D 11 texture adapter)
 
-Keep their headers, `skin_changer.h` and `catalogue_data.h` alongside them. Skin Changer is header-only: do not look for a skin_changer.cpp.
+Keep their headers, `Skin_Changer.h` and `Catalogue_Data.h` alongside them. Skin Changer is header-only: do not look for a skin_changer.cpp.
 
 The UI was built with Dear ImGui **1.93.1 WIP**. That exact core and Windows/DX11 backends are included under `third_party/imgui`. Use one matching ImGui installation across your entire application. Do not compile both the bundled copy and another copy. Older ImGui releases may need changes to font-size calls and draw-list APIs.
 
 Keep `assets`, `Fonts` and `catalogue` together in a known data folder. Pass its absolute UTF-8 path to InitializeDX11 before the first menu render. This resolves artwork and catalogue files independently of your current working directory.
 
-The preset files still use the host application's current working directory. Use a writable working directory, or adapt FileName in skin_changer.h to your existing configuration directory.
+The preset files still use the host application's current working directory. Use a writable working directory, or adapt FileName in Skin_Changer.h to your existing configuration directory.
 
 ## Integrate with an existing DX11 + ImGui render loop
 
 The host must already create the window, D3D11 device, ImGui context and Win32/DX11 ImGui backends. This UI base does not create a window or install hooks.
 
 ```cpp
-#include "base_menu.h"
-#include "catalogue_images.h"
-#include "catalogue_images_dx11.h"
+#include "Base_Menu.h"
+#include "Catalogue_Images.h"
+#include "Catalogue_Images_Dx11.h"
 
 // Once, after your ImGui context and D3D11 device exist:
 const std::string uiRoot = "C:/YourProject/Arctic-UI-Base";
@@ -52,7 +52,7 @@ static bool closeRequested = false;
 base_ui::Render(&menuVisible, &closeRequested);
 // Handle closeRequested in your own application; do not terminate the process here.
 // Map your existing F1 input to menuVisible. The UI renders the F1 hint;
-// keyboard polling belonged to the original Mac host, not base_menu.cpp.
+// keyboard polling belonged to the original Mac host, not Base_Menu.cpp.
 
 // On final shutdown, after the last UI frame and before releasing your device:
 catalogue_images::ShutdownDX11();
@@ -66,7 +66,7 @@ The main ZIP includes the complete current catalogue metadata and the ESP/hero a
 
 The supplied WIC/DX11 adapter loads local PNG files, including cached `.image` files. It does not download images. The optional cache is a snapshot of previously loaded images, not every possible catalogue finish. Missing thumbnails remain unavailable until supplied locally or through your own image loader.
 
-If your renderer already has texture loading, omit `catalogue_images_dx11.cpp` and register your own callback with `SetTextureLoader`. The bridge passes a local filename when cached; otherwise it passes the catalogue HTTPS URL. It retries missing textures on subsequent frames, which allows your callback to queue asynchronous downloads and return an empty Texture until ready.
+If your renderer already has texture loading, omit `Catalogue_Images_Dx11.cpp` and register your own callback with `SetTextureLoader`. The bridge passes a local filename when cached; otherwise it passes the catalogue HTTPS URL. It retries missing textures on subsequent frames, which allows your callback to queue asynchronous downloads and return an empty Texture until ready.
 
 ```cpp
 catalogue_images::SetAssetRoot(uiRoot.c_str());

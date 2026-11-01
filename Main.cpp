@@ -29,7 +29,7 @@
 #include "CArcticMenu.hpp"
 #include "Renderer.hpp"
 #include "EspOverlay.hpp"
-#include "catalogue_images_dx11.h"
+#include "Catalogue_Images_Dx11.h"
 #include "AppConfig.hpp"
 #include "AppActions.hpp"
 #include "GsiServer.hpp"

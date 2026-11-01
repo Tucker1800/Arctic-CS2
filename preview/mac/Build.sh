@@ -10,8 +10,8 @@ mkdir -p "$app/Contents/MacOS"
 echo "Building Arctic UI Preview…"
 xcrun clang++ -std=c++17 -O1 -g -fobjc-arc \
     -I"$root" -I"$root/third_party/imgui" \
-    "$root/preview/mac/main.mm" \
-    "$root/src/settings/settings.cpp" "$root/CArcticMenu.cpp" "$root/src/menu/base_menu.cpp" "$root/catalogue_images.cpp" \
+    "$root/preview/mac/Main.mm" \
+    "$root/src/settings/Settings.cpp" "$root/CArcticMenu.cpp" "$root/src/menu/Base_Menu.cpp" "$root/Catalogue_Images.cpp" \
     "$root/third_party/imgui/imgui.cpp" "$root/third_party/imgui/imgui_draw.cpp" \
     "$root/third_party/imgui/imgui_tables.cpp" "$root/third_party/imgui/imgui_widgets.cpp" \
     "$root/third_party/imgui/imgui_impl_metal.mm" "$root/third_party/imgui/imgui_impl_osx.mm" \

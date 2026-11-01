@@ -88,10 +88,10 @@
     <ClCompile Include="GsiServer.cpp" />
     <ClCompile Include="GameStateHud.cpp" />
     <ClCompile Include="CArcticMenu.cpp" />
-    <ClCompile Include="src/menu/base_menu.cpp" />
-    <ClCompile Include="src\settings\settings.cpp" />
-    <ClCompile Include="catalogue_images.cpp" />
-    <ClCompile Include="catalogue_images_dx11.cpp" />
+    <ClCompile Include="src/menu/Base_Menu.cpp" />
+    <ClCompile Include="src\settings\Settings.cpp" />
+    <ClCompile Include="Catalogue_Images.cpp" />
+    <ClCompile Include="Catalogue_Images_Dx11.cpp" />
     <ClCompile Include="third_party\imgui\imgui.cpp" />
     <ClCompile Include="third_party\imgui\imgui_draw.cpp" />
     <ClCompile Include="third_party\imgui\imgui_tables.cpp" />
@@ -108,12 +108,12 @@
     <ClInclude Include="ChamsOrdering.hpp" />
     <ClInclude Include="ModuleQuiescence.hpp" />
     <ClInclude Include="CArcticMenu.hpp" />
-    <ClInclude Include="src\menu\base_menu.h" />
-    <ClInclude Include="src\menu\menu_state.hpp" />
+    <ClInclude Include="src\menu\Base_Menu.h" />
+    <ClInclude Include="src\menu\Menu_State.hpp" />
     <ClInclude Include="src\menu\ArcticUiControls.hpp" />
-    <ClInclude Include="src\menu\skin_changer.h" />
+    <ClInclude Include="src\menu\Skin_Changer.h" />
     <ClInclude Include="src\menu\EspVisualStyle.hpp" />
-    <ClInclude Include="src\settings\settings.hpp" />
+    <ClInclude Include="src\settings\Settings.hpp" />
     <ClInclude Include="CsgoWeaponIcons.h" />
     <ClInclude Include="src/menu/MenuTheme.hpp" />
     <ClInclude Include="BunnyHop.hpp" />
@@ -146,7 +146,7 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyArcticAssets" AfterTargets="Build">
-    <Copy SourceFiles="runtime-offsets.json" DestinationFiles="$(OutDir)runtime-offsets.json" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="Runtime-Offsets.json" DestinationFiles="$(OutDir)Runtime-Offsets.json" SkipUnchangedFiles="true" />
     <Copy SourceFiles="third_party\games8th-reference\LICENSE" DestinationFiles="$(OutDir)GAMES8TH-REFERENCE-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="third_party\minhook\LICENSE.txt" DestinationFiles="$(OutDir)MINHOOK-LICENSE.txt" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ArcticAssets)" DestinationFiles="@(ArcticAssets->'$(OutDir)%(Identity)')" SkipUnchangedFiles="true" />

@@ -1,4 +1,4 @@
-#include "catalogue_images.h"
+#include "Catalogue_Images.h"
 #include <map>
 #include <string>
 #include <fstream>
