@@ -52,6 +52,10 @@ bool GetSize(const char* url,float* width,float* height) {
 ImTextureID GetLocalPreview(){return load("studio",join("assets/esp-courtyard.png"),false,false);}
 ImTextureID GetESPPreview(){return load("character",join("assets/esp-tactical-scene.png"),false,false);}
 ImTextureID GetESPPreviewMask(){return load("character-mask",join("assets/esp-tactical-scene.png"),true,false);}
+// The Visuals preview is deliberately independent from the World scene.
+// WIC trims transparent borders so the uploaded character fills the card.
+ImTextureID GetVisualsCharacter(){return load("visuals-character",join("assets/esp-character-cutout-v4.png"),false,true);}
+ImTextureID GetVisualsCharacterMask(){return load("visuals-character-mask",join("assets/esp-character-cutout-v4.png"),true,true);}
 ImTextureID GetMenuHeader() {
     return load("header-navy",join("assets/menu/arctic_navy_header_background.png"),false,false);
 }
