@@ -1,5 +1,6 @@
 #pragma once
 struct ImFont;
+#include "imgui.h"
 
 namespace base_ui {
 struct LiveMiscSettings {
@@ -37,6 +38,10 @@ struct LiveChamsSettings {
 };
 
 LiveChamsSettings GetLiveChamsSettings();
+
+// Non-owning ImGui texture IDs. Supply 36 loaded 512x768 PNG frames, angles 0..350.
+// Pass nullptr, 0 before releasing textures or on device reset.
+void SetCharacterRotationFrames(const ImTextureID* frames, int count);
 
 void Configure();
 

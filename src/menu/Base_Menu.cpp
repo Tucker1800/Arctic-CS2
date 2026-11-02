@@ -13,6 +13,7 @@
 #include "CsgoWeaponIcons.h"
 #include "src/menu/EspVisualStyle.hpp"
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <string>
 #include <cstdlib>
@@ -283,9 +284,13 @@ namespace {
     }
 
 
-    // The Visuals gallery uses a transparent character cutout. A single PNG
-    // cannot show unseen sides/back of the character; dragging produces a
-    // small 2.5D perspective tilt, not a true 3D model rotation.
+    // Frame textures are supplied by the runtime's existing image loader.
+    // Index 0 is front-facing, indexes 1..35 rotate by 10 degrees each.
+    std::array<ImTextureID, 36> characterRotationFrames{};
+    bool characterRotationEnabled = false;
+
+    // Render the 36-frame turntable inside the existing ESP preview panel.
+    // When no turntable textures are registered, retain the original PNG preview.
     void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         ImDrawList* draw=ImGui::GetWindowDrawList();
         const float scale=ImGui::GetFontSize()/13.f;
@@ -298,46 +303,42 @@ namespace {
         for(float y=at.y;y<end.y;y+=grid)
             draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
 
-        // Register interaction only inside the preview card.
-        static float yaw=0.f,pitch=0.f;
+        static float yaw=0.f, zoom=1.f;
         ImGui::SetCursorScreenPos(at);
         ImGui::InvisibleButton("##visualsCharacterDrag",available);
-        const bool dragging=ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-        if(dragging) {
-            const ImVec2 delta=ImGui::GetIO().MouseDelta;
-            yaw=std::clamp(yaw+delta.x*.65f,-27.f,27.f);
-            pitch=std::clamp(pitch+delta.y*.25f,-10.f,10.f);
+        const bool hovering=ImGui::IsItemHovered();
+        if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left,1.f)) {
+            yaw=std::fmod(yaw-ImGui::GetIO().MouseDelta.x*.65f,360.f);
+            if(yaw<0.f)yaw+=360.f;
         }
-        if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-            yaw=pitch=0.f;
-        if(ImGui::IsItemHovered())ImGui::SetTooltip("Drag to tilt (2.5D). Double-click to reset.");
+        if(hovering && ImGui::GetIO().MouseWheel!=0.f)
+            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.65f,1.6f);
+        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {yaw=0.f;zoom=1.f;}
+        if(hovering)ImGui::SetTooltip("Drag: rotate 360 degrees | Scroll: zoom | Double-click: reset");
 
-        const ImTextureID character=catalogue_images::GetVisualsCharacter();
-        const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
+        const int frame=int(std::floor((yaw+5.f)/10.f))%36;
+        const bool rotating=characterRotationEnabled && characterRotationFrames[frame]!=ImTextureID{};
+        const ImTextureID character=rotating?characterRotationFrames[frame]:catalogue_images::GetVisualsCharacter();
+        // The old front-facing silhouette mask must not be applied to rotated frames.
+        const ImTextureID mask=rotating?ImTextureID{}:catalogue_images::GetVisualsCharacterMask();
         if(!character) {
             draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f),
-                IM_COL32(176,192,218,255),"Character asset missing:");
-            draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f+18*scale),
-                IM_COL32(146,165,196,255),"assets/esp-character-cutout-v4.png");
+                IM_COL32(176,192,218,255),"Character preview asset missing");
             draw->PopClipRect();
             return;
         }
 
         float texW=467.f,texH=1083.f;
-        catalogue_images::GetSize("visuals-character",&texW,&texH);
-        const float height=std::max(32.f,std::min(available.y-30*scale,218.f*scale));
+        if(rotating) {texW=512.f;texH=768.f;} // Same dimensions for all turntable PNGs.
+        else catalogue_images::GetSize("visuals-character",&texW,&texH);
+        const float height=std::max(32.f,std::min((available.y-30*scale)*zoom,218.f*scale*zoom));
         const float width=height*texW/std::max(1.f,texH);
         const float centerX=at.x+available.x*.5f;
         const float top=at.y+(available.y-height)*.5f-3*scale;
-        const float lean=std::sin(yaw*3.14159265f/180.f);
-        const float narrowed=1.f-.23f*std::abs(lean);
-        const float halfWidth=width*narrowed*.5f;
-        const float skew=lean*width*.24f;
-        const float lift=pitch*height/300.f;
-        const ImVec2 topLeft(centerX-halfWidth+skew,top+lift);
-        const ImVec2 topRight(centerX+halfWidth+skew,top-lift);
-        const ImVec2 bottomRight(centerX+halfWidth-skew,top+height-lift);
-        const ImVec2 bottomLeft(centerX-halfWidth-skew,top+height+lift);
+        const ImVec2 topLeft(centerX-width*.5f,top);
+        const ImVec2 topRight(centerX+width*.5f,top);
+        const ImVec2 bottomRight(centerX+width*.5f,top+height);
+        const ImVec2 bottomLeft(centerX-width*.5f,top+height);
         auto quad=[&](ImTextureID texture,ImU32 tint,float dx=0.f,float dy=0.f) {
             if(!texture)return;
             draw->AddImageQuad(texture,
@@ -413,7 +414,8 @@ namespace {
                     std::min(b.y+6*scale,end.y-20*scale),ink(espPalette.weapon),scale);
             }
         }
-        const char* hint="DRAG TO TILT  |  DOUBLE-CLICK RESET";
+        const char* hint=rotating?"DRAG ROTATE  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET":
+            "FRONT IMAGE ONLY  |  LOAD 36 FRAMES TO ROTATE";
         draw->AddText(font,10*scale,ImVec2(at.x+9*scale,end.y-15*scale),
                       IM_COL32(139,166,202,205),hint);
         draw->PopClipRect();
@@ -506,6 +508,18 @@ namespace {
     }
 
     void SetTitleFont(ImFont* font) { gTitleFont = font; }
+
+    void SetCharacterRotationFrames(const ImTextureID* frames, int count) {
+        characterRotationFrames.fill(ImTextureID{});
+        characterRotationEnabled=false;
+        if(!frames || count!=36)return;
+        for(int i=0;i<36;++i) {
+            if(!frames[i])return; // Keep the front view until every angle is ready.
+            characterRotationFrames[i]=frames[i];
+        }
+        characterRotationEnabled=true;
+    }
+
 
     // Base menu
     void Configure() {
