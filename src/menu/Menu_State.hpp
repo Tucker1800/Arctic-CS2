@@ -21,6 +21,9 @@ namespace arctic_menu {
     inline bool espExtras[5] = { false, false, false, false, false };
     inline bool espDetails[5] = { false, false, false, false, false };
     inline float espRange = 50.f;
+    // Visual environment effect, disabled by default. Lower exposure is darker.
+    inline bool nightModeEnabled = false;
+    inline float nightExposure = 0.18f;
     inline int chamsMode = 0; // Material style: Off, Flat, Shaded, Glow.
     inline int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
     inline bool chamsInView = false;
