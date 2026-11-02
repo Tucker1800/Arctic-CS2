@@ -625,9 +625,11 @@ namespace {
                 } else if(index==5) {
                     // World icon: globe (no extra icon fonts or assets).
                     draw->AddCircle(centre,10*scale,colour,32,1.7f*scale);
-                    draw->AddEllipse(centre,ImVec2(4.5f*scale,10.f*scale),colour,0,32,1.5f*scale);
-                    line(-9,0,9,0);
-                    draw->AddArc(centre,10.f*scale,3.6f,5.85f,colour,1.2f*scale);
+                    draw->AddBezierCubic(q(0,-10),q(-6,-4),q(-6,4),q(0,10),colour,1.5f*scale);
+                    draw->AddBezierCubic(q(0,-10),q(6,-4),q(6,4),q(0,10),colour,1.5f*scale);
+                    line(-10,0,10,0);
+                    draw->AddBezierCubic(q(-8,-5),q(-2,-2),q(2,-2),q(8,-5),colour,1.2f*scale);
+                    draw->AddBezierCubic(q(-8,5),q(-2,2),q(2,2),q(8,5),colour,1.2f*scale);
                 } else if(index==2) {
                     draw->AddCircle(centre,10*scale,colour,32,1.7f*scale);
                     for(ImVec2 dot:{ImVec2(-4,-4),ImVec2(2,-5),ImVec2(-5,2)})draw->AddCircleFilled(q(dot.x,dot.y),1.5f*scale,colour);
