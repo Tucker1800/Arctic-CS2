@@ -17,6 +17,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,8 @@ struct Selection {
 struct State {
     std::string weaponId;
     std::map<std::string, Selection> perWeapon;
+    std::set<std::string> observedOnly;
+    std::uint16_t lastObservedDefinition=0;
     char weaponSearch[64] = {};
     char skinSearch[64] = {};
     std::string rarityFilter;
@@ -86,6 +89,7 @@ inline void SyncLiveSelections() {
         } else ++it;
     }
     for(const auto& entry:selections) {
+        if(Get().observedOnly.count(entry.first))continue;
         const auto& selected=entry.second;
         std::ostringstream key;key<<selected.skinId<<'|'<<std::setprecision(9)<<selected.wear<<'|'<<selected.seed<<'|'<<selected.statTrak<<'|'<<selected.nameTag;
         const auto prior=published.find(entry.first);
@@ -273,12 +277,27 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     (void)profile;
     ImGui::PushID("ArcticIntegratedGallery");
     auto& db=cs2_catalogue::Get();auto& st=Get();
+    const auto held=skin_runtime::Current();
+    if(held.valid && held.definition!=st.lastObservedDefinition && !db.weapons.empty()) {
+        for(const auto& w:db.weapons)if(skin_runtime::DefinitionIndex(w.id)==held.definition) {
+            st.lastObservedDefinition=held.definition;st.weaponId=w.id;
+            st.group=(held.definition==42 || held.definition==59 || (held.definition>=500 && held.definition<600))?1:0;
+            if(!st.perWeapon.count(w.id) || st.observedOnly.count(w.id)) {
+                Selection selected;selected.wear=held.wear;selected.seed=held.seed;selected.statTrak=held.statTrak;
+                strncpy_s(selected.nameTag,sizeof(selected.nameTag),held.name.c_str(),_TRUNCATE);
+                const auto finishes=db.byWeapon.find(w.id);
+                if(finishes!=db.byWeapon.end())for(int index:finishes->second)if(std::atoi(db.skins[index].paintIndex.c_str())==held.paintKit) {selected.skinId=db.skins[index].id;break;}
+                st.perWeapon[w.id]=selected;st.observedOnly.insert(w.id);
+            }
+            st.scrollSkin=true;break;
+        }
+    }
     const ImU32 white=IM_COL32(241,246,255,255),muted=IM_COL32(150,179,204,255);
     const ImU32 panel=IM_COL32(9,19,32,255),border=IM_COL32(37,57,82,255);
     auto P=[&](float x,float y){return ImVec2(origin.x+(253+x)*scale,origin.y+(174+y)*scale*verticalRatio);};
     auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
     bool liveChanged=false;
-    auto changed=[&](){liveChanged=true;if(profileSaved)*profileSaved=false;};
+    auto changed=[&](){liveChanged=true;st.observedOnly.erase(st.weaponId);if(profileSaved)*profileSaved=false;};
     auto text=[&](float x,float y,const std::string& value,ImU32 colour){draw->AddText(P(x,y),colour,value.c_str());};
     auto image=[&](const std::string& url,ImVec2 center,float width,float height,ImDrawList* target){
         const auto texture=catalogue_images::Get(url.c_str());if(!texture)return false;

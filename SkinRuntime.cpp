@@ -35,6 +35,8 @@ std::string status="Select a finish, then add it to your local inventory.";
 bool installed=false,attempted=false,inventoryInitialized=false,inventoryLoaded=false;
 ULONGLONG inventoryRetryAt=0;
 std::atomic<bool> stopping{false},cleaned{false};
+std::atomic<bool> inspectRequested{false};
+skin_runtime::CurrentItem currentItem;
 struct LocalItem {GameInv::NewItem data;int team=2;bool equip=false;};
 std::map<std::pair<int,std::uint16_t>,GameInv::NewItem> liveSelections;
 std::map<std::uint64_t,LocalItem> localItems; // Accessed only on the game thread.
@@ -175,7 +177,24 @@ void CleanupGame() {
     for(const auto& [weapon,saved]:backups)RestoreWeapon(weapon,saved);
     backups.clear();
     for(const auto& [id,item]:localItems)GameInv::RemoveItem(id);
+    for(const auto& entry:liveSelections)GameInv::RemoveItem(entry.second.id);
     localItems.clear();liveSelections.clear();cleaned=true;
+}
+void CaptureCurrentItem() {
+    skin_runtime::CurrentItem result;
+    const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+    const auto engine=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+    uintptr_t pawn=0,services=0,list=0;std::uint32_t handle=0;int build=0;
+    if(Read(engine+7053352,build) && Read(client+39229640,pawn) && pawn &&
+       Read(pawn+4848,services) && services && Read(services+96,handle) &&
+       Read(client+(build==14194?41020200:41020168),list)) {
+        const auto weapon=Resolve(list,handle);std::uint64_t id=0;
+        GameInv::ItemSnapshot item;
+        if(weapon && Read(weapon+4752+80+456,id) && GameInv::ReadItem(id,item)) {
+            result={true,item.definition,item.paintKit,item.seed,item.wear,item.quality==9,item.customName};
+        }
+    }
+    std::lock_guard<std::mutex> lock(mutex);currentItem=std::move(result);
 }
 void ApplyOwnedWeapons() {
     if(!buildSkin)return;
@@ -196,6 +215,10 @@ void ApplyOwnedWeapons() {
         auto selection=liveSelections.find({team,knife?std::uint16_t(42):definition});
         if(selection==liveSelections.end())selection=liveSelections.find({0,knife?std::uint16_t(42):definition});
         if(selection!=liveSelections.end())chosen=&selection->second;
+        if(chosen && knife && chosen->definition!=definition) {
+            SetStatus("Knife model swap is not implemented; keeping your current knife instead of applying the wrong model's finish.");
+            continue;
+        }
         if(!chosen) {
             if(auto prior=backups.find(weapon);prior!=backups.end()) {RestoreWeapon(weapon,prior->second);backups.erase(prior);}
             continue;
@@ -261,6 +284,7 @@ void Tick() {
         if(!definition) {SetStatus("This catalogue item does not yet have a verified item definition.");continue;}
         const auto knifeKey=(definition==42 || definition==59 || (definition>=500 && definition<600))?std::uint16_t(42):definition;
         if(request.action==skin_runtime::Action::Clear) {
+            if(auto old=liveSelections.find({request.team,knifeKey});old!=liveSelections.end())GameInv::RemoveItem(old->second.id);
             liveSelections.erase({request.team,knifeKey});continue;
         }
         if(request.action==skin_runtime::Action::Remove) {
@@ -276,6 +300,11 @@ void Tick() {
             GameInv::NewItem selected;selected.id=++nextId;selected.definition=definition;
             selected.paintKit=request.paintKit;selected.seed=std::clamp(request.seed,0,1000);selected.wear=std::clamp(request.wear,0.f,1.f);
             selected.statTrak=request.statTrak;selected.customName=request.name.substr(0,31);
+            selected.quality=request.statTrak?9:(knifeKey==42?3:4);
+            // BuildModernSkin resolves item IDs through the local inventory.
+            // Previously these live IDs were invented but never registered.
+            if(!CallCreate(&selected)) {SetStatus(std::string("Finish could not be created: ")+GameInv::LastError());continue;}
+            if(auto old=liveSelections.find({side,knifeKey});old!=liveSelections.end())GameInv::RemoveItem(old->second.id);
             liveSelections[{side,knifeKey}]=std::move(selected);
             SetStatus("Live finish selected; your owned weapon/knife model is retained.");continue;
         }
@@ -307,6 +336,7 @@ void Tick() {
     }
     if(!events.empty())Save();
     ApplyOwnedWeapons();
+    CaptureCurrentItem();
 }
 bool GuardedTick() {
     __try {Tick();return true;}
@@ -330,6 +360,8 @@ void __fastcall Frame(void* instance,int stage) {
 }
 }
 namespace skin_runtime {
+CurrentItem Current(){inspectRequested=true;std::lock_guard<std::mutex> lock(mutex);return currentItem;}
+std::uint16_t DefinitionIndex(const std::string& id){return Definition(id);}
 void Queue(ItemRequest request) {
     std::lock_guard<std::mutex> lock(mutex);
     if(!std::isfinite(request.wear) || request.paintKit<0 || request.paintKit>100000 ||
@@ -343,7 +375,7 @@ void Queue(ItemRequest request) {
 void Update() {
     submit=Queue;statusProvider=Status;
     if(installed || attempted)return;
-    bool requested=false;{std::lock_guard<std::mutex> lock(mutex);requested=!pending.empty();}
+    bool requested=inspectRequested;{std::lock_guard<std::mutex> lock(mutex);requested=requested || !pending.empty();}
     if(!requested) {std::error_code error;requested=std::filesystem::exists(ConfigDirectory()/"local-inventory.txt",error) && !error;}
     if(!requested)return;
     attempted=true;

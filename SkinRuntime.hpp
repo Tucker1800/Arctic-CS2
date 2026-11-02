@@ -2,6 +2,16 @@
 #include <string>
 #include <cstdint>
 namespace skin_runtime {
+struct CurrentItem {
+    bool valid=false;
+    std::uint16_t definition=0;
+    int paintKit=0,seed=0;
+    float wear=0;
+    bool statTrak=false;
+    std::string name;
+};
+CurrentItem Current();
+std::uint16_t DefinitionIndex(const std::string& id);
 enum class Action {Add,Remove,Select,Clear};
 struct ItemRequest {
     Action action=Action::Add;
