@@ -108,6 +108,7 @@ inline void SyncLiveSelections() {
             request.paintKit=std::atoi(db.skins[index].paintIndex.c_str());found=true;break;
         }
         if(!found)continue;
+        if(request.action==skin_runtime::Action::Select && request.paintKit<=0)continue;
         skin_runtime::submit(std::move(request));published[entry.first]=key.str();
     }
 }
@@ -239,6 +240,10 @@ inline std::vector<int> WeaponChoices(const cs2_catalogue::Data& db,
     std::map<std::string,size_t> knifePositions;
     for(int i=0;i<(int)db.weapons.size();++i) {
         const auto& w=db.weapons[i];
+        // SFUI records are art-only aliases (20 unpainted duplicates).
+        // Using them as an item model produces a definition lookup failure.
+        if(w.id.rfind("sfui_wpnhud_",0)==0) continue;
+        if(w.id.rfind("base_weapon-",0)==0 && FinishCount(db,w.id)==0) continue;
         if(GroupFor(w)!=group) continue;
         if(!category.empty() && w.category!=category) continue;
         if(!cs2_catalogue::ContainsInsensitive(w.name,search)) continue;
@@ -426,6 +431,10 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     Selection* chosen=weapon?&st.perWeapon[weapon->id]:nullptr;
     const cs2_catalogue::Skin* skin=nullptr;std::vector<int> finishes;
     if(weapon){auto found=db.byWeapon.find(weapon->id);if(found!=db.byWeapon.end())for(int idx:found->second){const auto& finish=db.skins[idx];
+        // Only real numeric paint kits can be applied. Art-only "vanilla"
+        // records are represented by the dedicated Vanilla tile instead.
+        if(finish.paintIndex.empty() || !std::all_of(finish.paintIndex.begin(),
+           finish.paintIndex.end(),[](unsigned char c){return c>='0'&&c<='9';}))continue;
         if(chosen->skinId==finish.id)skin=&finish;
         if(cs2_catalogue::ContainsInsensitive(finish.name,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.phase,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.paintIndex,st.skinSearch))finishes.push_back(idx);}}
     draw->AddRectFilled(P(0,48),P(827,292),panel,10*scale);draw->AddRect(P(0,48),P(827,292),border,10*scale);
