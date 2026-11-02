@@ -1,4 +1,5 @@
 #include "SkinRuntime.hpp"
+#include "NightMode.hpp"
 #include "MusicKits.hpp"
 #include "LocalMemory.hpp"
 #include "AppConfig.hpp"
@@ -330,7 +331,12 @@ void ApplyOwnedWeapons() {
     }
 }
 void Tick() {
-    if(stopping) {CleanupGame();return;}
+    if(stopping) {
+        night_mode::RestoreGameThread(); // Restore exposure before game-thread hook stops.
+        CleanupGame();return;
+    }
+    // Post-processing is independent of weapon inventory and ESP enablement.
+    night_mode::TickGameThread();
     if(!Supported()) {SetStatus("Skins: unsupported game build; no items applied.");return;}
     // Held-weapon detection must work even while the local inventory is loading.
     CaptureCurrentItem();
@@ -488,6 +494,8 @@ void Update() {
     if(installed || attempted)return;
     bool requested=inspectRequested;{std::lock_guard<std::mutex> lock(mutex);requested=requested || !pending.empty();}
     if(!requested) {std::error_code error;requested=std::filesystem::exists(ConfigDirectory()/"local-inventory.txt",error) && !error;}
+    // Enable game-thread updates for Night Mode even without a skin selection.
+    requested=requested || night_mode::NeedsTick();
     if(!requested)return;
     attempted=true;
     if(!Supported()) {SetStatus("Skins: unsupported game build.");return;}
