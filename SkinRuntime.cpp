@@ -169,6 +169,7 @@ void LoadSaved() {
            (definition==1314 ? (item.team!=0 || !music_kits::Valid(d.musicKit)) :
                                (item.team!=2 && item.team!=3)))continue;
         d.definition=static_cast<std::uint16_t>(definition);nextId=std::max(nextId,d.id);
+        if(d.definition==1314 && d.statTrak)d.statTrakType=1; // Music counts MVP awards.
         if(!GameInv::HasItem(d.id) && CallCreate(&d)) {
             if(!VerifyCreatedFinish(d)) {GameInv::RemoveItem(d.id);continue;}
             localItems[d.id]=item;
