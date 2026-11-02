@@ -125,6 +125,8 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     const auto length=GetModuleFileNameW(moduleHandle,path,1024);
     if(!length || length>=1024) {Cleanup();return false;}
     auto root=std::filesystem::path(path).parent_path();
+    // Resolve catalogue files before menu configuration can read saved selections.
+    catalogue_images::SetAssetRoot(root.u8string().c_str());
     auto loadFont=[&](const char* name,float size)->ImFont* {
         auto font=root/"Fonts"/name;
         std::error_code error;
