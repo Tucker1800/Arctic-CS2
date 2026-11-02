@@ -1224,7 +1224,10 @@ bool GameInv::CreateItem(const NewItem& request)
         g_error = "the sticker attribute couldn't be set (see AttributeTypes in the log)";
 
     if (request.musicKit > 0 && !SetAttribute(item, ATTR_MUSIC_ID, request.musicKit, false))
-        g_error = "the music kit attribute couldn't be set (see AttributeTypes in the log)";
+    {
+        g_error = "music kit attribute 166 could not be set; item was not added";
+        return false;
+    }
 
     if (request.statTrak)
     {
