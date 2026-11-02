@@ -72,6 +72,7 @@
     <ClCompile Include="RuntimeOffsets.cpp" />
     <ClCompile Include="Chams.cpp" />
     <ClCompile Include="SkinRuntime.cpp" />
+    <ClCompile Include="NightMode.cpp" />
     <ClCompile Include="src\grenades\grenade_imgui.cpp" />
     <ClCompile Include="src\grenades\grenade_prediction.cpp" />
     <ClCompile Include="src\grenades\grenade_effects.cpp" />
@@ -107,6 +108,7 @@
   <ItemGroup>
     <ClInclude Include="Chams.hpp" />
     <ClInclude Include="SkinRuntime.hpp" />
+    <ClInclude Include="NightMode.hpp" />
     <ClInclude Include="src\grenades\grenade_imgui.h" />
     <ClInclude Include="src\grenades\grenade_prediction.h" />
     <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
