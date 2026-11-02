@@ -35,12 +35,10 @@
     <ClCompile Include="src\grenades\grenade_imgui.cpp">
       <Filter>Grenades</Filter>
     </ClCompile>
-    <ClCompile Include="src\grenades\grenade_lineups.cpp">
-      <Filter>Grenades</Filter>
-    </ClCompile>
     <ClCompile Include="src\grenades\grenade_prediction.cpp">
       <Filter>Grenades</Filter>
     </ClCompile>
+    <ClCompile Include="src\grenades\grenade_collision_mesh.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Chams.hpp" />
@@ -83,12 +81,10 @@
     <ClInclude Include="src\grenades\grenade_imgui.h">
       <Filter>Grenades</Filter>
     </ClInclude>
-    <ClInclude Include="src\grenades\grenade_lineups.h">
-      <Filter>Grenades</Filter>
-    </ClInclude>
     <ClInclude Include="src\grenades\grenade_prediction.h">
       <Filter>Grenades</Filter>
     </ClInclude>
+    <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CsgoFontResource.rc" />
