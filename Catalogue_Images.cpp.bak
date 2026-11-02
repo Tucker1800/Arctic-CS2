@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
+#include <filesystem>
 namespace {
 catalogue_images::TextureLoader loader = nullptr;
 void* loaderData = nullptr;
@@ -56,6 +57,32 @@ ImTextureID GetESPPreviewMask(){return load("character-mask",join("assets/esp-ta
 // WIC trims transparent borders so the uploaded character fills the card.
 ImTextureID GetVisualsCharacter(){return load("visuals-character",join("assets/esp-character-cutout-v4.png"),false,true);}
 ImTextureID GetVisualsCharacterMask(){return load("visuals-character-mask",join("assets/esp-character-cutout-v4.png"),true,true);}
+
+// Each angle is independently loaded and cached by the existing WIC/DX11 loader.
+// Every PNG should share a fixed transparent canvas and character alignment.
+static std::string rotationPath(int frame) {
+    char filename[96];
+    std::snprintf(filename,sizeof(filename),"assets/character-turntable/character_%02d.png",frame);
+    return join(filename);
+}
+bool HasVisualsRotationFrames() {
+    for(int i=0;i<36;++i) {
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(rotationPath(i),ec))return false;
+    }
+    return true;
+}
+ImTextureID GetVisualsRotationFrame(int frame) {
+    if(frame<0 || frame>=36)return ImTextureID{};
+    char key[48];std::snprintf(key,sizeof(key),"character-rotation-%02d",frame);
+    return load(key,rotationPath(frame),false,false);
+}
+ImTextureID GetVisualsRotationMask(int frame) {
+    if(frame<0 || frame>=36)return ImTextureID{};
+    char key[48];std::snprintf(key,sizeof(key),"character-rotation-mask-%02d",frame);
+    return load(key,rotationPath(frame),true,false);
+}
+
 ImTextureID GetMenuHeader() {
     return load("header-navy",join("assets/menu/arctic_navy_header_background.png"),false,false);
 }

@@ -317,10 +317,15 @@ namespace {
         if(hovering)ImGui::SetTooltip("Drag: rotate 360 degrees | Scroll: zoom | Double-click: reset");
 
         const int frame=int(std::floor((yaw+5.f)/10.f))%36;
-        const bool rotating=characterRotationEnabled && characterRotationFrames[frame]!=ImTextureID{};
-        const ImTextureID character=rotating?characterRotationFrames[frame]:catalogue_images::GetVisualsCharacter();
-        // The old front-facing silhouette mask must not be applied to rotated frames.
-        const ImTextureID mask=rotating?ImTextureID{}:catalogue_images::GetVisualsCharacterMask();
+        // Automatically use the existing catalogue image loader for all 36 frames.
+        // The manual frame registration API remains available for custom runtimes.
+        const bool autoFrames=catalogue_images::HasVisualsRotationFrames();
+        const ImTextureID automatic=autoFrames?catalogue_images::GetVisualsRotationFrame(frame):ImTextureID{};
+        const ImTextureID manual=characterRotationEnabled?characterRotationFrames[frame]:ImTextureID{};
+        const bool rotating=automatic || manual;
+        const ImTextureID character=automatic?automatic:(manual?manual:catalogue_images::GetVisualsCharacter());
+        const ImTextureID mask=automatic?catalogue_images::GetVisualsRotationMask(frame):
+            (manual?ImTextureID{}:catalogue_images::GetVisualsCharacterMask());
         if(!character) {
             draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f),
                 IM_COL32(176,192,218,255),"Character preview asset missing");
@@ -329,7 +334,7 @@ namespace {
         }
 
         float texW=467.f,texH=1083.f;
-        if(rotating) {texW=512.f;texH=768.f;} // Same dimensions for all turntable PNGs.
+        if(rotating) {texW=512.f;texH=768.f;} // Use a fixed 512x768 canvas for all frames.
         else catalogue_images::GetSize("visuals-character",&texW,&texH);
         const float height=std::max(32.f,std::min((available.y-30*scale)*zoom,218.f*scale*zoom));
         const float width=height*texW/std::max(1.f,texH);
