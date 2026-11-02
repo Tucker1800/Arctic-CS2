@@ -64,6 +64,8 @@ namespace {
             {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
             {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
             {1,"Extra","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
+            {5,"Environment","Night Mode","night dark post processing exposure"},
+            {5,"Environment","Night exposure","darkness brightness slider"},
             {2,"Finish settings","Float / Wear","float wear slider factory new minimal wear field tested well worn battle scarred"},{2,"Finish settings","Pattern Seed","seed pattern slider"},
             {2,"Finish settings","StatTrak preview","stat trak kills counter"},{2,"Finish settings","Name Tag","name"},
             {2,"Finish settings","Remove skin","vanilla default finish"},
@@ -214,6 +216,7 @@ namespace {
         settingsLeft[0]=true;
         arctic_theme::Reset();
         espRange = 50.f;
+        nightModeEnabled = false;nightExposure = 0.18f;
         skin_changer::Reset();
         profileSaved = false;
     }
@@ -895,7 +898,22 @@ namespace {
                 section("WORLD ENTITIES");
                 check("hostages","Hostages",espRight[2],&espPalette.world[2]);
                 check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
-                ImGui::EndDisabled();endCard();
+                ImGui::EndDisabled();
+                section("ENVIRONMENT");
+                check("nightMode","Night Mode",nightModeEnabled,nullptr,true);
+                if(matches("Night exposure")) {
+                    ImGui::BeginDisabled(!nightModeEnabled);
+                    ImGui::TextUnformatted("Night exposure");
+                    const ImVec2 labelAt=ImGui::GetItemRectMin();
+                    char number[24];std::snprintf(number,sizeof(number),"%.2f",nightExposure);
+                    arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
+                    ImGui::SetNextItemWidth(-1);
+                    if(arctic_ui::SliderFloat("##nightExposure",&nightExposure,0.05f,0.8f,scale))profileSaved=false;
+                    ImGui::EndDisabled();
+                    ImGui::TextDisabled("Lower exposure = darker");
+                    reveal("Night exposure");
+                }
+                endCard();
                 beginCard("##worldPreview","Preview",474,152,364,250);
                 DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
                 beginCard("##worldExtras","World extras",474,418,364,202);
