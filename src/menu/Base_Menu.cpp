@@ -862,12 +862,6 @@ namespace {
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
-                section("WORLD");
-                const char* worldModes[]={"Off","Text","Icons"};
-                select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
-                espRight[0]=droppedWeaponLabelMode!=0;
-                check("hostages","Hostages",espRight[2],&espPalette.world[2]);
-                check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
@@ -881,14 +875,36 @@ namespace {
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
-                check("radar","Radar (2D)",espDetails[0],&espPalette.details[0]);
-                check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
+                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
+                ImGui::EndDisabled();endCard();
+                ImGui::PopStyleVar();
+            } else if(activeTab==5) {
+                // World is its own sidebar page, but shares the existing ESP
+                // enabled state, modes and colours. No profile migration needed.
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
+                beginCard("##worldObjects","",94,152,364,468);
+                check("worldMaster","ESP enabled",espEnabled,nullptr,true);
+                ImGui::BeginDisabled(!espEnabled);
+                section("DROPPED ITEMS");
+                const char* worldModes[]={"Off","Text","Icons"};
+                select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
+                espRight[0]=droppedWeaponLabelMode!=0;
                 select("droppedBomb","Dropped bomb",worldModes,3,droppedBombLabelMode,&espPalette.details[3]);
                 espDetails[3]=droppedBombLabelMode!=0;
-                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
+                section("WORLD ENTITIES");
+                check("hostages","Hostages",espRight[2],&espPalette.world[2]);
+                check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
+                ImGui::EndDisabled();endCard();
+                beginCard("##worldPreview","Preview",474,152,364,250);
+                DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
+                beginCard("##worldExtras","World extras",474,418,364,202);
+                ImGui::BeginDisabled(!espEnabled);
+                check("radar","Radar (2D)",espDetails[0],&espPalette.details[0]);
+                check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
                 if(matches("Max distance")) {
-                    ImGui::TextUnformatted("Max distance");char distance[24];std::snprintf(distance,sizeof(distance),"%.0f m",espRange);
+                    ImGui::TextUnformatted("Max distance");char distance[24];
+                    std::snprintf(distance,sizeof(distance),"%.0f m",espRange);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
                     arctic_ui::SliderValue(distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
                     ImGui::SetNextItemWidth(-1);
