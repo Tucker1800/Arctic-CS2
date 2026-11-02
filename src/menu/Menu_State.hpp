@@ -11,7 +11,8 @@ namespace arctic_menu {
     inline std::string menuSubtitle = "EXTERNAL";
     inline ImFont* gTitleFont = nullptr;
 
-    inline const char* tabs[5] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings" };
+    // Tab IDs 0..4 are stable; World is ID 5 but appears immediately below Visuals.
+    inline const char* tabs[6] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings", "World" };
 
     // Boolean flags
     inline bool espEnabled = false;
