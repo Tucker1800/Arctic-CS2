@@ -89,7 +89,7 @@ bool Restore(uintptr_t list, const Bindings& fields,
            Write(entity+fields.max,saved.maximum) &&
            Write(entity+fields.control,saved.control);
 }
-void RestoreRemaining(const Bindings& fields,
+bool RestoreRemaining(const Bindings& fields,
                       const std::set<std::uint32_t>* keep=nullptr) {
     bool failed=false;
     for(auto it=originals.begin();it!=originals.end();) {
@@ -99,6 +99,7 @@ void RestoreRemaining(const Bindings& fields,
     }
     pendingRestore=!originals.empty();
     if(failed)state=6;
+    return !failed;
 }
 } // namespace
 
@@ -200,10 +201,11 @@ void TickGameThread() {
     }
     // Restore volumes that left the player's camera (e.g. moving between
     // trigger areas); do not leave their exposure permanently changed.
-    RestoreRemaining(fields,&seen);
+    const bool restored=RestoreRemaining(fields,&seen);
     activeVolumes=modified;
     if(failed)state=5;
-    else if(state!=6)state=modified ? 4 : 3;
+    else if(!restored)state=6;
+    else state=modified ? 4 : 3;
 }
 void RestoreGameThread() {
     enabled=false;
