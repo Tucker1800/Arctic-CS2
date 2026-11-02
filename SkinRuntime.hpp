@@ -12,11 +12,12 @@ struct CurrentItem {
 };
 CurrentItem Current();
 std::uint16_t DefinitionIndex(const std::string& id);
-enum class Action {Add,Remove,Select,Clear};
+enum class Action {Add,Remove,Select,Clear,MusicAdd,MusicRemove};
 struct ItemRequest {
     Action action=Action::Add;
     std::string weaponId,skinId,name;
     int paintKit=0,seed=0,rarity=1;
+    int musicKit=0; // Music-kit attribute ID (not item definition index).
     float wear=.07f;
     bool statTrak=false,equip=false;
     int team=2;
