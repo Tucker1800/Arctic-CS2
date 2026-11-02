@@ -23,6 +23,9 @@ struct Vec3 {
 };
 
 struct Angles { float pitch=0.0f, yaw=0.0f, roll=0.0f; };
+struct CameraPose { Vec3 eye,forward; Angles angles; };
+// Recover one coherent eye/direction snapshot from the matrix used to draw.
+std::optional<CameraPose> CameraFromViewProjection(const float* matrix,Vec3 playerOrigin);
 enum class GrenadeKind : uint8_t { Flashbang, HE, Smoke, Molotov, Decoy, Incendiary };
 enum class ThrowType : uint8_t { Normal, JumpThrow };
 enum class EndReason : uint8_t { Detonated, BounceLimit, TimedOut, TraceUnavailable, InvalidInput };
@@ -45,6 +48,7 @@ struct Trajectory {
     std::vector<Vec3> bounces;
     Vec3 end_pos{};
     EndReason reason = EndReason::InvalidInput;
+    bool surface_detonation = false;
     bool valid() const { return reason == EndReason::Detonated; }
 };
 
@@ -56,6 +60,8 @@ constexpr float kHullRadius = 2.0f;
 
 std::optional<GrenadeKind> FromDefinitionIndex(uint16_t id);
 float DefaultThrowSpeed(GrenadeKind kind);
+float PreviewRadius(GrenadeKind kind);
+const char* RadiusLabel(GrenadeKind kind);
 Vec3 ForwardFromAngles(Angles angles);
 Vec3 ComputeInitialVelocity(Angles angles, float base_velocity, float strength,
                             Vec3 inherited_player_velocity = {});

@@ -7,6 +7,7 @@ namespace esp_overlay {
 void Render(HWND game);
 const char* Status();
 const char* Diagnostics();
+const char* TrajectoryStatus();
 const char* TintStatus();
 float* PredictionMs();
 float FrameMs();

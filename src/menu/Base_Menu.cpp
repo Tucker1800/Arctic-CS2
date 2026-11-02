@@ -6,6 +6,7 @@
 #include <shlobj.h>
 #endif
 #include "src/menu/Base_Menu.h"
+#include "src/grenades/grenade_prediction.h"
 #include "src/menu/ArcticUiControls.hpp"
 #include "src/menu/Skin_Changer.h"
 #include "imgui.h"
@@ -218,6 +219,44 @@ namespace {
         }
     }
 
+    // Physics-backed, illustrative arc for the existing ESP preview card.
+    // This is NOT an in-game prediction: a live throw snapshot + map collision
+    // provider + world-to-screen projection are required in the runtime.
+    void DrawTrajectoryPreview(ImDrawList* dl, ImVec2 at, ImVec2 size, ImU32 colour, float scale) {
+        using namespace arctic::grenades;
+        static const Trajectory sample = [] {
+            CollisionProvider flatGround;
+            flatGround.hull = [](Vec3 from, Vec3 to, float radius) -> std::optional<TraceResult> {
+                if (from.z >= radius && to.z < radius && to.z < from.z) {
+                    const float fraction = (from.z - radius) / (from.z - to.z);
+                    return TraceResult{fraction, from + (to-from)*fraction, {0,0,1}, true};
+                }
+                return TraceResult{1.0f, to, {}, false};
+            };
+            return Simulate({0,0,48}, ComputeInitialVelocity({-12,0,0},
+                DefaultThrowSpeed(GrenadeKind::Smoke), 1.0f), GrenadeKind::Smoke, flatGround);
+        }();
+        if (sample.points.size() < 2) return;
+        float minX = sample.points.front().x, maxX = minX;
+        float maxZ = 48.0f;
+        for (const Vec3& v : sample.points) {
+            minX = std::min(minX, v.x);
+            maxX = std::max(maxX, v.x);
+            maxZ = std::max(maxZ, v.z);
+        }
+        const float dx = std::max(1.0f,maxX-minX);
+        const float dz = std::max(1.0f,maxZ);
+        auto toScreen = [&](Vec3 v) {
+            return ImVec2(at.x + size.x*(.08f + .84f*(v.x-minX)/dx),
+                          at.y + size.y*(.80f - .61f*v.z/dz));
+        };
+        for (std::size_t i=1; i<sample.points.size(); ++i)
+            dl->AddLine(toScreen(sample.points[i-1]),toScreen(sample.points[i]),colour,2.0f*scale);
+        for (Vec3 bounce : sample.bounces)
+            dl->AddCircleFilled(toScreen(bounce),2.6f*scale,colour);
+        dl->AddCircle(toScreen(sample.end_pos),6.0f*scale,colour,24,1.7f*scale);
+    }
+
     void DrawEspPreview(ImVec2 at, ImVec2 available) {
         ImDrawList* draw=ImGui::GetWindowDrawList();
         const float uiScale=ImGui::GetFontSize()/13.f;
@@ -336,7 +375,7 @@ namespace {
             draw->AddCircle(centre,23*uiScale,ink(espPalette.details[0]));
             draw->AddCircleFilled(ImVec2(centre.x+5*uiScale,centre.y-7*uiScale),2*uiScale,ink(espPalette.details[0]));
         }
-        if(espDetails[1])draw->AddBezierCubic(point(1050,700),point(1140,350),point(1350,350),point(1430,680),ink(espPalette.details[1]),uiScale);
+        if(espDetails[1])DrawTrajectoryPreview(draw,at,available,ink(espPalette.details[1]),uiScale);
         if(espExtras[4])esp_style::OutlinedLabel(draw,font,size,"TEAM FILTER",at.x+70*uiScale,at.y+7*uiScale,ink(espPalette.team),uiScale);
         if(espDetails[4])esp_style::OutlinedLabel(draw,font,size,"SPECTATORS  2",end.x-65*uiScale,at.y+7*uiScale,ink(espPalette.details[4]),uiScale);
         draw->PopClipRect();
@@ -383,6 +422,12 @@ namespace {
     }
 
     int GetWeaponLabelMode() { return weaponLabelMode; }
+
+    // ESP > Extra > Grenade prediction. No lineup manager.
+    bool GrenadePredictionEnabled() { return espEnabled && espDetails[1]; }
+    ImU32 GrenadePredictionColour() {
+        return ImGui::ColorConvertFloat4ToU32(espPalette.details[1]);
+    }
 
     LiveEspSettings GetLiveEspSettings() {
         return { espEnabled, espLeft[0], espLeft[1], espLeft[2], espExtras[4], espLeft[3],

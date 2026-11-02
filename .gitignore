@@ -2,3 +2,11 @@
 # Mac preview build output
 /build/
 *.opendb
+
+# Visual Studio temporary files
+.vs/
+**/.vs/
+*.vsidx
+
+# Arctic trajectory backups
+.arctic-trajectory-backups/

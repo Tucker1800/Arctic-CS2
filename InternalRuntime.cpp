@@ -21,6 +21,7 @@
 #include "MiscRuntime.hpp"
 #include "RuntimeOffsets.hpp"
 #include "BunnyHop.hpp"
+#include "GsiServer.hpp"
 #include "src/menu/Skin_Changer.h"
 #include "CsgoWeaponIcons.h"
 #include "ModuleQuiescence.hpp"
@@ -170,6 +171,7 @@ void Draw(IDXGISwapChain* chain) {
         ImGui::TextUnformatted(bunny_hop::Status().c_str());
         ImGui::TextUnformatted(esp_overlay::Status());
         ImGui::TextUnformatted(esp_overlay::Diagnostics());
+        ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
         ImGui::TextUnformatted(chams::Status());
         if(!csgo_icons::lastError.empty()) ImGui::Text("Weapon icons: %s",csgo_icons::lastError.c_str());
         ImGui::Text("Frame: %.1f ms | last position change: %.1f ms",esp_overlay::FrameMs(),esp_overlay::SampleMs());
@@ -305,6 +307,12 @@ bool RunArcticInternal(HMODULE module) {
         MH_DisableHook(resizeAddress);runtimeState=4;return true;
     }
     menu_input::Install();
+    // Use the existing authenticated loopback GSI server for map identity.
+    // Stop it on every worker exit, before the DLL can be unloaded.
+    struct GsiLifetime {
+        GsiLifetime(){Gsi().Start();}
+        ~GsiLifetime(){Gsi().Stop();}
+    } gsiLifetime;
     ULONGLONG nextOffsetScan=GetTickCount64()+30000;
     while(!gArcticStopRequested.load()) {
         if(GetTickCount64()>=nextOffsetScan && !offsetsConfig.empty()) {

@@ -1,33 +1,41 @@
 #pragma once
-// Optional ImGui adapter. Compile only if the project already includes Dear ImGui.
-#include "grenade_lineups.h"
+// Trajectory-only render adapter for Dear ImGui. No lineup persistence or capture.
+#include "grenade_prediction.h"
 #include "imgui.h"
 #include <functional>
-#include <string>
+#include <optional>
 
 namespace arctic::grenades {
-struct PlayerFrame {
-    bool in_game = false;
-    std::string map;
-    Vec3 position{};
-    Vec3 eye_position{};
+
+// Fill these values using validated live game state. Ordinary CS2 GSI
+// supplies the map name but not the position / view angles required here.
+struct LiveThrowFrame {
+    bool available = false;
+    Vec3 spawn_position{};
     Angles view_angles{};
+    Vec3 player_velocity{};
+    GrenadeKind kind = GrenadeKind::Smoke;
+    float throw_strength = 1.0f;
+    float base_throw_velocity = 750.0f;
 };
-struct PanelState {
-    char lineup_name[96] = "New lineup";
-    int throw_type = 0;
-    bool show_lineup_markers = true;
-    bool show_prediction = true;
-    std::string status;
-};
+
 using WorldToScreenFn = std::function<bool(Vec3, ImVec2&)>;
 
-// Invoke INSIDE an existing Arctic ImGui content panel/tab.
-void DrawGrenadePanel(LineupStore& store, PanelState& panel,
-                      const PlayerFrame& player, const char* storage_path);
-// Invoke after ImGui::NewFrame(), within the existing overlay render pass.
-// `trajectory` should only be a prediction with an available collision source.
-void DrawGrenadeOverlay(const LineupStore& store, const PanelState& panel,
-                        const PlayerFrame& player, const WorldToScreenFn& project,
-                        const Trajectory* trajectory = nullptr);
+struct TrajectoryRenderStyle {
+    bool enabled = false;
+    ImU32 path_colour = IM_COL32(121,183,247,242);
+    ImU32 marker_colour = IM_COL32(238,244,255,245);
+    float thickness = 2.0f;
+};
+
+// Returns nullopt when the live snapshot is incomplete. Simulation itself
+// reports TraceUnavailable if no verified scene collision source was supplied.
+std::optional<Trajectory> PredictLiveTrajectory(const LiveThrowFrame& throw_frame,
+                                                const CollisionProvider& collisions);
+
+// Call after ImGui::NewFrame() and before ImGui::Render(), in the overlay pass.
+void DrawGrenadeTrajectory(const Trajectory& trajectory,
+                           const WorldToScreenFn& world_to_screen,
+                           const TrajectoryRenderStyle& style);
+
 } // namespace arctic::grenades

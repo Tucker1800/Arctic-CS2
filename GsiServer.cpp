@@ -115,7 +115,7 @@ bool GsiServer::ExportConfig(){
         if(token.empty()) throw std::runtime_error("GSI token unavailable");
         auto file=ConfigDirectory()/"gamestate_integration_arctic.cfg";
         std::ofstream out(file,std::ios::trunc);
-        out<<"\"Arctic CS2\"\n{\n \"uri\" \"http://127.0.0.1:3000/\"\n \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"5.0\"\n \"auth\" { \"token\" \""<<token<<"\" }\n \"data\"\n {\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
+        out<<"\"Arctic CS2\"\n{\n \"uri\" \"http://127.0.0.1:3000/\"\n \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"1.0\"\n \"auth\" { \"token\" \""<<token<<"\" }\n \"data\"\n {\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
         out.flush();if(!out) throw std::runtime_error("Export write failed");
         std::lock_guard<std::mutex> guard(mutex);exportStatus="Saved in %LOCALAPPDATA%/ArcticCS2";return true;
     }catch(const std::exception& e){std::lock_guard<std::mutex> guard(mutex);exportStatus=e.what();return false;}

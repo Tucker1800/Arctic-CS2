@@ -71,6 +71,9 @@
     <ClCompile Include="RuntimeOffsets.cpp" />
     <ClCompile Include="Chams.cpp" />
     <ClCompile Include="SkinRuntime.cpp" />
+    <ClCompile Include="src\grenades\grenade_imgui.cpp" />
+    <ClCompile Include="src\grenades\grenade_prediction.cpp" />
+    <ClCompile Include="src\grenades\grenade_collision_mesh.cpp" />
     <ClCompile Include="third_party\lootline\game_inventory.cpp" />
     <ClCompile Include="ModuleQuiescence.cpp" />
     <ClCompile Include="InternalRuntime.cpp" />
@@ -102,6 +105,9 @@
   <ItemGroup>
     <ClInclude Include="Chams.hpp" />
     <ClInclude Include="SkinRuntime.hpp" />
+    <ClInclude Include="src\grenades\grenade_imgui.h" />
+    <ClInclude Include="src\grenades\grenade_prediction.h" />
+    <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
     <ClInclude Include="third_party\lootline\game_inventory.h" />
     <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />
     <ClInclude Include="ChamsPrimitives.hpp" />

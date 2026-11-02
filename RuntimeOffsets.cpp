@@ -87,6 +87,14 @@ const std::set<std::string> espFields{
     "C_BasePlayerPawn::m_pWeaponServices", "CPlayer_WeaponServices::m_hActiveWeapon",
     "C_BasePlayerPawn::m_pItemServices", "CCSPlayer_ItemServices::m_bHasDefuser"
 };
+// Optional live-grenade fields never gate the existing ESP/trajectory features.
+const std::set<std::string> effectFields{
+    "C_SmokeGrenadeProjectile::m_bDidSmokeEffect", "C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",
+    "C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",
+    "C_Inferno::m_fireCount", "C_Inferno::m_firePositions", "C_Inferno::m_bFireIsBurning",
+    "C_Inferno::m_nFireEffectTickBegin", "C_Inferno::m_nFireLifetime",
+    "C_Inferno::m_bInPostEffectTime", "C_Inferno::m_maxFireHalfWidth"
+};
 bool Has(const std::map<std::string, uintptr_t>& values, const std::set<std::string>& names) {
     for (const auto& name : names) if (!values.count(name)) return false;
     return true;
@@ -168,6 +176,7 @@ void Refresh(const std::filesystem::path& config) {
         auto wanted = espFields;
         wanted.insert(miscFields.begin(), miscFields.end());
         wanted.insert(bhopFields.begin(), bhopFields.end());
+        wanted.insert(effectFields.begin(), effectFields.end());
         if (schemaRoot) next.fields = core::Schemas(static_cast<bool(*)(uintptr_t,void*,std::size_t)>(Read), schemaRoot, wanted);
         next.miscReady = next.globals.count("dwLocalPlayerPawn") && Has(next.fields, miscFields);
         next.espReady = Has(next.globals, {"dwEntityList", "dwLocalPlayerPawn", "dwViewMatrix", "dwViewAngles", "dwGameEntitySystem_highestEntityIndex"}) && Has(next.fields, espFields);

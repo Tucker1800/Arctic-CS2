@@ -10,7 +10,7 @@ constexpr float kMolotovSlopeZ = 0.8660254f;
 constexpr float kSteepNormalZ = 0.7f;
 constexpr float kSteepSpeedSq = 96000.0f;
 constexpr float kEpsilon = 1.0e-5f;
-constexpr int kPointStride = 4;
+constexpr int kPointStride = 1;
 constexpr int kMaxBounces = 20;
 constexpr float kPi = 3.14159265358979323846f;
 
@@ -24,7 +24,8 @@ bool Finite(const Angles& a) {
 
 bool ValidTrace(const TraceResult& t) {
     return std::isfinite(t.fraction) && t.fraction >= 0.0f && t.fraction <= 1.0f
-        && t.end_pos.finite() && t.normal.finite();
+        && t.end_pos.finite() && t.normal.finite()
+        && (!t.hit || (t.normal.length_sq()>0.99f && t.normal.length_sq()<1.01f));
 }
 
 TraceResult NormaliseTrace(TraceResult t, Vec3 end) {
@@ -42,7 +43,7 @@ bool ShouldDetonate(GrenadeKind kind, Vec3 vel, int tick) {
     case GrenadeKind::Decoy: {
         const float horizontal = std::sqrt(vel.x*vel.x + vel.y*vel.y);
         const float threshold = kind == GrenadeKind::Smoke ? 0.1f : 0.2f;
-        return horizontal < threshold && (tick % 12) == 0;
+        return tick >= 12 && horizontal < threshold && (tick % 12) == 0;
     }
     case GrenadeKind::HE:
     case GrenadeKind::Flashbang:
@@ -61,6 +62,24 @@ void AppendTail(Trajectory& t) {
 
 } // namespace
 
+std::optional<CameraPose> CameraFromViewProjection(const float* m,Vec3 playerOrigin) {
+    if(!m || !playerOrigin.finite())return std::nullopt;
+    for(int i=0;i<16;++i)if(!std::isfinite(m[i]))return std::nullopt;
+    const Vec3 a{m[0],m[1],m[2]},b{m[4],m[5],m[6]},c{m[12],m[13],m[14]};
+    const Vec3 bc=Cross(b,c),ca=Cross(c,a),ab=Cross(a,b);
+    const float determinant=a.dot(bc),length=c.length();
+    if(std::abs(determinant)<1.e-6f || length<0.1f)return std::nullopt;
+    const Vec3 eye=(bc*(-m[3])+ca*(-m[7])+ab*(-m[15]))*(1.0f/determinant);
+    const Vec3 offset=eye-playerOrigin;
+    if(!eye.finite() || offset.x*offset.x+offset.y*offset.y>32.0f*32.0f || offset.z<16 || offset.z>100)
+        return std::nullopt; // third-person/spectator cameras are not throw origins
+    const Vec3 forward=c*(1.0f/length);
+    CameraPose pose{eye,forward,{}};
+    pose.angles.pitch=std::atan2(-forward.z,std::sqrt(forward.x*forward.x+forward.y*forward.y))*180.0f/kPi;
+    pose.angles.yaw=std::atan2(forward.y,forward.x)*180.0f/kPi;
+    return pose;
+}
+
 std::optional<GrenadeKind> FromDefinitionIndex(uint16_t id) {
     switch (id) {
     case 43: return GrenadeKind::Flashbang;
@@ -74,6 +93,25 @@ std::optional<GrenadeKind> FromDefinitionIndex(uint16_t id) {
 }
 
 float DefaultThrowSpeed(GrenadeKind kind) { return Molotov(kind) ? 700.0f : 750.0f; }
+
+float PreviewRadius(GrenadeKind kind) {
+    switch(kind) {
+    case GrenadeKind::HE:return 350.0f;
+    case GrenadeKind::Smoke:return 144.0f;
+    case GrenadeKind::Molotov:return 180.0f;
+    case GrenadeKind::Incendiary:return 150.0f;
+    default:return 0.0f; // flash/decoy have no useful fixed circular effect boundary
+    }
+}
+const char* RadiusLabel(GrenadeKind kind) {
+    switch(kind) {
+    case GrenadeKind::HE:return "approx HE range: 350u (not guaranteed damage)";
+    case GrenadeKind::Smoke:return "approx smoke footprint: 144u";
+    case GrenadeKind::Molotov:return "approx fire footprint: 180u";
+    case GrenadeKind::Incendiary:return "approx fire footprint: 150u";
+    default:return "no fixed effect radius";
+    }
+}
 
 Vec3 ForwardFromAngles(Angles angles) {
     if (!Finite(angles)) return {};
@@ -108,6 +146,7 @@ std::optional<TraceResult> TraceGrenadeHull(Vec3 start, Vec3 end,
     if (collisions.hull) {
         auto result = collisions.hull(start, end, kHullRadius);
         if (result && ValidTrace(*result)) return NormaliseTrace(*result, end);
+        return std::nullopt;
     }
     if (!collisions.ray) return std::nullopt;
     auto center = collisions.ray(start, end);
@@ -149,62 +188,53 @@ Trajectory Simulate(Vec3 start, Vec3 initial_velocity, GrenadeKind kind,
     }
     Vec3 pos = start, vel = initial_velocity;
     int bounce_count = 0;
+    bool resting = false;
     for (int tick = 0; tick < kMaxTicks; ++tick) {
         if (tick % kPointStride == 0) t.points.push_back(pos);
-        const float vz_new = vel.z - kGravity*kSimDt;
-        const Vec3 movement{vel.x*kSimDt, vel.y*kSimDt,
-                            (vel.z+vz_new)*0.5f*kSimDt};
-        vel.z = vz_new;
-        const auto trace = TraceGrenadeHull(pos, pos+movement, collisions);
-        if (!trace) {
-            t.reason = EndReason::TraceUnavailable;
-            t.end_pos = pos;
-            AppendTail(t);
-            return t;
-        }
-        pos = trace->end_pos;
-        bool impact_detonated = false;
-        if (trace->hit) {
-            ++bounce_count;
-            t.bounces.push_back(pos);
-            const Vec3 n = trace->normal;
-            if (n.length_sq() <= kEpsilon) {
-                t.reason = EndReason::TraceUnavailable;
-                t.end_pos = pos;
-                AppendTail(t);
-                return t;
+        bool impact_detonated = false, hitThisTick = false;
+        float remaining = kSimDt;
+        const float oldZ = vel.z;
+        if (!resting) vel.z -= kGravity*kSimDt;
+        Vec3 movement{vel.x*kSimDt,vel.y*kSimDt,(oldZ+vel.z)*0.5f*kSimDt};
+        int contacts = 0;
+        while (!resting && remaining > kEpsilon) {
+            if (++contacts > 8) {
+                t.reason=EndReason::BounceLimit;t.end_pos=pos;AppendTail(t);return t;
             }
-            if (Molotov(kind) && (n.z >= kMolotovSlopeZ || vel.length_sq() < kStopSpeedSq)) {
-                vel = {};
-                impact_detonated = true;
-            } else {
-                Vec3 new_vel = ClipVelocity(vel, n, 2.0f)*kElasticity;
-                if (n.z > kSteepNormalZ) {
-                    if (new_vel.length_sq() > kSteepSpeedSq) {
-                        const float speed = new_vel.length();
-                        const float alignment = new_vel.dot(n) / speed;
-                        if (alignment > 0.5f) new_vel = new_vel*(1.5f - alignment);
-                    }
-                    if (new_vel.length_sq() < kStopSpeedSq) new_vel = {};
-                }
-                vel = new_vel;
-                const float remaining = 1.0f - trace->fraction;
-                if (remaining > 0 && vel.length_sq() > kEpsilon) {
-                    const auto post = TraceGrenadeHull(pos, pos+vel*(remaining*kSimDt), collisions);
-                    if (!post) {
-                        t.reason = EndReason::TraceUnavailable;
-                        t.end_pos = pos;
-                        AppendTail(t);
-                        return t;
-                    }
-                    pos = post->end_pos;
-                }
+            auto trace=TraceGrenadeHull(pos,pos+movement,collisions);
+            if (!trace) {
+                t.reason=EndReason::TraceUnavailable;t.end_pos=pos;AppendTail(t);return t;
             }
+            pos=trace->end_pos;
+            if (!trace->hit) break;
+            hitThisTick=true;
+            t.bounces.push_back(pos);t.points.push_back(pos);
+            if (++bounce_count > kMaxBounces) {
+                t.reason=EndReason::BounceLimit;t.end_pos=pos;AppendTail(t);return t;
+            }
+            const Vec3 n=trace->normal;
+            if (Molotov(kind) && n.z >= kMolotovSlopeZ) {
+                impact_detonated=true;vel={};break;
+            }
+            Vec3 next=ClipVelocity(vel,n,2.0f)*kElasticity;
+            if (n.z > kSteepNormalZ) {
+                if (next.length_sq() > kSteepSpeedSq) {
+                    const float alignment=next.dot(n)/next.length();
+                    if (alignment>0.5f) next=next*(1.5f-alignment);
+                }
+                if (next.length_sq()<kStopSpeedSq) {next={};resting=true;}
+            }
+            vel=next;
+            pos=pos+n*0.01f;
+            remaining*=1.0f-trace->fraction;
+            movement=vel*remaining;
         }
         t.end_pos = pos;
-        if (trace->hit) t.points.push_back(pos);
-        if (impact_detonated || ShouldDetonate(kind, vel, tick)) {
+        if (hitThisTick) t.points.push_back(pos);
+        if (impact_detonated || (ShouldDetonate(kind, vel, tick) &&
+            ((kind!=GrenadeKind::Smoke && kind!=GrenadeKind::Decoy) || resting))) {
             t.reason = EndReason::Detonated;
+            t.surface_detonation = impact_detonated || resting;
             AppendTail(t);
             return t;
         }
