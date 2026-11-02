@@ -76,7 +76,7 @@ std::uint16_t Definition(std::string id) {
         {"knife_outdoor",521},{"knife_stiletto",522},{"knife_widowmaker",523},{"knife_skeleton",525},
         {"knife_kukri",526},{"studded_bloodhound_gloves",5027},{"t_gloves",5028},{"ct_gloves",5029},
         {"sporty_gloves",5030},{"slick_gloves",5031},{"leather_handwraps",5032},{"motorcycle_gloves",5033},
-        {"specialist_gloves",5034},{"studded_hydra_gloves",5035}};
+        {"specialist_gloves",5034},{"studded_hydra_gloves",5035},{"studded_brokenfang_gloves",4725}};
     auto found=ids.find(id);return found==ids.end()?0:found->second;
 }
 bool CallCreate(const GameInv::NewItem* item) {
