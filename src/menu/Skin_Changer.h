@@ -334,6 +334,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(arctic_ui::BeginDropdownPopup("##groups",categoryAt,126*scale,fieldHeight,scale)) {
         for(int i=0;i<5;++i)if(ImGui::Selectable(groups[i],st.group==i)){
             st.group=i;st.weaponId.clear();st.skinSearch[0]=0;st.weaponSearch[0]=0;
+            if(i!=4)st.lastObservedDefinition=0; // Resync when leaving Music Kits.
             // Browsing categories must not publish or erase any live finish.
             if(profileSaved)*profileSaved=false;
         }
@@ -366,7 +367,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         text(496,126,"Selected kit",muted);
         if(selectedKit) {
             ImGui::SetCursorScreenPos(P(496,151));
-            ImGui::PushTextWrapPos(P(812,151).x);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+300*scale);
             ImGui::TextUnformatted(selectedKit->name);
             ImGui::PopTextWrapPos();
         }
@@ -394,7 +395,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(skin_runtime::statusProvider) {
             const auto status=skin_runtime::statusProvider();
             ImGui::SetCursorScreenPos(P(496,435));
-            ImGui::PushTextWrapPos(P(813,435).x);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+300*scale);
             ImGui::TextDisabled("%s",status.c_str());
             ImGui::PopTextWrapPos();
         }
