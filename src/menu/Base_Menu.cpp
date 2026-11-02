@@ -24,7 +24,6 @@
 #include <cmath>
 #include "src/menu/Menu_State.hpp"
 #include "src/settings/Settings.hpp"
-#include "CsgoWeaponIcons.h"
 
 namespace {
     using namespace arctic_menu;
@@ -433,6 +432,8 @@ namespace {
                 // CS weapon icon font; the other two sections remain text.
                 struct TagPart { const char* label; ImFont* face; ImU32 colour; float width; };
                 TagPart parts[3]{};
+                const char weaponGlyph = csgo_icons::Glyph("ak47");
+                const char weaponIconText[] = {weaponGlyph, '\0'};
                 int count=0;
                 auto add=[&](const char* label,ImFont* face,ImU32 colour) {
                     if(!label || !*label)return;
@@ -442,10 +443,10 @@ namespace {
                 };
                 if(weapon) {
                     if(weaponLabelMode==2) {
-                        const char* glyph = csgo_icons::Glyph("ak47");
                         // If a glyph/font is unavailable, always show usable text.
-                        if(csgo_icons::font && glyph && *glyph)
-                            add(glyph,csgo_icons::font,ink(espPalette.weapon));
+                        if(csgo_icons::font && weaponGlyph &&
+                           csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(weaponGlyph)))
+                            add(weaponIconText,csgo_icons::font,ink(espPalette.weapon));
                         else add("AK-47",font,ink(espPalette.weapon));
                     } else add("AK-47",font,ink(espPalette.weapon));
                 }
