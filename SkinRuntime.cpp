@@ -1,4 +1,5 @@
 #include "SkinRuntime.hpp"
+#include "MusicKits.hpp"
 #include "LocalMemory.hpp"
 #include "AppConfig.hpp"
 #include "third_party/lootline/ArcticLootlineAdapter.hpp"
@@ -142,31 +143,39 @@ void Save() {
     try {
         std::filesystem::create_directories(ConfigDirectory());
         std::ofstream file(ConfigDirectory()/"local-inventory.txt",std::ios::trunc);
-        file<<"ARCTIC_LOCAL_INVENTORY_1\n";
+        file<<"ARCTIC_LOCAL_INVENTORY_2\n";
         for(const auto& [id,item]:localItems) {
             const auto& d=item.data;
             file<<id<<' '<<d.definition<<' '<<d.paintKit<<' '<<d.seed<<' '<<d.wear<<' '<<d.statTrak<<' '
-                <<d.quality<<' '<<d.rarity<<' '<<item.team<<' '<<item.equip<<' '<<std::quoted(d.customName)<<'\n';
+                <<d.quality<<' '<<d.rarity<<' '<<item.team<<' '<<item.equip<<' '<<d.musicKit<<' '<<std::quoted(d.customName)<<'\n';
         }
     } catch(...) {SetStatus("Local item created, but the inventory file could not be saved.");}
 }
 void LoadSaved() {
     inventoryLoaded=true;
     std::ifstream file(ConfigDirectory()/"local-inventory.txt");std::string header;
-    if(!std::getline(file,header) || header!="ARCTIC_LOCAL_INVENTORY_1")return;
+    if(!std::getline(file,header))return;
+    const bool modern=header=="ARCTIC_LOCAL_INVENTORY_2";
+    if(!modern && header!="ARCTIC_LOCAL_INVENTORY_1")return;
     for(int count=0;count<4096;++count) {
         LocalItem item;auto& d=item.data;unsigned definition=0;
-        if(!(file>>d.id>>definition>>d.paintKit>>d.seed>>d.wear>>d.statTrak>>d.quality>>d.rarity>>item.team>>item.equip>>std::quoted(d.customName)))break;
+        if(!(file>>d.id>>definition>>d.paintKit>>d.seed>>d.wear>>d.statTrak>>d.quality>>d.rarity>>item.team>>item.equip))break;
+        if(modern && !(file>>d.musicKit))break;
+        if(!(file>>std::quoted(d.customName)))break;
         if(d.id<=IdBase || d.id>=IdBase+0x100000000ull || !definition || definition>65535 ||
            d.paintKit<0 || d.paintKit>100000 || d.seed<0 || d.seed>1000 ||
-           !std::isfinite(d.wear) || d.wear<0 || d.wear>1 || d.customName.size()>31 || (item.team!=2 && item.team!=3))continue;
+           !std::isfinite(d.wear) || d.wear<0 || d.wear>1 || d.customName.size()>31 ||
+           (definition==1314 ? (item.team!=0 || !music_kits::Valid(d.musicKit)) :
+                               (item.team!=2 && item.team!=3)))continue;
         d.definition=static_cast<std::uint16_t>(definition);nextId=std::max(nextId,d.id);
         if(!GameInv::HasItem(d.id) && CallCreate(&d)) {
             if(!VerifyCreatedFinish(d)) {GameInv::RemoveItem(d.id);continue;}
             localItems[d.id]=item;
             if(item.equip) {
-                const auto slot=GameInv::DefaultSlot(d.id);
-                if(slot.empty() || !GameInv::LoadoutEquip(item.team==3?"ct":"t",d.id,slot.c_str()))localItems[d.id].equip=false;
+                auto slot=GameInv::DefaultSlot(d.id);
+                if(d.definition==1314 && slot.empty())slot="musickit";
+                if(slot.empty() || !GameInv::LoadoutEquip(d.definition==1314?"noteam":item.team==3?"ct":"t",
+                   d.id,slot.c_str()))localItems[d.id].equip=false;
             }
         }
     }
@@ -207,10 +216,20 @@ void CaptureCurrentItem() {
     if(Read(engine+7053352,build) && Read(client+39229640,pawn) && pawn &&
        Read(pawn+4848,services) && services && Read(services+96,handle) &&
        Read(client+(build==14194?41020200:41020168),list)) {
-        const auto weapon=Resolve(list,handle);std::uint64_t id=0;
-        GameInv::ItemSnapshot item;
-        if(weapon && Read(weapon+4752+80+456,id) && GameInv::ReadItem(id,item)) {
-            result={true,item.definition,item.paintKit,item.seed,item.wear,item.quality==9,item.customName};
+        const auto weapon=Resolve(list,handle);
+        // An ordinary equipped weapon may have a stock/faux item ID which is
+        // not returned by the local inventory cache. Identify the held model
+        // from its item-view definition first; paint inspection is optional.
+        std::uint16_t definition=0;
+        if(weapon && Read(weapon+4752+80+442,definition) && definition) {
+            result.valid=true;result.definition=definition;
+            std::uint64_t id=0;
+            GameInv::ItemSnapshot item;
+            if(Read(weapon+4752+80+456,id) && GameInv::ReadItem(id,item) &&
+               item.definition==definition) {
+                result.paintKit=item.paintKit;result.seed=item.seed;result.wear=item.wear;
+                result.statTrak=item.quality==9;result.name=item.customName;
+            }
         }
     }
     std::lock_guard<std::mutex> lock(mutex);currentItem=std::move(result);
@@ -311,6 +330,8 @@ void ApplyOwnedWeapons() {
 void Tick() {
     if(stopping) {CleanupGame();return;}
     if(!Supported()) {SetStatus("Skins: unsupported game build; no items applied.");return;}
+    // Held-weapon detection must work even while the local inventory is loading.
+    CaptureCurrentItem();
     if(!inventoryInitialized) {
         const auto now=GetTickCount64();if(now<inventoryRetryAt)return;inventoryRetryAt=now+3000;
         if(!GameInv::Initialize()) {SetStatus(std::string("Inventory unavailable: ")+GameInv::LastError());return;}
@@ -321,6 +342,47 @@ void Tick() {
     std::deque<skin_runtime::ItemRequest> requests;
     {std::lock_guard<std::mutex> lock(mutex);requests.swap(pending);}
     for(const auto& request:requests) {
+        if(request.action==skin_runtime::Action::MusicAdd || request.action==skin_runtime::Action::MusicRemove) {
+            if(!music_kits::Valid(request.musicKit)) {SetStatus("Music kit: unknown kit ID.");continue;}
+            if(request.action==skin_runtime::Action::MusicRemove) {
+                int removed=0;
+                for(auto it=localItems.begin();it!=localItems.end();) {
+                    if(it->second.data.definition==1314 && it->second.data.musicKit==request.musicKit) {
+                        if(it->second.equip)GameInv::LoadoutEquip("noteam",0,"musickit");
+                        if(GameInv::RemoveItem(it->first)) {it=localItems.erase(it);++removed;continue;}
+                    }
+                    ++it;
+                }
+                if(removed)Save();
+                SetStatus(removed?"Music kit removed from local inventory.":"Music kit not found in local inventory.");
+                continue;
+            }
+            LocalItem kit;
+            do {kit.data.id=++nextId;}while(GameInv::HasItem(kit.data.id));
+            kit.data.definition=1314;kit.data.musicKit=request.musicKit;
+            kit.data.quality=request.statTrak?9:4;
+            kit.data.statTrak=request.statTrak;
+            kit.data.statTrakType=1; // MVP score counter for StatTrak music kits.
+            kit.data.rarity=3;kit.team=0;kit.equip=request.equip;
+            if(!CallCreate(&kit.data)) {
+                SetStatus(std::string("Music kit creation failed: ")+GameInv::LastError());continue;
+            }
+            if(kit.equip) {
+                auto slot=GameInv::DefaultSlot(kit.data.id);
+                if(slot.empty())slot="musickit";
+                if(!GameInv::LoadoutEquip("noteam",kit.data.id,slot.c_str())) {
+                    kit.equip=false;
+                    SetStatus("Music kit added, but automatic equipping failed. Try the main-menu loadout.");
+                } else {
+                    for(auto& prior:localItems)
+                        if(prior.second.data.definition==1314)prior.second.equip=false;
+                    SetStatus("Music kit added and equipped locally.");
+                }
+            } else SetStatus("Music kit added to local inventory.");
+            localItems[kit.data.id]=std::move(kit);
+            Save();
+            continue;
+        }
         const auto definition=Definition(request.weaponId);
         if(!definition) {SetStatus("This catalogue item does not yet have a verified item definition.");continue;}
         const auto knifeKey=(definition==42 || definition==59 || (definition>=500 && definition<600))?std::uint16_t(42):definition;
@@ -380,7 +442,6 @@ void Tick() {
     }
     if(!events.empty())Save();
     ApplyOwnedWeapons();
-    CaptureCurrentItem();
 }
 bool GuardedTick() {
     __try {Tick();return true;}
@@ -408,8 +469,12 @@ CurrentItem Current(){inspectRequested=true;std::lock_guard<std::mutex> lock(mut
 std::uint16_t DefinitionIndex(const std::string& id){return Definition(id);}
 void Queue(ItemRequest request) {
     std::lock_guard<std::mutex> lock(mutex);
-    if(!std::isfinite(request.wear) || request.paintKit<0 || request.paintKit>100000 ||
-       (request.team!=2 && request.team!=3 && !((request.action==Action::Select || request.action==Action::Clear) && request.team==0))) {status="Invalid finish, wear or team selection.";return;}
+    const bool music=request.action==Action::MusicAdd || request.action==Action::MusicRemove;
+    if(music && !music_kits::Valid(request.musicKit)) {
+        status="Music kit: unknown kit ID.";return;
+    }
+    if(!music && (!std::isfinite(request.wear) || request.paintKit<0 || request.paintKit>100000 ||
+       (request.team!=2 && request.team!=3 && !((request.action==Action::Select || request.action==Action::Clear) && request.team==0)))) {status="Invalid finish, wear or team selection.";return;}
     if(request.action==Action::Select || request.action==Action::Clear)for(auto it=pending.begin();it!=pending.end();) {
         if((it->action==Action::Select || it->action==Action::Clear) && it->weaponId==request.weaponId)it=pending.erase(it);else ++it;
     }
