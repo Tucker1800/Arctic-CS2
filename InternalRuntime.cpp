@@ -18,6 +18,8 @@
 #include "SdlMenuInput.hpp"
 #include "Chams.hpp"
 #include "SkinRuntime.hpp"
+#include "NightMode.hpp"
+#include "src/menu/Menu_State.hpp"
 #include "MiscRuntime.hpp"
 #include "RuntimeOffsets.hpp"
 #include "BunnyHop.hpp"
@@ -173,6 +175,7 @@ void Draw(IDXGISwapChain* chain) {
         ImGui::TextUnformatted(esp_overlay::Diagnostics());
         ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
         ImGui::TextUnformatted(chams::Status());
+        ImGui::Text("%s | volumes: %d",night_mode::Status(),night_mode::ActiveVolumes());
         if(!csgo_icons::lastError.empty()) ImGui::Text("Weapon icons: %s",csgo_icons::lastError.c_str());
         ImGui::Text("Frame: %.1f ms | last position change: %.1f ms",esp_overlay::FrameMs(),esp_overlay::SampleMs());
         ImGui::SliderFloat("Prediction (ms)",esp_overlay::PredictionMs(),0.f,50.f,"%.0f");
@@ -186,6 +189,10 @@ void Draw(IDXGISwapChain* chain) {
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
     chams::Update();
+    // UI/render thread only publishes atomic settings; exposure writes occur
+    // in FrameStageNotify on the game thread, never in Present().
+    night_mode::Configure(!gArcticStopRequested.load() && arctic_menu::nightModeEnabled,
+                          arctic_menu::nightExposure);
     skin_runtime::Update();
     skin_changer::SyncLiveSelections();
     ImGui::Render();
