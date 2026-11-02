@@ -419,131 +419,78 @@ namespace {
         draw->PopClipRect();
     }
 
+    // World scene has fixed image-space object bounds, measured from
+    // assets/esp-world-items.png (1774x887 transparent PNG).
+    // This is only the ESP menu preview; no gameplay/entity writes occur.
     void DrawEspPreview(ImVec2 at, ImVec2 available) {
         ImDrawList* draw=ImGui::GetWindowDrawList();
-        const float uiScale=ImGui::GetFontSize()/13.f;
+        const float scale=ImGui::GetFontSize()/13.f;
         const ImVec2 end(at.x+available.x,at.y+available.y);
         draw->PushClipRect(at,end,true);
         GradientPill(draw,at,end,0,IM_COL32(6,17,34,255),IM_COL32(12,24,47,255));
-        const float grid=24.f*uiScale;
-        for(float x=at.x;x<end.x;x+=grid)draw->AddLine(ImVec2(x,at.y),ImVec2(x,end.y),IM_COL32(63,91,138,36));
-        for(float y=at.y;y<end.y;y+=grid)draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(63,91,138,36));
-        // Render a cropped view of the supplied canvas without changing the image file.
-        constexpr float cropX=150,cropY=35,cropW=1550,cropH=850;
+        const float grid=24.f*scale;
+        for(float x=at.x;x<end.x;x+=grid)
+            draw->AddLine(ImVec2(x,at.y),ImVec2(x,end.y),IM_COL32(63,91,138,30));
+        for(float y=at.y;y<end.y;y+=grid)
+            draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(63,91,138,30));
+        // Preserve the full weapons and bomb, trimming transparent margins.
+        constexpr float cropX=165.f,cropY=220.f,cropW=1410.f,cropH=630.f;
         const float fit=std::min(available.x/cropW,available.y/cropH);
-        const ImVec2 start(at.x+(available.x-cropW*fit)*.5f,at.y+(available.y-cropH*fit)*.5f);
+        const ImVec2 start(at.x+(available.x-cropW*fit)*.5f,
+                           at.y+(available.y-cropH*fit)*.5f);
         const ImVec2 finish(start.x+cropW*fit,start.y+cropH*fit);
-        auto point=[&](float x,float y){return ImVec2(start.x+(x-cropX)*fit,start.y+(y-cropY)*fit);};
-        const ImVec2 uv0(cropX/1774.f,cropY/887.f),uv1((cropX+cropW)/1774.f,(cropY+cropH)/887.f);
+        const ImVec2 uv0(cropX/1774.f,cropY/887.f);
+        const ImVec2 uv1((cropX+cropW)/1774.f,(cropY+cropH)/887.f);
         const ImTextureID scene=catalogue_images::GetESPPreview();
-        const ImTextureID mask=catalogue_images::GetESPPreviewMask();
-        if(scene)draw->AddImage(scene,start,finish,uv0,uv1);
-        if(!espEnabled){draw->PopClipRect();return;}
-        const ImVec2 a=point(754,163),b=point(1025,754);
-        const float cx=(a.x+b.x)*.5f,height=b.y-a.y;
-        auto ink=[](const ImVec4& c){return ImGui::ColorConvertFloat4ToU32(c);};
-        if(chamsMode && mask) {
-            draw->PushClipRect(ImVec2(a.x-8*uiScale,a.y-8*uiScale),ImVec2(b.x+8*uiScale,b.y+8*uiScale),true);
-            if(chamsInView) {
-                if(chamsMode==3)for(int ring=5;ring>0;--ring)for(int direction=0;direction<8;++direction) {
-                    const float angle=direction*3.14159265f/4;
-                    const ImVec2 shift(std::cos(angle)*ring*uiScale,std::sin(angle)*ring*uiScale);
-                    ImVec4 glow=chamsVisibleGlow;glow.w*=.04f;
-                    draw->AddImage(mask,ImVec2(start.x+shift.x,start.y+shift.y),ImVec2(finish.x+shift.x,finish.y+shift.y),uv0,uv1,ink(glow));
-                }
-                ImVec4 wash=chamsVisible;
-                draw->AddImage(chamsMode==2?scene:mask,start,finish,uv0,uv1,ink(wash));
-            }
-            if(chamsBehindWalls) {
-                const ImVec2 wallMin(cx,a.y+height*.28f),wallMax(b.x+6*uiScale,b.y);
-                draw->AddRectFilled(wallMin,wallMax,IM_COL32(21,34,55,255),3*uiScale);
-                draw->AddRect(wallMin,wallMax,IM_COL32(67,89,126,210),3*uiScale);
-                draw->PushClipRect(wallMin,wallMax,true);
-                draw->AddImage(chamsMode==2?scene:mask,start,finish,uv0,uv1,ink(chamsOccluded));
-                draw->PopClipRect();
-            }
+        if(!scene) {
+            draw->AddText(ImVec2(at.x+12*scale,at.y+available.y*.36f),
+                          IM_COL32(178,195,221,255),"World preview asset missing:");
+            draw->AddText(ImVec2(at.x+12*scale,at.y+available.y*.36f+18*scale),
+                          IM_COL32(135,162,201,255),"assets/esp-world-items.png");
             draw->PopClipRect();
+            return;
         }
-        ImFont* font=ImGui::GetFont();const float size=12.f*uiScale;
-        auto measure=[&](const char* text){return font->CalcTextSizeA(size,FLT_MAX,0,text).x;};
-        if(espRange>=12.f) {
-            if(espLeft[0]) {
-                if(espBoxFill)draw->AddRectFilled(a,b,ink(espBoxFillColour));
-                esp_style::Box2D(draw,a,b,ink(espPalette.box),uiScale);
-            }
-            if(espLeft[3]) {
-                const ImVec2 shift(7*uiScale,-7*uiScale);
-                if(espBoxFill) {
-                    ImVec2 corners[8];bool valid[8];
-                    for(int i=0;i<8;++i) {
-                        corners[i]=ImVec2((i&1?b.x:a.x)+(i&4?shift.x:0),(i&2?b.y:a.y)+(i&4?shift.y:0));valid[i]=true;
-                    }
-                    esp_style::FillBox3D(draw,corners,valid,ink(espBoxFillColour));
-                }
-                const ImU32 colour=ink(espPalette.box3d);
-                draw->AddRect(a,b,colour);draw->AddRect(ImVec2(a.x+shift.x,a.y+shift.y),ImVec2(b.x+shift.x,b.y+shift.y),colour);
-                for(ImVec2 corner:{a,ImVec2(a.x,b.y),ImVec2(b.x,a.y),b})draw->AddLine(corner,ImVec2(corner.x+shift.x,corner.y+shift.y),colour);
-            }
-            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y,ink(espPalette.name),uiScale);
-            if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),uiScale);
-            if(espExtras[0])draw->AddLine(ImVec2((at.x+end.x)*.5f,end.y),ImVec2(cx,b.y),ink(espPalette.snap),uiScale);
-            if(espExtras[1]) {
-                const ImU32 colour=ink(espPalette.skeleton);
-                auto bone=[&](float x1,float y1,float x2,float y2){draw->AddLine(ImVec2(cx+x1*(b.x-a.x),a.y+y1*height),ImVec2(cx+x2*(b.x-a.x),a.y+y2*height),colour,uiScale);};
-                draw->AddCircle(ImVec2(cx,a.y+.085f*height),.035f*height,colour);
-                bone(0,.13f,0,.58f);bone(0,.58f,-.30f,.96f);bone(0,.58f,.32f,.96f);
-                bone(-.32f,.30f,.32f,.30f);bone(0,.13f,0,.30f);
-            }
-            const bool weapon=espExtras[2] && weaponLabelMode!=0,distance=espExtras[3],kit=espDetails[2];
-            if(weapon || distance || kit) {
-                const char glyph[]={csgo_icons::Glyph("ak47"),0};
-                const bool icon=weaponLabelMode==2 && csgo_icons::font && csgo_icons::font->IsGlyphInFont(glyph[0]);
-                const float iconSize=18*uiScale;
-                const float weaponW=weapon?(icon?csgo_icons::font->CalcTextSizeA(iconSize,FLT_MAX,0,glyph).x:measure("AK-47")):0;
-                const float distanceW=distance?measure("12 m"):0,kitW=kit?measure("KIT"):0;
-                const int count=int(weapon)+int(distance)+int(kit);
-                const float width=weaponW+distanceW+kitW+(count-1)*15*uiScale+18*uiScale,h=size+9*uiScale;
-                const ImVec2 strip(std::floor(cx-width*.5f),std::floor(b.y+5*uiScale));
-                draw->AddRectFilled(strip,ImVec2(strip.x+width,strip.y+h),IM_COL32(6,16,37,225),4*uiScale);
-                draw->AddRect(strip,ImVec2(strip.x+width,strip.y+h),IM_COL32(66,101,194,185),4*uiScale);
-                float x=strip.x+9*uiScale;bool previous=false;
-                auto separator=[&](){x+=7*uiScale;draw->AddLine(ImVec2(x,strip.y+5*uiScale),ImVec2(x,strip.y+h-5*uiScale),IM_COL32(109,140,192,180),uiScale);x+=8*uiScale;};
-                if(weapon) {
-                    if(icon) {
-                        const ImVec2 ts=csgo_icons::font->CalcTextSizeA(iconSize,FLT_MAX,0,glyph);
-                        const ImVec2 pos(x,strip.y+(h-ts.y)*.5f);
-                        draw->AddText(csgo_icons::font,iconSize,ImVec2(pos.x+uiScale,pos.y+uiScale),IM_COL32(0,0,0,255),glyph);
-                        draw->AddText(csgo_icons::font,iconSize,pos,ink(espPalette.weapon),glyph);
-                    } else esp_style::OutlinedLabel(draw,font,size,"AK-47",x+weaponW*.5f,strip.y+(h-size)*.5f,ink(espPalette.weapon),uiScale);
-                    x+=weaponW;previous=true;
-                }
-                if(distance){if(previous)separator();esp_style::OutlinedLabel(draw,font,size,"12 m",x+distanceW*.5f,strip.y+(h-size)*.5f,ink(espPalette.distance),uiScale);x+=distanceW;previous=true;}
-                if(kit){if(previous)separator();esp_style::OutlinedLabel(draw,font,size,"KIT",x+kitW*.5f,strip.y+(h-size)*.5f,ink(espPalette.details[2]),uiScale);}
-            }
-        }
-        // Preview and live ESP use the same navy nameplate renderer.
-        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour,int mode,char glyph) {
-            if(mode==0)return;
-            const ImVec2 min=point(left,top),max=point(right,bottom);
-            esp_style::Box2D(draw,min,max,colour,uiScale);
-            esp_style::WorldTag(draw,font,size,label,(min.x+max.x)*.5f,min.y,colour,
-                mode,csgo_icons::font,glyph,uiScale);
+        draw->AddImage(scene,start,finish,uv0,uv1);
+        if(!espEnabled) {draw->PopClipRect();return;}
+        const auto point=[&](float x,float y) {
+            return ImVec2(start.x+(x-cropX)*fit,start.y+(y-cropY)*fit);
         };
-        if(espRight[0] && espRange>=8)world("ak47",205,508,514,590,ink(espPalette.world[0]),
-            std::max(1,droppedWeaponLabelMode),csgo_icons::Glyph("ak47"));
-        if(espDetails[3] && espRange>=6)world("Bomb",1505,584,1658,679,ink(espPalette.details[3]),
-            std::max(1,droppedBombLabelMode),csgo_icons::Glyph("c4"));
-        if(espDetails[0]) {
-            const ImVec2 centre(at.x+30*uiScale,at.y+30*uiScale);
-            draw->AddCircleFilled(centre,23*uiScale,IM_COL32(6,17,33,210));
-            draw->AddCircle(centre,23*uiScale,ink(espPalette.details[0]));
-            draw->AddCircleFilled(ImVec2(centre.x+5*uiScale,centre.y-7*uiScale),2*uiScale,ink(espPalette.details[0]));
+        const auto color=[](const ImVec4& c) {
+            return ImGui::ColorConvertFloat4ToU32(c);
+        };
+        ImFont* font=ImGui::GetFont();
+        const float fontSize=12.f*scale;
+        auto item=[&](const char* label,const char* itemName,
+                      float x1,float y1,float x2,float y2,int mode,ImU32 tint) {
+            if(mode==0)return;
+            const ImVec2 a=point(x1,y1),b=point(x2,y2);
+            esp_style::Box2D(draw,a,b,tint,scale);
+            esp_style::WorldTag(draw,font,fontSize,label,(a.x+b.x)*.5f,a.y,
+                                tint,mode,csgo_icons::font,csgo_icons::Glyph(itemName),scale);
+        };
+        // The weapon toggle controls BOTH the AK-47 and the USP-S.
+        if(espRight[0] && droppedWeaponLabelMode>0 && espRange>=8.f) {
+            const ImU32 tint=color(espPalette.world[0]);
+            item("AK-47","ak47",233,337,707,481,droppedWeaponLabelMode,tint);
+            item("USP-S","usp silencer",1232,373,1487,473,droppedWeaponLabelMode,tint);
         }
-        if(espDetails[1])DrawTrajectoryPreview(draw,at,available,ink(espPalette.details[1]),uiScale);
-        if(espExtras[4])esp_style::OutlinedLabel(draw,font,size,"TEAM FILTER",at.x+70*uiScale,at.y+7*uiScale,ink(espPalette.team),uiScale);
-        if(espDetails[4])esp_style::OutlinedLabel(draw,font,size,"SPECTATORS  2",end.x-65*uiScale,at.y+7*uiScale,ink(espPalette.details[4]),uiScale);
+        // The dropped-bomb toggle controls C4 independently.
+        if(espDetails[3] && droppedBombLabelMode>0 && espRange>=6.f)
+            item("C4","c4",746,452,1138,824,droppedBombLabelMode,
+                 color(espPalette.details[3]));
+        // Existing World extras still preview their current settings.
+        if(espDetails[0]) {
+            const ImVec2 centre(at.x+30*scale,at.y+30*scale);
+            draw->AddCircleFilled(centre,23*scale,IM_COL32(6,17,33,210));
+            draw->AddCircle(centre,23*scale,color(espPalette.details[0]));
+            draw->AddCircleFilled(ImVec2(centre.x+5*scale,centre.y-7*scale),
+                                 2*scale,color(espPalette.details[0]));
+        }
+        if(espDetails[1])
+            DrawTrajectoryPreview(draw,at,available,color(espPalette.details[1]),scale);
         draw->PopClipRect();
     }
+
 
 }
 
