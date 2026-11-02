@@ -12,13 +12,18 @@ int main() {
     skin_runtime::submit=Capture;
     auto& state=skin_changer::Get();state.perWeapon.clear();
     state.perWeapon["weapon_mp9"].skinId="test-finish";
-    // No Render call, click or open skin page: a saved profile is enough.
-    skin_changer::SyncLiveSelections();assert(requests.size()==1);
-    assert(requests[0].paintKit==999 && requests[0].weaponId=="weapon_mp9" && requests[0].team==0);
-    skin_changer::SyncLiveSelections();assert(requests.size()==1);
-    state.perWeapon["weapon_mp9"].seed=777;skin_changer::SyncLiveSelections();
+    // Stored previews publish nothing until the explicit Apply helper is called.
+    assert(requests.empty());
+    assert(skin_changer::SubmitSelection("weapon_mp9",skin_runtime::Action::Select));
+    assert(requests.size()==1 && requests.back().paintKit==999 && requests.back().team==0);
+    state.perWeapon["weapon_mp9"].seed=777;assert(requests.size()==1);
+    assert(skin_changer::SubmitSelection("weapon_mp9",skin_runtime::Action::Select));
     assert(requests.size()==2 && requests.back().seed==777);
-    state.perWeapon.clear();skin_changer::SyncLiveSelections();
+    assert(skin_changer::SubmitSelection("weapon_mp9",skin_runtime::Action::Clear));
     assert(requests.size()==3 && requests.back().action==skin_runtime::Action::Clear);
-    std::puts("PASS: saved selection publishes without clicks or menu rendering, global team selection, edit updates and profile clearing");
+    state.perWeapon["weapon_mp9"].skinId="missing";
+    assert(!skin_changer::SubmitSelection("weapon_mp9",skin_runtime::Action::Select));
+    assert(requests.size()==3);
+    state.perWeapon.clear();assert(requests.size()==3);
+    std::puts("PASS: saved previews and edits stay inactive; explicit Apply and Restore publish; unknown finishes are rejected");
 }

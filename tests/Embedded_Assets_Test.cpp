@@ -35,7 +35,7 @@ int main() {
         }
         float width=0,height=0;
         assert(catalogue_images::GetSize(url.c_str(),&width,&height));
-        assert(width<=128 && height<=128);
+        assert(width<=256 && height<=256);
     }
     assert(!catalogue_images::Get("https://example.invalid/uncached.png"));
     catalogue_images::ShutdownDX11();

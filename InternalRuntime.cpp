@@ -188,7 +188,6 @@ void Draw(IDXGISwapChain* chain) {
     esp_overlay::Render(gameWindow);
     chams::Update();
     skin_runtime::Update();
-    skin_changer::SyncLiveSelections();
     ImGui::Render();
     vertices=static_cast<unsigned>(ImGui::GetDrawData()->TotalVtxCount);
     // ImGui backs up shaders and pipeline state, but not output attachments.

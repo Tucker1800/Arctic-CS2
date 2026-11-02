@@ -7,6 +7,7 @@
 #include <atomic>
 #include <deque>
 #include <map>
+#include <set>
 #include <mutex>
 #include <fstream>
 #include <iomanip>
@@ -15,7 +16,8 @@
 
 namespace {
 using FrameFn=void(__fastcall*)(void*,int);
-using BuildFn=void(__fastcall*)(void*,void*,std::int64_t,int,char,char,void*);
+// Eight arguments verified against native callers in the installed 14194 client.
+using BuildFn=void(__fastcall*)(void*,void*,std::uint32_t,int,bool,bool,const char*,bool);
 FrameFn original=nullptr;
 using EquipFn=bool(__fastcall*)(void*,const char*,const char*,const char*);
 EquipFn originalEquip=nullptr;
@@ -31,23 +33,20 @@ FindHudFn findHud=nullptr;ClearHudFn clearHud=nullptr;
 void* frameAddress=nullptr;
 std::mutex mutex;
 std::deque<skin_runtime::ItemRequest> pending;
-std::string status="Select a finish, then add it to your local inventory.";
+std::string status="Preview only. Choose a finish, then press Apply.";
 bool installed=false,attempted=false,inventoryInitialized=false,inventoryLoaded=false;
 ULONGLONG inventoryRetryAt=0;
 std::atomic<bool> stopping{false},cleaned{false};
 struct LocalItem {GameInv::NewItem data;int team=2;bool equip=false;};
 std::map<std::pair<int,std::uint16_t>,GameInv::NewItem> liveSelections;
 std::map<std::uint64_t,LocalItem> localItems; // Accessed only on the game thread.
-struct AttributeVector {int count=0,pad=0;uintptr_t data=0;int capacity=0,flags=0;};
-struct Attribute {std::byte pad[48]{};std::uint16_t definition=0;std::uint16_t reserved=0;float value=0,initial=0;int currency=0;bool bonus=false;std::byte tail[7]{};};
-static_assert(sizeof(Attribute)==72 && sizeof(AttributeVector)==24);
-using AllocFn=void*(__cdecl*)(std::size_t);
+// Never replace native attribute vectors or their vtables.
 struct WeaponBackup {
-    uintptr_t item=0;std::uint16_t definition=0;std::uint64_t id=0,applied=0;
+    uintptr_t item=0,lastHud=0;std::uint16_t definition=0;std::uint64_t id=0,applied=0;
     std::uint32_t account=0,high=0,low=0;int quality=0;
-    AttributeVector attributes{},networked{};uintptr_t customAttributes=0,lastHud=0;
     std::byte fallback[16]{},name[161]{};bool initialized=false,disallow=false,restoreMaterial=false;
 };
+std::map<std::uint64_t,GameInv::NewItem> previewItems;
 std::map<uintptr_t,WeaponBackup> backups;
 constexpr std::uint64_t IdBase=0x0000710000000000ull;
 std::uint64_t nextId=IdBase;
@@ -80,7 +79,7 @@ bool CallCreate(const GameInv::NewItem* item) {
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
 bool CallBuild(uintptr_t item,uintptr_t model) {
-    __try {buildSkin(reinterpret_cast<void*>(item),reinterpret_cast<void*>(model),0,2048,0,0,nullptr);return true;}
+    __try {buildSkin(reinterpret_cast<void*>(item),reinterpret_cast<void*>(model),0,2048,false,false,"",true);return true;}
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
 uintptr_t Resolve(uintptr_t list,std::uint32_t handle) {
@@ -116,7 +115,7 @@ uintptr_t HudWeapon(uintptr_t pawn,uintptr_t weapon,uintptr_t list) {
 }
 bool Supported() {
     const auto engine=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
-    int build=0;return engine && Read(engine+7053352,build) && (build==14193 || build==14194);
+    int build=0;return engine && Read(engine+7053352,build) && build==14194;
 }
 void Save() {
     try {
@@ -143,10 +142,8 @@ void LoadSaved() {
         d.definition=static_cast<std::uint16_t>(definition);nextId=std::max(nextId,d.id);
         if(!GameInv::HasItem(d.id) && CallCreate(&d)) {
             localItems[d.id]=item;
-            if(item.equip) {
-                const auto slot=GameInv::DefaultSlot(d.id);
-                if(slot.empty() || !GameInv::LoadoutEquip(item.team==3?"ct":"t",d.id,slot.c_str()))localItems[d.id].equip=false;
-            }
+            localItems[d.id].equip=false; // Saved items never activate or equip on load.
+
         }
     }
 }
@@ -155,10 +152,9 @@ void RestoreWeapon(uintptr_t weapon,const WeaponBackup& saved) {
     if(!Read(saved.item+442,definition) || definition!=saved.definition ||
        !Read(saved.item+456,current) || current!=saved.applied)return;
     Write(saved.item+456,saved.id);Write(saved.item+464,saved.high);Write(saved.item+468,saved.low);Write(saved.item+472,saved.account);
-    Write(saved.item+528,saved.attributes);Write(saved.item+648,saved.networked);
     Write(saved.item+444,saved.quality);Write(saved.item+488,saved.initialized);Write(saved.item+489,saved.disallow);Write(saved.item+440,saved.restoreMaterial);
     local_memory::Write(weapon+6312,saved.fallback,sizeof(saved.fallback));
-    local_memory::Write(saved.item+760,saved.name,sizeof(saved.name));Write(saved.item+512,uintptr_t(0));
+    local_memory::Write(saved.item+760,saved.name,sizeof(saved.name));Write(saved.item+480,uintptr_t(0));
     if(buildSkin) {
         CallBuild(saved.item,weapon);
         const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
@@ -175,75 +171,83 @@ void CleanupGame() {
     for(const auto& [weapon,saved]:backups)RestoreWeapon(weapon,saved);
     backups.clear();
     for(const auto& [id,item]:localItems)GameInv::RemoveItem(id);
-    localItems.clear();liveSelections.clear();cleaned=true;
+    for(const auto& [id,item]:previewItems)GameInv::RemoveItem(id);
+    previewItems.clear();localItems.clear();liveSelections.clear();cleaned=true;
 }
 void ApplyOwnedWeapons() {
     if(!buildSkin)return;
     const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-    uintptr_t pawn=0,list=0,services=0,data=0;int team=0,count=0;
-    std::uint8_t teamByte=0;
-    if(!Read(client+39229640,pawn) || !pawn || !Read(pawn+999,teamByte) ||
-       !Read(client+([]{const auto e=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));int b=0;Read(e+7053352,b);return b==14194?41020200:41020168;}()),list) || !list || !Read(pawn+4848,services) || !services ||
+    uintptr_t pawn=0,list=0,services=0,data=0;int count=0;std::uint8_t team=0;
+    if(!Read(client+39229640,pawn) || !pawn || !Read(pawn+999,team) ||
+       !Read(client+41020200,list) || !list || !Read(pawn+4848,services) || !services ||
        !Read(services+72,count) || count<0 || count>64 || !Read(services+80,data) || !data)return;
-    team=teamByte;
+    unsigned applied=0,waiting=0,failed=0;
+    std::set<uintptr_t> owned;
     for(int i=0;i<count;++i) {
         std::uint32_t handle=0;if(!Read(data+4*i,handle))continue;
-        const uintptr_t weapon=Resolve(list,handle),item=weapon+4752+80;
-        std::uint16_t definition=0;if(!weapon || !Read(item+442,definition))continue;
-        const GameInv::NewItem* chosen=nullptr;
-        for(const auto& entry:localItems)if(entry.second.equip && entry.second.team==team && entry.second.data.definition==definition)chosen=&entry.second.data;
+        const auto weapon=Resolve(list,handle),item=weapon+4832;
+        if(weapon)owned.insert(weapon);
+        std::uint16_t definition=0;std::uint64_t id=0;
+        if(!weapon || !Read(item+442,definition) || !Read(item+456,id))continue;
         const bool knife=definition==42 || definition==59 || (definition>=500 && definition<600);
-        auto selection=liveSelections.find({team,knife?std::uint16_t(42):definition});
-        if(selection==liveSelections.end())selection=liveSelections.find({0,knife?std::uint16_t(42):definition});
-        if(selection!=liveSelections.end())chosen=&selection->second;
-        if(!chosen) {
-            if(auto prior=backups.find(weapon);prior!=backups.end()) {RestoreWeapon(weapon,prior->second);backups.erase(prior);}
+        const auto key=knife?std::uint16_t(42):definition;
+        auto selected=liveSelections.find({team,key});
+        if(selected==liveSelections.end())selected=liveSelections.find({0,key});
+        auto prior=backups.find(weapon);
+        if(prior!=backups.end() && (prior->second.item!=item || prior->second.definition!=definition || prior->second.applied!=id)) {
+            // The engine replaced this entity/item. Never restore a stale backup into it.
+            backups.erase(prior);prior=backups.end();
+        }
+        if(selected==liveSelections.end()) {
+            if(prior!=backups.end()) {RestoreWeapon(weapon,prior->second);backups.erase(prior);}
             continue;
         }
-        std::uint64_t id=0;std::uint32_t high=0;int paint=0;
-        if(!Read(item+456,id))continue;
-        if(id==chosen->id && Read(item+464,high) && high==0xffffffffu && Read(weapon+6312,paint) && paint==chosen->paintKit) {
-            auto prior=backups.find(weapon);AttributeVector current{};int seed=0,stat=0;float wear=0;
-            if(prior!=backups.end() && Read(item+528,current) && current.data==prior->second.customAttributes &&
-               Read(weapon+6316,seed) && seed==chosen->seed && Read(weapon+6320,wear) && wear==chosen->wear &&
-               Read(weapon+6324,stat) && stat==(chosen->statTrak?chosen->statTrakKills:-1)) {
-                const auto hud=HudWeapon(pawn,weapon,list);
-                if(hud!=prior->second.lastHud) {if(hud)CallBuild(item,hud);prior->second.lastHud=hud;RefreshHudLabel(weapon,list);}
-                continue;
+        const auto& chosen=selected->second;
+        if(chosen.definition!=definition) {
+            if(prior!=backups.end()) {RestoreWeapon(weapon,prior->second);backups.erase(prior);}
+            ++waiting;continue;
+        }
+        if(prior!=backups.end() && id==chosen.id) {
+            const auto hud=HudWeapon(pawn,weapon,list);
+            if(hud && hud!=prior->second.lastHud) {
+                if(CallBuild(item,hud))prior->second.lastHud=hud;else ++failed;
             }
+            ++applied;continue;
         }
-        WeaponBackup saved; saved.item=item;saved.definition=definition;saved.id=id;saved.applied=chosen->id;
-        if(auto prior=backups.find(weapon);prior!=backups.end() && prior->second.item==item && prior->second.definition==definition && prior->second.applied==id) {
-            saved=prior->second;saved.applied=chosen->id;
-        } else {
+        WeaponBackup saved;
+        if(prior!=backups.end())saved=prior->second;
+        else {
+            saved.item=item;saved.definition=definition;saved.id=id;
             if(!Read(item+472,saved.account) || !Read(item+464,saved.high) || !Read(item+468,saved.low) ||
-               !Read(item+528,saved.attributes) || !Read(item+648,saved.networked) || !Read(item+444,saved.quality) ||
-               !Read(item+488,saved.initialized) || !Read(item+489,saved.disallow) || !Read(item+440,saved.restoreMaterial) ||
-               !local_memory::Read(weapon+6312,saved.fallback,sizeof(saved.fallback)) || !local_memory::Read(item+760,saved.name,sizeof(saved.name)))continue;
-            const auto alloc=reinterpret_cast<AllocFn>(GetProcAddress(GetModuleHandleW(L"tier0.dll"),"MemAlloc_AllocFunc"));
-            if(!alloc)continue;
-            saved.customAttributes=reinterpret_cast<uintptr_t>(alloc(16*sizeof(Attribute)));
-            if(!saved.customAttributes)continue;
+               !Read(item+444,saved.quality) || !Read(item+488,saved.initialized) || !Read(item+489,saved.disallow) ||
+               !Read(item+440,saved.restoreMaterial) || !local_memory::Read(weapon+6312,saved.fallback,sizeof(saved.fallback)) ||
+               !local_memory::Read(item+760,saved.name,sizeof(saved.name))) {++failed;continue;}
         }
-        Attribute attributes[16]{};int count=0;
-        auto attribute=[&](std::uint16_t index,float value){auto& a=attributes[count++];a.definition=index;a.value=a.initial=value;};
-        if(chosen->paintKit>0) {attribute(6,float(chosen->paintKit));attribute(7,float(chosen->seed));attribute(8,chosen->wear);}
-        if(chosen->statTrak) {float kills=0;std::memcpy(&kills,&chosen->statTrakKills,4);attribute(80,kills);attribute(81,0.f);}
-        AttributeVector vector{count,0,saved.customAttributes,16,0x40000000};
-        if(!local_memory::Write(saved.customAttributes,attributes,sizeof(attributes)))continue;
-        backups[weapon]=saved;
-        Write(item+456,chosen->id);Write(item+464,std::uint32_t(0xffffffff));Write(item+468,std::uint32_t(chosen->id));
-        Write(item+528,vector);Write(item+648,AttributeVector{});
-        Write(item+488,true);Write(item+489,false);Write(item+440,true);Write(item+444,chosen->statTrak?9:0);
-        Write(weapon+6312,chosen->paintKit);Write(weapon+6316,chosen->seed);Write(weapon+6320,chosen->wear);Write(weapon+6324,chosen->statTrak?chosen->statTrakKills:-1);
-        char name[161]{};std::memcpy(name,chosen->customName.data(),std::min(chosen->customName.size(),sizeof(name)-1));
-        local_memory::Write(item+760,name,sizeof(name));Write(item+512,uintptr_t(0));
-        CallBuild(item,weapon);
+        const auto account=GameInv::LocalAccountId();if(!account) {++failed;continue;}
+        saved.applied=chosen.id;backups[weapon]=saved;
+        // Keep a valid native inventory identity. -1 forces fallback rendering and
+        // bypasses the locally created economy item's native paint attributes.
+        const bool wrote=Write(item+456,chosen.id) && Write(item+464,std::uint32_t(chosen.id>>32)) &&
+            Write(item+468,std::uint32_t(chosen.id)) && Write(item+472,account) && Write(item+480,uintptr_t(0)) &&
+            Write(item+488,true) && Write(item+489,false) && Write(item+440,true) && Write(item+444,chosen.quality);
+        if(!wrote || !CallBuild(item,weapon)) {
+            RestoreWeapon(weapon,saved);backups.erase(weapon);liveSelections.erase(selected);++failed;continue;
+        }
         const auto hud=HudWeapon(pawn,weapon,list);
-        if(hud)CallBuild(item,hud);
-        backups[weapon].lastHud=hud;RefreshHudLabel(weapon,list);
+        if(hud && !CallBuild(item,hud)) {
+            RestoreWeapon(weapon,saved);backups.erase(weapon);liveSelections.erase(selected);++failed;continue;
+        }
+        backups[weapon].lastHud=hud;RefreshHudLabel(weapon,list);++applied;
     }
+    for(auto it=backups.begin();it!=backups.end();) {
+        if(!owned.count(it->first)) {RestoreWeapon(it->first,it->second);it=backups.erase(it);}else ++it;
+    }
+    if(failed)SetStatus("Material refresh failed; original item restored. Check the installed game build.");
+    else if(waiting)SetStatus("Selected model differs from the held knife. Equip that model before applying its finish.");
+    else if(applied)SetStatus("Explicit selection active on "+std::to_string(applied)+" owned weapon(s). Restore returns original skins.");
+    else if(!liveSelections.empty())SetStatus("Selection ready; waiting for the matching owned weapon.");
 }
+
 void Tick() {
     if(stopping) {CleanupGame();return;}
     if(!Supported()) {SetStatus("Skins: unsupported game build; no items applied.");return;}
@@ -261,7 +265,8 @@ void Tick() {
         if(!definition) {SetStatus("This catalogue item does not yet have a verified item definition.");continue;}
         const auto knifeKey=(definition==42 || definition==59 || (definition>=500 && definition<600))?std::uint16_t(42):definition;
         if(request.action==skin_runtime::Action::Clear) {
-            liveSelections.erase({request.team,knifeKey});continue;
+            liveSelections.erase({request.team,knifeKey});
+            SetStatus("Selection cleared; restoring the original weapon skin.");continue;
         }
         if(request.action==skin_runtime::Action::Remove) {
             for(auto it=localItems.begin();it!=localItems.end();) {
@@ -270,14 +275,15 @@ void Tick() {
             Save();SetStatus("Removed matching local inventory copies.");continue;
         }
         if(request.action==skin_runtime::Action::Select) {
-            int side=request.team;uintptr_t pawn=0;std::uint8_t liveTeam=0;
-            const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-            if(side!=0 && Read(client+39229640,pawn) && pawn && Read(pawn+999,liveTeam) && (liveTeam==2 || liveTeam==3))side=liveTeam;
-            GameInv::NewItem selected;selected.id=++nextId;selected.definition=definition;
+            if(definition>=5000) {SetStatus("Live glove/agent changes are not supported by the weapon material path.");continue;}
+            const int side=request.team;
+            GameInv::NewItem selected;do {selected.id=++nextId;}while(GameInv::HasItem(selected.id));selected.definition=definition;
             selected.paintKit=request.paintKit;selected.seed=std::clamp(request.seed,0,1000);selected.wear=std::clamp(request.wear,0.f,1.f);
             selected.statTrak=request.statTrak;selected.customName=request.name.substr(0,31);
-            liveSelections[{side,knifeKey}]=std::move(selected);
-            SetStatus("Live finish selected; your owned weapon/knife model is retained.");continue;
+            selected.quality=selected.statTrak?9:definition>=500?3:4;selected.rarity=request.rarity;
+            if(!CallCreate(&selected)) {SetStatus(std::string("Apply failed: ")+GameInv::LastError());continue;}
+            previewItems[selected.id]=selected;liveSelections[{side,knifeKey}]=std::move(selected);
+            SetStatus("Explicit Apply queued for the matching weapon.");continue;
         }
         LocalItem item;do {item.data.id=++nextId;}while(GameInv::HasItem(item.data.id));item.data.definition=definition;item.data.paintKit=request.paintKit;
         item.data.seed=std::clamp(request.seed,0,1000);item.data.wear=std::clamp(request.wear,0.f,1.f);
@@ -305,7 +311,10 @@ void Tick() {
         equippedSlots[key]=event.id;
         if(auto own=localItems.find(event.id);own!=localItems.end()) {own->second.team=event.team;own->second.equip=true;}
     }
-    if(!events.empty())Save();
+    if(!events.empty()) {
+        liveSelections.clear();Save();
+        SetStatus("Loadout changed; overrides cleared. Press Apply to activate a finish again.");
+    }
     ApplyOwnedWeapons();
 }
 bool GuardedTick() {
@@ -335,16 +344,16 @@ void Queue(ItemRequest request) {
     if(!std::isfinite(request.wear) || request.paintKit<0 || request.paintKit>100000 ||
        (request.team!=2 && request.team!=3 && !((request.action==Action::Select || request.action==Action::Clear) && request.team==0))) {status="Invalid finish, wear or team selection.";return;}
     if(request.action==Action::Select || request.action==Action::Clear)for(auto it=pending.begin();it!=pending.end();) {
-        if((it->action==Action::Select || it->action==Action::Clear) && it->weaponId==request.weaponId)it=pending.erase(it);else ++it;
+        if((it->action==Action::Select || it->action==Action::Clear) && it->weaponId==request.weaponId && it->team==request.team)it=pending.erase(it);else ++it;
     }
     if(pending.size()>=32){status="Please wait for the pending items to finish.";return;}
+    if(!installed)attempted=false; // A new explicit action can retry a failed initialization.
     pending.push_back(std::move(request));status="Queued for the game's inventory update.";
 }
 void Update() {
     submit=Queue;statusProvider=Status;
     if(installed || attempted)return;
     bool requested=false;{std::lock_guard<std::mutex> lock(mutex);requested=!pending.empty();}
-    if(!requested) {std::error_code error;requested=std::filesystem::exists(ConfigDirectory()/"local-inventory.txt",error) && !error;}
     if(!requested)return;
     attempted=true;
     if(!Supported()) {SetStatus("Skins: unsupported game build.");return;}

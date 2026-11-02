@@ -72,36 +72,33 @@ inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";
 }
 
-// Preset format remains compatible with the previous Skin Changer revision.
-// Publish the complete saved profile even while the skin page is closed.
-inline void SyncLiveSelections() {
-    if(!skin_runtime::submit)return;
-    static std::map<std::string,std::string> published;
-    const auto& selections=Get().perWeapon;const auto& db=cs2_catalogue::Get();
-    if(db.weapons.empty())return;
-    for(auto it=published.begin();it!=published.end();) {
-        if(selections.find(it->first)==selections.end()) {
-            skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Clear;request.weaponId=it->first;request.team=0;
-            skin_runtime::submit(std::move(request));it=published.erase(it);
-        } else ++it;
-    }
-    for(const auto& entry:selections) {
-        const auto& selected=entry.second;
-        std::ostringstream key;key<<selected.skinId<<'|'<<std::setprecision(9)<<selected.wear<<'|'<<selected.seed<<'|'<<selected.statTrak<<'|'<<selected.nameTag;
-        const auto prior=published.find(entry.first);
-        if(prior!=published.end() && prior->second==key.str())continue;
-        if(selected.skinId.empty() && prior==published.end())continue;
-        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.weaponId=entry.first;request.team=0;
-        request.skinId=selected.skinId;request.seed=selected.seed;request.wear=selected.wear;
-        request.statTrak=selected.statTrak;request.name=selected.nameTag;
-        bool found=selected.skinId.empty();
-        const auto choices=db.byWeapon.find(entry.first);
-        if(choices!=db.byWeapon.end())for(const int index:choices->second)if(db.skins[index].id==selected.skinId) {
-            request.paintKit=std::atoi(db.skins[index].paintIndex.c_str());found=true;break;
+// Browsing and preset loading are preview-only. Only this explicit action publishes.
+inline bool SubmitSelection(const std::string& weaponId,skin_runtime::Action action) {
+    if(!skin_runtime::submit)return false;
+    skin_runtime::ItemRequest request;request.weaponId=weaponId;request.team=0;request.action=action;
+    if(action==skin_runtime::Action::Clear) {skin_runtime::submit(std::move(request));return true;}
+    const auto chosen=Get().perWeapon.find(weaponId);if(chosen==Get().perWeapon.end())return false;
+    const auto& selection=chosen->second;const auto& db=cs2_catalogue::Get();
+    request.skinId=selection.skinId;request.seed=std::clamp(selection.seed,0,1000);
+    request.wear=selection.wear;request.name=selection.nameTag;
+    if(!std::isfinite(request.wear))return false;
+    if(!selection.skinId.empty()) {
+        const auto choices=db.byWeapon.find(weaponId);if(choices==db.byWeapon.end())return false;
+        bool found=false;
+        for(const int index:choices->second) {
+            if(index<0 || index>=static_cast<int>(db.skins.size()))continue;
+            const auto& finish=db.skins[index];if(finish.id!=selection.skinId)continue;
+            char* end=nullptr;const long paint=std::strtol(finish.paintIndex.c_str(),&end,10);
+            if(!end || *end || paint<=0 || paint>100000)return false;
+            request.paintKit=static_cast<int>(paint);
+            request.wear=std::clamp(request.wear,finish.hasWearRange?finish.minFloat:0.f,finish.hasWearRange?finish.maxFloat:1.f);
+            request.statTrak=selection.statTrak && finish.statTrak;
+            request.rarity=finish.rarity=="Covert" || finish.rarity=="Extraordinary"?6:finish.rarity=="Classified"?5:finish.rarity=="Restricted"?4:finish.rarity=="Mil-Spec Grade"?3:finish.rarity=="Industrial Grade"?2:1;
+            found=true;break;
         }
-        if(!found)continue;
-        skin_runtime::submit(std::move(request));published[entry.first]=key.str();
+        if(!found)return false;
     }
+    skin_runtime::submit(std::move(request));return true;
 }
 
 inline bool Save(int profile) {
@@ -277,13 +274,12 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     const ImU32 panel=IM_COL32(9,19,32,255),border=IM_COL32(37,57,82,255);
     auto P=[&](float x,float y){return ImVec2(origin.x+(253+x)*scale,origin.y+(174+y)*scale*verticalRatio);};
     auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
-    bool liveChanged=false;
-    auto changed=[&](){liveChanged=true;if(profileSaved)*profileSaved=false;};
+    auto changed=[&](){if(profileSaved)*profileSaved=false;};
     auto text=[&](float x,float y,const std::string& value,ImU32 colour){draw->AddText(P(x,y),colour,value.c_str());};
     auto image=[&](const std::string& url,ImVec2 center,float width,float height,ImDrawList* target){
         const auto texture=catalogue_images::Get(url.c_str());if(!texture)return false;
         float iw=1,ih=1;catalogue_images::GetSize(url.c_str(),&iw,&ih);
-        const float fit=std::min(width/std::max(1.f,iw),height/std::max(1.f,ih));
+        const float fit=std::min(1.f,std::min(width/std::max(1.f,iw),height/std::max(1.f,ih)));
         target->AddImage(texture,ImVec2(center.x-iw*fit*.5f,center.y-ih*fit*.5f),ImVec2(center.x+iw*fit*.5f,center.y+ih*fit*.5f));return true;
     };
     if(db.weapons.empty()){text(16,20,"Catalogue is not installed",muted);ImGui::PopID();return;}
@@ -320,6 +316,11 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(weapon){auto found=db.byWeapon.find(weapon->id);if(found!=db.byWeapon.end())for(int idx:found->second){const auto& finish=db.skins[idx];
         if(chosen->skinId==finish.id)skin=&finish;
         if(cs2_catalogue::ContainsInsensitive(finish.name,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.phase,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.paintIndex,st.skinSearch))finishes.push_back(idx);}}
+    if(skin_runtime::statusProvider) {
+        const auto status=skin_runtime::statusProvider();
+        draw->PushClipRect(P(0,31),P(827,48),true);
+        draw->AddText(nullptr,14*scale,P(0,32),muted,status.c_str());draw->PopClipRect();
+    }
     draw->AddRectFilled(P(0,48),P(827,292),panel,10*scale);draw->AddRect(P(0,48),P(827,292),border,10*scale);
     const BaseArtwork base=weapon?FindBaseArtwork(db,*weapon):BaseArtwork{};
     const std::string title=skin?ShortName(skin->name):(base.paintedReference?"Select a glove finish":"Vanilla");
@@ -344,8 +345,15 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(arctic_ui::Toggle("##statTrak",P(774,174),&chosen->statTrak,scale))changed();ImGui::EndDisabled();
         text(540,210,"Name Tag",muted);at(626,203,184);
         if(ImGui::InputTextWithHint("##nameTag","Name this weapon",chosen->nameTag,sizeof(chosen->nameTag)))changed();
-        at(540,247,270);ImGui::BeginDisabled(!weapon);
-        if(ImGui::Button("Inventory...",ImVec2(270*scale,28*scale)))ImGui::OpenPopup("##inventoryActions");
+        at(540,247,84);ImGui::BeginDisabled(!weapon || !skin_runtime::submit);
+        ImGui::BeginDisabled(st.group>1);
+        if(ImGui::Button("Apply",ImVec2(84*scale,28*scale)))SubmitSelection(weapon->id,skin_runtime::Action::Select);
+        ImGui::EndDisabled();
+        if(ImGui::IsItemHovered())ImGui::SetTooltip("Explicitly override this weapon's current skin. Browsing never applies changes.");
+        at(633,247,84);
+        if(ImGui::Button("Restore",ImVec2(84*scale,28*scale)))SubmitSelection(weapon->id,skin_runtime::Action::Clear);
+        at(726,247,84);
+        if(ImGui::Button("Inventory",ImVec2(84*scale,28*scale)))ImGui::OpenPopup("##inventoryActions");
         ImGui::EndDisabled();
         if(ImGui::BeginPopup("##inventoryActions")) {
             static int equipTeam=2;
@@ -391,13 +399,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(tile==0)ImGui::TextDisabled("No matching finishes.");
         ImGui::SetCursorPos(ImVec2(0,((tile+4)/5)*(ch+gap)));ImGui::Dummy(ImVec2(1,1));
     }ImGui::EndChild();
-    if(liveChanged && weapon && chosen && skin_runtime::submit) {
-        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.team=0;
-        request.weaponId=weapon->id;request.skinId=chosen->skinId;request.seed=chosen->seed;
-        request.wear=chosen->wear;request.statTrak=chosen->statTrak;request.name=chosen->nameTag;
-        if(!chosen->skinId.empty())for(const auto& finish:db.skins)if(finish.id==chosen->skinId){request.paintKit=std::atoi(finish.paintIndex.c_str());break;}
-        skin_runtime::submit(std::move(request));
-    }
     ImGui::PopStyleVar(2);ImGui::PopID();
 }
 

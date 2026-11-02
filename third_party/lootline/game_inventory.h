@@ -81,6 +81,7 @@ namespace GameInv
 
     // Game thread. Your inventory exists (you're connected to the Game Coordinator).
     [[nodiscard]] bool InventoryReady();
+    [[nodiscard]] std::uint32_t LocalAccountId();
 
     // Game thread. True if the item was added.
     bool CreateItem(const NewItem& item);

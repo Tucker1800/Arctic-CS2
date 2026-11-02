@@ -1173,6 +1173,11 @@ bool GameInv::InventoryReady()
     return inventory && ItemTypeCache(inventory) != nullptr;
 }
 
+std::uint32_t GameInv::LocalAccountId() {
+    SOID owner{};
+    return ReadOwner(LocalInventory(),owner)?static_cast<std::uint32_t>(owner.id):0;
+}
+
 bool GameInv::CreateItem(const NewItem& request)
 {
     if (!g_createItem || !request.id || !request.definition)

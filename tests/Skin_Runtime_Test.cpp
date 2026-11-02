@@ -27,7 +27,23 @@ static std::vector<uintptr_t> rebuilt;
 static uintptr_t fixtureHud=0;static int labelClears=0;
 static uintptr_t __fastcall FindHudFixture(const char* name){assert(std::strcmp(name,"HudWeaponSelection")==0);return fixtureHud+0x98;}
 static void __fastcall ClearHudFixture(uintptr_t selection,std::int32_t index,std::int64_t){assert(selection==fixtureHud && index==1);++labelClears;}
-static void __fastcall BuildFixture(void*,void* model,std::int64_t,int,char,char,void*) {rebuilt.push_back(reinterpret_cast<uintptr_t>(model));}
+static bool failCreate=false,failBuild=false;static int equips=0;
+namespace GameInv {
+static std::map<std::uint64_t,NewItem> fixtureItems;
+bool Initialize(){return true;}bool InventoryReady(){return true;}
+std::uint32_t LocalAccountId(){return 777;}
+const char* LastError(){return "fixture creation failure";}
+bool HasItem(std::uint64_t id){return fixtureItems.count(id)!=0;}
+bool CreateItem(const NewItem& item){if(failCreate)return false;return fixtureItems.emplace(item.id,item).second;}
+bool RemoveItem(std::uint64_t id){return fixtureItems.erase(id)!=0;}
+bool LoadoutEquip(const char*,std::uint64_t,const char*){++equips;return true;}
+std::string DefaultSlot(std::uint64_t){return "melee";}void* LoadoutEquipFunction(){return nullptr;}
+}
+static void __fastcall BuildFixture(void*,void* model,std::uint32_t third,int size,bool fifth,bool sixth,const char* suffix,bool eighth) {
+    assert(third==0 && size==2048 && !fifth && !sixth && suffix && !*suffix && eighth);
+    if(failBuild){failBuild=false;RaiseException(EXCEPTION_ACCESS_VIOLATION,0,0,nullptr);}
+    rebuilt.push_back(reinterpret_cast<uintptr_t>(model));
+}
 int main() {
     assert(Definition("weapon_ak47")==7);
     assert(Definition("weapon_m4a1_silencer")==60);
@@ -51,6 +67,7 @@ int main() {
     assert(!Supported());skin_runtime::Update();assert(!installed);
     assert(skin_runtime::Status().find("unsupported")!=std::string::npos);
     assert(skin_runtime::Stop());
+    skin_runtime::Queue(request);assert(!attempted);pending.clear();
     testClient=static_cast<HMODULE>(VirtualAlloc(nullptr,42000000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     testEngine=static_cast<HMODULE>(VirtualAlloc(nullptr,8000000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     assert(testClient && testEngine);
@@ -69,44 +86,62 @@ int main() {
     Write(reinterpret_cast<uintptr_t>(hudScene)+48,hud);Write(hud+1312,std::uint32_t(1));
     Write(item+442,std::uint16_t(515));Write(item+456,std::uint64_t(123));Write(item+468,std::uint32_t(123));
     Write(item+472,std::uint32_t(555));Write(weapon+6312,42);
-    GameInv::NewItem selected;selected.id=IdBase+1;selected.paintKit=418;selected.seed=17;selected.wear=.12f;
-    selected.statTrak=true;selected.statTrakKills=7;selected.customName="Test knife";
-    liveSelections[{0,42}]=selected;buildSkin=BuildFixture;
+    const std::uint64_t sentinel=0xfedcba9876543210ull;
+    Write(item+512,sentinel);Write(item+528,sentinel);Write(item+648,sentinel);
+    buildSkin=BuildFixture;
     std::byte selectionMemory[256]{},entriesMemory[0x48*2]{};
     fixtureHud=reinterpret_cast<uintptr_t>(selectionMemory);
     Write(fixtureHud+0x50,2);Write(fixtureHud+0x58,reinterpret_cast<uintptr_t>(entriesMemory));
     Write(reinterpret_cast<uintptr_t>(entriesMemory)+0x48+0x38,std::uint32_t(1));
     findHud=FindHudFixture;clearHud=ClearHudFixture;
-    ApplyOwnedWeapons();
-    int paint=0;std::uint16_t definition=0;std::uint32_t high=0;AttributeVector attributes{};
-    assert(Read(item+442,definition) && definition==515);
-    assert(Read(weapon+6312,paint) && paint==418);
-    assert(Read(item+464,high) && high==0xffffffffu);
-    assert(Read(item+528,attributes) && attributes.count==5);
-    Attribute first{};assert(Read(attributes.data,first) && first.definition==6 && first.value==418.f);
+    pending.clear();attempted=false;skin_runtime::Update();assert(!attempted && !installed);
+    inventoryInitialized=inventoryLoaded=true;
+    ApplyOwnedWeapons();std::uint64_t id=0;assert(Read(item+456,id) && id==123 && rebuilt.empty());
+    request.action=skin_runtime::Action::Select;request.weaponId="weapon_knife_butterfly";
+    request.paintKit=418;request.team=0;request.seed=17;request.wear=.12f;request.statTrak=true;
+    skin_runtime::Queue(request);Tick();
+    const auto selectedId=liveSelections.at({0,42}).id;
+    std::uint32_t high=0,account=0;std::uint64_t value=0;
+    assert(Read(item+456,id) && id==selectedId);
+    assert(Read(item+464,high) && high==std::uint32_t(selectedId>>32) && high!=0xffffffffu);
+    assert(Read(item+472,account) && account==777);
+    assert(GameInv::fixtureItems.at(selectedId).paintKit==418);
+    assert(Read(item+512,value) && value==sentinel);
+    assert(Read(item+528,value) && value==sentinel);
+    assert(Read(item+648,value) && value==sentinel);
     assert(rebuilt.size()==2 && rebuilt[0]==weapon && rebuilt[1]==hud);
-    const auto buffer=backups.at(weapon).customAttributes;
-    assert(labelClears==1);
-    ApplyOwnedWeapons();assert(rebuilt.size()==2 && labelClears==1);
-    // Engine invalidates the attribute list without changing the item ID: replay it automatically.
-    Write(item+528,AttributeVector{});ApplyOwnedWeapons();
-    assert(Read(item+528,attributes) && attributes.data==buffer && attributes.count==5);
-    assert(rebuilt.size()==4 && labelClears==2);
-    // Same saved finish must follow a rebuilt first-person model without another click.
-    Write(reinterpret_cast<uintptr_t>(armsScene)+64,uintptr_t(0));ApplyOwnedWeapons();
-    Write(reinterpret_cast<uintptr_t>(armsScene)+64,reinterpret_cast<uintptr_t>(hudScene));ApplyOwnedWeapons();
-    assert(rebuilt.size()==5 && rebuilt.back()==hud);
-
-    selected.id++;selected.paintKit=0;selected.statTrak=false;liveSelections[{0,42}]=selected;
-    ApplyOwnedWeapons();assert(Read(weapon+6312,paint) && paint==0);
-    assert(Read(item+528,attributes) && attributes.count==0);
-    assert(backups.at(weapon).customAttributes==buffer);
-    liveSelections.clear();ApplyOwnedWeapons();
-    std::uint64_t restored=0;assert(Read(item+456,restored) && restored==123);
-    assert(Read(weapon+6312,paint) && paint==42 && backups.empty());
-    assert(Read(item+528,attributes) && attributes.count==0 && attributes.data==0);
-    std::free(reinterpret_cast<void*>(buffer));
+    assert(labelClears==1 && equips==0);
+    Tick();assert(rebuilt.size()==2);
+    Write(reinterpret_cast<uintptr_t>(armsScene)+64,uintptr_t(0));Tick();
+    Write(reinterpret_cast<uintptr_t>(armsScene)+64,reinterpret_cast<uintptr_t>(hudScene));Tick();
+    // Missing HUD models are retried when they reappear after Apply.
+    request.paintKit=419;skin_runtime::Queue(request);Tick();
+    assert(backups.at(weapon).id==123);
+    Write(reinterpret_cast<uintptr_t>(servicesMemory)+72,0);Tick();
+    assert(Read(item+456,id) && id==123 && backups.empty()); // Dropped weapons restore immediately.
+    Write(reinterpret_cast<uintptr_t>(servicesMemory)+72,1);Tick();
+    request.action=skin_runtime::Action::Clear;skin_runtime::Queue(request);Tick();
+    assert(Read(item+456,id) && id==123 && backups.empty());
+    assert(Read(item+472,account) && account==555);
+    assert(Read(item+512,value) && value==sentinel);
+    request.action=skin_runtime::Action::Select;failCreate=true;skin_runtime::Queue(request);Tick();
+    assert(Read(item+456,id) && id==123 && liveSelections.empty());failCreate=false;
+    failBuild=true;skin_runtime::Queue(request);Tick();
+    assert(Read(item+456,id) && id==123 && backups.empty());
+    liveSelections.clear();
+    request.weaponId="weapon_knife_karambit";skin_runtime::Queue(request);Tick();
+    assert(Read(item+456,id) && id==123 && skin_runtime::Status().find("differs")!=std::string::npos);
+    liveSelections.clear();request.weaponId="weapon_knife_butterfly";skin_runtime::Queue(request);Tick();
+    Write(item+456,std::uint64_t(987));Tick();
+    request.action=skin_runtime::Action::Clear;skin_runtime::Queue(request);Tick();
+    assert(Read(item+456,id) && id==987); // Entity replacement updates the baseline.
+    // Independent sides must not overwrite each other's queued requests.
+    request.action=skin_runtime::Action::Select;request.team=2;skin_runtime::Queue(request);
+    request.team=3;skin_runtime::Queue(request);assert(pending.size()==2);pending.clear();
+    request.action=skin_runtime::Action::Select;request.team=0;skin_runtime::Queue(request);Tick();
+    equipEvents.push_back({2,123,"melee"});Tick();
+    assert(liveSelections.empty() && Read(item+456,id) && id==987);
+    CleanupGame();assert(GameInv::fixtureItems.empty() && equips==0);
     VirtualFree(testClient,0,MEM_RELEASE);VirtualFree(testEngine,0,MEM_RELEASE);testClient=testEngine=nullptr;
-    std::puts("PASS: item definitions, invalid values, coalesced live edits, knife definition preserved, fallback attributes, HUD label invalidation, automatic attribute/HUD recovery, vanilla and restoration");
+    std::puts("PASS: explicit native item identity, eight material arguments, original skin restoration, untouched attribute buffers, no implicit activation, failure rollback, model compatibility and side isolation");
 }
-

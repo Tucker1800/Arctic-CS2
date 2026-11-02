@@ -1,4 +1,6 @@
-> Windows offline asset update: fonts, preview artwork, catalogue data and smaller thumbnails are now embedded in the DLL; no runtime asset folders or image downloads are required. See [offline asset notes](docs/OFFLINE-ASSETS.md). Older deployment instructions below describe the previous packaging.
+> Skin refinement: browsing and loading presets are preview-only. Apply explicitly overrides the matching weapon; Restore returns its original item. See [skin refinement](docs/SKIN-REFINEMENT.md) for build support, validation and limits.
+
+> Windows offline asset update: fonts, preview artwork, catalogue data and original-resolution thumbnails are now embedded in the DLL; no runtime asset folders or image downloads are required. See [offline asset notes](docs/OFFLINE-ASSETS.md). Older deployment instructions below describe the previous packaging.
 
 > Internal DLL conversion: see [INTERNAL-STATUS.md](docs/INTERNAL-STATUS.md). The documentation below describes the original external host.
 
