@@ -61,6 +61,7 @@ void SetStatus(std::string text){std::lock_guard<std::mutex> lock(mutex);status=
 
 std::uint16_t Definition(std::string id) {
     if(id.rfind("weapon_",0)==0)id.erase(0,7);
+    if(id=="base_weapon-weapon_knife")id="knife";
     if(id=="sfui_wpnhud_knifebayonet")id="bayonet";
     static const std::map<std::string,std::uint16_t> ids{
         {"deagle",1},{"elite",2},{"fiveseven",3},{"glock",4},{"ak47",7},{"aug",8},{"awp",9},
