@@ -465,17 +465,18 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(ImGui::BeginPopup("##inventoryActions")) {
             static int equipTeam=2;
             ImGui::RadioButton("T",&equipTeam,2);ImGui::SameLine();ImGui::RadioButton("CT",&equipTeam,3);
-            auto inventoryAction=[&](skin_runtime::Action action) {
+            auto inventoryAction=[&](skin_runtime::Action action,bool equip=false) {
                 skin_runtime::ItemRequest request;
                 request.action=action;request.weaponId=weapon->id;request.skinId=chosen->skinId;request.paintKit=skin?std::atoi(skin->paintIndex.c_str()):0;
                 request.seed=chosen->seed;request.wear=chosen->wear;request.statTrak=chosen->statTrak;
-                request.name=chosen->nameTag;request.equip=false;request.team=equipTeam;
+                request.name=chosen->nameTag;request.equip=equip;request.team=equipTeam;
                 const std::string rarity=skin?skin->rarity:"";
                 request.rarity=rarity=="Covert" || rarity=="Extraordinary"?6:rarity=="Classified"?5:rarity=="Restricted"?4:rarity=="Mil-Spec Grade"?3:rarity=="Industrial Grade"?2:1;
                 skin_runtime::submit(std::move(request));
             };
             ImGui::BeginDisabled(!skin_runtime::submit);
             if(ImGui::Selectable("Add to inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Add);
+            if(ImGui::Selectable("Add and equip (loadout)",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Add,true);
             if(ImGui::Selectable("Remove from inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Remove);
             ImGui::EndDisabled();
             if(ImGui::Selectable("Clear selection")){*chosen=Selection();changed();}
