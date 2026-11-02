@@ -88,6 +88,14 @@ const std::set<std::string> espFields{
     "C_BasePlayerPawn::m_pItemServices", "CCSPlayer_ItemServices::m_bHasDefuser"
 };
 // Optional live-grenade fields never gate the existing ESP/trajectory features.
+// Night Mode fields are optional: unsupported game builds must not disable ESP.
+const std::set<std::string> exposureFields{
+    "C_BasePlayerPawn::m_pCameraServices",
+    "CPlayer_CameraServices::m_PostProcessingVolumes",
+    "C_PostProcessingVolume::m_flMinExposure",
+    "C_PostProcessingVolume::m_flMaxExposure",
+    "C_PostProcessingVolume::m_bExposureControl"
+};
 const std::set<std::string> effectFields{
     "C_SmokeGrenadeProjectile::m_bDidSmokeEffect", "C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",
     "C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",
@@ -177,6 +185,7 @@ void Refresh(const std::filesystem::path& config) {
         wanted.insert(miscFields.begin(), miscFields.end());
         wanted.insert(bhopFields.begin(), bhopFields.end());
         wanted.insert(effectFields.begin(), effectFields.end());
+        wanted.insert(exposureFields.begin(), exposureFields.end());
         if (schemaRoot) next.fields = core::Schemas(static_cast<bool(*)(uintptr_t,void*,std::size_t)>(Read), schemaRoot, wanted);
         next.miscReady = next.globals.count("dwLocalPlayerPawn") && Has(next.fields, miscFields);
         next.espReady = Has(next.globals, {"dwEntityList", "dwLocalPlayerPawn", "dwViewMatrix", "dwViewAngles", "dwGameEntitySystem_highestEntityIndex"}) && Has(next.fields, espFields);
