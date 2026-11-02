@@ -1175,6 +1175,8 @@ bool GameInv::InventoryReady()
 
 bool GameInv::CreateItem(const NewItem& request)
 {
+    // LastError must describe this creation attempt, not a previous item.
+    g_error.clear();
     if (!g_createItem || !request.id || !request.definition)
         return false;
 
@@ -1203,10 +1205,18 @@ bool GameInv::CreateItem(const NewItem& request)
 
     if (request.paintKit > 0)
     {
-        if (!SetAttribute(item, ATTR_PAINT_KIT, request.paintKit, true) ||
-            !SetAttribute(item, ATTR_PAINT_SEED, request.seed, true) ||
-            !SetAttribute(item, ATTR_PAINT_WEAR, request.wear, true))
-            g_error = "a paint attribute couldn't be set (see AttributeTypes in the log)";
+        // All three are required for a usable finish. Previously, creation
+        // succeeded after partial failure, leaving an apparently equipped item
+        // whose materials could render with missing or incorrect paint data.
+        const bool kitOk = SetAttribute(item, ATTR_PAINT_KIT, request.paintKit, true);
+        const bool seedOk = SetAttribute(item, ATTR_PAINT_SEED, request.seed, true);
+        const bool wearOk = SetAttribute(item, ATTR_PAINT_WEAR, request.wear, true);
+        if (!kitOk || !seedOk || !wearOk)
+        {
+            g_error = std::string("could not write paint attribute: ") +
+                (!kitOk ? "paint kit" : !seedOk ? "seed" : "wear");
+            return false;
+        }
     }
 
     // items_game: both "stored_as_integer" "1" — plain integers (like kill eater), not float bits

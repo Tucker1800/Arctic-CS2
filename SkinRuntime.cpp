@@ -81,6 +81,24 @@ bool CallCreate(const GameInv::NewItem* item) {
     __try {return GameInv::CreateItem(*item);}
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
+// A successful cache insertion is not proof that the item view exposes its
+// requested paint attributes. Fail closed rather than sending partially
+// painted items to the material builder.
+bool VerifyCreatedFinish(const GameInv::NewItem& requested) {
+    if(requested.paintKit<=0)return true;
+    GameInv::ItemSnapshot seen;
+    if(!GameInv::ReadItem(requested.id,seen)) {
+        SetStatus("Skins: created inventory item cannot be read back; finish not applied.");
+        return false;
+    }
+    if(seen.definition!=requested.definition || seen.paintKit!=requested.paintKit ||
+       seen.seed!=requested.seed || std::fabs(seen.wear-requested.wear)>0.005f) {
+        SetStatus("Skins: item paint mismatch (requested kit "+std::to_string(requested.paintKit)+
+                  ", inventory kit "+std::to_string(seen.paintKit)+"). Finish not applied.");
+        return false;
+    }
+    return true;
+}
 bool CallBuild(uintptr_t item,uintptr_t model) {
     __try {buildSkin(reinterpret_cast<void*>(item),reinterpret_cast<void*>(model),0,2048,0,0,nullptr);return true;}
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
@@ -144,6 +162,7 @@ void LoadSaved() {
            !std::isfinite(d.wear) || d.wear<0 || d.wear>1 || d.customName.size()>31 || (item.team!=2 && item.team!=3))continue;
         d.definition=static_cast<std::uint16_t>(definition);nextId=std::max(nextId,d.id);
         if(!GameInv::HasItem(d.id) && CallCreate(&d)) {
+            if(!VerifyCreatedFinish(d)) {GameInv::RemoveItem(d.id);continue;}
             localItems[d.id]=item;
             if(item.equip) {
                 const auto slot=GameInv::DefaultSlot(d.id);
@@ -255,16 +274,38 @@ void ApplyOwnedWeapons() {
         AttributeVector vector{count,0,saved.customAttributes,16,0x40000000};
         if(!local_memory::Write(saved.customAttributes,attributes,sizeof(attributes)))continue;
         backups[weapon]=saved;
-        Write(item+456,chosen->id);Write(item+464,std::uint32_t(0xffffffff));Write(item+468,std::uint32_t(chosen->id));
-        Write(item+528,vector);Write(item+648,AttributeVector{});
-        Write(item+488,true);Write(item+489,false);Write(item+440,true);Write(item+444,chosen->statTrak?9:0);
-        Write(weapon+6312,chosen->paintKit);Write(weapon+6316,chosen->seed);Write(weapon+6320,chosen->wear);Write(weapon+6324,chosen->statTrak?chosen->statTrakKills:-1);
+        // Previously individual failures were ignored, leaving a weapon with
+        // only some of its paint fields changed and potentially bad materials.
+        const bool wrote =
+            Write(item+456,chosen->id) &&
+            Write(item+464,std::uint32_t(0xffffffff)) &&
+            Write(item+468,std::uint32_t(chosen->id)) &&
+            Write(item+528,vector) &&
+            Write(item+648,AttributeVector{}) &&
+            Write(item+488,true) && Write(item+489,false) &&
+            Write(item+440,true) && Write(item+444,chosen->statTrak?9:0) &&
+            Write(weapon+6312,chosen->paintKit) &&
+            Write(weapon+6316,chosen->seed) &&
+            Write(weapon+6320,chosen->wear) &&
+            Write(weapon+6324,chosen->statTrak?chosen->statTrakKills:-1);
         char name[161]{};std::memcpy(name,chosen->customName.data(),std::min(chosen->customName.size(),sizeof(name)-1));
-        local_memory::Write(item+760,name,sizeof(name));Write(item+512,uintptr_t(0));
-        CallBuild(item,weapon);
+        if(!wrote || !local_memory::Write(item+760,name,sizeof(name)) ||
+           !Write(item+512,uintptr_t(0))) {
+            RestoreWeapon(weapon,saved);
+            backups.erase(weapon);
+            SetStatus("Skins: a weapon paint-field write failed; original item restored where possible.");
+            continue;
+        }
+        const bool built=CallBuild(item,weapon);
         const auto hud=HudWeapon(pawn,weapon,list);
-        if(hud)CallBuild(item,hud);
-        backups[weapon].lastHud=hud;RefreshHudLabel(weapon,list);
+        const bool hudBuilt=!hud || CallBuild(item,hud);
+        backups[weapon].lastHud=hud;
+        if(!built || !hudBuilt) {
+            SetStatus("Skins: material rebuild call failed; weapon appearance may not match.");
+        } else {
+            SetStatus("Skins: finish fields applied; verify material appearance in game.");
+        }
+        RefreshHudLabel(weapon,list);
     }
 }
 void Tick() {
@@ -285,7 +326,8 @@ void Tick() {
         const auto knifeKey=(definition==42 || definition==59 || (definition>=500 && definition<600))?std::uint16_t(42):definition;
         if(request.action==skin_runtime::Action::Clear) {
             if(auto old=liveSelections.find({request.team,knifeKey});old!=liveSelections.end())GameInv::RemoveItem(old->second.id);
-            liveSelections.erase({request.team,knifeKey});continue;
+            liveSelections.erase({request.team,knifeKey});
+            SetStatus("Live finish override cleared.");continue;
         }
         if(request.action==skin_runtime::Action::Remove) {
             for(auto it=localItems.begin();it!=localItems.end();) {
@@ -304,6 +346,7 @@ void Tick() {
             // BuildModernSkin resolves item IDs through the local inventory.
             // Previously these live IDs were invented but never registered.
             if(!CallCreate(&selected)) {SetStatus(std::string("Finish could not be created: ")+GameInv::LastError());continue;}
+            if(!VerifyCreatedFinish(selected)) {GameInv::RemoveItem(selected.id);continue;}
             if(auto old=liveSelections.find({side,knifeKey});old!=liveSelections.end())GameInv::RemoveItem(old->second.id);
             liveSelections[{side,knifeKey}]=std::move(selected);
             SetStatus("Live finish selected; your owned weapon/knife model is retained.");continue;
@@ -314,6 +357,7 @@ void Tick() {
         item.data.rarity=std::clamp(request.rarity,1,6);item.data.customName=request.name.substr(0,31);
         item.team=request.team;item.equip=request.equip;
         if(!CallCreate(&item.data)) {SetStatus(std::string("Item creation failed: ")+GameInv::LastError());continue;}
+        if(!VerifyCreatedFinish(item.data)) {GameInv::RemoveItem(item.data.id);continue;}
         if(item.equip)for(auto& prior:localItems)if(prior.second.team==item.team && prior.second.data.definition==definition)prior.second.equip=false;
         localItems[item.data.id]=item;Save();
         if(item.equip) {
