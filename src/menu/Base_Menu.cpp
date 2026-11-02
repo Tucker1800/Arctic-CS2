@@ -282,6 +282,143 @@ namespace {
         dl->AddCircle(toScreen(sample.end_pos),6.0f*scale,colour,24,1.7f*scale);
     }
 
+
+    // The Visuals gallery uses a transparent character cutout. A single PNG
+    // cannot show unseen sides/back of the character; dragging produces a
+    // small 2.5D perspective tilt, not a true 3D model rotation.
+    void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
+        ImDrawList* draw=ImGui::GetWindowDrawList();
+        const float scale=ImGui::GetFontSize()/13.f;
+        const ImVec2 end(at.x+available.x,at.y+available.y);
+        draw->PushClipRect(at,end,true);
+        draw->AddRectFilled(at,end,IM_COL32(7,18,35,255),7*scale);
+        const float grid=23.f*scale;
+        for(float x=at.x;x<end.x;x+=grid)
+            draw->AddLine(ImVec2(x,at.y),ImVec2(x,end.y),IM_COL32(67,101,148,19));
+        for(float y=at.y;y<end.y;y+=grid)
+            draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
+
+        // Register interaction only inside the preview card.
+        static float yaw=0.f,pitch=0.f;
+        ImGui::SetCursorScreenPos(at);
+        ImGui::InvisibleButton("##visualsCharacterDrag",available);
+        const bool dragging=ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+        if(dragging) {
+            const ImVec2 delta=ImGui::GetIO().MouseDelta;
+            yaw=std::clamp(yaw+delta.x*.65f,-27.f,27.f);
+            pitch=std::clamp(pitch+delta.y*.25f,-10.f,10.f);
+        }
+        if(ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            yaw=pitch=0.f;
+        if(ImGui::IsItemHovered())ImGui::SetTooltip("Drag to tilt (2.5D). Double-click to reset.");
+
+        const ImTextureID character=catalogue_images::GetVisualsCharacter();
+        const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
+        if(!character) {
+            draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f),
+                IM_COL32(176,192,218,255),"Character asset missing:");
+            draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f+18*scale),
+                IM_COL32(146,165,196,255),"assets/esp-character-cutout-v4.png");
+            draw->PopClipRect();
+            return;
+        }
+
+        float texW=467.f,texH=1083.f;
+        catalogue_images::GetSize("visuals-character",&texW,&texH);
+        const float height=std::max(32.f,std::min(available.y-30*scale,218.f*scale));
+        const float width=height*texW/std::max(1.f,texH);
+        const float centerX=at.x+available.x*.5f;
+        const float top=at.y+(available.y-height)*.5f-3*scale;
+        const float lean=std::sin(yaw*3.14159265f/180.f);
+        const float narrowed=1.f-.23f*std::abs(lean);
+        const float halfWidth=width*narrowed*.5f;
+        const float skew=lean*width*.24f;
+        const float lift=pitch*height/300.f;
+        const ImVec2 topLeft(centerX-halfWidth+skew,top+lift);
+        const ImVec2 topRight(centerX+halfWidth+skew,top-lift);
+        const ImVec2 bottomRight(centerX+halfWidth-skew,top+height-lift);
+        const ImVec2 bottomLeft(centerX-halfWidth-skew,top+height+lift);
+        auto quad=[&](ImTextureID texture,ImU32 tint,float dx=0.f,float dy=0.f) {
+            if(!texture)return;
+            draw->AddImageQuad(texture,
+                ImVec2(topLeft.x+dx,topLeft.y+dy),
+                ImVec2(topRight.x+dx,topRight.y+dy),
+                ImVec2(bottomRight.x+dx,bottomRight.y+dy),
+                ImVec2(bottomLeft.x+dx,bottomLeft.y+dy),
+                ImVec2(0,0),ImVec2(1,0),ImVec2(1,1),ImVec2(0,1),tint);
+        };
+        if(mask)quad(mask,IM_COL32(0,0,0,70),2*scale,4*scale);
+        quad(character,IM_COL32_WHITE);
+
+        const float left=std::min(topLeft.x,bottomLeft.x)-5*scale;
+        const float right=std::max(topRight.x,bottomRight.x)+5*scale;
+        const ImVec2 a(left,std::min(topLeft.y,topRight.y)-2*scale);
+        const ImVec2 b(right,std::max(bottomLeft.y,bottomRight.y)+3*scale);
+        const float cx=(a.x+b.x)*.5f,bodyHeight=b.y-a.y;
+        auto ink=[](const ImVec4& c){return ImGui::ColorConvertFloat4ToU32(c);};
+        ImFont* font=ImGui::GetFont();const float size=12*scale;
+
+        if(espEnabled && espRange>=12.f) {
+            if(chamsMode && mask && chamsInView) {
+                if(chamsMode==3)for(int ring=4;ring>0;--ring) {
+                    ImVec4 glow=chamsVisibleGlow;glow.w*=.08f;
+                    const ImU32 color=ink(glow);
+                    for(const ImVec2 offset:{ImVec2(-ring*scale,0),ImVec2(ring*scale,0),
+                                             ImVec2(0,-ring*scale),ImVec2(0,ring*scale)})
+                        quad(mask,color,offset.x,offset.y);
+                }
+                quad(chamsMode==2?character:mask,ink(chamsVisible));
+            }
+            if(chamsMode && mask && chamsBehindWalls) {
+                const ImVec2 wallMin(cx,a.y+bodyHeight*.33f),wallMax(b.x+7*scale,b.y);
+                draw->AddRectFilled(wallMin,wallMax,IM_COL32(16,30,52,210),3*scale);
+                draw->AddRect(wallMin,wallMax,IM_COL32(67,89,126,180),3*scale);
+                draw->PushClipRect(wallMin,wallMax,true);
+                quad(chamsMode==2?character:mask,ink(chamsOccluded));
+                draw->PopClipRect();
+            }
+            if(espLeft[0] || espLeft[3]) {
+                if(espBoxFill)draw->AddRectFilled(a,b,ink(espBoxFillColour));
+                if(espLeft[0])esp_style::Box2D(draw,a,b,ink(espPalette.box),scale);
+                if(espLeft[3]) {
+                    const ImVec2 shift(6*scale,-6*scale);
+                    draw->AddRect(a,b,ink(espPalette.box3d));
+                    draw->AddRect(ImVec2(a.x+shift.x,a.y+shift.y),
+                                  ImVec2(b.x+shift.x,b.y+shift.y),ink(espPalette.box3d));
+                    for(const ImVec2 corner:{a,ImVec2(a.x,b.y),ImVec2(b.x,a.y),b})
+                        draw->AddLine(corner,ImVec2(corner.x+shift.x,corner.y+shift.y),ink(espPalette.box3d));
+                }
+            }
+            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y,ink(espPalette.name),scale);
+            if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),scale);
+            if(espExtras[1]) {
+                const ImU32 color=ink(espPalette.skeleton);
+                auto line=[&](float x1,float y1,float x2,float y2){
+                    draw->AddLine(ImVec2(cx+x1*(b.x-a.x),a.y+y1*bodyHeight),
+                                  ImVec2(cx+x2*(b.x-a.x),a.y+y2*bodyHeight),color,1.5f*scale);
+                };
+                draw->AddCircle(ImVec2(cx,a.y+.10f*bodyHeight),.035f*bodyHeight,color);
+                line(0,.14f,0,.58f);line(-.32f,.30f,.32f,.30f);
+                line(0,.58f,-.27f,.94f);line(0,.58f,.27f,.94f);
+            }
+            if(espExtras[0])draw->AddLine(ImVec2(at.x+available.x*.5f,end.y),
+                                          ImVec2(cx,b.y),ink(espPalette.snap),scale);
+            const bool weapon=espExtras[2]&&weaponLabelMode!=0;
+            const bool distance=espExtras[3],kit=espDetails[2];
+            if(weapon||distance||kit) {
+                const std::string label=std::string(weapon?"M4A1":"")+
+                    (weapon&&(distance||kit)?"  |  ":"")+
+                    (distance?"12 m":"")+(distance&&kit?"  |  ":"")+(kit?"KIT":"");
+                esp_style::OutlinedLabel(draw,font,size,label.c_str(),cx,
+                    std::min(b.y+6*scale,end.y-20*scale),ink(espPalette.weapon),scale);
+            }
+        }
+        const char* hint="DRAG TO TILT  |  DOUBLE-CLICK RESET";
+        draw->AddText(font,10*scale,ImVec2(at.x+9*scale,end.y-15*scale),
+                      IM_COL32(139,166,202,205),hint);
+        draw->PopClipRect();
+    }
+
     void DrawEspPreview(ImVec2 at, ImVec2 available) {
         ImDrawList* draw=ImGui::GetWindowDrawList();
         const float uiScale=ImGui::GetFontSize()/13.f;
@@ -871,8 +1008,8 @@ namespace {
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
                 ImGui::EndDisabled();
                 endCard();
-                beginCard("##previewCard","Preview",434,152,404,250);
-                DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
+                beginCard("##previewCard","Character preview",434,152,404,250);
+                DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
                 beginCard("##extraCard","Extra",434,418,404,202);
                 ImGui::BeginDisabled(!espEnabled);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
