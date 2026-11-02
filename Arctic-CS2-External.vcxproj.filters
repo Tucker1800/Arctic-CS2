@@ -5,6 +5,7 @@
     <ClCompile Include="RuntimeOffsets.cpp" />
     <ClCompile Include="Chams.cpp" />
     <ClCompile Include="SkinRuntime.cpp" />
+    <ClCompile Include="NightMode.cpp" />
     <ClCompile Include="third_party\lootline\game_inventory.cpp" />
     <ClCompile Include="ModuleQuiescence.cpp" />
     <ClCompile Include="InternalRuntime.cpp" />
@@ -43,6 +44,7 @@
   <ItemGroup>
     <ClInclude Include="Chams.hpp" />
     <ClInclude Include="SkinRuntime.hpp" />
+    <ClInclude Include="NightMode.hpp" />
     <ClInclude Include="third_party\lootline\game_inventory.h" />
     <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />
     <ClInclude Include="ChamsPrimitives.hpp" />
