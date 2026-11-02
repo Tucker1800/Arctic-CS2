@@ -303,29 +303,17 @@ namespace {
         for(float y=at.y;y<end.y;y+=grid)
             draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
 
-        static float yaw=0.f, zoom=1.f;
+        // Static 2D preview: mouse wheel zoom; double-click restores default.
+        static float zoom=1.0f;
         ImGui::SetCursorScreenPos(at);
-        ImGui::InvisibleButton("##visualsCharacterDrag",available);
+        ImGui::InvisibleButton("##visualsCharacterZoom",available);
         const bool hovering=ImGui::IsItemHovered();
-        if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left,1.f)) {
-            yaw=std::fmod(yaw-ImGui::GetIO().MouseDelta.x*.65f,360.f);
-            if(yaw<0.f)yaw+=360.f;
-        }
         if(hovering && ImGui::GetIO().MouseWheel!=0.f)
-            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.65f,1.6f);
-        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {yaw=0.f;zoom=1.f;}
-        if(hovering)ImGui::SetTooltip("Drag: rotate 360 degrees | Scroll: zoom | Double-click: reset");
-
-        const int frame=int(std::floor((yaw+5.f)/10.f))%36;
-        // Automatically use the existing catalogue image loader for all 36 frames.
-        // The manual frame registration API remains available for custom runtimes.
-        const bool autoFrames=catalogue_images::HasVisualsRotationFrames();
-        const ImTextureID automatic=autoFrames?catalogue_images::GetVisualsRotationFrame(frame):ImTextureID{};
-        const ImTextureID manual=characterRotationEnabled?characterRotationFrames[frame]:ImTextureID{};
-        const bool rotating=automatic || manual;
-        const ImTextureID character=automatic?automatic:(manual?manual:catalogue_images::GetVisualsCharacter());
-        const ImTextureID mask=automatic?catalogue_images::GetVisualsRotationMask(frame):
-            (manual?ImTextureID{}:catalogue_images::GetVisualsCharacterMask());
+            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.75f,1.45f);
+        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))zoom=1.0f;
+        if(hovering)ImGui::SetTooltip("Scroll: zoom | Double-click: reset");
+        const ImTextureID character=catalogue_images::GetVisualsCharacter();
+        const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
         if(!character) {
             draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f),
                 IM_COL32(176,192,218,255),"Character preview asset missing");
@@ -333,10 +321,9 @@ namespace {
             return;
         }
 
-        float texW=467.f,texH=1083.f;
-        if(rotating) {texW=512.f;texH=768.f;} // Use a fixed 512x768 canvas for all frames.
-        else catalogue_images::GetSize("visuals-character",&texW,&texH);
-        const float height=std::max(32.f,std::min((available.y-30*scale)*zoom,218.f*scale*zoom));
+        float texW=455.f,texH=1077.f;
+        catalogue_images::GetSize("visuals-character",&texW,&texH);
+        const float height=std::max(32.f,std::min(available.y-38.f*scale,420.f*scale)*zoom);
         const float width=height*texW/std::max(1.f,texH);
         const float centerX=at.x+available.x*.5f;
         const float top=at.y+(available.y-height)*.5f-3*scale;
@@ -356,10 +343,12 @@ namespace {
         if(mask)quad(mask,IM_COL32(0,0,0,70),2*scale,4*scale);
         quad(character,IM_COL32_WHITE);
 
-        const float left=std::min(topLeft.x,bottomLeft.x)-5*scale;
-        const float right=std::max(topRight.x,bottomRight.x)+5*scale;
-        const ImVec2 a(left,std::min(topLeft.y,topRight.y)-2*scale);
-        const ImVec2 b(right,std::max(bottomLeft.y,bottomRight.y)+3*scale);
+        // Tight static silhouette bounds, independent of the arm/weapon edges.
+        const float cx0=centerX;
+        const float torsoHalfWidth=width*.37f;
+        const float margin=2.f*scale;
+        const ImVec2 a(cx0-torsoHalfWidth-margin,top+2.f*scale);
+        const ImVec2 b(cx0+torsoHalfWidth+margin,top+height-2.f*scale);
         const float cx=(a.x+b.x)*.5f,bodyHeight=b.y-a.y;
         auto ink=[](const ImVec4& c){return ImGui::ColorConvertFloat4ToU32(c);};
         ImFont* font=ImGui::GetFont();const float size=12*scale;
@@ -387,25 +376,51 @@ namespace {
                 if(espBoxFill)draw->AddRectFilled(a,b,ink(espBoxFillColour));
                 if(espLeft[0])esp_style::Box2D(draw,a,b,ink(espPalette.box),scale);
                 if(espLeft[3]) {
-                    const ImVec2 shift(6*scale,-6*scale);
-                    draw->AddRect(a,b,ink(espPalette.box3d));
-                    draw->AddRect(ImVec2(a.x+shift.x,a.y+shift.y),
-                                  ImVec2(b.x+shift.x,b.y+shift.y),ink(espPalette.box3d));
-                    for(const ImVec2 corner:{a,ImVec2(a.x,b.y),ImVec2(b.x,a.y),b})
-                        draw->AddLine(corner,ImVec2(corner.x+shift.x,corner.y+shift.y),ink(espPalette.box3d));
+                    // Two projected rectangle faces connected at each corner.
+                    // Offset is pronounced even head-on, and rotates with yaw.
+                    const float radians=0.f; // Static front-facing image
+                    const float bodyWidth=b.x-a.x;
+                    const float side=std::sin(radians);
+                    const float facing=std::cos(radians);
+                    const float depthX=(.27f*facing+.26f*side)*bodyWidth;
+                    const float depthY=-std::max(9.f*scale,bodyWidth*.14f);
+                    const ImVec2 nearMin(a.x,a.y+4.f*scale);
+                    const ImVec2 nearMax(b.x,b.y);
+                    const ImVec2 farMin(nearMin.x+depthX,nearMin.y+depthY);
+                    const ImVec2 farMax(nearMax.x+depthX,nearMax.y+depthY);
+                    const ImU32 c=ink(espPalette.box3d);
+                    draw->AddRect(farMin,farMax,c,0.f,0,1.4f*scale);
+                    draw->AddRect(nearMin,nearMax,c,0.f,0,1.4f*scale);
+                    for(const ImVec2 v:{nearMin,ImVec2(nearMax.x,nearMin.y),
+                                        ImVec2(nearMin.x,nearMax.y),nearMax})
+                        draw->AddLine(v,ImVec2(v.x+depthX,v.y+depthY),c,1.4f*scale);
                 }
             }
             if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y,ink(espPalette.name),scale);
             if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),scale);
             if(espExtras[1]) {
                 const ImU32 color=ink(espPalette.skeleton);
-                auto line=[&](float x1,float y1,float x2,float y2){
-                    draw->AddLine(ImVec2(cx+x1*(b.x-a.x),a.y+y1*bodyHeight),
-                                  ImVec2(cx+x2*(b.x-a.x),a.y+y2*bodyHeight),color,1.5f*scale);
+                const float bw=b.x-a.x;
+                // Bone-line preview; no circular head marker. Side-on poses
+                // compress shoulder/hip spacing to track projected limbs.
+                const float facing=1.f;
+                const float spread=.10f+.22f*facing;
+                auto point=[&](float x,float y){return ImVec2(cx+x*bw,a.y+y*bodyHeight);};
+                auto bone=[&](float x1,float y1,float x2,float y2){
+                    draw->AddLine(point(x1,y1),point(x2,y2),color,1.5f*scale);
                 };
-                draw->AddCircle(ImVec2(cx,a.y+.10f*bodyHeight),.035f*bodyHeight,color);
-                line(0,.14f,0,.58f);line(-.32f,.30f,.32f,.30f);
-                line(0,.58f,-.27f,.94f);line(0,.58f,.27f,.94f);
+                bone(0,.075f,0,.17f);   // head/neck: line only
+                bone(0,.17f,0,.54f);     // spine
+                bone(-spread,.23f,spread,.23f);
+                bone(-spread,.23f,-spread*1.28f,.40f);
+                bone(-spread*1.28f,.40f,-spread*1.18f,.53f);
+                bone(spread,.23f,spread*1.28f,.40f);
+                bone(spread*1.28f,.40f,spread*1.18f,.53f);
+                bone(-spread*.65f,.54f,spread*.65f,.54f);
+                bone(-spread*.65f,.54f,-spread*.70f,.74f);
+                bone(-spread*.70f,.74f,-spread*.78f,.96f);
+                bone(spread*.65f,.54f,spread*.70f,.74f);
+                bone(spread*.70f,.74f,spread*.78f,.96f);
             }
             if(espExtras[0])draw->AddLine(ImVec2(at.x+available.x*.5f,end.y),
                                           ImVec2(cx,b.y),ink(espPalette.snap),scale);
@@ -419,8 +434,7 @@ namespace {
                     std::min(b.y+6*scale,end.y-20*scale),ink(espPalette.weapon),scale);
             }
         }
-        const char* hint=rotating?"DRAG ROTATE  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET":
-            "FRONT IMAGE ONLY  |  LOAD 36 FRAMES TO ROTATE";
+        const char* hint="2D PREVIEW  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET";
         draw->AddText(font,10*scale,ImVec2(at.x+9*scale,end.y-15*scale),
                       IM_COL32(139,166,202,205),hint);
         draw->PopClipRect();
@@ -952,8 +966,8 @@ namespace {
                 ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,5*scale));
-                beginCard("##playerCard","",94,152,324,468);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,3*scale));
+                beginCard("##playerCard","",94,152,344,468);
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("PLAYERS");check("team","Team check",espExtras[4]);
@@ -968,22 +982,20 @@ namespace {
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
+                section("EXTRA");
+                check("snap","Snap lines",espExtras[0],&espPalette.snap);
+                const char* weapons[]={"Off","Text","Icons"};
+                select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
+                check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
+                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
                 ImGui::EndDisabled();
                 endCard();
-                beginCard("##previewCard","Character preview",434,152,404,250);
+                beginCard("##previewCard","Character preview",454,152,384,468);
                 DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
-                beginCard("##extraCard","Extra",434,418,404,202);
-                ImGui::BeginDisabled(!espEnabled);
-                check("snap","Snap lines",espExtras[0],&espPalette.snap);
-                const char* weapons[]={"Off","Text","Icons"};
-                select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
-                check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
-                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
-                ImGui::EndDisabled();endCard();
                 ImGui::PopStyleVar();
             } else if(activeTab==5) {
                 // World is its own sidebar page, but shares the existing ESP
