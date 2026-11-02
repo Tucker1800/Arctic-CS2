@@ -303,29 +303,17 @@ namespace {
         for(float y=at.y;y<end.y;y+=grid)
             draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
 
-        static float yaw=0.f, zoom=1.12f;
+        // Static 2D preview: mouse wheel zoom; double-click restores default.
+        static float zoom = 0.85f;
         ImGui::SetCursorScreenPos(at);
-        ImGui::InvisibleButton("##visualsCharacterDrag",available);
+        ImGui::InvisibleButton("##visualsCharacterZoom",available);
         const bool hovering=ImGui::IsItemHovered();
-        if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left,1.f)) {
-            yaw=std::fmod(yaw-ImGui::GetIO().MouseDelta.x*.65f,360.f);
-            if(yaw<0.f)yaw+=360.f;
-        }
         if(hovering && ImGui::GetIO().MouseWheel!=0.f)
-            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.65f,1.6f);
-        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {yaw=0.f;zoom=1.12f;}
-        if(hovering)ImGui::SetTooltip("Drag: rotate 360 degrees | Scroll: zoom | Double-click: reset");
-
-        const int frame=int(std::floor((yaw+5.f)/10.f))%36;
-        // Automatically use the existing catalogue image loader for all 36 frames.
-        // The manual frame registration API remains available for custom runtimes.
-        const bool autoFrames=catalogue_images::HasVisualsRotationFrames();
-        const ImTextureID automatic=autoFrames?catalogue_images::GetVisualsRotationFrame(frame):ImTextureID{};
-        const ImTextureID manual=characterRotationEnabled?characterRotationFrames[frame]:ImTextureID{};
-        const bool rotating=automatic || manual;
-        const ImTextureID character=automatic?automatic:(manual?manual:catalogue_images::GetVisualsCharacter());
-        const ImTextureID mask=automatic?catalogue_images::GetVisualsRotationMask(frame):
-            (manual?ImTextureID{}:catalogue_images::GetVisualsCharacterMask());
+            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.75f,1.45f);
+        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))zoom=1.0f;
+        if(hovering)ImGui::SetTooltip("Scroll: zoom | Double-click: reset");
+        const ImTextureID character=catalogue_images::GetVisualsCharacter();
+        const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
         if(!character) {
             draw->AddText(ImVec2(at.x+16*scale,at.y+available.y*.43f),
                 IM_COL32(176,192,218,255),"Character preview asset missing");
@@ -333,10 +321,9 @@ namespace {
             return;
         }
 
-        float texW=467.f,texH=1083.f;
-        if(rotating) {texW=512.f;texH=768.f;} // Use a fixed 512x768 canvas for all frames.
-        else catalogue_images::GetSize("visuals-character",&texW,&texH);
-        const float height=std::max(32.f,std::min((available.y-34*scale)*zoom,440.f*scale*zoom));
+        float texW=455.f,texH=1077.f;
+        catalogue_images::GetSize("visuals-character",&texW,&texH);
+        const float height=std::max(32.f,std::min(available.y-38.f*scale,420.f*scale)*zoom);
         const float width=height*texW/std::max(1.f,texH);
         const float centerX=at.x+available.x*.5f;
         const float top=at.y+(available.y-height)*.5f-3*scale;
@@ -356,38 +343,12 @@ namespace {
         if(mask)quad(mask,IM_COL32(0,0,0,70),2*scale,4*scale);
         quad(character,IM_COL32_WHITE);
 
-        // Measured alpha bounds of the 36 supplied 512x768 turntable PNGs.
-        // Each frame has its own tight silhouette so ESP follows rotation.
-        struct SpriteBounds {float l,t,r,b;};
-        static constexpr SpriteBounds frameBounds[36] = {
-            {79,98,433,671}, {80,98,428,671}, {85,97,420,671},
-            {94,98,408,671}, {107,97,392,671}, {126,98,374,671},
-            {147,98,358,671}, {172,98,342,671}, {173,98,340,671},
-            {175,98,337,671}, {179,98,338,671}, {172,97,338,671},
-            {147,97,356,671}, {126,97,373,671}, {107,98,392,671},
-            {94,98,408,671}, {85,98,420,670}, {80,98,428,671},
-            {79,98,433,671}, {84,98,432,671}, {92,97,427,671},
-            {104,98,418,671}, {120,97,405,671}, {138,98,386,671},
-            {154,98,365,671}, {170,98,340,671}, {172,98,339,671},
-            {175,98,337,671}, {174,98,333,671}, {174,97,340,671},
-            {156,97,365,671}, {139,97,386,671}, {120,98,405,671},
-            {104,98,418,671}, {92,98,427,670}, {84,98,432,671}
-        };
-        const SpriteBounds frameBox=frameBounds[frame];
-        // Sprite coordinates and character bounds share the exact image transform.
-        const float x0=rotating?frameBox.l/512.f:.08f;
-        const float x1=rotating?frameBox.r/512.f:.92f;
-        const float y0=rotating?frameBox.t/768.f:.015f;
-        const float y1=rotating?frameBox.b/768.f:.985f;
-        // Use narrower torso/legs bounds rather than the outermost arm silhouettes.
-        // Keeps the ESP close to the character while preserving vertical coverage.
-        const float silhouetteLeft=topLeft.x+width*x0;
-        const float silhouetteRight=topLeft.x+width*x1;
-        const float silhouetteCenter=(silhouetteLeft+silhouetteRight)*.5f;
-        const float torsoHalfWidth=(silhouetteRight-silhouetteLeft)*.37f;
+        // Tight static silhouette bounds, independent of the arm/weapon edges.
+        const float cx0=centerX;
+        const float torsoHalfWidth=width*.37f;
         const float margin=2.f*scale;
-        const ImVec2 a(silhouetteCenter-torsoHalfWidth-margin,top+height*y0-margin);
-        const ImVec2 b(silhouetteCenter+torsoHalfWidth+margin,top+height*y1+margin);
+        const ImVec2 a(cx0-torsoHalfWidth-margin,top+2.f*scale);
+        const ImVec2 b(cx0+torsoHalfWidth+margin,top+height-2.f*scale);
         const float cx=(a.x+b.x)*.5f,bodyHeight=b.y-a.y;
         auto ink=[](const ImVec4& c){return ImGui::ColorConvertFloat4ToU32(c);};
         ImFont* font=ImGui::GetFont();const float size=12*scale;
@@ -417,7 +378,7 @@ namespace {
                 if(espLeft[3]) {
                     // Two projected rectangle faces connected at each corner.
                     // Offset is pronounced even head-on, and rotates with yaw.
-                    const float radians=yaw*3.14159265f/180.f;
+                    const float radians=0.f; // Static front-facing image
                     const float bodyWidth=b.x-a.x;
                     const float side=std::sin(radians);
                     const float facing=std::cos(radians);
@@ -442,7 +403,7 @@ namespace {
                 const float bw=b.x-a.x;
                 // Bone-line preview; no circular head marker. Side-on poses
                 // compress shoulder/hip spacing to track projected limbs.
-                const float facing=std::abs(std::cos(yaw*3.14159265f/180.f));
+                const float facing=1.f;
                 const float spread=.10f+.22f*facing;
                 auto point=[&](float x,float y){return ImVec2(cx+x*bw,a.y+y*bodyHeight);};
                 auto bone=[&](float x1,float y1,float x2,float y2){
@@ -473,8 +434,7 @@ namespace {
                     std::min(b.y+6*scale,end.y-20*scale),ink(espPalette.weapon),scale);
             }
         }
-        const char* hint=rotating?"DRAG ROTATE  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET":
-            "FRONT IMAGE ONLY  |  LOAD 36 FRAMES TO ROTATE";
+        const char* hint="2D PREVIEW  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET";
         draw->AddText(font,10*scale,ImVec2(at.x+9*scale,end.y-15*scale),
                       IM_COL32(139,166,202,205),hint);
         draw->PopClipRect();

@@ -24,6 +24,7 @@
 #include <cmath>
 #include "src/menu/Menu_State.hpp"
 #include "src/settings/Settings.hpp"
+#include "CsgoWeaponIcons.h"
 
 namespace {
     using namespace arctic_menu;
@@ -304,13 +305,13 @@ namespace {
             draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
 
         // Static 2D preview: mouse wheel zoom; double-click restores default.
-        static float zoom = 0.85f;
+        static float zoom=0.85f;
         ImGui::SetCursorScreenPos(at);
         ImGui::InvisibleButton("##visualsCharacterZoom",available);
         const bool hovering=ImGui::IsItemHovered();
         if(hovering && ImGui::GetIO().MouseWheel!=0.f)
             zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.75f,1.45f);
-        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))zoom=1.0f;
+        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))zoom=0.85f;
         if(hovering)ImGui::SetTooltip("Scroll: zoom | Double-click: reset");
         const ImTextureID character=catalogue_images::GetVisualsCharacter();
         const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
@@ -424,14 +425,58 @@ namespace {
             }
             if(espExtras[0])draw->AddLine(ImVec2(at.x+available.x*.5f,end.y),
                                           ImVec2(cx,b.y),ink(espPalette.snap),scale);
-            const bool weapon=espExtras[2]&&weaponLabelMode!=0;
+            const bool weapon=espExtras[2] && weaponLabelMode!=0;
             const bool distance=espExtras[3],kit=espDetails[2];
             if(weapon||distance||kit) {
-                const std::string label=std::string(weapon?"M4A1":"")+
-                    (weapon&&(distance||kit)?"  |  ":"")+
-                    (distance?"12 m":"")+(distance&&kit?"  |  ":"")+(kit?"KIT":"");
-                esp_style::OutlinedLabel(draw,font,size,label.c_str(),cx,
-                    std::min(b.y+6*scale,end.y-20*scale),ink(espPalette.weapon),scale);
+                // Compact player-name-style tag. Draw sections in a stable order:
+                // Weapon, Distance, Defuse Kit. The icon mode uses the existing
+                // CS weapon icon font; the other two sections remain text.
+                struct TagPart { const char* label; ImFont* face; ImU32 colour; float width; };
+                TagPart parts[3]{};
+                int count=0;
+                auto add=[&](const char* label,ImFont* face,ImU32 colour) {
+                    if(!label || !*label)return;
+                    if(!face)face=font;
+                    const float advance=face->CalcTextSizeA(size,10000.f,0.f,label).x;
+                    parts[count++]={label,face,colour,advance};
+                };
+                if(weapon) {
+                    if(weaponLabelMode==2) {
+                        const char* glyph = csgo_icons::Glyph("ak47");
+                        // If a glyph/font is unavailable, always show usable text.
+                        if(csgo_icons::font && glyph && *glyph)
+                            add(glyph,csgo_icons::font,ink(espPalette.weapon));
+                        else add("AK-47",font,ink(espPalette.weapon));
+                    } else add("AK-47",font,ink(espPalette.weapon));
+                }
+                if(distance)add("12 m",font,ink(espPalette.distance));
+                if(kit)add("KIT",font,ink(espPalette.details[2]));
+
+                const float padX=8.f*scale,padY=4.f*scale,gap=8.f*scale;
+                float textWidth=0.f;
+                for(int i=0;i<count;++i)textWidth+=parts[i].width;
+                textWidth+=gap*(count-1);
+                const float tagWidth=textWidth+padX*2.f;
+                const float tagHeight=size+padY*2.f;
+                // Reserve space above the control hint, even at increased zoom.
+                const float y=std::min(b.y+6.f*scale,end.y-tagHeight-20.f*scale);
+                const ImVec2 boxMin(cx-tagWidth*.5f,y);
+                const ImVec2 boxMax(boxMin.x+tagWidth,y+tagHeight);
+                draw->AddRectFilled(boxMin,boxMax,IM_COL32(5,14,29,226),4.f*scale);
+                draw->AddRect(boxMin,boxMax,IM_COL32(83,119,169,190),4.f*scale,0,1.f*scale);
+                float x=boxMin.x+padX;
+                for(int i=0;i<count;++i) {
+                    draw->AddText(parts[i].face,size,ImVec2(x,y+padY),parts[i].colour,parts[i].label);
+                    x+=parts[i].width;
+                    if(i+1<count) {
+                        // Thin separator keeps the pill compact without relying
+                        // on font-specific Unicode divider glyphs.
+                        const float separatorX=x+gap*.5f;
+                        draw->AddLine(ImVec2(separatorX,y+padY),
+                            ImVec2(separatorX,y+tagHeight-padY),IM_COL32(99,131,177,135),1.f*scale);
+                        x+=gap;
+                    }
+                }
             }
         }
         const char* hint="2D PREVIEW  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET";
