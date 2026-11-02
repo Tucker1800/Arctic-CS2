@@ -1,0 +1,27 @@
+#pragma once
+#include "imgui.h"
+namespace catalogue_images {
+struct Texture {
+    ImTextureID id = ImTextureID();
+    float width = 0, height = 0;
+};
+struct TextureRequest {
+    const char* source; // Local UTF-8 path, or HTTPS URL for a custom loader.
+    bool alphaMask;    // Keep alpha, replace RGB with white for Chams tinting.
+    bool trimTransparent; // Crop catalogue margins; preserve character canvas.
+};
+typedef Texture (*TextureLoader)(const TextureRequest&, void* userData);
+// The host owns returned textures and must keep them alive through rendering.
+void SetTextureLoader(TextureLoader loader, void* userData);
+// Call before the first Render. Also sets CS2_CATALOGUE_DIR for this process.
+void SetAssetRoot(const char* directory);
+ImTextureID Get(const char* httpsUrl);
+bool GetSize(const char* httpsUrl, float* width, float* height);
+ImTextureID GetLocalPreview();
+ImTextureID GetESPPreview();
+ImTextureID GetESPPreviewMask();
+ImTextureID GetVisualsCharacter();
+ImTextureID GetVisualsCharacterMask();
+ImTextureID GetMenuHeader();
+void Shutdown();
+}

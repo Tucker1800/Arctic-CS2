@@ -22,6 +22,10 @@ ImTextureID GetESPPreview();
 ImTextureID GetESPPreviewMask();
 ImTextureID GetVisualsCharacter();
 ImTextureID GetVisualsCharacterMask();
+// True only when all 36 fixed-canvas PNG frames exist on disk.
+bool HasVisualsRotationFrames();
+ImTextureID GetVisualsRotationFrame(int frame);
+ImTextureID GetVisualsRotationMask(int frame);
 ImTextureID GetMenuHeader();
 void Shutdown();
 }
