@@ -95,7 +95,7 @@ inline void SyncLiveSelections() {
         const auto prior=published.find(entry.first);
         if(prior!=published.end() && prior->second==key.str())continue;
         if(selected.skinId.empty() && prior==published.end())continue;
-        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.weaponId=entry.first;request.team=0;
+        skin_runtime::ItemRequest request;request.action=selected.skinId.empty()?skin_runtime::Action::Clear:skin_runtime::Action::Select;request.weaponId=entry.first;request.team=0;
         request.skinId=selected.skinId;request.seed=selected.seed;request.wear=selected.wear;
         request.statTrak=selected.statTrak;request.name=selected.nameTag;
         bool found=selected.skinId.empty();
@@ -411,7 +411,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         ImGui::SetCursorPos(ImVec2(0,((tile+4)/5)*(ch+gap)));ImGui::Dummy(ImVec2(1,1));
     }ImGui::EndChild();
     if(liveChanged && weapon && chosen && skin_runtime::submit) {
-        skin_runtime::ItemRequest request;request.action=skin_runtime::Action::Select;request.team=0;
+        skin_runtime::ItemRequest request;request.action=chosen->skinId.empty()?skin_runtime::Action::Clear:skin_runtime::Action::Select;request.team=0;
         request.weaponId=weapon->id;request.skinId=chosen->skinId;request.seed=chosen->seed;
         request.wear=chosen->wear;request.statTrak=chosen->statTrak;request.name=chosen->nameTag;
         if(!chosen->skinId.empty())for(const auto& finish:db.skins)if(finish.id==chosen->skinId){request.paintKit=std::atoi(finish.paintIndex.c_str());break;}
