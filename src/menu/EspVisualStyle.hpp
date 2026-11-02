@@ -61,37 +61,26 @@ inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 
 }
 // World entity labels use the same navy plate, border, spacing and outline
 // as the player NameTag. Unsupported font glyphs gracefully fall back to text.
-// mode: 0 = Off, 1 = Text, 2 = Icons.  chicken is drawn without a font glyph.
+// mode: 0 = Off, 1 = Text, 2 = Icons.
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
-                     int mode, ImFont* iconFont, char glyph, bool chicken,
+                     int mode, ImFont* iconFont, char glyph,
                      float scale=1.f) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
-    const bool fontIcon = mode==2 && !chicken && glyph && iconFont &&
+    const bool fontIcon = mode==2 && glyph && iconFont &&
         iconFont->IsGlyphInFont(static_cast<ImWchar>(static_cast<unsigned char>(glyph)));
-    const bool chickenIcon = mode==2 && chicken;
-    const float contentWidth = chickenIcon ? 22.f*scale : fontIcon
+    const float contentWidth = fontIcon
         ? iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol).x
         : textFont->CalcTextSizeA(textSize,FLT_MAX,0.f,text).x;
     const float width=contentWidth+14.f*scale;
-    const float height=(fontIcon || chickenIcon)
+    const float height=fontIcon
         ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
     draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),IM_COL32(6,16,37,218),4.f*scale);
     draw->AddRect(at,ImVec2(at.x+width,at.y+height),IM_COL32(66,101,194,185),4.f*scale);
-    if (chickenIcon) {
-        // Simple stylised chicken silhouette: body, neck/head, beak, tail, feet.
-        const float x=centreX, y=at.y+height*.5f, k=scale;
-        draw->AddCircleFilled(ImVec2(x-1*k,y+2*k),6*k,colour,20);
-        draw->AddCircleFilled(ImVec2(x+5*k,y-4*k),3.5f*k,colour,16);
-        draw->AddTriangleFilled(ImVec2(x+7*k,y-4*k),ImVec2(x+11*k,y-2*k),ImVec2(x+7*k,y-1*k),colour);
-        draw->AddTriangleFilled(ImVec2(x-6*k,y+1*k),ImVec2(x-10*k,y-4*k),ImVec2(x-9*k,y+4*k),colour);
-        draw->AddLine(ImVec2(x-3*k,y+7*k),ImVec2(x-3*k,y+10*k),colour,1.5f*k);
-        draw->AddLine(ImVec2(x+2*k,y+7*k),ImVec2(x+2*k,y+10*k),colour,1.5f*k);
-        draw->AddCircleFilled(ImVec2(x+6*k,y-5*k),.8f*k,IM_COL32(6,16,37,255),8);
-    } else if (fontIcon) {
+    if (fontIcon) {
         const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);
         const ImVec2 pos(std::floor(centreX-measured.x*.5f),std::floor(at.y+(height-measured.y)*.5f));
         draw->AddText(iconFont,iconSize,ImVec2(pos.x+scale,pos.y+scale),IM_COL32(0,0,0,255),symbol);

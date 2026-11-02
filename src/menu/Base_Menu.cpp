@@ -57,7 +57,7 @@ namespace {
             {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
             {1,"Players & world","Distance label","range metres"},
-            {1,"World","Dropped weapons","weapons text icons"},{1,"World","Chickens","text icons"},{1,"World","Hostages",""},
+            {1,"World","Dropped weapons","weapons text icons"},{1,"World","Hostages",""},
             {1,"World","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
             {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
@@ -147,21 +147,20 @@ namespace {
     // World ESP presentation modes (Off / Text / Icons). Maintain the existing
     // enabled booleans so older saved profiles continue to work.
     int droppedWeaponLabelMode=0;
-    int chickenLabelMode=0;
     int droppedBombLabelMode=0;
     bool worldModesSynced=false;
-    bool previousDroppedWeapons=false,previousChickens=false,previousDroppedBomb=false;
+    bool previousDroppedWeapons=false,previousDroppedBomb=false;
 
     // When a legacy config changes a world toggle, treat an enabled toggle as
     // Text unless the user has explicitly selected Icons in this session.
     void SyncLegacyWorldLabels() {
         if(!worldModesSynced || previousDroppedWeapons!=espRight[0])
             droppedWeaponLabelMode=espRight[0]?std::max(1,droppedWeaponLabelMode):0;
-        if(!worldModesSynced || previousChickens!=espRight[1])
-            chickenLabelMode=espRight[1]?std::max(1,chickenLabelMode):0;
         if(!worldModesSynced || previousDroppedBomb!=espDetails[3])
             droppedBombLabelMode=espDetails[3]?std::max(1,droppedBombLabelMode):0;
-        previousDroppedWeapons=espRight[0];previousChickens=espRight[1];previousDroppedBomb=espDetails[3];
+        previousDroppedWeapons=espRight[0];previousDroppedBomb=espDetails[3];
+        // Legacy profiles can still contain a chicken ESP toggle. Ignore it.
+        espRight[1]=false;
         worldModesSynced=true;
     }
 
@@ -191,7 +190,7 @@ namespace {
         espPalette = EspPalette();
         espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,1);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
-        droppedWeaponLabelMode=chickenLabelMode=droppedBombLabelMode=0;
+        droppedWeaponLabelMode=droppedBombLabelMode=0;
         worldModesSynced=false;
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
@@ -383,19 +382,17 @@ namespace {
             }
         }
         // Preview and live ESP use the same navy nameplate renderer.
-        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour,int mode,char glyph,bool chicken) {
+        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour,int mode,char glyph) {
             if(mode==0)return;
             const ImVec2 min=point(left,top),max=point(right,bottom);
             esp_style::Box2D(draw,min,max,colour,uiScale);
             esp_style::WorldTag(draw,font,size,label,(min.x+max.x)*.5f,min.y,colour,
-                mode,csgo_icons::font,glyph,chicken,uiScale);
+                mode,csgo_icons::font,glyph,uiScale);
         };
         if(espRight[0] && espRange>=8)world("ak47",205,508,514,590,ink(espPalette.world[0]),
-            std::max(1,droppedWeaponLabelMode),csgo_icons::Glyph("ak47"),false);
-        if(espRight[1] && espRange>=4)world("Chicken",1275,450,1379,557,ink(espPalette.world[1]),
-            std::max(1,chickenLabelMode),'\0',true);
+            std::max(1,droppedWeaponLabelMode),csgo_icons::Glyph("ak47"));
         if(espDetails[3] && espRange>=6)world("Bomb",1505,584,1658,679,ink(espPalette.details[3]),
-            std::max(1,droppedBombLabelMode),csgo_icons::Glyph("c4"),false);
+            std::max(1,droppedBombLabelMode),csgo_icons::Glyph("c4"));
         if(espDetails[0]) {
             const ImVec2 centre(at.x+30*uiScale,at.y+30*uiScale);
             draw->AddCircleFilled(centre,23*uiScale,IM_COL32(6,17,33,210));
@@ -452,7 +449,6 @@ namespace {
     int GetWorldLabelMode(int kind) {
         switch(kind) {
             case 0: return espRight[0] ? std::max(1,droppedWeaponLabelMode) : 0;
-            case 1: return espRight[1] ? std::max(1,chickenLabelMode) : 0;
             case 3: return espDetails[3] ? std::max(1,droppedBombLabelMode) : 0;
             default: return 0;
         }
@@ -472,7 +468,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.snap),
             ImGui::ColorConvertFloat4ToU32(espPalette.distance), espRight[0],
             ImGui::ColorConvertFloat4ToU32(espPalette.world[0]),
-            espExtras[2], espDetails[2], espRight[1], espRight[2], espDetails[3],
+            espExtras[2], espDetails[2], false, espRight[2], espDetails[3],
             ImGui::ColorConvertFloat4ToU32(espPalette.weapon), ImGui::ColorConvertFloat4ToU32(espPalette.details[2]),
             ImGui::ColorConvertFloat4ToU32(espPalette.world[1]), ImGui::ColorConvertFloat4ToU32(espPalette.world[2]),
             ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), espDetails[0],
@@ -508,8 +504,8 @@ namespace {
             if (std::getenv("ARCTIC_CAPTURE")) {
                 if(std::getenv("ARCTIC_ESP_SAMPLE")) {
                     espEnabled=true;espLeft[0]=espLeft[1]=espLeft[2]=true;
-                    espRight[0]=espRight[1]=true;espDetails[3]=true;
-                    droppedWeaponLabelMode=chickenLabelMode=droppedBombLabelMode=2;
+                    espRight[0]=true;espRight[1]=false;espDetails[3]=true;
+                    droppedWeaponLabelMode=droppedBombLabelMode=2;
                     espExtras[2]=espExtras[3]=true;weaponLabelMode=2;
                 }
                 const char* effect = std::getenv("ARCTIC_CHAMS");
@@ -851,8 +847,6 @@ namespace {
                 const char* worldModes[]={"Off","Text","Icons"};
                 select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
                 espRight[0]=droppedWeaponLabelMode!=0;
-                select("chickens","Chickens",worldModes,3,chickenLabelMode,&espPalette.world[1]);
-                espRight[1]=chickenLabelMode!=0;
                 check("hostages","Hostages",espRight[2],&espPalette.world[2]);
                 check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};

@@ -29,7 +29,7 @@
 
 namespace base_ui {
     int GetWeaponLabelMode();
-    int GetWorldLabelMode(int kind); // weapons=0, chickens=1, bomb=3
+    int GetWorldLabelMode(int kind); // weapons=0, bomb=3
     bool GrenadePredictionEnabled();
     ImU32 GrenadePredictionColour();
 }
@@ -407,12 +407,11 @@ namespace {
             uintptr_t node = 0; char name[64]{};
             if (!entity || !designerName(entity, name) || !read(entity + kScene, node) || !node) continue;
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
-            const bool chicken = std::strcmp(name, "chicken") == 0;
             const bool hostage = std::strcmp(name, "hostage_entity") == 0 || std::strcmp(name, "hostage") == 0;
-            if (!isWeapon && !chicken && !hostage) continue;
+            if (!isWeapon && !hostage) continue;
             if (isWeapon) { std::uint32_t owner = 0; if (!read(entity + kOwner, owner) || owner != 0xffffffffu) continue; }
-            const int kind = chicken ? 1 : hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
-            next.push_back({ entity,node,chicken ? "Chicken" : hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
+            const int kind = hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
+            next.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
         }
         weapons = std::move(next);
     }
@@ -475,7 +474,6 @@ namespace {
         Vec3 low{},high{};
         switch(entity.kind) {
         case 0: low={-24,-6,-3};high={24,6,8};break;
-        case 1: low={-8,-8,0};high={8,8,20};break;
         case 3: low={-10,-8,0};high={10,8,8};break;
         default:return false;
         }
@@ -629,7 +627,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
 
         tintWake.notify_one();
 
-        if (settings.droppedWeapons || settings.chickens || settings.hostages || settings.droppedBomb) {
+        if (settings.droppedWeapons || settings.hostages || settings.droppedBomb) {
             if (now >= worldPollAt) { worldPollAt = now + 250;updateWeapons(); }
         }
         else { weapons.clear();worldPollAt = 0; }
@@ -918,7 +916,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             ImVec2 screen;
 
             if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) continue;
-            const ImU32 colour = weapon.kind == 1 ? settings.chickenColour : weapon.kind == 2 ? settings.hostageColour :
+            const ImU32 colour = weapon.kind == 2 ? settings.hostageColour :
                 weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
             ImVec2 boxMin,boxMax;
             float tagTop=screen.y;
@@ -939,7 +937,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 draw->AddText(ImVec2(screen.x-measure.x*.5f,tagTop),colour,label.c_str());
             } else {
                 esp_style::WorldTag(draw,ImGui::GetFont(),12.f,label.c_str(),screen.x,
-                    tagTop,colour,worldMode,csgo_icons::font,glyph,weapon.kind==1);
+                    tagTop,colour,worldMode,csgo_icons::font,glyph);
             }
         }
 
