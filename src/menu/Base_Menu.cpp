@@ -304,7 +304,7 @@ namespace {
             draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
 
         // Static 2D preview: mouse wheel zoom; double-click restores default.
-        static float zoom=1.0f;
+        static float zoom = 0.85f;
         ImGui::SetCursorScreenPos(at);
         ImGui::InvisibleButton("##visualsCharacterZoom",available);
         const bool hovering=ImGui::IsItemHovered();
