@@ -124,3 +124,39 @@ was added or changed.
 Sources: [Source 2 Viewer physics export fidelity](https://s2v.app/ValveResourceFormat/guides/format-support),
 [physics exporter](https://github.com/ValveResourceFormat/ValveResourceFormat/blob/master/ValveResourceFormat/IO/Gltf/GltfModelExporter.Physics.cs),
 [coordinate conversion](https://github.com/ValveResourceFormat/ValveResourceFormat/blob/master/ValveResourceFormat/IO/Gltf/GltfModelExporter.Conversion.cs).
+
+## Deployed smoke and fire indicators
+
+The existing ESP > Grenade prediction switch now also controls deployed areas,
+independently of the held weapon. Smoke is shown only after its live smoke-effect
+flag is set; infernos use live burning-patch arrays. HE and flash do not receive
+invented persistent damage zones. Workshop support remains excluded.
+
+Presentation: cyan smoke and amber fire, soft outline glow, dark rounded cards,
+remaining-time progress on both ring and card, and an 80ms display filter.
+The fire ring encloses active patches; it is an approximate horizontal footprint,
+not a terrain-conforming boundary. Smoke uses a reference radius of 144 units
+and reference lifetime of 20 seconds; its changing volumetric shape is not read.
+Fire lifetime comes from the live field when available. Countdown conversion
+assumes 64 ticks per second. Missing/mismatched clocks show TIME UNKNOWN; a
+reference timer reaching zero shows FADING until live effect data disappears.
+
+Local-player and up to 12 nearby-player damage cards appear for players within
+an active patch estimate, respecting the existing teammate filter for others.
+Nearby means within 2,000 horizontal world units of the local player, sorted
+nearest first. Cards explicitly say IF EXPOSED (EST.). The model assumes 40 HP/s,
+caps at current health, and does not sum overlapping infernos. It does not model
+walls, dynamic obstruction, armour/server/team rules, damage ramp-up, or future
+movement; it is not a promised damage outcome. Smoke has zero ongoing HP damage.
+A vertical proximity check excludes patches more than 48 units from player feet.
+
+Discovery scans at most 128 entity slots per frame with a soft 0.6ms budget;
+up to 64 candidates are revalidated every 100ms. Large entity lists may delay
+initial detection. Required effect fields are resolved by the existing schema
+reader, with no guessed offset fallback. Missing effect fields suppress only
+that effect type. State clears on map/list changes, disconnect, clock rollback,
+invalid camera, and disabled toggle. Deployed areas do not require GSI map identity; collision prediction still does.
+No injection, anti-cheat evasion, or stealth mechanism was added.
+
+Run `tests/build-grenade-effects.cmd` for 18 injected-reader and model checks.
+Visual appearance and live schema availability still need in-match verification.

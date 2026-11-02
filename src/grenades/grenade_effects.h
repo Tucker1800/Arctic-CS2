@@ -25,7 +25,7 @@ struct EffectDamage {
 };
 // Only live schema field offsets are accepted; there are no guessed offsets.
 std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
-    const std::map<std::string,uintptr_t>& fields,const EffectReader& reader);
+    const std::map<std::string,uintptr_t>& fields,const EffectReader& reader,const char** reason=nullptr);
 EffectTimer RemainingEffect(const LiveEffect& effect,int currentTick);
 // 40 HP/s is an explicitly assumed reference model, not a queried server convar.
 constexpr float kReferenceFireDps=40.0f;

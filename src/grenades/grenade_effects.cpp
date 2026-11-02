@@ -13,9 +13,10 @@ template<class T> bool Field(uintptr_t entity,const char* name,T& out,
 }
 }
 std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
-    const std::map<std::string,uintptr_t>& fields,const EffectReader& reader) {
+    const std::map<std::string,uintptr_t>& fields,const EffectReader& reader,const char** reason) {
     LiveEffect out;out.entity=entity;out.kind=kind;
-    auto get=[&](const char* name,auto& v){return Field(entity,name,v,fields,reader);};
+    if(reason)*reason="invalid effect data";
+    auto get=[&](const char* name,auto& v){const bool ok=Field(entity,name,v,fields,reader);if(!ok && reason)*reason=name;return ok;};
     if(kind==EffectKind::Smoke) {
         uint8_t did=0;
         if(!get("C_SmokeGrenadeProjectile::m_bDidSmokeEffect",did) || did!=1 ||
@@ -24,9 +25,11 @@ std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
         out.radius=144;out.duration=20; // approximate smoke footprint/lifetime reference
         return out;
     }
-    int count=0;uint8_t post=0;
-    if(get("C_Inferno::m_bInPostEffectTime",post) && post!=0)return {};
-    if(!get("C_Inferno::m_fireCount",count) || count<1 || count>64)return {};
+    // The visual post-effect flag is not proof that every replicated fire patch
+    // is extinguished. Active patch flags are the authoritative input here.
+    int count=0;
+    if(!get("C_Inferno::m_fireCount",count))return {};
+    if(count<1 || count>64) {if(reason)*reason="invalid/empty fire count";return {};}
     std::array<Vec3,64> points{};std::array<uint8_t,64> burning{};
     if(!get("C_Inferno::m_firePositions",points) || !get("C_Inferno::m_bFireIsBurning",burning))return {};
     for(int i=0;i<count;++i) {
@@ -36,7 +39,7 @@ std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
         if(!out.burning.empty() && (points[i]-out.burning.front()).length_sq()>1024.0f*1024.0f)return {};
         out.burning.push_back(points[i]);out.center=out.center+points[i];
     }
-    if(out.burning.empty())return {};
+    if(out.burning.empty()) {if(reason)*reason="no burning patches";return {};}
     out.center=out.center*(1.0f/float(out.burning.size()));
     float width=0;
     if(get("C_Inferno::m_maxFireHalfWidth",width) && std::isfinite(width) && width>=8 && width<=128)out.patchRadius=width;

@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
-    src/grenades/grenade_prediction.cpp src/grenades/grenade_collision_mesh.cpp src/grenades/grenade_imgui.cpp
+    src/grenades/grenade_effects.cpp src/grenades/grenade_prediction.cpp src/grenades/grenade_collision_mesh.cpp src/grenades/grenade_imgui.cpp
     CsgoFontResource.rc BunnyHop.cpp RuntimeOffsets.cpp DllMain.cpp SkinRuntime.cpp third_party/lootline/game_inventory.cpp Chams.cpp ModuleQuiescence.cpp InternalRuntime.cpp SdlMenuInput.cpp InternalScreenshot.cpp EspOverlay.cpp CArcticMenu.cpp src/menu/Base_Menu.cpp src/settings/Settings.cpp Catalogue_Images.cpp Catalogue_Images_Dx11.cpp AppConfig.cpp WindowTracker.cpp GameState.cpp GsiServer.cpp GameStateHud.cpp
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
     ${IMGUI}/imgui_impl_win32.cpp ${IMGUI}/imgui_impl_dx11.cpp)

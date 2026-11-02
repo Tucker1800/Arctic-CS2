@@ -6,6 +6,8 @@
 #include "imgui.h"
 #include "CsgoWeaponIcons.h"
 #include "src/grenades/grenade_prediction.h"
+#include "src/grenades/grenade_effects.h"
+#include "src/grenades/grenade_trail.h"
 #include "src/grenades/grenade_collision_mesh.h"
 #include <tlhelp32.h>
 #include <algorithm>
@@ -143,6 +145,15 @@ namespace {
     std::vector<Player> players;
 
     std::vector<WorldWeapon> weapons;
+    struct AreaVisual { arctic::grenades::LiveEffect effect; arctic::grenades::Vec3 center{}; float radius=0; std::array<float,72> groundZ{}; bool grounded=false; };
+    std::map<int,uintptr_t> areaCandidates;
+    std::map<uintptr_t,AreaVisual> liveAreas;
+    std::map<uintptr_t,arctic::grenades::GrenadeTrail> grenadeTrails;
+    std::string areaStatus="Live areas: disabled";
+    int areaCursor=65,areaTick=-1;
+    uintptr_t areaList=0;
+    ULONGLONG areaPoll=0,areaFrame=0;
+    void ClearAreas() {areaCandidates.clear();liveAreas.clear();grenadeTrails.clear();areaCursor=65;areaTick=-1;areaList=0;areaPoll=areaFrame=0;}
 
     std::string status = "Waiting for CS2";
 
@@ -201,7 +212,7 @@ namespace {
         const bool fresh=state.received!=std::chrono::steady_clock::time_point{} &&
             std::chrono::steady_clock::now()-state.received<std::chrono::seconds(3);
         const std::string map=fresh && gr::SafeMapName(state.map)?state.map:"";
-        if(map!=collisionMap) {ResetCollision();collisionMap=map;}
+        if(map!=collisionMap) {ResetCollision();ClearAreas();collisionMap=map;}
         // Consume old jobs, but never install geometry from a previous map/session.
         if(collisionLoading.valid() && collisionLoading.wait_for(std::chrono::milliseconds(0))==std::future_status::ready) {
             try {
@@ -279,6 +290,7 @@ namespace {
     void clearTint();
 
     void disconnect() {
+        ClearAreas();
         clearTint();
         ResetCollision();collisionMap.clear();
         if (process) CloseHandle(process);
@@ -468,6 +480,177 @@ namespace {
         float y = (matrix[4] * v.x + matrix[5] * v.y + matrix[6] * v.z + matrix[7]) / w;
         if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 4 || std::abs(y) > 4)return false;
         out = ImVec2((x + 1) * size.x * .5f, (1 - y) * size.y * .5f);return true;
+    }
+    void GrenadeGlow(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 colour) {
+        const ImU32 rgb=colour & ~IM_COL32_A_MASK;
+        const unsigned alpha=(colour>>IM_COL32_A_SHIFT)&255;
+        draw->AddLine(a,b,rgb|((alpha/12)<<IM_COL32_A_SHIFT),12.f);
+        draw->AddLine(a,b,rgb|((alpha/6)<<IM_COL32_A_SHIFT),8.f);
+        draw->AddLine(a,b,rgb|((alpha/3)<<IM_COL32_A_SHIFT),5.f);
+        draw->AddLine(a,b,colour,2.2f);
+    }
+    bool TrailProjectile(const char* name) {
+        return !strcmp(name,"smokegrenade_projectile") || !strcmp(name,"flashbang_projectile") || !strcmp(name,"molotov_projectile");
+    }
+
+    void DrawLiveAreas(ImDrawList* draw,ImVec2 size,ULONGLONG now,Vec3 local,bool haveLocal,bool teamCheck) {
+        namespace gr=arctic::grenades;
+        if(!base_ui::GrenadePredictionEnabled() || !attachedOffsets) {ClearAreas();areaStatus="Live areas: enable Grenade prediction / waiting for offsets";return;}
+        uintptr_t list=0;int highest=0,tick=-1;
+        if(!read(client+kEntityList,list) || !list || !read(list+kHighestEntityIndex,highest) || highest<65 || highest>32767) {ClearAreas();areaStatus="Live areas: entity list unavailable";return;}
+        const auto& globals=attachedOffsets->globals;
+        auto clock=globals.find("dwNetworkGameClient"),ticks=globals.find("dwNetworkGameClient_clientTickCount");
+        uintptr_t network=0;
+        if(clock!=globals.end() && ticks!=globals.end() && read(engine+clock->second,network) && network)
+            read(network+ticks->second,tick);
+        if(list!=areaList || (tick>=0 && areaTick>=0 && tick<areaTick))ClearAreas();
+        areaList=list;areaTick=tick;
+        const auto started=std::chrono::steady_clock::now();
+        for(int n=0;n<128;++n) {
+            if(areaCursor>highest)areaCursor=65;
+            const int index=areaCursor++;const auto entity=resolve(list,index);char name[64]{};
+            if(entity && designerName(entity,name) && (!strcmp(name,"inferno") || TrailProjectile(name))) {
+                if(areaCandidates.size()<64 || areaCandidates.count(index))areaCandidates[index]=entity;
+            } else areaCandidates.erase(index);
+            if(std::chrono::steady_clock::now()-started>std::chrono::microseconds(600))break;
+        }
+        // Sample already discovered projectiles at render cadence (capped at ~66Hz).
+        // No engine console commands, server flags or predicted samples are used.
+        for(const auto& candidate:areaCandidates) {
+            const auto entity=candidate.second;char name[64]{};uintptr_t node=0;Vec3 position{};
+            if(resolve(list,candidate.first)!=entity || !designerName(entity,name) || !TrailProjectile(name) ||
+                !read(entity+kScene,node) || !node || !read(node+kOrigin,position))continue;
+            if(grenadeTrails.size()<24 || grenadeTrails.count(entity))
+                grenadeTrails[entity].Observe({position.x,position.y,position.z},now);
+        }
+        if(now>=areaPoll) {
+            areaPoll=now+100;
+            std::map<uintptr_t,AreaVisual> next;
+            int fireEntities=0;std::string fireRejected;
+            for(auto it=areaCandidates.begin();it!=areaCandidates.end();) {
+                char name[64]{};const auto entity=it->second;
+                if(resolve(list,it->first)!=entity || !designerName(entity,name) || (strcmp(name,"inferno") && !TrailProjectile(name))) {it=areaCandidates.erase(it);continue;}
+                // Flash/molotov projectile layouts must never be decoded as smoke.
+                if(strcmp(name,"inferno") && strcmp(name,"smokegrenade_projectile")) {++it;continue;}
+                const bool isFire=!strcmp(name,"inferno");if(isFire)++fireEntities;
+                const char* reason=nullptr;
+                auto effect=gr::ReadLiveEffect(entity,!strcmp(name,"inferno")?gr::EffectKind::Fire:gr::EffectKind::Smoke,attachedOffsets->fields,
+                    [&](uintptr_t address,void* out,size_t bytes){SIZE_T got=0;return ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),out,bytes,&got) && got==bytes;},&reason);
+                if(isFire && !effect && reason)fireRejected=reason;
+                if(effect) {
+                    AreaVisual visual{*effect,effect->center,effect->radius};auto old=liveAreas.find(entity);
+                    if(old!=liveAreas.end() && old->second.effect.beginTick==effect->beginTick && old->second.effect.kind==effect->kind && (old->second.center-effect->center).length_sq()<256*256) {
+                        visual.center=old->second.center;visual.radius=old->second.radius;
+                    }
+                    // Cache terrain samples with the effect update, never run 72
+                    // extra geometry queries per effect per rendering frame.
+                    visual.groundZ.fill(effect->center.z);
+                    if(collisionMesh && next.size()<16) {
+                        visual.grounded=true;
+                        float anchor=effect->center.z;
+                        const auto floor=collisionMesh->TraceSphere(effect->center+gr::Vec3{0,0,8},effect->center-gr::Vec3{0,0,384},.5f);
+                        const bool haveFloor=floor && floor->hit && floor->normal.z>.5f;
+                        if(haveFloor)anchor=floor->end_pos.z;
+                        for(int n=0;n<72;++n) {
+                            const float angle=n*6.2831853f/72;
+                            const float x=effect->center.x+effect->radius*std::cos(angle),y=effect->center.y+effect->radius*std::sin(angle);
+                            const auto hit=collisionMesh->TraceSphere({x,y,anchor+12},{x,y,anchor-128},0.5f);
+                            if(hit && hit->hit && hit->normal.z>.5f)visual.groundZ[n]=hit->end_pos.z;
+                            // Keep a continuous reference footprint where a wall
+                            // interrupts the terrain query. This plane is approximate.
+                            else {visual.groundZ[n]=anchor;visual.grounded=false;}
+                        }
+                    }
+                    next.emplace(entity,std::move(visual));
+                }
+                ++it;
+            }
+            liveAreas=std::move(next);
+            const auto& f=attachedOffsets->fields;
+            const bool smokeReady=f.count("C_SmokeGrenadeProjectile::m_bDidSmokeEffect") && f.count("C_SmokeGrenadeProjectile::m_vSmokeDetonationPos");
+            const bool fireReady=f.count("C_Inferno::m_fireCount") && f.count("C_Inferno::m_firePositions") && f.count("C_Inferno::m_bFireIsBurning");
+            areaStatus="Live areas v5: smoke "+std::string(smokeReady?"ready":"schema missing")+", fire "+(fireReady?"ready":"schema missing")+
+                " | tracked "+std::to_string(areaCandidates.size())+", active "+std::to_string(liveAreas.size())+", trails "+std::to_string(grenadeTrails.size())+
+                " | fire entities "+std::to_string(fireEntities)+(fireRejected.empty()?"":" | "+fireRejected);
+        }
+        const float blend=areaFrame?1-std::exp(-float(std::min<ULONGLONG>(now-areaFrame,100))/80.f):1;areaFrame=now;
+        auto badge=[&](ImVec2 p,const char* title,const char* detail,ImU32 colour,float fraction) {
+            const ImVec2 a=ImGui::CalcTextSize(title),b=ImGui::CalcTextSize(detail);
+            const float w=std::max(a.x,b.x)+26,h=a.y+b.y+22;
+            p.x=std::clamp(p.x-w*.5f,4.f,std::max(4.f,size.x-w-4));p.y=std::clamp(p.y,4.f,std::max(4.f,size.y-h-4));
+            draw->AddRectFilled(ImVec2(p.x-2,p.y-2),ImVec2(p.x+w+2,p.y+h+2),IM_COL32(0,0,0,65),9);
+            draw->AddRectFilled(p,ImVec2(p.x+w,p.y+h),IM_COL32(10,16,24,225),8);
+            draw->AddRect(p,ImVec2(p.x+w,p.y+h),colour,8.f,ImDrawFlags_None,1.f);
+            draw->AddCircleFilled(ImVec2(p.x+8,p.y+12),2.5f,colour);
+            draw->AddText(ImVec2(p.x+15,p.y+5),IM_COL32(245,249,255,255),title);
+            draw->AddText(ImVec2(p.x+12,p.y+8+a.y),IM_COL32(179,192,207,255),detail);
+            draw->AddRectFilled(ImVec2(p.x+8,p.y+h-5),ImVec2(p.x+w-8,p.y+h-3),IM_COL32(65,76,90,180),2);
+            if(fraction>0)draw->AddRectFilled(ImVec2(p.x+8,p.y+h-5),ImVec2(p.x+8+(w-16)*fraction,p.y+h-3),colour,2);
+        };
+        draw->PushClipRect(ImVec2(0,0),size,true);
+        for(auto it=grenadeTrails.begin();it!=grenadeTrails.end();) {
+            const float opacity=it->second.Opacity(now);
+            if(opacity<=0) {it=grenadeTrails.erase(it);continue;}
+            const ImU32 selected=base_ui::GrenadePredictionColour();
+            const ImU32 colour=(selected & ~IM_COL32_A_MASK) | (unsigned(float((selected>>IM_COL32_A_SHIFT)&255)*opacity)<<IM_COL32_A_SHIFT);
+            ImVec2 previous{};bool valid=false;
+            for(const auto& p:it->second.points) {
+                ImVec2 screen{};const bool projected=project({p.x,p.y,p.z},size,screen);
+                if(projected && valid)GrenadeGlow(draw,previous,screen,colour);
+                valid=projected;previous=screen;
+            }
+            ++it;
+        }
+        for(auto& entry:liveAreas) {
+            auto& v=entry.second;const auto& e=v.effect;v.center=v.center+(e.center-v.center)*blend;v.radius+=(e.radius-v.radius)*blend;
+            const bool fire=e.kind==gr::EffectKind::Fire;const auto timer=gr::RemainingEffect(e,tick);
+            const ImU32 rgb=base_ui::GrenadePredictionColour() & ~IM_COL32_A_MASK;
+            const ImU32 colour=rgb | (230u<<IM_COL32_A_SHIFT);
+            for(int i=0;i<72;++i) {
+                const float a=i*6.2831853f/72,b=(i+1)*6.2831853f/72;ImVec2 p,q;
+                const float z0=v.groundZ[i],z1=v.groundZ[(i+1)%72];
+                if(!std::isfinite(z0) || !std::isfinite(z1))continue;
+                if(project({v.center.x+v.radius*std::cos(a),v.center.y+v.radius*std::sin(a),z0+3},size,p) &&
+                   project({v.center.x+v.radius*std::cos(b),v.center.y+v.radius*std::sin(b),z1+3},size,q)) {
+                    GrenadeGlow(draw,p,q,colour);
+                }
+            }
+            ImVec2 screen;
+            if(project({v.center.x,v.center.y,v.center.z+24},size,screen)) {
+                char title[96];
+                if(timer.known && timer.remaining>0)snprintf(title,sizeof(title),"%s  ~%.1fs",fire?"FIRE":"SMOKE",timer.remaining);
+                else snprintf(title,sizeof(title),"%s  %s",fire?"FIRE":"SMOKE",timer.known?"FADING":"TIME UNKNOWN");
+                badge(screen,title,fire?"If exposed: ~40 HP/s | approx. area":"Smoke: 0 HP | approx. area / fade",colour,timer.known?timer.fraction:1);
+            }
+        }
+        auto damageLabel=[&](Vec3 feet,int hp,ImVec2 anchor,const char* name) {
+            for(const auto& entry:liveAreas) {
+                const auto& e=entry.second.effect;if(e.kind!=gr::EffectKind::Fire)continue;
+                auto damage=gr::EstimateEffectDamage(e,tick,{feet.x,feet.y,feet.z},hp,gr::EffectSight::Clear);
+                if(!damage.inFire)continue;
+                // Conditional exposure model: static/dynamic occlusion and server damage rules are not measured.
+                char title[96],detail[128];snprintf(title,sizeof(title),"%.40s | IF EXPOSED (EST.)",name);
+                if(damage.totalKnown)snprintf(detail,sizeof(detail),"~%.0f HP next 1s / ~%.0f if staying",damage.nextSecond,damage.ifStaying);
+                else snprintf(detail,sizeof(detail),"~%.0f HP next 1s if exposed",damage.nextSecond);
+                badge(anchor,title,detail,IM_COL32(255,141,70,230),1);return true; // do not sum overlapping fires
+            }
+            return false;
+        };
+        if(haveLocal) {uintptr_t pawn=0;int hp=0;if(read(client+kLocalPawn,pawn) && pawn && read(pawn+kHealth,hp))damageLabel(local,hp,ImVec2(size.x*.5f,size.y-130),"YOU");}
+        int shown=0;
+        std::vector<const Player*> nearby;
+        for(const auto& p:players)nearby.push_back(&p);
+        auto distance=[&](const Player* p){const float x=p->pos.x-local.x,y=p->pos.y-local.y;return x*x+y*y;};
+        std::sort(nearby.begin(),nearby.end(),[&](const Player* a,const Player* b){return distance(a)<distance(b);});
+        for(const auto* player:nearby) {
+            const auto& p=*player;
+            if(shown>=12)break;
+            if(teamCheck && p.team==localTeam)continue;
+            const float dx=p.pos.x-local.x,dy=p.pos.y-local.y;
+            if(!haveLocal || dx*dx+dy*dy>2000.f*2000.f)continue;
+            ImVec2 screen;if(project({p.pos.x,p.pos.y,p.pos.z+44},size,screen) && damageLabel(p.pos,p.health,screen,p.name))++shown;
+        }
+        draw->PopClipRect();
     }
 
     bool projectWorldBounds(const WorldWeapon& entity, const Vec3& origin, const ImVec2& size, ImVec2& min, ImVec2& max) {
@@ -823,8 +1006,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                        clip(-dy,a.y) && clip(dy,size.y-a.y)) {
                         const ImVec2 clippedA(a.x+t0*dx,a.y+t0*dy);
                         const ImVec2 clippedB(a.x+t1*dx,a.y+t1*dy);
-                        draw->AddLine(clippedA,clippedB,IM_COL32(0,0,0,170),4.0f);
-                        draw->AddLine(clippedA,clippedB,arcColour,2.0f);
+                        GrenadeGlow(draw,clippedA,clippedB,arcColour);
                         ++drawn;
                     }
                 }
@@ -887,6 +1069,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
+        if(currentViewValid)DrawLiveAreas(draw,size,now,localPosition,haveLocal,settings.teamCheck);
+        else ClearAreas();
         const ImVec2 radarCenter(112.f, 112.f);
 
         const float radarHalf = 90.f;
@@ -1200,7 +1384,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
 
     const char* Diagnostics() { return diagnostics.c_str(); }
 
-    const char* TrajectoryStatus() { return trajectoryStatus.c_str(); }
+    const char* TrajectoryStatus() { static std::string combined;combined=trajectoryStatus+"\n"+areaStatus;return combined.c_str(); }
 
     const char* TintStatus() { static std::string snapshot;std::lock_guard<std::mutex> lock(stateMutex);snapshot = tintStatus;return snapshot.c_str(); }
 

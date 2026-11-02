@@ -74,6 +74,7 @@
     <ClCompile Include="SkinRuntime.cpp" />
     <ClCompile Include="src\grenades\grenade_imgui.cpp" />
     <ClCompile Include="src\grenades\grenade_prediction.cpp" />
+    <ClCompile Include="src\grenades\grenade_effects.cpp" />
     <ClCompile Include="src\grenades\grenade_collision_mesh.cpp" />
     <ClCompile Include="third_party\lootline\game_inventory.cpp" />
     <ClCompile Include="ModuleQuiescence.cpp" />

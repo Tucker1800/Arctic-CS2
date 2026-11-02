@@ -87,13 +87,17 @@ GameState GsiServer::Snapshot(){
 void GsiServer::Run(){
     WSADATA ws{};
     if(WSAStartup(MAKEWORD(2,2),&ws)!=0){std::lock_guard<std::mutex> guard(mutex);state.status="Winsock startup failed";return;}
-    {
+    while(!stopping) {
         Socket listener;listener.value=socket(AF_INET,SOCK_STREAM,IPPROTO_TCP);
         BOOL exclusive=TRUE; setsockopt(listener.value,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,reinterpret_cast<const char*>(&exclusive),sizeof(exclusive));
         sockaddr_in address{};address.sin_family=AF_INET;address.sin_port=htons(3000);address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
         if(listener.value==INVALID_SOCKET || bind(listener.value,reinterpret_cast<sockaddr*>(&address),sizeof(address))==SOCKET_ERROR || listen(listener.value,4)==SOCKET_ERROR) {
-            std::lock_guard<std::mutex> guard(mutex);state.status="GSI listener failed - port 3000 may be in use";
+            {std::lock_guard<std::mutex> guard(mutex);state.status="GSI port 3000 unavailable (error "+std::to_string(WSAGetLastError())+"); retrying";}
+            // Reimports can encounter closing sockets from the previous instance.
+            // Keep exclusive ownership; retry without blocking rendering or shutdown.
+            for(int i=0;i<20 && !stopping;++i)std::this_thread::sleep_for(std::chrono::milliseconds(100));
         } else {
+            {std::lock_guard<std::mutex> guard(mutex);state.status="GSI listening - waiting for authenticated game data";}
             while(!stopping) {
                 fd_set read;FD_ZERO(&read);FD_SET(listener.value,&read);timeval timeout{0,100000};
                 int ready=select(0,&read,nullptr,nullptr,&timeout);if(ready==0) continue;

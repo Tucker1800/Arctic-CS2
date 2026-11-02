@@ -10,5 +10,5 @@ for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Mi
 if not defined ARCTIC_VS exit /b 1
 call "%ARCTIC_VS%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
 if errorlevel 1 exit /b 1
-msbuild Arctic-CS2-External.sln /m /t:Rebuild /p:Configuration=Release /p:Platform=x64
+msbuild Arctic-CS2-Internal.sln /m /t:Rebuild /p:Configuration=Release /p:Platform=x64
 exit /b %errorlevel%

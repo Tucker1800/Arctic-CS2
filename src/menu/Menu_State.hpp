@@ -79,7 +79,7 @@ namespace arctic_menu {
         ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
         ImVec4 weapon = ImVec4(.3f, 1.f, .55f, 1.f);
         ImVec4 world[4] = { ImVec4(.3f,1.f,.55f,1.f),ImVec4(.8f,.3f,1.f,1.f),ImVec4(.95f,.45f,.85f,1.f),ImVec4(1.f,.85f,.25f,1.f) };
-        ImVec4 details[5] = { ImVec4(1.f,.25f,.45f,1.f),ImVec4(.4f,.75f,1.f,1.f),ImVec4(.3f,1.f,.65f,1.f),ImVec4(1.f,.7f,.2f,1.f),ImVec4(.65f,.7f,1.f,1.f) };
+        ImVec4 details[5] = { ImVec4(1.f,.25f,.45f,1.f),ImVec4(1.f,.94f,.35f,1.f),ImVec4(.3f,1.f,.65f,1.f),ImVec4(1.f,.7f,.2f,1.f),ImVec4(.65f,.7f,1.f,1.f) };
     };
 
     inline EspPalette espPalette;
