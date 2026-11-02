@@ -1,22 +1,18 @@
-
-# Mac preview build output
+# Generated files and local settings
 /build/
-*.opendb
-
-# Visual Studio temporary files
-.vs/
+/.vs/
 **/.vs/
-*.vsidx
-
-# Arctic trajectory backups
-.arctic-trajectory-backups/
+/.arctic-trajectory-backups/
+/x64/
+/Arctic-C.AABDBA90/x64/
+/tests/bin/
+/tests/grenade-bin/
+/tests/input-bin/
 *.obj
-*.ilk
 *.pdb
-Arctic-C.AABDBA90/x64/Release/Arctic-C.AABDBA90.tlog/link.read.1.tlog
-Arctic-C.AABDBA90/x64/Release/base_menu.obj
-Arctic-C.AABDBA90/x64/Release/EspOverlay.obj
-Arctic-C.AABDBA90/x64/Release/vc145.pdb
-x64/Release/ArcticCS2Internal.dll
-x64/Release/ArcticCS2Internal.ilk
-x64/Release/ArcticCS2Internal.pdb
+*.ilk
+*.opendb
+*.vsidx
+*.vcxproj.user
+/*.log
+.DS_Store
