@@ -57,13 +57,13 @@ namespace {
             {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
             {1,"Players & world","Distance label","range metres"},
-            {1,"World","Dropped weapons","weapons text icons"},{1,"World","Hostages",""},
-            {1,"World","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
+            {5,"Dropped items","Dropped weapons","weapons text icons"},{5,"Entities","Hostages",""},
+            {5,"Entities","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
             {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
-            {1,"Extra","Radar (2D)","radar"},{1,"Extra","Grenade prediction","trajectory"},
-            {1,"Extra","Defuse kit",""},{1,"Extra","Dropped bomb","c4"},
-            {1,"Extra","Spectator list","spectators"},{1,"Extra","Max distance","range metres slider"},
+            {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
+            {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
+            {1,"Extra","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
             {2,"Finish settings","Float / Wear","float wear slider factory new minimal wear field tested well worn battle scarred"},{2,"Finish settings","Pattern Seed","seed pattern slider"},
             {2,"Finish settings","StatTrak preview","stat trak kills counter"},{2,"Finish settings","Name Tag","name"},
             {2,"Finish settings","Remove skin","vanilla default finish"},
@@ -498,8 +498,8 @@ namespace {
         if (!selectedInitialPage) {
             const char* page = std::getenv("ARCTIC_PAGE");
             if (page) {
-                const char* pages[] = { "aimbot", "esp", "skins", "misc", "settings" };
-                for (int i = 0; i < 5; ++i) if (std::string(page) == pages[i]) activeTab = i;
+                const char* pages[] = { "aimbot", "esp", "skins", "misc", "settings", "world" };
+                for (int i = 0; i < 6; ++i) if (std::string(page) == pages[i]) activeTab = i;
             }
             if (std::getenv("ARCTIC_CAPTURE")) {
                 if(std::getenv("ARCTIC_ESP_SAMPLE")) {
@@ -517,8 +517,10 @@ namespace {
             selectedInitialPage = true;
         }
 
-        if (std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PAGE"))
-            activeTab = std::string(std::getenv("ARCTIC_PAGE")) == "skins" ? 2 : 1;
+        if (std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PAGE")) {
+            const std::string page=std::getenv("ARCTIC_PAGE");
+            activeTab = page=="skins" ? 2 : (page=="world" ? 5 : 1);
+        }
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         if (display.x <= 0 || display.y <= 0) return;
         const float scale = std::max(.1f, std::min({1.f, (display.x-20.f)/860.f, (display.y-20.f)/640.f}));
@@ -620,6 +622,12 @@ namespace {
                     draw->AddBezierCubic(q(-12,0),q(-5,-10),q(5,-10),q(12,0),colour,1.7f*scale);
                     draw->AddBezierCubic(q(-12,0),q(-5,10),q(5,10),q(12,0),colour,1.7f*scale);
                     draw->AddCircle(centre,4*scale,colour,24,1.7f*scale);
+                } else if(index==5) {
+                    // World icon: globe (no extra icon fonts or assets).
+                    draw->AddCircle(centre,10*scale,colour,32,1.7f*scale);
+                    draw->AddEllipse(centre,ImVec2(4.5f*scale,10.f*scale),colour,0,32,1.5f*scale);
+                    line(-9,0,9,0);
+                    draw->AddArc(centre,10.f*scale,3.6f,5.85f,colour,1.2f*scale);
                 } else if(index==2) {
                     draw->AddCircle(centre,10*scale,colour,32,1.7f*scale);
                     for(ImVec2 dot:{ImVec2(-4,-4),ImVec2(2,-5),ImVec2(-5,2)})draw->AddCircleFilled(q(dot.x,dot.y),1.5f*scale,colour);
@@ -633,7 +641,13 @@ namespace {
                     draw->AddCircleFilled(q(-4,7),2.6f*scale,colour);
                 }
             };
-            const float targetTabY=82.f+activeTab*52.f;
+            // Preserve stable IDs for profiles/search while visually nesting
+            // World immediately below Visuals in the left sidebar.
+            constexpr int tabOrder[] = {0,1,5,2,3,4};
+            int sidebarPosition=0;
+            for(int position=0;position<6;++position)
+                if(tabOrder[position]==activeTab) {sidebarPosition=position;break;}
+            const float targetTabY=82.f+sidebarPosition*52.f;
             auto* tabStorage=ImGui::GetStateStorage();
             const ImGuiID tabAnimationId=ImGui::GetID("##tabSlide");
             float tabY=tabStorage->GetFloat(tabAnimationId,targetTabY);
@@ -646,11 +660,13 @@ namespace {
             arctic_ui::GlassRect(draw,p(10,tabY),p(58,tabY+42),8*scale,
                 arctic_theme::Tone(arctic_theme::Accent(),.34f),arctic_theme::Surface());
             draw->AddRect(p(10,tabY),p(58,tabY+42),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.6f)),8*scale,0,scale);
-            for(int i=0;i<5;++i) {
-                ImGui::PushID(i);const float y=82.f+i*52.f;
-                const bool selected=i==activeTab;
-                icon(i,p(34,y+21),selected?ThemeText():ThemeMuted());
-                if(button("##tab",10,y,48,42)) {activeTab=i;settingsSearch[0]=0;capturingAimKey=false;}
+            for(int position=0;position<6;++position) {
+                const int id=tabOrder[position];
+                ImGui::PushID(id);const float y=82.f+position*52.f;
+                const bool selected=id==activeTab;
+                icon(id,p(34,y+21),selected?ThemeText():ThemeMuted());
+                if(button("##tab",10,y,48,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;}
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",tabs[id]);
                 ImGui::PopID();
             }
             const ImGuiID lastTabId=ImGui::GetID("##lastContentTab");
@@ -663,8 +679,9 @@ namespace {
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha,ImGui::GetStyle().Alpha*fade);
             box(82,82,2,21,ImGui::GetColorU32(arctic_theme::Accent()),1);
             text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,ThemeText());
-            const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player and world overlay previews.",
-                "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Interface and session settings."};
+            const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player overlays and chams.",
+                "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Interface and session settings.",
+                "Configure dropped items, world entities and environment overlays."};
             if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,ThemeMuted());
             else if(activeTab==searchRevealTab && ImGui::GetTime()<searchHighlightUntil)
                 text(94,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
