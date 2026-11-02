@@ -29,6 +29,7 @@
 
 namespace base_ui {
     int GetWeaponLabelMode();
+    int GetWorldLabelMode(int kind); // weapons=0, chickens=1, bomb=3
     bool GrenadePredictionEnabled();
     ImU32 GrenadePredictionColour();
 }
@@ -901,9 +902,10 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         }
         for (const WorldWeapon& weapon : weapons) {
             std::uint32_t owner = 0; std::uint8_t dormant = 0; Vec3 pos{};
-
-            if ((weapon.kind == 0 && !settings.droppedWeapons) || (weapon.kind == 1 && !settings.chickens) ||
-                (weapon.kind == 2 && !settings.hostages) || (weapon.kind == 3 && !settings.droppedBomb)) continue;
+            // The menu owns the three presentation modes. Hostages retain their toggle.
+            const int worldMode = weapon.kind==2 ? (settings.hostages ? 1 : 0)
+                : base_ui::GetWorldLabelMode(weapon.kind);
+            if (worldMode==0) continue;
 
             if (((weapon.kind == 0 || weapon.kind == 3) && (!read(weapon.entity + kOwner, owner) || owner != 0xffffffffu)) ||
                 !read(weapon.node + kDormant, dormant) || dormant || !read(weapon.node + kOrigin, pos) ||
@@ -916,15 +918,29 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             ImVec2 screen;
 
             if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) continue;
-            const ImVec2 textSize = ImGui::CalcTextSize(weapon.name.c_str());
             const ImU32 colour = weapon.kind == 1 ? settings.chickenColour : weapon.kind == 2 ? settings.hostageColour :
                 weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
             ImVec2 boxMin,boxMax;
+            float tagTop=screen.y;
             if(projectWorldBounds(weapon,pos,size,boxMin,boxMax)) {
                 esp_style::Box2D(draw,boxMin,boxMax,colour);
-                screen=ImVec2((boxMin.x+boxMax.x)*.5f,boxMax.y+3.f);
+                screen.x=(boxMin.x+boxMax.x)*.5f;
+                tagTop=boxMin.y;
             }
-            draw->AddText(ImVec2(screen.x - textSize.x * .5f, screen.y), colour, weapon.name.c_str());
+            // Resolve world weapon glyphs exactly as the player weapon strip does.
+            // For example, m4a1_silencer maps to the icon font's "m4a1 silencer".
+            std::string label=weapon.name;
+            if(weapon.kind==0)std::replace(label.begin(),label.end(),'_',' ');
+            const char glyph = weapon.kind==3 ? csgo_icons::Glyph("c4") :
+                weapon.kind==0 ? csgo_icons::Glyph(label) : '\0';
+            if(weapon.kind==2) {
+                // Keep the current hostage presentation unchanged.
+                const ImVec2 measure=ImGui::CalcTextSize(label.c_str());
+                draw->AddText(ImVec2(screen.x-measure.x*.5f,tagTop),colour,label.c_str());
+            } else {
+                esp_style::WorldTag(draw,ImGui::GetFont(),12.f,label.c_str(),screen.x,
+                    tagTop,colour,worldMode,csgo_icons::font,glyph,weapon.kind==1);
+            }
         }
 
         for (const Player& p : players) {

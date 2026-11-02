@@ -57,7 +57,7 @@ namespace {
             {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
             {1,"Players & world","Distance label","range metres"},
-            {1,"World","Weapons","dropped weapons"},{1,"World","Chickens",""},{1,"World","Hostages",""},
+            {1,"World","Dropped weapons","weapons text icons"},{1,"World","Chickens","text icons"},{1,"World","Hostages",""},
             {1,"World","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
             {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
@@ -144,6 +144,27 @@ namespace {
         }
     }
 
+    // World ESP presentation modes (Off / Text / Icons). Maintain the existing
+    // enabled booleans so older saved profiles continue to work.
+    int droppedWeaponLabelMode=0;
+    int chickenLabelMode=0;
+    int droppedBombLabelMode=0;
+    bool worldModesSynced=false;
+    bool previousDroppedWeapons=false,previousChickens=false,previousDroppedBomb=false;
+
+    // When a legacy config changes a world toggle, treat an enabled toggle as
+    // Text unless the user has explicitly selected Icons in this session.
+    void SyncLegacyWorldLabels() {
+        if(!worldModesSynced || previousDroppedWeapons!=espRight[0])
+            droppedWeaponLabelMode=espRight[0]?std::max(1,droppedWeaponLabelMode):0;
+        if(!worldModesSynced || previousChickens!=espRight[1])
+            chickenLabelMode=espRight[1]?std::max(1,chickenLabelMode):0;
+        if(!worldModesSynced || previousDroppedBomb!=espDetails[3])
+            droppedBombLabelMode=espDetails[3]?std::max(1,droppedBombLabelMode):0;
+        previousDroppedWeapons=espRight[0];previousChickens=espRight[1];previousDroppedBomb=espDetails[3];
+        worldModesSynced=true;
+    }
+
     ImVec4* editedColour = nullptr;
 
     bool* editedColourEnabled = nullptr;
@@ -170,6 +191,8 @@ namespace {
         espPalette = EspPalette();
         espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,1);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
+        droppedWeaponLabelMode=chickenLabelMode=droppedBombLabelMode=0;
+        worldModesSynced=false;
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
         espEnabled = false;
@@ -359,16 +382,20 @@ namespace {
                 if(kit){if(previous)separator();esp_style::OutlinedLabel(draw,font,size,"KIT",x+kitW*.5f,strip.y+(h-size)*.5f,ink(espPalette.details[2]),uiScale);}
             }
         }
-        // The same precision box style is used for live world entities.
-        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour) {
+        // Preview and live ESP use the same navy nameplate renderer.
+        auto world=[&](const char* label,float left,float top,float right,float bottom,ImU32 colour,int mode,char glyph,bool chicken) {
+            if(mode==0)return;
             const ImVec2 min=point(left,top),max=point(right,bottom);
             esp_style::Box2D(draw,min,max,colour,uiScale);
-            const ImVec2 text=ImGui::CalcTextSize(label);
-            draw->AddText(ImVec2((min.x+max.x-text.x)*.5f,max.y+3*uiScale),colour,label);
+            esp_style::WorldTag(draw,font,size,label,(min.x+max.x)*.5f,min.y,colour,
+                mode,csgo_icons::font,glyph,chicken,uiScale);
         };
-        if(espRight[0] && espRange>=8)world("ak47",205,508,514,590,ink(espPalette.world[0]));
-        if(espRight[1] && espRange>=4)world("Chicken",1275,450,1379,557,ink(espPalette.world[1]));
-        if(espDetails[3] && espRange>=6)world("Bomb",1505,584,1658,679,ink(espPalette.details[3]));
+        if(espRight[0] && espRange>=8)world("ak47",205,508,514,590,ink(espPalette.world[0]),
+            std::max(1,droppedWeaponLabelMode),csgo_icons::Glyph("ak47"),false);
+        if(espRight[1] && espRange>=4)world("Chicken",1275,450,1379,557,ink(espPalette.world[1]),
+            std::max(1,chickenLabelMode),'\0',true);
+        if(espDetails[3] && espRange>=6)world("Bomb",1505,584,1658,679,ink(espPalette.details[3]),
+            std::max(1,droppedBombLabelMode),csgo_icons::Glyph("c4"),false);
         if(espDetails[0]) {
             const ImVec2 centre(at.x+30*uiScale,at.y+30*uiScale);
             draw->AddCircleFilled(centre,23*uiScale,IM_COL32(6,17,33,210));
@@ -422,6 +449,14 @@ namespace {
     }
 
     int GetWeaponLabelMode() { return weaponLabelMode; }
+    int GetWorldLabelMode(int kind) {
+        switch(kind) {
+            case 0: return espRight[0] ? std::max(1,droppedWeaponLabelMode) : 0;
+            case 1: return espRight[1] ? std::max(1,chickenLabelMode) : 0;
+            case 3: return espDetails[3] ? std::max(1,droppedBombLabelMode) : 0;
+            default: return 0;
+        }
+    }
 
     // ESP > Extra > Grenade prediction. No lineup manager.
     bool GrenadePredictionEnabled() { return espEnabled && espDetails[1]; }
@@ -460,6 +495,7 @@ namespace {
     void Render(bool* visible, bool* stopRequested) {
         if (!visible || !*visible || !stopRequested) return;
         InitializeConfigs();
+        SyncLegacyWorldLabels();
         arctic_ui::animationsEnabled=settingsLeft[0];
         arctic_theme::Scope themeScope;
         static bool selectedInitialPage = false;
@@ -473,6 +509,7 @@ namespace {
                 if(std::getenv("ARCTIC_ESP_SAMPLE")) {
                     espEnabled=true;espLeft[0]=espLeft[1]=espLeft[2]=true;
                     espRight[0]=espRight[1]=true;espDetails[3]=true;
+                    droppedWeaponLabelMode=chickenLabelMode=droppedBombLabelMode=2;
                     espExtras[2]=espExtras[3]=true;weaponLabelMode=2;
                 }
                 const char* effect = std::getenv("ARCTIC_CHAMS");
@@ -811,8 +848,13 @@ namespace {
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
                 section("WORLD");
-                const char* world[]={"Weapons","Chickens","Hostages","Other entities"};
-                for(int i=0;i<4;++i){ImGui::PushID(i);check("world",world[i],espRight[i],&espPalette.world[i]);ImGui::PopID();}
+                const char* worldModes[]={"Off","Text","Icons"};
+                select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
+                espRight[0]=droppedWeaponLabelMode!=0;
+                select("chickens","Chickens",worldModes,3,chickenLabelMode,&espPalette.world[1]);
+                espRight[1]=chickenLabelMode!=0;
+                check("hostages","Hostages",espRight[2],&espPalette.world[2]);
+                check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
@@ -826,8 +868,12 @@ namespace {
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
-                const char* details[]={"Radar (2D)","Grenade prediction","Defuse kit","Dropped bomb","Spectator list"};
-                for(int i=0;i<5;++i){ImGui::PushID(i);check("detail",details[i],espDetails[i],&espPalette.details[i]);ImGui::PopID();}
+                check("radar","Radar (2D)",espDetails[0],&espPalette.details[0]);
+                check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
+                check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
+                select("droppedBomb","Dropped bomb",worldModes,3,droppedBombLabelMode,&espPalette.details[3]);
+                espDetails[3]=droppedBombLabelMode!=0;
+                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 if(matches("Max distance")) {
                     ImGui::TextUnformatted("Max distance");char distance[24];std::snprintf(distance,sizeof(distance),"%.0f m",espRange);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
