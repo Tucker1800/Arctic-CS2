@@ -18,6 +18,7 @@ std::string SafeConfigName(std::string name);
 bool WriteConfigFile(const std::filesystem::path& path,const ConfigJson& json);
 bool ReadConfigFile(const std::filesystem::path& path);
 void RefreshConfigs();
+bool LoadConfig(const std::string& name);
 bool DeleteConfig(const std::string& name);
 void InitializeConfigs();
 struct PanelContext {

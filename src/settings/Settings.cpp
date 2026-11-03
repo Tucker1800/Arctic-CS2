@@ -211,6 +211,14 @@ using namespace arctic_menu;
             std::ifstream input(path);return ApplyConfig(ConfigJson::parse(input));
         }catch(const std::exception&){configStatus="Could not read config JSON.";return false;}
     }
+    bool LoadConfig(const std::string& name) {
+        if(name.empty() || SafeConfigName(name)!=name){configStatus="Invalid config name.";return false;}
+        if(!ReadConfigFile(ConfigDirectory()/(name+".json")))return false;
+        selectedConfig=name;
+        std::snprintf(configName,sizeof(configName),"%s",name.c_str());
+        configStatus="Config loaded.";
+        return true;
+    }
     void RefreshConfigs() {
         configNames.clear();std::error_code error;
         const auto directory=ConfigDirectory();
@@ -291,7 +299,7 @@ void Render(const PanelContext& context) {
                     else if(WriteConfigFile(ConfigDirectory()/(name+".json"),CaptureConfig())){selectedConfig=name;RefreshConfigs();configStatus="Config saved.";}
                 }
                 ImGui::SameLine();ImGui::BeginDisabled(selectedConfig.empty());
-                if(ImGui::Button("Load",ImVec2(-1,28*scale)) && ReadConfigFile(ConfigDirectory()/(selectedConfig+".json")))configStatus="Config loaded.";
+                if(ImGui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
                 if(ImGui::Button("Set Default",ImVec2(-1,28*scale))) {

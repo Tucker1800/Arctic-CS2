@@ -18,3 +18,7 @@ opaque black fill selected. Its three-dot picker edits RGB and opacity; fill
 settings are saved with configurations. Older configs load with fill off.
 The 3D renderer fills the projected cuboid silhouette once, rejecting invalid
 or partially behind-camera projections, then draws the existing box edges.
+
+The bottom-left config dropdown lists saved profiles and loads a
+selection immediately. It refreshes the list when opened and uses the same
+validated loader as Settings. Failed loads preserve the current settings.

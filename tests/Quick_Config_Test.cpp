@@ -1,0 +1,37 @@
+#include "src/settings/Settings.hpp"
+#include "src/menu/Menu_State.hpp"
+#include <cassert>
+#include <chrono>
+#include <cstdlib>
+#include <cstdio>
+int main(){
+ namespace fs=std::filesystem;
+ using namespace arctic_settings;
+ using namespace arctic_menu;
+ const auto directory=fs::temp_directory_path()/("arctic-quick-config-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+#ifdef _WIN32
+ _putenv_s("ARCTIC_CONFIG_DIR",directory.string().c_str());
+#else
+ setenv("ARCTIC_CONFIG_DIR",directory.c_str(),1);
+#endif
+ const auto initial=CaptureConfig();
+ aimSettings.fov=23;espEnabled=true;
+ const auto alternate=CaptureConfig();
+ assert(WriteConfigFile(directory/"Alpha.json",initial));
+ assert(WriteConfigFile(directory/"Bravo.json",alternate));
+ assert(WriteConfigFile(directory/"Broken.json",ConfigJson::object()));
+ RefreshConfigs();assert(configNames.size()==3);
+ assert(LoadConfig("Alpha"));assert(CaptureConfig()==initial && selectedConfig=="Alpha");
+ assert(LoadConfig("Bravo"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
+ assert(std::string(configName)=="Bravo");
+ assert(!LoadConfig("Broken"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
+ assert(!LoadConfig("Missing"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
+ assert(!LoadConfig("../outside"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
+ fs::remove_all(directory);
+#ifdef _WIN32
+ _putenv_s("ARCTIC_CONFIG_DIR","");
+#else
+ unsetenv("ARCTIC_CONFIG_DIR");
+#endif
+ std::puts("PASS: quick config switching, selected-name sync and atomic failure handling");
+}

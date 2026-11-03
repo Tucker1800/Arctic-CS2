@@ -886,6 +886,28 @@ namespace {
                 if(button("##tab",10,y,152,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;}
                 ImGui::PopID();
             }
+            const ImVec2 configAt=p(12,609);
+            ImGui::SetCursorScreenPos(configAt);
+            static bool quickConfigFailed=false;
+            if(arctic_ui::DropdownButton("##sidebarConfig",selectedConfig.empty()?"Select config":selectedConfig.c_str(),148*scale,scale)) {
+                RefreshConfigs();
+                ImGui::OpenPopup("##sidebarConfigOptions");
+            }
+            const float configPopupHeight=(24.f*std::clamp(int(configNames.size()),1,8)+16.f)*scale;
+            const ImVec2 configPopupAnchor(configAt.x,configAt.y-configPopupHeight-ImGui::GetFrameHeight()-6*scale);
+            ImGui::SetNextWindowSize(ImVec2(148*scale,configPopupHeight),ImGuiCond_Appearing);
+            if(arctic_ui::BeginDropdownPopup("##sidebarConfigOptions",configPopupAnchor,148*scale,ImGui::GetFrameHeight(),scale)) {
+                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
+                if(configNames.empty())ImGui::TextDisabled("No saved configs");
+                for(const auto& name:configNames) {
+                    const bool selected=selectedConfig==name;
+                    if(ImGui::Selectable(name.c_str(),selected,0,ImVec2(0,24*scale)))quickConfigFailed=!LoadConfig(name);
+                    if(selected)ImGui::SetItemDefaultFocus();
+                }
+                if(quickConfigFailed)ImGui::TextColored(ImVec4(.94f,.52f,.57f,1),"Config could not load");
+                ImGui::PopStyleVar();
+                arctic_ui::EndDropdownPopup();
+            }
             const ImGuiID lastTabId=ImGui::GetID("##lastContentTab");
             const ImGuiID tabTimeId=ImGui::GetID("##tabFadeTime");
             const int lastTab=tabStorage->GetInt(lastTabId,activeTab);
