@@ -31,3 +31,13 @@ bash preview/mac/Build.sh
 The header search covers all tabs, setting names, weapons and finishes. Click a
 result or press Return to open the first match. Escape clears the search.
 Searching never turns features on or executes actions such as Unload.
+
+On Visuals, **Preview** toggles a separate Character Preview window. It starts
+hidden, is locked beside the menu, and closes independently with X. Its
+open state survives tab changes and hiding/showing the menu. The character
+uses fixed framing with room for ESP overlays; scrolling and double-clicking
+do not change its scale.
+
+The menu and preview have fixed sizes, automatically reduced together when needed
+to fit the screen. The preview stays vertically centred beside the menu and
+follows it when the menu is moved. Neither window can be resized.

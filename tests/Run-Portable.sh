@@ -17,6 +17,8 @@ IMGUI_SRC="third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_pa
 MENU_SUPPORT="tests/Menu_Runtime_Stubs.cpp src/grenades/grenade_prediction.cpp"
 c++ -std=c++17 -I. -Ithird_party/imgui tests/Colour_Interaction_Test.cpp src/settings/Settings.cpp $MENU_SUPPORT $IMGUI_SRC -o "$ARCTIC_TEST_DIR/colour"
 "$ARCTIC_TEST_DIR/colour"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Detached_Preview_Test.cpp src/settings/Settings.cpp Catalogue_Images.cpp $MENU_SUPPORT $IMGUI_SRC -o "$ARCTIC_TEST_DIR/detached-preview"
+"$ARCTIC_TEST_DIR/detached-preview"
 c++ -std=c++17 -I. -Ithird_party/imgui tests/Menu_Smoke.cpp src/settings/Settings.cpp CArcticMenu.cpp Catalogue_Images.cpp $MENU_SUPPORT $IMGUI_SRC -o "$ARCTIC_TEST_DIR/menu"
 "$ARCTIC_TEST_DIR/menu"
 

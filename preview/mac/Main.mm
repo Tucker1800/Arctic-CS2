@@ -140,7 +140,7 @@ bool SaveScreenshot(id<MTLTexture> texture) {
         csgo_icons::font = io.Fonts->AddFontFromFileTTF(icons.UTF8String, 20.f, nullptr, ranges);
     catalogue_images::SetAssetRoot(root.UTF8String);
     catalogue_images::SetTextureLoader(LoadImage, nullptr);
-    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 680)
+    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1240, 720)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
             NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
@@ -224,6 +224,17 @@ int main(int argc, const char* argv[]) {
             screenshotPath = [NSString stringWithUTF8String:argv[2]];
         }
         [NSApplication sharedApplication];
+        // Replace older instances of this exact preview, so a stale window
+        // cannot be mistaken for the freshly rebuilt menu. Keep captures isolated.
+        if (!smokeTest) {
+            NSRunningApplication* current = NSRunningApplication.currentApplication;
+            for (NSRunningApplication* running in [NSRunningApplication
+                    runningApplicationsWithBundleIdentifier:NSBundle.mainBundle.bundleIdentifier]) {
+                if (running.processIdentifier != current.processIdentifier &&
+                    [running.executableURL.path isEqualToString:current.executableURL.path])
+                    [running terminate];
+            }
+        }
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         ArcticPreview* app = [ArcticPreview new];
         NSMenu* bar = [NSMenu new];

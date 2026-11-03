@@ -10,6 +10,7 @@
 #include "src/menu/ArcticUiControls.hpp"
 #include "src/menu/Skin_Changer.h"
 #include "imgui.h"
+#include <functional>
 #include "CsgoWeaponIcons.h"
 #include "src/menu/EspVisualStyle.hpp"
 #include <algorithm>
@@ -296,21 +297,27 @@ namespace {
         const ImVec2 end(at.x+available.x,at.y+available.y);
         draw->PushClipRect(at,end,true);
         draw->AddRectFilled(at,end,IM_COL32(7,18,35,255),7*scale);
+        // A wall grid fades into a perspective floor, matching the reference studio.
         const float grid=23.f*scale;
+        const float horizon=at.y+available.y*.69f;
+        const ImU32 gridColour=IM_COL32(67,101,148,22);
         for(float x=at.x;x<end.x;x+=grid)
-            draw->AddLine(ImVec2(x,at.y),ImVec2(x,end.y),IM_COL32(67,101,148,19));
-        for(float y=at.y;y<end.y;y+=grid)
-            draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),IM_COL32(67,101,148,19));
+            draw->AddLine(ImVec2(x,at.y),ImVec2(x,horizon),gridColour);
+        for(float y=at.y;y<horizon;y+=grid)
+            draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),gridColour);
+        const float center=at.x+available.x*.5f;
+        for(int line=-8;line<=8;++line)
+            draw->AddLine(ImVec2(center+line*grid*.35f,horizon),
+                ImVec2(center+line*grid*2.f,end.y),gridColour);
+        for(int line=1;line<=9;++line) {
+            const float t=line/9.f;
+            const float y=horizon+(end.y-horizon)*t*t;
+            draw->AddLine(ImVec2(at.x,y),ImVec2(end.x,y),gridColour);
+        }
 
-        // Static 2D preview: mouse wheel zoom; double-click restores default.
-        static float zoom=0.85f;
+        // Fixed framing leaves room around the character for every ESP overlay.
         ImGui::SetCursorScreenPos(at);
-        ImGui::InvisibleButton("##visualsCharacterZoom",available);
-        const bool hovering=ImGui::IsItemHovered();
-        if(hovering && ImGui::GetIO().MouseWheel!=0.f)
-            zoom=std::clamp(zoom+ImGui::GetIO().MouseWheel*.08f,.75f,1.45f);
-        if(hovering && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))zoom=0.85f;
-        if(hovering)ImGui::SetTooltip("Scroll: zoom | Double-click: reset");
+        ImGui::Dummy(available);
         const ImTextureID character=catalogue_images::GetVisualsCharacter();
         const ImTextureID mask=catalogue_images::GetVisualsCharacterMask();
         if(!character) {
@@ -322,10 +329,12 @@ namespace {
 
         float texW=455.f,texH=1077.f;
         catalogue_images::GetSize("visuals-character",&texW,&texH);
-        const float height=std::max(32.f,std::min(available.y-38.f*scale,420.f*scale)*zoom);
+        const float aspect=texW/std::max(1.f,texH);
+        const float widthLimit=std::max(1.f,available.x-100.f*scale)/std::max(.01f,aspect);
+        const float height=std::max(1.f,std::min({available.y-64.f*scale,460.f*scale,widthLimit})*.85f);
         const float width=height*texW/std::max(1.f,texH);
         const float centerX=at.x+available.x*.5f;
-        const float top=at.y+(available.y-height)*.5f-3*scale;
+        const float top=at.y+(available.y-height)*.5f;
         const ImVec2 topLeft(centerX-width*.5f,top);
         const ImVec2 topRight(centerX+width*.5f,top);
         const ImVec2 bottomRight(centerX+width*.5f,top+height);
@@ -403,6 +412,8 @@ namespace {
                 draw->AddRectFilled(ImVec2(a.x,top),ImVec2(b.x,bottom),IM_COL32(0,0,0,200));
                 draw->AddRectFilled(ImVec2(a.x,top),ImVec2(a.x+(b.x-a.x)*.75f,bottom),ink(espArmorColour));
             }
+            if(espPlayerStatus)
+                draw->AddText(font,10.f*scale,ImVec2(b.x+4.f*scale,a.y),ink(espPlayerStatusColour),"SCOPED");
             if(espExtras[1]) {
                 const ImU32 color=ink(espPalette.skeleton);
                 const float bw=b.x-a.x;
@@ -464,7 +475,7 @@ namespace {
                 textWidth+=gap*(count-1);
                 const float tagWidth=textWidth+padX*2.f;
                 const float tagHeight=size+padY*2.f;
-                // Reserve space above the control hint, even at increased zoom.
+                // Keep the combined labels clear of the preview edge and armour bar.
                 const float y=std::min(b.y+(espArmorBar && espLeft[0] ? 13.f : 6.f)*scale,end.y-tagHeight-20.f*scale);
                 const ImVec2 boxMin(cx-tagWidth*.5f,y);
                 const ImVec2 boxMax(boxMin.x+tagWidth,y+tagHeight);
@@ -485,9 +496,6 @@ namespace {
                 }
             }
         }
-        const char* hint="2D PREVIEW  |  SCROLL ZOOM  |  DOUBLE-CLICK RESET";
-        draw->AddText(font,10*scale,ImVec2(at.x+9*scale,end.y-15*scale),
-                      IM_COL32(139,166,202,205),hint);
         draw->PopClipRect();
     }
 
@@ -695,18 +703,22 @@ namespace {
         }
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         if (display.x <= 0 || display.y <= 0) return;
-        const float scale = std::max(.1f, std::min({1.f, (display.x-20.f)/860.f, (display.y-20.f)/640.f}));
+        const float scale=std::max(.1f,std::min({1.f,(display.x-20.f)/1210.f,(display.y-20.f)/640.f}));
         const ImVec2 menuSize(860.f*scale,640.f*scale);
+        // Explicit opt-in for automated layout captures; normal startup stays hidden.
+        static bool characterPreviewOpen = std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PREVIEW");
+        ImVec2 menuPosition;
         ImGui::SetNextWindowSize(menuSize,ImGuiCond_Always);
-        ImGui::SetNextWindowPos(ImVec2(display.x*.5f,display.y*.5f),ImGuiCond_FirstUseEver,ImVec2(.5f,.5f));
+        ImGui::SetNextWindowPos(ImVec2((display.x-1210.f*scale)*.5f,(display.y-menuSize.y)*.5f),ImGuiCond_FirstUseEver);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(0,0));
         const ImGuiWindowFlags flags=ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoSavedSettings|
             ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollWithMouse;
         if (ImGui::Begin("##ArcticPreview",nullptr,flags)) {
             const ImVec2 position=ImGui::GetWindowPos();
-            ImGui::SetWindowPos(ImVec2(std::clamp(position.x,0.f,std::max(0.f,display.x-menuSize.x)),
+            ImGui::SetWindowPos(ImVec2(std::clamp(position.x,0.f,std::max(0.f,display.x-1210.f*scale)),
                 std::clamp(position.y,0.f,std::max(0.f,display.y-menuSize.y))));
             const ImVec2 origin=ImGui::GetWindowPos();
+            menuPosition=origin;
             ImDrawList* draw=ImGui::GetWindowDrawList();
             auto p=[&](float x,float y) {return ImVec2(origin.x+x*scale,origin.y+y*scale);};
             auto box=[&](float x,float y,float w,float h,ImU32 colour,float radius=0.f) {
@@ -719,29 +731,44 @@ namespace {
                 ImGui::SetCursorScreenPos(p(x,y));return ImGui::InvisibleButton(id,ImVec2(w*scale,h*scale));
             };
             box(0,0,860,640,ImGui::GetColorU32(arctic_theme::Surface()),12);
-            // Subtle hexagonal tiles add depth beneath the content cards.
-            draw->PushClipRect(p(69,61),p(848,628),true);
-            const ImU32 tileColour=IM_COL32(117,151,194,7);
-            const float tileRadius=22.f,tileHalfHeight=19.05256f;
-            for(int column=0;column<26;++column) {
-                const float cx=68.f+column*tileRadius*1.5f;
-                for(float cy=60.f+(column%2)*tileHalfHeight;cy<660;cy+=tileHalfHeight*2.f) {
-                    // Three shared edges per tile avoid doubling the line opacity.
-                    const ImVec2 corners[]={p(cx,cy-tileHalfHeight),p(cx+tileRadius*.5f,cy-tileHalfHeight),
-                        p(cx+tileRadius,cy),p(cx+tileRadius*.5f,cy+tileHalfHeight)};
-                    draw->AddLine(p(cx-tileRadius*.5f,cy-tileHalfHeight),corners[1],tileColour,scale);
-                    draw->AddLine(corners[1],corners[2],tileColour,scale);
-                    draw->AddLine(corners[2],corners[3],tileColour,scale);
-                }
-            }
-            draw->PopClipRect();
             box(1,1,858,58,ImGui::GetColorU32(arctic_theme::Surface(1.35f)),11);
             if(const auto header=catalogue_images::GetMenuHeader())
                 draw->AddImageRounded(header,p(1,1),p(859,59),ImVec2(0,0),ImVec2(1,1),IM_COL32_WHITE,11*scale,ImDrawFlags_RoundCornersTop);
-            box(1,60,67,579,ImGui::GetColorU32(arctic_theme::Surface(1.2f)),11);
+            box(1,60,171,579,ImGui::GetColorU32(arctic_theme::Surface(1.2f)),11);
             draw->AddRect(p(0,0),p(860,640),IM_COL32(52,75,106,210),12*scale);
             draw->AddLine(p(0,60),p(860,60),IM_COL32(31,48,72,255));
-            draw->AddLine(p(68,60),p(68,640),IM_COL32(31,48,72,255));
+            draw->AddLine(p(172,60),p(172,640),IM_COL32(31,48,72,255));
+            draw->AddLine(p(172,604),p(860,604),IM_COL32(52,75,106,210),scale);
+            bool pageEnabled=false;
+            const char* feature="ESP";
+            switch(activeTab) {
+                case 0: feature="Aimbot";pageEnabled=aimSettings.enabled;break;
+                case 1: pageEnabled=espEnabled;break;
+                case 2:
+                    feature="Skin Changer";
+                    for(const auto& entry:skin_changer::Get().perWeapon)
+                        pageEnabled|=!entry.second.skinId.empty();
+                    pageEnabled|=skin_changer::Get().selectedMusicKit>0;
+                    break;
+                case 3:
+                    feature="Misc";
+                    for(bool value:miscMovement)pageEnabled|=miscUntrustedMode && value;
+                    pageEnabled|=miscUntrustedMode && miscFeatures[0];
+                    for(int i=2;i<8;++i)pageEnabled|=miscFeatures[i];
+                    for(bool value:miscLogEvents)pageEnabled|=value;
+                    pageEnabled|=miscShowFps;
+                    break;
+                case 5: feature="World";pageEnabled=espEnabled || nightModeEnabled;break;
+                default: break;
+            }
+            const std::string pageStatus=activeTab==4?"Config Active":
+                std::string(feature)+(pageEnabled?" Enabled":" Disabled");
+            const ImU32 statusColour=(pageEnabled || activeTab==4)
+                ? IM_COL32(73,230,115,255) : IM_COL32(242,246,255,255);
+            const float statusWidth=ImGui::GetFont()->CalcTextSizeA(11*scale,10000.f,0,pageStatus.c_str()).x;
+            const ImVec2 statusAt(origin.x+838*scale-statusWidth,origin.y+617*scale);
+            draw->AddCircleFilled(ImVec2(statusAt.x-10*scale,statusAt.y+6*scale),2.7f*scale,statusColour);
+            draw->AddText(ImGui::GetFont(),11*scale,statusAt,statusColour,pageStatus.c_str());
             ImFont* titleFont=gTitleFont?gTitleFont:ImGui::GetFont();
             draw->AddText(titleFont,20*scale,p(24,18),ThemeText(),"ARCTIC");
             const float brandWidth=titleFont->CalcTextSizeA(20*scale,10000,0,"ARCTIC").x/scale;
@@ -829,18 +856,18 @@ namespace {
             tabStorage->SetFloat(tabAnimationId,tabY);
             for(int ring=5;ring>0;--ring) {
                 const float pad=float(ring)*.6f;
-                draw->AddRect(p(10-pad,tabY-pad),p(58+pad,tabY+42+pad),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,.045f)),(8+pad)*scale,0,2*scale);
+                draw->AddRect(p(10-pad,tabY-pad),p(162+pad,tabY+42+pad),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,.045f)),(8+pad)*scale,0,2*scale);
             }
-            arctic_ui::GlassRect(draw,p(10,tabY),p(58,tabY+42),8*scale,
+            arctic_ui::GlassRect(draw,p(10,tabY),p(162,tabY+42),8*scale,
                 arctic_theme::Tone(arctic_theme::Accent(),.34f),arctic_theme::Surface());
-            draw->AddRect(p(10,tabY),p(58,tabY+42),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.6f)),8*scale,0,scale);
+            draw->AddRect(p(10,tabY),p(162,tabY+42),ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.6f)),8*scale,0,scale);
             for(int position=0;position<6;++position) {
                 const int id=tabOrder[position];
                 ImGui::PushID(id);const float y=82.f+position*52.f;
                 const bool selected=id==activeTab;
-                icon(id,p(34,y+21),selected?ThemeText():ThemeMuted());
-                if(button("##tab",10,y,48,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;}
-                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",tabs[id]);
+                icon(id,p(30,y+21),selected?ThemeText():ThemeMuted());
+                text(54,y+14,id==4?"Config":tabs[id],14,selected?ThemeText():ThemeMuted());
+                if(button("##tab",10,y,152,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;}
                 ImGui::PopID();
             }
             const ImGuiID lastTabId=ImGui::GetID("##lastContentTab");
@@ -851,15 +878,15 @@ namespace {
             const float elapsed=float(ImGui::GetTime())-tabStorage->GetFloat(tabTimeId,-1.f);
             const float fade=settingsLeft[0]?.35f+.65f*std::clamp(elapsed/.18f,0.f,1.f):1.f;
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha,ImGui::GetStyle().Alpha*fade);
-            box(82,82,2,21,ImGui::GetColorU32(arctic_theme::Accent()),1);
-            text(94,80,settingsSearch[0]?"Search results":tabs[activeTab],24,ThemeText());
+            box(182,82,2,21,ImGui::GetColorU32(arctic_theme::Accent()),1);
+            text(194,80,settingsSearch[0]?"Search results":tabs[activeTab],24,ThemeText());
             const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player overlays and chams.",
                 "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Interface and session settings.",
                 "Configure dropped items, world entities and environment overlays."};
-            if(settingsSearch[0])text(94,114,"Find settings, weapons and finishes across every tab.",12,ThemeMuted());
+            if(settingsSearch[0])text(194,114,"Find settings, weapons and finishes across every tab.",12,ThemeMuted());
             else if(activeTab==searchRevealTab && ImGui::GetTime()<searchHighlightUntil)
-                text(94,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
-            else text(94,114,descriptions[activeTab],12,ThemeMuted());
+                text(194,114,searchRevealLabel.c_str(),12,IM_COL32(122,174,239,255));
+            else text(194,114,descriptions[activeTab],12,ThemeMuted());
             bool openColourPicker=false;
             static bool pickerPreviewShown=false;
             if(std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
@@ -867,6 +894,10 @@ namespace {
                 openColourPicker=true;pickerPreviewShown=true;
             }
             auto beginCard=[&](const char* id,const char* title,float x,float y,float w,float h,float padding=14.f) {
+                // Reserve the labelled sidebar while keeping the same two-column grid.
+                x=194.f+(x-94.f)*(644.f/744.f);
+                w*=644.f/744.f;
+                h=std::min(h,590.f-y); // Reserve the shared status footer.
                 ImGui::SetCursorScreenPos(p(x,y));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(padding*scale,padding*scale));
                 ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,9*scale);
@@ -1010,19 +1041,37 @@ namespace {
                 check("aimAutoStop","Auto Stop",aimSettings.autoStop);
                 ImGui::EndDisabled();endCard();
             } else if(activeTab==2) {
-                ImGui::SetCursorScreenPos(p(94,152));
-                ImGui::BeginChild("##skinsBody",ImVec2(744*scale,468*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
-                const float skinScale=scale*744.f/827.f;
+                ImGui::SetCursorScreenPos(p(194,152));
+                ImGui::BeginChild("##skinsBody",ImVec2(644*scale,438*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
+                const float skinScale=scale*644.f/827.f;
                 const ImVec2 at=ImGui::GetCursorScreenPos();
                 skin_changer::Render(ImGui::GetWindowDrawList(),ImVec2(at.x-253*skinScale,at.y-174*skinScale),skinScale,activeProfile,&profileSaved,1.f);
                 ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,3*scale));
-                beginCard("##playerCard","",94,152,344,232,8.f);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,8*scale));
+                ImGui::SetCursorScreenPos(p(718,78));
+                const ImVec2 previewButton=p(718,78);
+                if(ImGui::Button("   Preview",ImVec2(120*scale,36*scale)))
+                    characterPreviewOpen=!characterPreviewOpen;
+                draw->AddCircle(ImVec2(previewButton.x+14*scale,previewButton.y+14*scale),3*scale,ThemeText(),12,scale);
+                draw->AddBezierCubic(ImVec2(previewButton.x+8*scale,previewButton.y+25*scale),
+                    ImVec2(previewButton.x+8*scale,previewButton.y+17*scale),
+                    ImVec2(previewButton.x+20*scale,previewButton.y+17*scale),
+                    ImVec2(previewButton.x+20*scale,previewButton.y+25*scale),ThemeText(),scale);
+                struct VisualPanel {
+                    const char* id;
+                    const char* title;
+                    int column;
+                    std::function<void()> render;
+                };
+                // Adding a panel to either column automatically redistributes
+                // that column's available height and preserves the shared edges.
+                const VisualPanel panels[] = {
+                    {"##playerCard","Players",0, [&] {
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
-                section("PLAYERS");check("team","Team check",espExtras[4]);
+                ImGui::Spacing();check("team","Team check",espExtras[4]);
                 int boxMode=espLeft[3]?2:(espLeft[0]?1:0);
                 const char* boxes[]={"Off","2D","3D"};
                 select("box","Box",boxes,3,boxMode,espLeft[3]?&espPalette.box3d:&espPalette.box);
@@ -1037,8 +1086,8 @@ namespace {
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 ImGui::EndDisabled();
-                endCard();
-                beginCard("##espExtra","Extra",94,390,344,122,8.f);
+                    }},
+                    {"##espExtra","Extra",1, [&] {
                 ImGui::BeginDisabled(!espEnabled);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
@@ -1047,17 +1096,27 @@ namespace {
 
 
                 ImGui::EndDisabled();
-                endCard();
-                beginCard("##espChams","Chams",94,518,344,102,8.f);
+                    }},
+                    {"##espChams","Chams",1, [&] {
                 ImGui::BeginDisabled(!espEnabled);
                 const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
                 ImGui::EndDisabled();
-                endCard();
-                beginCard("##previewCard","Character preview",454,152,384,468);
-                DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
+                    }},
+                };
+                int counts[2]{}, positions[2]{};
+                for(const auto& panel:panels)++counts[panel.column];
+                constexpr float top=152.f, bottom=590.f, gap=14.f;
+                for(const auto& panel:panels) {
+                    const int column=panel.column;
+                    const float height=(bottom-top-gap*(counts[column]-1))/counts[column];
+                    const float y=top+positions[column]++*(height+gap);
+                    beginCard(panel.id,panel.title,column==0?94.f:474.f,y,364.f,height,14.f);
+                    panel.render();
+                    endCard();
+                }
                 ImGui::PopStyleVar();
             } else if(activeTab==5) {
                 // World is its own sidebar page, but shares the existing ESP
@@ -1214,5 +1273,47 @@ namespace {
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }
         ImGui::End();ImGui::PopStyleVar();
+        if(characterPreviewOpen && *visible) {
+            const ImVec2 initialSize(330.f*scale,550.f*scale);
+            ImGui::SetNextWindowSize(initialSize,ImGuiCond_Always);
+            ImGui::SetNextWindowPos(ImVec2(menuPosition.x+menuSize.x+20.f*scale,
+                menuPosition.y+(menuSize.y-initialSize.y)*.5f),ImGuiCond_Always);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,1.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,8.f*scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(8*scale,8*scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(10*scale,10*scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowTitleAlign,ImVec2(0.f,.5f));
+            ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(52.f/255,75.f/255,106.f/255,210.f/255));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg,arctic_theme::Surface());
+            ImGui::PushStyleColor(ImGuiCol_TitleBg,ImVec4(4.f/255,14.f/255,25.f/255,1));
+            ImGui::PushStyleColor(ImGuiCol_TitleBgActive,ImVec4(4.f/255,14.f/255,25.f/255,1));
+            ImGui::PushFont(ImGui::GetIO().FontDefault,15.f*scale);
+            if(ImGui::Begin("    Character Preview###Character Preview",&characterPreviewOpen,
+                ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove)) {
+                const ImVec2 pos=ImGui::GetWindowPos(),size=ImGui::GetWindowSize();
+                const ImVec2 bounded(std::clamp(pos.x,0.f,std::max(0.f,display.x-size.x)),
+                    std::clamp(pos.y,0.f,std::max(0.f,display.y-size.y)));
+                if(pos.x!=bounded.x || pos.y!=bounded.y)ImGui::SetWindowPos(bounded);
+                ImDrawList* previewDraw=ImGui::GetWindowDrawList();
+                const ImVec2 header=ImGui::GetWindowPos();
+                const ImU32 blue=ImGui::GetColorU32(arctic_theme::Accent());
+                previewDraw->PushClipRect(header,ImVec2(header.x+size.x,header.y+size.y),false);
+                previewDraw->AddCircleFilled(ImVec2(header.x+16*scale,header.y+13*scale),3*scale,blue);
+                previewDraw->AddRectFilled(ImVec2(header.x+11*scale,header.y+18*scale),
+                    ImVec2(header.x+21*scale,header.y+24*scale),blue,3*scale);
+                previewDraw->AddLine(ImVec2(header.x,header.y+ImGui::GetFrameHeight()),
+                    ImVec2(header.x+ImGui::GetWindowWidth(),header.y+ImGui::GetFrameHeight()),
+                    IM_COL32(52,75,106,210));
+                previewDraw->PopClipRect();
+                const ImVec2 available=ImGui::GetContentRegionAvail();
+                if(available.x>0 && available.y>0) {
+                    ImGui::PushFont(ImGui::GetIO().FontDefault,13.f*scale);
+                    DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),available);
+                    ImGui::PopFont();
+                }
+            }
+            ImGui::End();
+            ImGui::PopFont();ImGui::PopStyleColor(4);ImGui::PopStyleVar(5);
+        }
     }
 }
