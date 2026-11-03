@@ -31,7 +31,7 @@ namespace arctic_menu {
     inline ImVec4 chamsVisibleGlow=ImVec4(.25f,.85f,1.f,1.f),chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
     inline ImVec4 chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
     inline ImVec4 chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
-    // Menu configuration only; no aiming or input automation is performed here.
+    // Persistent controls consumed by the guarded basic aiming runtime.
     struct AimSettings {
         bool enabled = false;
         ImGuiKey key = ImGuiKey_MouseRight;

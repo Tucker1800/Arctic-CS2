@@ -190,6 +190,9 @@ void Refresh(const std::filesystem::path& config) {
         wanted.insert("C_CSPlayerPawn::m_ArmorValue");
         wanted.insert("C_CSWeaponBase::m_bInReload");
         wanted.insert("CPlayer_WeaponServices::m_hMyWeapons");
+        // Optional aiming fields do not affect ESP/Misc readiness.
+        wanted.insert("C_BaseEntity::m_lifeState");
+        wanted.insert("C_CSPlayerPawn::m_bGunGameImmunity");
         wanted.insert(miscFields.begin(), miscFields.end());
         wanted.insert(bhopFields.begin(), bhopFields.end());
         wanted.insert(effectFields.begin(), effectFields.end());
@@ -206,7 +209,9 @@ void Refresh(const std::filesystem::path& config) {
             " globals, " + std::to_string(next.fields.size()) + " fields | Misc " + (next.miscReady ? "ready" : "unresolved") +
             ", ESP " + (next.espReady ? "ready (build guard applies)" : "unresolved") +
             ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted");
-        const bool complete = next.miscReady && next.espReady && (next.bhopReady || next.build != 14194);
+        const bool aimFieldsReady=Has(next.fields,{"C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity"});
+        const bool complete = next.miscReady && next.espReady && (next.bhopReady || next.build != 14194) &&
+            (aimFieldsReady || next.build != 14194);
         std::atomic_store(&published, std::make_shared<const Snapshot>(std::move(next)));
         cachedKey = complete ? key : std::string{}; // Retry partially initialized schemas.
         SetStatus(message);

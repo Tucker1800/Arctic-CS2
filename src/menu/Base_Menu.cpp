@@ -662,6 +662,13 @@ namespace {
         return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0]};
     }
 
+    LiveAimSettings GetLiveAimSettings() {
+        const auto& a=aimSettings;
+        return {a.enabled,a.key,a.mode,a.bone,a.smoothness,a.fov,a.reactionDelay,
+            a.players,a.enemiesOnly,a.team,a.visibilityCheck,a.smokeCheck,a.flashCheck,
+            a.recoilControl,a.silentAim,a.autoStop};
+    }
+
     LiveChamsSettings GetLiveChamsSettings() {
         return { espEnabled ? chamsMode : 0,chamsInView,chamsBehindWalls,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),ImGui::ColorConvertFloat4ToU32(chamsOccluded),
@@ -1042,12 +1049,17 @@ namespace {
                 check("aimPlayers","Target Players",aimSettings.players);
                 check("aimEnemiesOnly","Target Enemies Only",aimSettings.enemiesOnly);
                 check("aimTeam","Target Team",aimSettings.team);
-                check("aimVisibility","Visibility Check",aimSettings.visibilityCheck);
-                check("aimSmoke","Smoke Check",aimSettings.smokeCheck);
-                check("aimFlash","Flash Check",aimSettings.flashCheck);
-                check("aimRecoil","Recoil Control",aimSettings.recoilControl);
-                check("aimSilent","Silent Aim",aimSettings.silentAim);
-                check("aimAutoStop","Auto Stop",aimSettings.autoStop);
+                auto advanced=[&](const char* id,const char* label,bool& value) {
+                    // Old profiles may enable these: allow clearing, never enabling them.
+                    ImGui::BeginDisabled(!value);check(id,label,value);ImGui::EndDisabled();
+                };
+                advanced("aimVisibility","Visibility Check",aimSettings.visibilityCheck);
+                advanced("aimSmoke","Smoke Check",aimSettings.smokeCheck);
+                advanced("aimFlash","Flash Check",aimSettings.flashCheck);
+                advanced("aimRecoil","Recoil Control",aimSettings.recoilControl);
+                advanced("aimSilent","Silent Aim",aimSettings.silentAim);
+                advanced("aimAutoStop","Auto Stop",aimSettings.autoStop);
+                ImGui::TextDisabled("Advanced options are not implemented yet.");
                 ImGui::EndDisabled();endCard();
             } else if(activeTab==2) {
                 ImGui::SetCursorScreenPos(p(194,152));

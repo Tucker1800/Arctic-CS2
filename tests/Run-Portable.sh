@@ -3,6 +3,14 @@ set -eu
 cd "$(dirname "$0")/.."
 ARCTIC_TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$ARCTIC_TEST_DIR"' EXIT
+c++ -std=c++17 -I. tests/Aim_Core_Test.cpp -o "$ARCTIC_TEST_DIR/aim-core"
+case "$(uname -s)" in
+    Darwin) AIM_LINK_FLAGS="-Wl,-dead_strip" ;;
+    *) AIM_LINK_FLAGS="-Wl,--gc-sections" ;;
+esac
+c++ -std=c++17 -ffunction-sections -fdata-sections -Itests/win32_mocks -I. -Ithird_party/imgui tests/Aim_Runtime_Test.cpp src/grenades/grenade_prediction.cpp third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp $AIM_LINK_FLAGS -o "$ARCTIC_TEST_DIR/aim-runtime"
+"$ARCTIC_TEST_DIR/aim-runtime"
+"$ARCTIC_TEST_DIR/aim-core"
 c++ -std=c++17 -I. tests/Runtime_Offsets_Test.cpp -o "$ARCTIC_TEST_DIR/offsets"
 "$ARCTIC_TEST_DIR/offsets"
 c++ -std=c++17 -I. tests/Bunny_Hop_Tick_Test.cpp -o "$ARCTIC_TEST_DIR/bhop"

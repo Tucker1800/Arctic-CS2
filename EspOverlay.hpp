@@ -5,6 +5,8 @@
 namespace esp_overlay {
 // Call after ImGui::NewFrame(), from the overlay render thread.
 void Render(HWND game);
+void UpdateAim(HWND game,bool inputBlocked);
+const char* AimStatus();
 const char* Status();
 const char* Diagnostics();
 const char* TrajectoryStatus();

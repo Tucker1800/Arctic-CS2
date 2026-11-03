@@ -3,6 +3,17 @@ struct ImFont;
 #include "imgui.h"
 
 namespace base_ui {
+struct LiveAimSettings {
+    bool enabled=false;
+    ImGuiKey key=ImGuiKey_MouseRight;
+    int mode=0,bone=0;
+    float smoothness=5.f,fov=120.f;
+    int reactionDelay=0;
+    bool players=false,enemiesOnly=false,team=false;
+    bool visibilityCheck=false,smokeCheck=false,flashCheck=false;
+    bool recoilControl=false,silentAim=false,autoStop=false;
+};
+LiveAimSettings GetLiveAimSettings();
 struct LiveMiscSettings {
     bool preventAfk = false, hitSound = false, logHits = false, logDamage = false;
     bool bunnyHop = false;

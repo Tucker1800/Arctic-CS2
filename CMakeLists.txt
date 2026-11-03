@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
+    AimCore.hpp
     src/grenades/grenade_effects.cpp
     src/grenades/grenade_prediction.cpp
     src/grenades/grenade_collision_mesh.cpp

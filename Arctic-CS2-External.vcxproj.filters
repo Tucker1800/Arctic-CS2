@@ -59,6 +59,7 @@
     <ClInclude Include="src\settings\Settings.hpp" />
     <ClInclude Include="CsgoWeaponIcons.h" />
     <ClInclude Include="src/menu/MenuTheme.hpp" />
+    <ClInclude Include="AimCore.hpp" />
     <ClInclude Include="BunnyHop.hpp" />
     <ClInclude Include="BunnyHopTick.hpp" />
     <ClInclude Include="RuntimeOffsets.hpp" />

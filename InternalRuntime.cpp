@@ -173,10 +173,12 @@ void Draw(IDXGISwapChain* chain) {
     bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
-    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop)) {
+    esp_overlay::UpdateAim(gameWindow,menuVisible || !focused || gArcticStopRequested.load());
+    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop || base_ui::GetLiveAimSettings().enabled)) {
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
         if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(esp_overlay::Status());
+            if(base_ui::GetLiveAimSettings().enabled)ImGui::TextUnformatted(esp_overlay::AimStatus());
             ImGui::TextUnformatted(esp_overlay::Diagnostics());
             ImGui::TextUnformatted(runtime_offsets::Status().c_str());
             if(base_ui::GetLiveMiscSettings().bunnyHop) ImGui::TextUnformatted(bunny_hop::Status().c_str());

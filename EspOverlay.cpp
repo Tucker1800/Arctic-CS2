@@ -1,5 +1,7 @@
 #include "src/menu/EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
+#include "AimCore.hpp"
+#include "LocalMemory.hpp"
 #include "RuntimeOffsets.hpp"
 #include "GsiServer.hpp"
 #include "src/menu/Base_Menu.h"
@@ -105,7 +107,11 @@ namespace {
 
     int NamedBone(uintptr_t pawn,uintptr_t lookupAddress,const char* name) {
 #ifdef ARCTIC_MOCK_MEMORY
+#ifdef ARCTIC_MOCK_BONE_LOOKUP
+        return ARCTIC_MOCK_BONE_LOOKUP(pawn,lookupAddress,name);
+#else
         return -1;
+#endif
 #else
         constexpr unsigned char expected[]={0x40,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x89,0x30,0x03,0x00,0x00,0x48,0x8b,0xda,0x48,0x8b,0x01,0xff,0x50,0x68,0x48,0x8b};
         unsigned char actual[sizeof(expected)]{};
@@ -118,6 +124,10 @@ namespace {
 #endif
     }
 
+    aim_core::Gate aimGate;
+    uintptr_t aimLocalPawn=0;
+    std::string aimStatus="Aimbot: disabled";
+    bool aimPaused=false;
     struct Vec3 { float x, y, z; };
 
     struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; int health; int team; char name[128]; };
@@ -826,6 +836,122 @@ namespace {
 }
 
 namespace esp_overlay {
+    const char* AimStatus() {
+        static std::string display;
+        display=aimPaused?"Paused | "+aimStatus:aimStatus;
+        return display.c_str();
+    }
+
+    void UpdateAim(HWND game,bool inputBlocked) {
+        const auto settings=base_ui::GetLiveAimSettings();
+        aimPaused=settings.enabled && inputBlocked;
+        const bool validKey=settings.key>=ImGuiKey_NamedKey_BEGIN && settings.key<=ImGuiKey_MouseX2 &&
+            !(settings.key>=ImGuiKey_GamepadStart && settings.key<ImGuiKey_MouseLeft);
+        const bool held=validKey && ImGui::IsKeyDown(settings.key);
+        std::lock_guard<std::mutex> lock(stateMutex);
+        auto stop=[&](const char* reason){aimGate.Reset(held);aimLocalPawn=0;aimStatus=reason;};
+        if(!settings.enabled){stop("Aimbot: disabled");return;}
+        if(inputBlocked){aimGate.Reset(held);aimLocalPawn=0;return;}
+        if(!validKey || !settings.players){stop("Aimbot: choose an aim key and enable Target Players");return;}
+        if(settings.visibilityCheck || settings.smokeCheck || settings.flashCheck ||
+            settings.recoilControl || settings.silentAim || settings.autoStop) {
+            stop("Aimbot: disable unsupported advanced options");return;
+        }
+        if(settings.bone<0 || settings.bone>4 || settings.mode<0 || settings.mode>1 ||
+            !std::isfinite(settings.fov) || settings.fov<1 || settings.fov>180 ||
+            !std::isfinite(settings.smoothness) || settings.smoothness<1 || settings.smoothness>10) {
+            stop("Aimbot: invalid settings");return;
+        }
+        const ULONGLONG now=GetTickCount64();
+        if(!attach(game,now)){stop("Aimbot: game state unavailable");return;}
+        const auto offsets=attachedOffsets;
+        // The existing bone lookup ABI and transform stride are only verified here.
+        if(!offsets || offsets->build!=kExpectedBuild || attachedPid!=GetCurrentProcessId()) {
+            stop("Aimbot: runtime offsets and build 14194 required");return;
+        }
+        auto field=[&](const char* name){const auto it=offsets->fields.find(name);return it==offsets->fields.end()?uintptr_t(0):it->second;};
+        const uintptr_t lifeOffset=field("C_BaseEntity::m_lifeState");
+        const uintptr_t immunityOffset=field("C_CSPlayerPawn::m_bGunGameImmunity");
+        if(!lifeOffset || !immunityOffset){stop("Aimbot: life or immunity schema unresolved");return;}
+        if(kViewAngles!=39321608){stop("Aimbot: view-angle binding differs from verified build");return;}
+        if(now>=pollAt){pollAt=now+20;update();}
+        uintptr_t local=0,node=0,list=0;
+        int health=0;std::uint8_t life=1,team=0;
+        Vec3 origin{},angles{};
+        float cameraMatrix[16]{};
+        if(!entityList || !read(client+kEntityList,list) || list!=entityList ||
+            !read(client+kLocalPawn,local) || !local || !read(local+kScene,node) || !node || node!=localNode ||
+            !read(local+kHealth,health) || health<=0 || health>100 || !read(local+lifeOffset,life) || life!=0 ||
+            !read(local+kTeam,team) || (team!=2 && team!=3) || !read(node+kOrigin,origin) ||
+            !read(client+kViewMatrix,cameraMatrix) || !read(client+kViewAngles,angles)) {
+            stop("Aimbot: waiting for a live local player");return;
+        }
+        auto finite=[](Vec3 v){return aim_core::Finite({v.x,v.y,v.z});};
+        if(!finite(origin)||!finite(angles)||std::abs(angles.x)>89.5f || std::abs(angles.y)>360.f) {
+            stop("Aimbot: invalid camera data");return;
+        }
+        // Reuse the verified first-person camera extraction used by grenade previews.
+        const auto camera=arctic::grenades::CameraFromViewProjection(cameraMatrix,{origin.x,origin.y,origin.z});
+        const aim_core::Angles current{angles.x,aim_core::Wrap(angles.y)};
+        if(!camera || aim_core::Error(current,{camera->angles.pitch,camera->angles.yaw})>5.f) {
+            stop("Aimbot: waiting for a matching first-person camera");return;
+        }
+        if(aimLocalPawn!=local){aimGate.Reset(held);aimLocalPawn=local;}
+        if(!aimGate.Active(true,held,settings.mode)){aimStatus="Aimbot: waiting for aim key";return;}
+        const aim_core::Vec3 eye{camera->eye.x,camera->eye.y,camera->eye.z};
+        static const char* bones[]={"head","neck_0","spine_2","spine_0","pelvis"};
+        float bestError=settings.fov*.5f;
+        const Player* best=nullptr;aim_core::Angles desired{};
+        for(const auto& candidate:players) {
+            std::uint32_t handle=0;uintptr_t currentNode=0,boneArray=0;
+            Vec3 position{},point{};std::uint8_t dormant=1,immune=1,targetLife=1,targetTeam=0;
+            int targetHealth=0;
+            if(!read(candidate.controller+kPawnHandle,handle) || handle!=candidate.pawnHandle ||
+                resolve(list,handle)!=candidate.pawn || candidate.pawn==local ||
+                !read(candidate.pawn+kScene,currentNode) || currentNode!=candidate.node ||
+                !read(currentNode+kDormant,dormant) || dormant ||
+                !read(candidate.pawn+kHealth,targetHealth) || targetHealth<=0 || targetHealth>100 ||
+                !read(candidate.pawn+lifeOffset,targetLife) || targetLife!=0 ||
+                !read(candidate.pawn+immunityOffset,immune) || immune!=0 ||
+                !read(candidate.pawn+kTeam,targetTeam) ||
+                !aim_core::TeamAllowed(settings.players,settings.enemiesOnly,settings.team,team,targetTeam) ||
+                !read(currentNode+kOrigin,position) || !finite(position) ||
+                !read(currentNode+0x1c0,boneArray) || !boneArray)continue;
+            const int bone=NamedBone(candidate.pawn,client+0x954090,bones[settings.bone]);
+            if(bone<0 || !read(boneArray+uintptr_t(bone)*32,point) || !finite(point) ||
+                std::hypot(point.x-position.x,point.y-position.y,point.z-position.z)>160.f)continue;
+            aim_core::Angles target;
+            if(!aim_core::LookAt(eye,{point.x,point.y,point.z},target))continue;
+            const float error=aim_core::Error(current,target);
+            if(error<bestError){bestError=error;best=&candidate;desired=target;}
+        }
+        if(!best){aimGate.ClearTarget();aimStatus="Aimbot: no eligible target in FOV";return;}
+        if(!aimGate.Ready(best->pawnHandle,now,settings.reactionDelay)) {
+            aimStatus="Aimbot: reaction delay";return;
+        }
+        // Recheck identity/liveness and the published offset snapshot before the sole write.
+        uintptr_t currentLocal=0;std::uint32_t handle=0;int build=0,targetHealth=0;
+        std::uint8_t targetLife=1,immune=1;
+        Vec3 latest{};
+        if(runtime_offsets::Current()!=offsets || !read(engine+kBuildNumber,build) || build!=kExpectedBuild ||
+            !read(client+kLocalPawn,currentLocal) || currentLocal!=local ||
+            !read(local+kHealth,health) || health<=0 || !read(local+lifeOffset,life) || life!=0 ||
+            !read(best->controller+kPawnHandle,handle) || handle!=best->pawnHandle || resolve(list,handle)!=best->pawn ||
+            !read(best->pawn+kHealth,targetHealth) || targetHealth<=0 ||
+            !read(best->pawn+lifeOffset,targetLife) || targetLife!=0 ||
+            !read(best->pawn+immunityOffset,immune) || immune!=0 ||
+            !read(client+kViewAngles,latest) || !finite(latest) || std::abs(latest.x)>89.5f || std::abs(latest.y)>360.f ||
+            aim_core::Error({latest.x,aim_core::Wrap(latest.y)},desired)>settings.fov*.5f) {
+            stop("Aimbot: game state changed");return;
+        }
+        const auto next=aim_core::Smooth({latest.x,aim_core::Wrap(latest.y)},desired,settings.smoothness,ImGui::GetIO().DeltaTime);
+        const Vec3 output{next.pitch,next.yaw,0.f};
+        if(!finite(output) || !local_memory::Write(client+kViewAngles,&output,sizeof(output))) {
+            stop("Aimbot: view-angle write unavailable");return;
+        }
+        aimStatus=std::string("Aimbot: tracking ")+bones[settings.bone];
+    }
+
 bool ChamsTargets(std::vector<ChamsTarget>& output) {
     const auto settings=base_ui::GetLiveEspSettings();
     std::lock_guard<std::mutex> lock(stateMutex);
@@ -850,7 +976,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         const ULONGLONG now = GetTickCount64();
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
-        if (!settings.enabled) { std::lock_guard<std::mutex> lock(stateMutex);tintSettings.experimentalTint = false;disconnect();retryAt = 0;status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";return; }
+        if (!settings.enabled) {
+            std::lock_guard<std::mutex> lock(stateMutex);
+            tintSettings.experimentalTint=false;
+            clearTint();
+            if(!base_ui::GetLiveAimSettings().enabled){disconnect();retryAt=0;}
+            status="ESP: disabled";trajectoryStatus="Trajectory: enable ESP first";return;
+        }
 
 
         if (previousFrame && now >= previousFrame) frameMs = float(now - previousFrame);
@@ -1531,7 +1663,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         if(collisionLoading.valid()) collisionLoading.wait();
         collisionLoading = {};
         ResetCollision();collisionMap.clear();
-        { std::lock_guard<std::mutex> lock(stateMutex);disconnect();retryAt = 0;status = "Waiting for CS2"; }
+        { std::lock_guard<std::mutex> lock(stateMutex);aimGate.Reset();aimStatus="Aimbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
     }
 }
 
