@@ -122,6 +122,7 @@ namespace {
 
     struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; int health; int team; char name[128]; };
 
+    int worldHighest=0, worldNamedWeapons=0;
     struct WorldWeapon { uintptr_t entity, node; std::string name; int kind = 0; };
 
     HANDLE process = nullptr;
@@ -414,26 +415,50 @@ namespace {
         return label;
     }
 
-    bool IsUnownedWeapon(uintptr_t entity) {
+    bool IsUnownedWeapon(uintptr_t entity, uintptr_t list) {
         std::uint32_t owner = 0;
-        return read(entity + kOwner, owner) && (owner == 0 || owner == 0xffffffffu);
+        if (!read(entity + kOwner, owner)) return false;
+        if (!owner || owner == 0xffffffffu) return true;
+        if (!attachedOffsets || attachedOffsets->build != kRuntimeTestBuild) return false;
+        const auto offset = attachedOffsets->Field("CPlayer_WeaponServices::m_hMyWeapons");
+        const auto pawn = resolve(list, owner);
+        uintptr_t services = 0, memory = 0;
+        int count = 0, capacity = 0;
+        if (!offset || !pawn || !read(pawn + kWeaponServices, services) || !services) return false;
+        const auto inventory = services + offset;
+        if (!read(inventory, count) || !read(inventory + 8, memory) ||
+            !read(inventory + 16, capacity) || count < 0 || count > 64 ||
+            capacity < count || capacity > 1024 || (count && !memory)) return false;
+        for (int i = 0; i < count; ++i) {
+            std::uint32_t handle = 0;
+            if (!read(memory + sizeof(handle) * i, handle)) return false;
+            if (handle && handle != 0xffffffffu) {
+                const auto carried = resolve(list, handle);
+                if (!carried || carried == entity) return false;
+            }
+        }
+        return true;
     }
 
     void updateWeapons() {
+        worldHighest=worldNamedWeapons=0;
         uintptr_t list = 0;
         int highest = 0;
         std::vector<WorldWeapon> next;
         if (!read(client + kEntityList, list) || !list || !read(list + kHighestEntityIndex, highest) || highest < 1 || highest>32767) {
             weapons.clear(); return;
         }
-        for (int i = 1;i <= highest;++i) {
+        worldHighest=highest;
+        for (int i = 1;i <= std::max(highest, 1024);++i) {
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
             uintptr_t node = 0; char name[64]{};
-            if (!entity || !designerName(entity, name) || !read(entity + kScene, node) || !node) continue;
+            if (!entity || !designerName(entity, name)) continue;
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
             const bool hostage = std::strcmp(name, "hostage_entity") == 0 || std::strcmp(name, "hostage") == 0;
             if (!isWeapon && !hostage) continue;
-            if (isWeapon && !IsUnownedWeapon(entity)) continue;
+            if (isWeapon) ++worldNamedWeapons;
+            if (!read(entity + kScene, node) || !node) continue;
+            if (isWeapon && !IsUnownedWeapon(entity, list)) continue;
             const int kind = hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
             next.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
         }
@@ -805,8 +830,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
     const auto settings=base_ui::GetLiveEspSettings();
     std::lock_guard<std::mutex> lock(stateMutex);
     output.clear();
-    if(!process || !settings.enabled || !entityList || !localNode ||
-        (attachedOffsets && attachedOffsets->build == kRuntimeTestBuild)) return false;
+    if(!process || !settings.enabled || !entityList || !localNode ) return false;
     Vec3 local{};
     if(!read(localNode+kOrigin,local)) return false;
     for(const auto& p:players) {
@@ -848,7 +872,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         if (settings.droppedWeapons || settings.hostages || settings.droppedBomb) {
             if (now >= worldPollAt) { worldPollAt = now + 250;updateWeapons(); }
         }
-        else { weapons.clear();worldPollAt = 0; }
+        else { weapons.clear();worldPollAt = 0;worldHighest=worldNamedWeapons=0; }
 
         // Refresh the camera each frame; player polling remains throttled.
         float currentView[16]{};
@@ -1109,47 +1133,45 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             draw->AddLine(ImVec2(26.f, 112.f), ImVec2(198.f, 112.f), IM_COL32(130, 155, 190, 75));
             draw->AddCircleFilled(radarCenter, 3.f, IM_COL32(255, 255, 255, 255));
         }
+        int worldTags=0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {
             std::uint8_t dormant = 0; Vec3 pos{};
             // The menu owns the three presentation modes. Hostages retain their toggle.
             const int worldMode = weapon.kind==2 ? (settings.hostages ? 1 : 0)
                 : base_ui::GetWorldLabelMode(weapon.kind);
-            if (worldMode==0) continue;
+            if (worldMode==0) { worldSkip=weapon.name+": display disabled"; continue; }
 
-            if (((weapon.kind == 0 || weapon.kind == 3) && !IsUnownedWeapon(weapon.entity)) ||
+            if (((weapon.kind == 0 || weapon.kind == 3) && !IsUnownedWeapon(weapon.entity, entityList)) ||
                 !read(weapon.node + kDormant, dormant) || dormant || !read(weapon.node + kOrigin, pos) ||
-                !std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) continue;
+                !std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) { worldSkip=weapon.name+": ownership or scene state"; continue; }
 
             if (haveLocal && settings.maxDistance > 0.f) {
                 const float dx = pos.x - localPosition.x, dy = pos.y - localPosition.y, dz = pos.z - localPosition.z;
-                if (std::sqrt(dx * dx + dy * dy + dz * dz) * 0.0254f > settings.maxDistance) continue;
+                if (std::sqrt(dx * dx + dy * dy + dz * dz) * 0.0254f > settings.maxDistance) { worldSkip=weapon.name+": out of range"; continue; }
             }
             ImVec2 screen;
 
-            if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) continue;
+            if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) { worldSkip=weapon.name+": off screen"; continue; }
             const ImU32 colour = weapon.kind == 2 ? settings.hostageColour :
                 weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
             ImVec2 boxMin,boxMax;
             float tagTop=screen.y;
             if(projectWorldBounds(weapon,pos,size,boxMin,boxMax)) {
-                esp_style::Box2D(draw,boxMin,boxMax,colour);
+                if(weapon.kind==2)esp_style::Box2D(draw,boxMin,boxMax,colour);
                 screen.x=(boxMin.x+boxMax.x)*.5f;
                 tagTop=boxMin.y;
             }
-            // Resolve world weapon glyphs exactly as the player weapon strip does.
-            // For example, m4a1_silencer maps to the icon font's "m4a1 silencer".
             std::string label=weapon.name;
             if(weapon.kind==0)std::replace(label.begin(),label.end(),'_',' ');
             if(weapon.kind!=2)label=UppercaseLabel(std::move(label));
-            const char glyph = weapon.kind==3 ? csgo_icons::Glyph("c4") :
-                weapon.kind==0 ? csgo_icons::Glyph(label) : '\0';
             if(weapon.kind==2) {
                 // Keep the current hostage presentation unchanged.
                 const ImVec2 measure=ImGui::CalcTextSize(label.c_str());
                 draw->AddText(ImVec2(screen.x-measure.x*.5f,tagTop),colour,label.c_str());
             } else {
+                ++worldTags;
                 esp_style::WorldTag(draw,ImGui::GetFont(),12.f,label.c_str(),screen.x,
-                    tagTop,colour,worldMode,csgo_icons::font,glyph);
+                    tagTop-4.f,colour,worldMode,csgo_icons::font,csgo_icons::Glyph(weapon.kind==3 ? "c4" : label));
             }
         }
 
@@ -1306,6 +1328,43 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
 
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.
+            if (settings.playerStatus && attachedOffsets) {
+                const auto scoped = attachedOffsets->Field("C_CSPlayerPawn::m_bIsScoped");
+                const auto defusing = attachedOffsets->Field("C_CSPlayerPawn::m_bIsDefusing");
+                std::uint8_t flag = 0;
+                const char* text = nullptr;
+                if (defusing && read(p.pawn + defusing, flag) && flag == 1) text = "DEFUSING";
+                else if (scoped && read(p.pawn + scoped, flag) && flag == 1) text = "SCOPED";
+                const auto reload = attachedOffsets->Field("C_CSWeaponBase::m_bInReload");
+                uintptr_t services = 0, activeWeapon = 0;
+                std::uint32_t active = 0;
+                if (read(p.pawn + kWeaponServices, services) && services &&
+                    read(services + kActiveWeapon, active) && active && active != 0xffffffffu) {
+                    activeWeapon = resolve(entityList, active);
+                    if (!text && activeWeapon && reload && read(activeWeapon + reload, flag) && flag == 1) text = "RELOADING";
+                }
+                float statusY = a.y;
+                if (text) {
+                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, text);
+                    statusY += 11.f;
+                }
+                const auto clipOffset = attachedOffsets->Field("C_BasePlayerWeapon::m_iClip1");
+                int rounds = -1;
+                if (activeWeapon && clipOffset && read(activeWeapon + clipOffset, rounds) &&
+                    rounds >= 0 && rounds <= 250) {
+                    char ammoText[16]{};
+                    std::snprintf(ammoText, sizeof(ammoText), "%d AMMO", rounds);
+                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, ammoText);
+                    statusY += 11.f;
+                }
+                const auto armorOffset = attachedOffsets->Field("C_CSPlayerPawn::m_ArmorValue");
+                int armor = 0;
+                if (armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
+                    char armorText[16]{};
+                    std::snprintf(armorText, sizeof(armorText), "%d ARMOR", armor);
+                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, armorText);
+                }
+            }
             std::string weaponText;
             if (settings.playerWeapon && entityList) {
                 uintptr_t services = 0;
@@ -1409,7 +1468,9 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             diagnostics = "Controllers: " + std::to_string(controllersFound) +
                 "  Pawns: " + std::to_string(pawnsFound) +
                 "  Players: " + std::to_string(players.size()) +
-                "  On screen: " + std::to_string(projected);
+                "  On screen: " + std::to_string(projected) +
+                "\nWorld: highest " + std::to_string(worldHighest) + ", weapon entities " + std::to_string(worldNamedWeapons) +
+                ", candidates " + std::to_string(weapons.size()) + ", tags " + std::to_string(worldTags) + (worldSkip.empty() ? "" : " | last skipped: " + worldSkip);
         }
     }
 

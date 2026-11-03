@@ -191,7 +191,7 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
-        espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
+        espPlayerStatus=false;espPlayerStatusColour=ImVec4(1,1,1,1);miscShowFps=false;espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode=droppedBombLabelMode=0;
         worldModesSynced=false;
@@ -641,7 +641,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour) };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour) };
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
@@ -1033,6 +1033,7 @@ namespace {
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
+                check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
@@ -1115,6 +1116,7 @@ namespace {
                 beginCard("##miscFeatures","Features",474,152,364,468);
                 for(int i=2;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
                     ImGui::PopID();}
+                check("showFps","FPS on watermark",miscShowFps);
                 if(matches("Log Events")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);

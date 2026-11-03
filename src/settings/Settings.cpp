@@ -64,6 +64,9 @@ using namespace arctic_menu;
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
         };
         colour("colour.box",espPalette.box);
+        visit("espPlayerStatus",espPlayerStatus);
+        colour("colour.playerStatus",espPlayerStatusColour);
+        visit("miscShowFps",miscShowFps);
         colour("colour.boxFill",espBoxFillColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
@@ -94,6 +97,12 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            for(const char* channel:{"r","g","b","a"}) {
+                const std::string key=std::string("colour.playerStatus.")+channel;
+                if(!values.contains(key))values[key]=1.f;
+            }
+            if(!values.contains("espPlayerStatus"))values["espPlayerStatus"]=false;
             if(!values.contains("espBoxFill"))values["espBoxFill"]=false;
             // Existing profiles predate the World Night Mode controls.
             if(!values.contains("nightModeEnabled"))values["nightModeEnabled"]=false;

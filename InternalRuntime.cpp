@@ -166,19 +166,20 @@ void Draw(IDXGISwapChain* chain) {
     if(menuVisible && focused) ClipCursor(nullptr);
     ImGui::GetIO().MouseDrawCursor=menuVisible && focused;
     ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
-    base_ui::RenderWatermark();
+    base_ui::RenderWatermark(arctic_menu::miscShowFps);
     if(menuVisible) {
         GetArcticMenu()->OnRenderMenu(&menuVisible);
     }
     bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
-    if(menuVisible && base_ui::GetLiveEspSettings().enabled) {
+    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop)) {
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
         if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(esp_overlay::Status());
             ImGui::TextUnformatted(esp_overlay::Diagnostics());
             ImGui::TextUnformatted(runtime_offsets::Status().c_str());
+            if(base_ui::GetLiveMiscSettings().bunnyHop) ImGui::TextUnformatted(bunny_hop::Status().c_str());
             ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
         }
         ImGui::End();
@@ -297,7 +298,12 @@ bool RunArcticInternal(HMODULE module) {
     const DWORD pathLength=GetModuleFileNameW(module,dllPath,32768);
     const auto offsetsConfig=pathLength && pathLength<32768
         ? std::filesystem::path(dllPath).parent_path()/"Runtime-Offsets.json" : std::filesystem::path{};
-    if(!offsetsConfig.empty()) runtime_offsets::Refresh(offsetsConfig);
+    const auto offsetModulesReady=[] {
+        return GetModuleHandleW(L"client.dll") && GetModuleHandleW(L"engine2.dll") &&
+            GetModuleHandleW(L"schemasystem.dll");
+    };
+    const bool scannedAtStartup=!offsetsConfig.empty() && offsetModulesReady();
+    if(scannedAtStartup) runtime_offsets::Refresh(offsetsConfig);
     if(!FindMethods() || MH_Initialize()!=MH_OK) {runtimeState=4;return false;}
     if(MH_CreateHook(presentAddress,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&originalPresent))!=MH_OK ||
        MH_CreateHook(resizeAddress,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&originalResize))!=MH_OK) {
@@ -315,11 +321,15 @@ bool RunArcticInternal(HMODULE module) {
         GsiLifetime(){Gsi().Start();}
         ~GsiLifetime(){Gsi().Stop();}
     } gsiLifetime;
-    ULONGLONG nextOffsetScan=GetTickCount64()+30000;
+    ULONGLONG nextOffsetScan=scannedAtStartup ? GetTickCount64()+30000 : 0;
     while(!gArcticStopRequested.load()) {
         if(GetTickCount64()>=nextOffsetScan && !offsetsConfig.empty()) {
-            runtime_offsets::Refresh(offsetsConfig);
-            nextOffsetScan=GetTickCount64()+30000;
+            if(offsetModulesReady()) {
+                runtime_offsets::Refresh(offsetsConfig);
+                nextOffsetScan=GetTickCount64()+30000;
+            } else {
+                nextOffsetScan=GetTickCount64()+100;
+            }
         }
         bunny_hop::Maintain();
         Sleep(20);

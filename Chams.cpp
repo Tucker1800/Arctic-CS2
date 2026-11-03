@@ -48,12 +48,12 @@ uintptr_t activeVisible=0,activeHidden=0,activeVisibleBase=0,activeHiddenBase=0;
 ULONGLONG retryAfter=0;
 
 // Validates that the module at the given base address has the expected timestamp and image size. Returns the base address if valid, or 0 if invalid. This is used to ensure that we are hooking into the correct version of the game modules.
-uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize) {
+uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWORD alternateTimestamp) {
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(name));
     IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
     if(!local_memory::Read(base,&dos,sizeof(dos)) || dos.e_magic!=IMAGE_DOS_SIGNATURE || dos.e_lfanew<0 || dos.e_lfanew>4096 ||
        !local_memory::Read(base+dos.e_lfanew,&nt,sizeof(nt)) || nt.Signature!=IMAGE_NT_SIGNATURE ||
-       nt.FileHeader.TimeDateStamp!=timestamp || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
+       (nt.FileHeader.TimeDateStamp!=timestamp && nt.FileHeader.TimeDateStamp!=alternateTimestamp) || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
     return base;
 }
 
@@ -67,9 +67,9 @@ bool Executable(uintptr_t p) {
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Exact inspected module identities, not guessed offsets on arbitrary builds.
-    const auto scene=CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000);
-    const auto material=CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000);
-    const auto tier=CheckedModule(L"tier0.dll",0x6ada3248,0x401000);
+    const auto scene=CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
+    const auto material=CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
+    const auto tier=CheckedModule(L"tier0.dll",0x6ada3248,0x401000,0x6ae91cdb);
     if(!scene || !material || !tier) {status="Chams: unsupported scene/material modules";return false;}
     uintptr_t entry=0;
     if(!local_memory::Read(scene+0x5e5c90+0x20,&entry,sizeof(entry)) || entry!=scene+0x7d7c0) {

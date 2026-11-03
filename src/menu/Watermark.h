@@ -1,11 +1,17 @@
 #pragma once
 #include "imgui.h"
+#include <cstdio>
 
 namespace base_ui {
 // Screen-space branding, independent of menu visibility and game state.
-inline void RenderWatermark() {
+inline void RenderWatermark(bool showFps) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
+    char fpsText[64]{};
     const char* text = "Arctic Internal";
+    if(showFps) {
+        std::snprintf(fpsText,sizeof(fpsText),"Arctic Internal  |  %.0f FPS",ImGui::GetIO().Framerate);
+        text=fpsText;
+    }
     const ImVec2 textSize = ImGui::CalcTextSize(text);
     const float width = textSize.x + 38.f;
     const float height = textSize.y + 22.f;
