@@ -5,7 +5,9 @@
 #include "RuntimeOffsets.hpp"
 #include "third_party/minhook/include/MinHook.h"
 #include <atomic>
+#include <memory>
 #include <mutex>
+#include <string>
 
 namespace bunny_hop {
 namespace {
@@ -20,9 +22,13 @@ std::mutex stateMutex, statusMutex;
 std::string status = "Bhop: off";
 TickGate gate;
 std::shared_ptr<const runtime_offsets::Snapshot> sampledOffsets, ownedOffsets;
+// Jump bits inside the button word. Every other bit belongs to another input
+// and has to survive our writes untouched. Harmless if jumpButton turns out to
+// be a dedicated word, required if it aliases the shared m_nButtons.
+constexpr std::uint32_t jumpHeld = 0x10000, jumpPressed = 0x1, jumpReleased = 0x100;
+constexpr std::uint32_t jumpMask = jumpHeld | jumpPressed | jumpReleased;
 std::uint32_t lastWritten = 0;
 bool ownsButton = false;
-constexpr std::uint32_t press = 0x10001, release = 0x100;
 
 void SetStatus(std::string text) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(text); }
 template<class T> bool Read(uintptr_t address, T& value) { return local_memory::Read(address, &value, sizeof(value)); }
@@ -42,17 +48,20 @@ bool ReleaseOwned() {
         std::uint32_t value = 0;
         const auto address = ownedOffsets->client + misc_offsets::jumpButton;
         if (!Read(address, value)) return false;
-        if (value == lastWritten && value != release && !local_memory::Write(address, &release, sizeof(release))) return false;
+        if ((value & jumpMask) == lastWritten) {
+            const std::uint32_t cleared = value & ~jumpMask;
+            if (!local_memory::Write(address, &cleared, sizeof(cleared))) return false;
+        }
     }
-    ownsButton = false; ownedOffsets.reset();
+    ownsButton = false; ownedOffsets.reset(); lastWritten = 0;
     return true;
 }
-bool Reset() { const bool released=ReleaseOwned();gate.Reset();sampledOffsets.reset();return released; }
+bool Reset() { const bool released = ReleaseOwned(); gate.Reset(); sampledOffsets.reset(); return released; }
 
 void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
     // Preserve the game's function and arguments exactly; only slot 0 is handled.
     original(self, slot, command);
-    if (slot != 0) return;
+    if (slot != 0 || !command) return;
     ++calls;
     std::lock_guard<std::mutex> lock(stateMutex);
     const auto window = gameWindow.load();
@@ -65,7 +74,7 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
         reinterpret_cast<uintptr_t>(hookAddress) != offsets->client + offsets->Global("dwCreateMove")) {
         Reset(); return;
     }
-    if (sampledOffsets != offsets) { if(!Reset())return;sampledOffsets = offsets; }
+    if (sampledOffsets != offsets) { if (!Reset()) return; sampledOffsets = offsets; }
     uintptr_t pawn = 0, clock = 0;
     int health = 0, tick = -1;
     std::uint32_t flags = 0;
@@ -78,29 +87,28 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
         !Read(clock + offsets->Global("dwNetworkGameClient_clientTickCount"), tick) || tick < 0) {
         Reset(); return;
     }
-    const auto action = gate.Sample(pawn, clock, tick, (flags & 1u) != 0);
+    const auto action = gate.Sample(pawn, clock, command, tick, (flags & 1u) != 0);
     if (action == Action::None) return;
-    const std::uint32_t value = action == Action::Press ? press : release;
     const auto address = offsets->client + misc_offsets::jumpButton;
     std::uint32_t current = 0;
-    // Unexpected button encodings invalidate this sample instead of overwriting
-    // an arbitrary word if a supposedly compatible layout has changed.
-    if (!Read(address, current) || (current != 0 && current != 1 && current != 0x10000 && current != press && current != release)) {
-        Reset(); return;
-    }
-    if (local_memory::Write(address, &value, sizeof(value))) {
-        ownsButton = true; ownedOffsets = offsets; lastWritten = value;
-        if (action == Action::Press) ++presses;
-    } else Reset();
+    if (!Read(address, current)) { Reset(); return; }
+    // Read-modify-write so movement, attack and duck bits are preserved. The
+    // per-tick pressed/released flags are rebuilt rather than accumulated, so a
+    // stale flag from the game cannot leak into our sample.
+    const std::uint32_t value = action == Action::Press
+        ? ((current & ~jumpMask) | jumpHeld | jumpPressed)
+        : ((current & ~jumpMask) | jumpReleased);
+    ownsButton = true; ownedOffsets = offsets; lastWritten = value & jumpMask;
+    if (value == current) return;
+    if (!local_memory::Write(address, &value, sizeof(value))) { Reset(); return; }
+    if (action == Action::Press) ++presses;
 }
 }
 
 void SetContext(HWND window, bool enabled, bool open) {
     std::lock_guard<std::mutex> lock(stateMutex);
     gameWindow = window; requested = enabled; menuOpen = open;
-    if (!enabled || open || !window) {
-        Reset();
-    }
+    if (!enabled || open || !window) Reset();
 }
 void Maintain() {
     if (stopping.load()) return;
@@ -126,22 +134,26 @@ void Maintain() {
     }
     hookAddress = address;
     if (MH_CreateHook(address, reinterpret_cast<void*>(OnCreateMove), reinterpret_cast<void**>(&original)) != MH_OK) {
-        SetStatus("Bhop: CreateMove hook creation failed"); return;
+        hookAddress = nullptr; SetStatus("Bhop: CreateMove hook creation failed"); return;
     }
     if (MH_EnableHook(address) != MH_OK) {
-        MH_RemoveHook(address); SetStatus("Bhop: CreateMove hook enable failed"); return;
+        MH_RemoveHook(address); hookAddress = nullptr; original = nullptr;
+        SetStatus("Bhop: CreateMove hook enable failed"); return;
     }
     installed = true;
     SetStatus("Bhop: hook ready | hold Space");
 }
 bool Stop() {
     stopping = true; requested = false;
-    const auto result = installed ? MH_DisableHook(hookAddress) : MH_OK;
+    const auto disabled = installed ? MH_DisableHook(hookAddress) : MH_OK;
+    const auto removed = (installed && hookAddress) ? MH_RemoveHook(hookAddress) : MH_OK;
     std::lock_guard<std::mutex> lock(stateMutex);
-    const bool released=Reset();
+    const bool released = Reset();
+    installed = false; original = nullptr; hookAddress = nullptr;
     // The host's WaitForModuleCallbacks precedes MH_Uninitialize, keeping the
     // trampoline alive until callbacks already inside this DLL have drained.
-    return released && (result == MH_OK || result == MH_ERROR_DISABLED);
+    return released && (disabled == MH_OK || disabled == MH_ERROR_DISABLED) &&
+        (removed == MH_OK || removed == MH_ERROR_NOT_CREATED);
 }
 std::string Status() {
     std::lock_guard<std::mutex> lock(statusMutex);
