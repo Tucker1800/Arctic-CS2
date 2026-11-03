@@ -304,7 +304,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             st.weaponId=match->id;st.group=GroupFor(*match);
             if(!st.perWeapon.count(match->id) || st.observedOnly.count(match->id)) {
                 Selection selected;selected.wear=held.wear;selected.seed=held.seed;selected.statTrak=held.statTrak;
-                strncpy_s(selected.nameTag,sizeof(selected.nameTag),held.name.c_str(),_TRUNCATE);
+                std::snprintf(selected.nameTag, sizeof(selected.nameTag), "%s", held.name.c_str());
                 const auto finishes=db.byWeapon.find(match->id);
                 if(finishes!=db.byWeapon.end())for(int index:finishes->second)
                     if(std::atoi(db.skins[index].paintIndex.c_str())==held.paintKit) {

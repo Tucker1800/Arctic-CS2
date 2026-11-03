@@ -18,7 +18,6 @@ inline ImVec4 Text() { return ImVec4(242.f/255,246.f/255,1,1); }
 inline ImVec4 Muted() { return ImVec4(150.f/255,179.f/255,204.f/255,1); }
 inline ImVec4 Surface(float factor=1.f) { return Tone(defaultMenu,factor); }
 inline ImVec4 TabSurface() { return Tone(defaultAccent,.20f); }
-inline void Reset() {}
 // Scoped per menu frame; the game's ImGui state is restored afterwards.
 struct Scope {
     Scope() {

@@ -14,9 +14,10 @@ c++ -std=c++17 -I. tests/Game_State_Tests.cpp GameState.cpp -o "$ARCTIC_TEST_DIR
 c++ -std=c++17 -I. -Ithird_party/imgui tests/Texture_Bridge_Test.cpp Catalogue_Images.cpp -o "$ARCTIC_TEST_DIR/bridge"
 "$ARCTIC_TEST_DIR/bridge"
 IMGUI_SRC="third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/imgui_tables.cpp"
-c++ -std=c++17 -I. -Ithird_party/imgui tests/Colour_Interaction_Test.cpp src/settings/Settings.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/colour"
+MENU_SUPPORT="tests/Menu_Runtime_Stubs.cpp src/grenades/grenade_prediction.cpp"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Colour_Interaction_Test.cpp src/settings/Settings.cpp $MENU_SUPPORT $IMGUI_SRC -o "$ARCTIC_TEST_DIR/colour"
 "$ARCTIC_TEST_DIR/colour"
-c++ -std=c++17 -I. -Ithird_party/imgui tests/Menu_Smoke.cpp src/settings/Settings.cpp CArcticMenu.cpp Catalogue_Images.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/menu"
+c++ -std=c++17 -I. -Ithird_party/imgui tests/Menu_Smoke.cpp src/settings/Settings.cpp CArcticMenu.cpp Catalogue_Images.cpp $MENU_SUPPORT $IMGUI_SRC -o "$ARCTIC_TEST_DIR/menu"
 "$ARCTIC_TEST_DIR/menu"
 
 c++ -std=c++17 -Itests/win32_mocks -I. -Ithird_party/imgui tests/Esp_Mock_Test.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/esp"

@@ -9,6 +9,8 @@ ImTextureID Get(const char*) {return ImTextureID();}
 ImTextureID GetLocalPreview() {return ImTextureID();}
 ImTextureID GetESPPreview() {return ImTextureID(1);}
 ImTextureID GetESPPreviewMask() {return ImTextureID(1);}
+ImTextureID GetVisualsCharacter() {return ImTextureID(1);}
+ImTextureID GetVisualsCharacterMask() {return ImTextureID(1);}
 ImTextureID GetMenuHeader() {return ImTextureID();}
 bool GetSize(const char*,float*,float*) {return false;}
 void Shutdown() {}
@@ -20,11 +22,11 @@ int main(){
     ImGui::CreateContext();auto& io=ImGui::GetIO();io.DisplaySize=ImVec2(1280,800);io.DeltaTime=1.f/60;io.IniFilename=nullptr;
     base_ui::Configure();unsigned char* pixels;int w,h;io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
     frame();frame();auto* menu=ImGui::FindWindowByName("##ArcticPreview");assert(menu);const ImVec2 origin=menu->Pos;
-    click(origin.x+351,origin.y+304);assert(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+    click(origin.x+371,origin.y+283);assert(ImGui::GetCurrentContext()->OpenPopupStack.empty());
     espEnabled=true;frame();frame();
     for(bool enabled:{false,true}) {
         espLeft[1]=enabled;const auto before=espPalette.name;
-        click(origin.x+351,origin.y+304);
+        click(origin.x+371,origin.y+283);
         auto& stack=ImGui::GetCurrentContext()->OpenPopupStack;assert(!stack.empty());
         auto* popup=stack.back().Window;assert(popup && popup->Active);
         click(popup->Pos.x+50,popup->Pos.y+(enabled?110:80));

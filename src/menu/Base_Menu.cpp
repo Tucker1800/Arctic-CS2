@@ -57,11 +57,11 @@ namespace {
             {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Box fill","tint opacity colour color"},
             {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
-            {1,"Players & world","Distance label","range metres"},
+            {1,"Extra","Distance label","range metres"},
             {5,"Dropped items","Dropped weapons","weapons text icons"},{5,"Entities","Hostages",""},
             {5,"Entities","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
-            {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
+            {1,"Extra","Snap lines",""},{1,"Players & world","Weapon","text icons weapon label"},
             {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
             {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
             {3,"Features","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
@@ -215,7 +215,6 @@ namespace {
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
         settingsLeft[0]=true;
-        arctic_theme::Reset();
         espRange = 50.f;
         nightModeEnabled = false;nightExposure = 0.18f;
         skin_changer::Reset();
@@ -1035,14 +1034,14 @@ namespace {
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("armorBar","Armor bar",espArmorBar,&espArmorColour);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
-                check("distance","Distance label",espExtras[3],&espPalette.distance);
+                const char* weapons[]={"Off","Text","Icons"};
+                select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 ImGui::EndDisabled();
                 endCard();
                 beginCard("##espExtra","Extra",94,390,344,122,8.f);
                 ImGui::BeginDisabled(!espEnabled);
+                check("distance","Distance label",espExtras[3],&espPalette.distance);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
-                const char* weapons[]={"Off","Text","Icons"};
-                select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
                 check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
 

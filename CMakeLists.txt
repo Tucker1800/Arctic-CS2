@@ -5,10 +5,40 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
-    src/grenades/grenade_effects.cpp src/grenades/grenade_prediction.cpp src/grenades/grenade_collision_mesh.cpp src/grenades/grenade_imgui.cpp
-    CsgoFontResource.rc BunnyHop.cpp RuntimeOffsets.cpp DllMain.cpp SkinRuntime.cpp NightMode.cpp third_party/lootline/game_inventory.cpp Chams.cpp ModuleQuiescence.cpp InternalRuntime.cpp SdlMenuInput.cpp InternalScreenshot.cpp EspOverlay.cpp CArcticMenu.cpp src/menu/Base_Menu.cpp src/settings/Settings.cpp Catalogue_Images.cpp Catalogue_Images_Dx11.cpp AppConfig.cpp WindowTracker.cpp GameState.cpp GsiServer.cpp GameStateHud.cpp
-    ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
-    ${IMGUI}/imgui_impl_win32.cpp ${IMGUI}/imgui_impl_dx11.cpp)
+    src/grenades/grenade_effects.cpp
+    src/grenades/grenade_prediction.cpp
+    src/grenades/grenade_collision_mesh.cpp
+    src/grenades/grenade_imgui.cpp
+    CsgoFontResource.rc
+    BunnyHop.cpp
+    RuntimeOffsets.cpp
+    DllMain.cpp
+    SkinRuntime.cpp
+    NightMode.cpp
+    third_party/lootline/game_inventory.cpp
+    Chams.cpp
+    ModuleQuiescence.cpp
+    InternalRuntime.cpp
+    SdlMenuInput.cpp
+    InternalScreenshot.cpp
+    EspOverlay.cpp
+    CArcticMenu.cpp
+    src/menu/Base_Menu.cpp
+    src/settings/Settings.cpp
+    Catalogue_Images.cpp
+    Catalogue_Images_Dx11.cpp
+    AppConfig.cpp
+    WindowTracker.cpp
+    GameState.cpp
+    GsiServer.cpp
+    GameStateHud.cpp
+    ${IMGUI}/imgui.cpp
+    ${IMGUI}/imgui_draw.cpp
+    ${IMGUI}/imgui_tables.cpp
+    ${IMGUI}/imgui_widgets.cpp
+    ${IMGUI}/imgui_impl_win32.cpp
+    ${IMGUI}/imgui_impl_dx11.cpp
+)
 set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)
 target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI})
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -24,8 +54,6 @@ add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
  COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/third_party/minhook/LICENSE.txt"
   "$<TARGET_FILE_DIR:ArcticCS2Overlay>/MINHOOK-LICENSE.txt")
-
-
 
 add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
  COMMAND ${CMAKE_COMMAND} -E copy_if_different

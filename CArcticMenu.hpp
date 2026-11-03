@@ -1,7 +1,6 @@
 #pragma once
 
-// Arctic five-tab menu: ImGui-only visual preview.
-// Controls affect local previews; Skin Changer presets use local files.
+// Shared ImGui menu used by the Windows runtime and standalone Mac preview.
 struct ImFont;
 void ConfigureArcticMenuFonts(ImFont* regular, ImFont* semibold);
 

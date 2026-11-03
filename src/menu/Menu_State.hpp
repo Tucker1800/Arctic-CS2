@@ -4,7 +4,7 @@
 
 namespace arctic_menu {
     // Five pages in the same order as the sidebar and icon switch.
-    inline int activeTab = 1;
+    inline int activeTab = 0;
     inline int activeProfile = 0;
     inline bool profileSaved = false;
     inline std::string menuTitle = "CS2";

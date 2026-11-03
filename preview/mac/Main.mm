@@ -8,8 +8,15 @@
 #include "CsgoWeaponIcons.h"
 #include "AppActions.hpp"
 #include "Catalogue_Images.h"
+#include "SkinRuntime.hpp"
 #include <algorithm>
 #include <vector>
+
+// The standalone preview has no game inventory or held weapon to inspect.
+namespace skin_runtime {
+CurrentItem Current() { return {}; }
+std::uint16_t DefinitionIndex(const std::string&) { return 0; }
+}
 
 namespace {
 id<MTLDevice> device;
