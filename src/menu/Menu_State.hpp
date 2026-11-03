@@ -88,6 +88,6 @@ namespace arctic_menu {
 
     inline EspPalette espPalette;
     inline bool espBoxFill=false;
-    inline ImVec4 espBoxFillColour{0,0,0,1};
+    inline ImVec4 espBoxFillColour{0,0,0,0.5f};
 
 }

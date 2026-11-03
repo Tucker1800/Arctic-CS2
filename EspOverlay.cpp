@@ -293,7 +293,6 @@ namespace {
     void disconnect() {
         ClearAreas();
         clearTint();
-        ResetCollision();collisionMap.clear();
         if (process) CloseHandle(process);
         process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();weapons.clear();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
@@ -812,10 +811,11 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
 }
 
     void Render(HWND game) {
+        const ULONGLONG now = GetTickCount64();
+        CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
         if (!settings.enabled) { std::lock_guard<std::mutex> lock(stateMutex);tintSettings.experimentalTint = false;disconnect();retryAt = 0;status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";return; }
 
-        const ULONGLONG now = GetTickCount64();
 
         if (previousFrame && now >= previousFrame) frameMs = float(now - previousFrame);
         previousFrame = now;
@@ -906,7 +906,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             : std::optional<arctic::grenades::CameraPose>{};
         // Mesh loading occurs off-thread; the main render loop only polls status.
         // Local-floor fallback explicitly lacks map walls and obstacles.
-        if(base_ui::GrenadePredictionEnabled())CheckCollisionMesh(now);
         if (!base_ui::GrenadePredictionEnabled()) {
             lastTrajectorySimulation=0;
             trajectoryFilter = {};
@@ -915,13 +914,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             lastTrajectorySimulation=0;
             trajectoryFilter = {};
             trajectoryStatus = "Trajectory: waiting for player position / view angles";
-        } else if (!collisionMesh) {
-            // Do not swap between a fabricated floor bounce and the real map
-            // while geometry loads or GSI briefly loses its map identity.
-            cachedGrenadeTrajectory={};lastTrajectorySimulation=0;trajectoryFilter={};
-            trajectoryStatus="Trajectory: waiting for verified map collision | "+collisionError;
-            if(equippedGrenade())draw->AddText(ImVec2(16.0f,size.y-48.0f),IM_COL32(235,210,120,230),
-                "Grenade preview: waiting for map collision");
         } else if (const auto kind = equippedGrenade()) {
             namespace gr = arctic::grenades;
             const gr::Angles rawAngles=throwCamera?throwCamera->angles:gr::Angles{viewAngles.x,viewAngles.y,viewAngles.z};
@@ -1429,7 +1421,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         // Do not unload our DLL while an async OBJ parse is still running.
         if(collisionLoading.valid()) collisionLoading.wait();
         collisionLoading = {};
-        collisionMesh.reset();
+        ResetCollision();collisionMap.clear();
         { std::lock_guard<std::mutex> lock(stateMutex);disconnect();retryAt = 0;status = "Waiting for CS2"; }
     }
 }

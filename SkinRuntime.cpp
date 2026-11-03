@@ -1,5 +1,6 @@
 #include "SkinRuntime.hpp"
 #include "NightMode.hpp"
+#include "RuntimeOffsets.hpp"
 #include "MusicKits.hpp"
 #include "LocalMemory.hpp"
 #include "AppConfig.hpp"
@@ -497,8 +498,30 @@ void Update() {
     // Enable game-thread updates for Night Mode even without a skin selection.
     requested=requested || night_mode::NeedsTick();
     if(!requested)return;
+    const bool skinsSupported=Supported();
+    if(!skinsSupported && !night_mode::NeedsTick())return;
+    const auto snapshot=runtime_offsets::Current();
+    if(!skinsSupported && !snapshot)return;
     attempted=true;
-    if(!Supported()) {SetStatus("Skins: unsupported game build.");return;}
+    if(!skinsSupported) {
+        frameAddress=M::FindPattern("client.dll",Patterns::FrameStageNotify);
+        if(snapshot->build!=14195 || !frameAddress ||
+           reinterpret_cast<uintptr_t>(frameAddress)!=snapshot->client+0xb6ee70) {
+            SetStatus("Night Mode: unsupported frame-stage entry.");
+            return;
+        }
+        if(MH_CreateHook(frameAddress,reinterpret_cast<void*>(Frame),reinterpret_cast<void**>(&original))!=MH_OK) {
+            SetStatus("Night Mode: game-thread hook could not be created.");
+            return;
+        }
+        if(MH_EnableHook(frameAddress)!=MH_OK) {
+            MH_RemoveHook(frameAddress);
+            SetStatus("Night Mode: game-thread hook could not be enabled.");
+            return;
+        }
+        installed=true;
+        return;
+    }
     using Factory=void*(__cdecl*)(const char*,int*);
     const auto factory=reinterpret_cast<Factory>(GetProcAddress(GetModuleHandleW(L"client.dll"),"CreateInterface"));
     I::Source2Client=factory?static_cast<CSource2Client*>(factory("Source2Client002",nullptr)):nullptr;

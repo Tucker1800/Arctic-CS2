@@ -36,7 +36,7 @@ struct Bindings {
     uintptr_t camera=0, vector=0, min=0, max=0, control=0;
 };
 bool Fields(const runtime_offsets::Snapshot& snapshot, Bindings& binding) {
-    if(snapshot.build != 14193 && snapshot.build != 14194) {
+    if(snapshot.build != 14193 && snapshot.build != 14194 && snapshot.build != 14195) {
         state=7;
         return false;
     }

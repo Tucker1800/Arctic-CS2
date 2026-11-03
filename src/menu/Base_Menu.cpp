@@ -191,7 +191,7 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
-        espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,1);
+        espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode=droppedBombLabelMode=0;
         worldModesSynced=false;

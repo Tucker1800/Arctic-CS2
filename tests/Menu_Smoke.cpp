@@ -25,7 +25,7 @@ int main() {
         if(it.key().find("theme.")==0)it=legacy["settings"].erase(it);else ++it;
     }
     miscUntrustedMode=true;assert(ApplyConfig(legacy));assert(!miscUntrustedMode);
-    assert(!espBoxFill && espBoxFillColour.x==0 && espBoxFillColour.w==1);
+    assert(!espBoxFill && espBoxFillColour.x==0 && espBoxFillColour.w==0.5f);
     assert(ApplyConfig(saved));
     invalid=saved;invalid["settings"]["espEnabled"]="yes";assert(!ApplyConfig(invalid));assert(CaptureConfig()==saved);
     invalid=saved;invalid["skins"]["selections"]["weapon_ak47"]["wear"]=-1;

@@ -100,7 +100,7 @@ using namespace arctic_menu;
             if(!values.contains("nightExposure"))values["nightExposure"]=0.18f;
             for(const char* channel:{"r","g","b","a"}) {
                 const std::string key=std::string("colour.boxFill.")+channel;
-                if(!values.contains(key))values[key]=std::string(channel)=="a"?1.f:0.f;
+                if(!values.contains(key))values[key]=std::string(channel)=="a"?0.5f:0.f;
             }
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
@@ -112,7 +112,7 @@ using namespace arctic_menu;
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;
                     if(key=="espRange"){low=1;high=100;}
-                    else if(key=="nightExposure"){low=0.05;high=0.8;}
+                    else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=3;
                     else if(key=="weaponLabelMode")high=2;
                     else if(key=="aim.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
@@ -121,7 +121,7 @@ using namespace arctic_menu;
                     else if(key=="aim.fov"){low=1;high=180;}
                     else if(key=="aim.reactionDelay")high=500;
                     const double number=v.get<double>();
-                    if(number<low || number>high || (!std::is_floating_point_v<T> && number!=std::floor(number)))throw std::runtime_error("Value outside supported range");
+                    if(number<low || number>high || (!std::is_floating_point_v<T> && number!=std::floor(number)))throw std::runtime_error(key+" outside supported range ("+v.dump()+")");
                 }
             });
             auto skin=skin_changer::Get();skin.perWeapon.clear();
