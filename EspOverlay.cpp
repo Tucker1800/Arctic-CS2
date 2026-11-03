@@ -1135,8 +1135,14 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         }
         if (base_ui::SpectatorListEnabled()) {
             ImGui::SetNextWindowPos(ImVec2(24, 220), ImGuiCond_FirstUseEver);
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.03f,.08f,.14f,.94f));
-            ImGui::PushStyleColor(ImGuiCol_TitleBgActive, ImVec4(.08f,.22f,.40f,1.f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f, 9.f));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(8,20,35,240));
+            ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(8,20,35,240));
+            ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(8,20,35,240));
+            ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(43,97,157,178));
+            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(234,241,250,255));
             if (ImGui::Begin("Spectators", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
                 const auto observerPawn = attachedOffsets ? attachedOffsets->Field("CCSPlayerController::m_hObserverPawn") : 0;
                 const auto observerServices = attachedOffsets ? attachedOffsets->Field("C_BasePlayerPawn::m_pObserverServices") : 0;
@@ -1167,7 +1173,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 } else ImGui::TextDisabled("Waiting for local player");
             }
             ImGui::End();
-            ImGui::PopStyleColor(2);
+            ImGui::PopStyleColor(5);
+            ImGui::PopStyleVar(3);
         }
         int worldTags=0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {

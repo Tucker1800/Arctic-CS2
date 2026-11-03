@@ -77,6 +77,7 @@ inline char Glyph(std::string weapon) {
     if(weapon == "hkp2000") return 'f';
     if(weapon == "m249") return 'M';
     if(weapon == "m4a1") return 'N';
+    if(weapon == "sg556" || weapon == "sg553" || weapon == "sg 553") return 'O';
     if(weapon == "m4a1 silencer") return 'R';
     if(weapon == "mac10") return 'P';
     if(weapon == "p90") return 'Q';

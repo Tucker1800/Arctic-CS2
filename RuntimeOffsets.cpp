@@ -205,7 +205,6 @@ void Refresh(const std::filesystem::path& config) {
         const auto message = "Offsets: runtime build " + std::to_string(next.build) + " | " + std::to_string(next.globals.size()) +
             " globals, " + std::to_string(next.fields.size()) + " fields | Misc " + (next.miscReady ? "ready" : "unresolved") +
             ", ESP " + (next.espReady ? "ready (build guard applies)" : "unresolved") +
-            ", Impact patterns " + (Has(next.globals, {"fnGameEventGetFloat", "fnGameEventAddListener", "dwGameEventManagerSlot"}) ? "found" : "unresolved") +
             ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted");
         const bool complete = next.miscReady && next.espReady && (next.bhopReady || next.build != 14194);
         std::atomic_store(&published, std::make_shared<const Snapshot>(std::move(next)));

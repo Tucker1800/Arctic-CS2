@@ -64,7 +64,7 @@ namespace {
             {1,"Extra","Snap lines",""},{1,"Extra","Weapon","text icons weapon label"},
             {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
             {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
-            {1,"Extra","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
+            {3,"Features","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
             {5,"Environment","Night Mode","night dark post processing exposure"},
             {5,"Environment","Night exposure","darkness brightness slider"},
             {2,"Finish settings","Float / Wear","float wear slider factory new minimal wear field tested well worn battle scarred"},{2,"Finish settings","Pattern Seed","seed pattern slider"},
@@ -867,9 +867,9 @@ namespace {
                 editedColour=&espPalette.name;editedColourTitle="Player name";editedColourPopupPos=p(320,150);
                 openColourPicker=true;pickerPreviewShown=true;
             }
-            auto beginCard=[&](const char* id,const char* title,float x,float y,float w,float h) {
+            auto beginCard=[&](const char* id,const char* title,float x,float y,float w,float h,float padding=14.f) {
                 ImGui::SetCursorScreenPos(p(x,y));
-                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(padding*scale,padding*scale));
                 ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,9*scale);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg,arctic_theme::Surface(1.5f));
                 ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
@@ -1020,7 +1020,7 @@ namespace {
                 ImGui::EndChild();
             } else if(activeTab==1) {
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,3*scale));
-                beginCard("##playerCard","",94,152,344,468);
+                beginCard("##playerCard","",94,152,344,232,8.f);
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("PLAYERS");check("team","Team check",espExtras[4]);
@@ -1036,15 +1036,22 @@ namespace {
                 check("armorBar","Armor bar",espArmorBar,&espArmorColour);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
-                section("EXTRA");
+                ImGui::EndDisabled();
+                endCard();
+                beginCard("##espExtra","Extra",94,390,344,122,8.f);
+                ImGui::BeginDisabled(!espEnabled);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
                 check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
 
-                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
-                section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
+
+                ImGui::EndDisabled();
+                endCard();
+                beginCard("##espChams","Chams",94,518,344,102,8.f);
+                ImGui::BeginDisabled(!espEnabled);
+                const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
@@ -1125,6 +1132,7 @@ namespace {
                 beginCard("##miscFeatures","Features",474,152,364,468);
                 for(int i=2;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
                     ImGui::PopID();}
+                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 check("showFps","FPS on watermark",miscShowFps);
                 if(matches("Log Events")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
