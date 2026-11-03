@@ -830,9 +830,18 @@ namespace {
                     draw->AddBezierCubic(q(-8,-5),q(-2,-2),q(2,-2),q(8,-5),colour,1.2f*scale);
                     draw->AddBezierCubic(q(-8,5),q(-2,2),q(2,2),q(8,5),colour,1.2f*scale);
                 } else if(index==2) {
-                    draw->AddCircle(centre,10*scale,colour,32,1.7f*scale);
-                    for(ImVec2 dot:{ImVec2(-4,-4),ImVec2(2,-5),ImVec2(-5,2)})draw->AddCircleFilled(q(dot.x,dot.y),1.5f*scale,colour);
-                    draw->AddCircle(q(4,4),3*scale,colour,24,1.7f*scale);
+                    const char knife[]={csgo_icons::Glyph("knife"),'\0'};
+                    if(csgo_icons::font && csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(knife[0]))) {
+                        const float size=24.f*scale;
+                        const ImVec2 extent=csgo_icons::font->CalcTextSizeA(size,10000.f,0.f,knife);
+                        draw->AddText(csgo_icons::font,size,
+                            ImVec2(centre.x-extent.x*.5f,centre.y-extent.y*.5f),colour,knife);
+                    } else {
+                        // Keep a knife silhouette if a host cannot load the icon font.
+                        const ImVec2 blade[]={q(-10,6),q(1,-5),q(12,-8),q(5,2),q(-6,10)};
+                        draw->AddPolyline(blade,5,colour,ImDrawFlags_Closed,1.7f*scale);
+                        line(-5,1,0,6);line(-10,6,-12,9);
+                    }
                 } else if(index==3) {
                     for(int n=0;n<4;++n)draw->AddRect(q((n%2)*11-9,(n/2)*11-9),q((n%2)*11-2,(n/2)*11-2),colour,1.5f*scale,0,1.7f*scale);
                 } else {
