@@ -1,3 +1,4 @@
+#include "src/menu/Watermark.h"
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
@@ -165,31 +166,23 @@ void Draw(IDXGISwapChain* chain) {
     if(menuVisible && focused) ClipCursor(nullptr);
     ImGui::GetIO().MouseDrawCursor=menuVisible && focused;
     ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
+    base_ui::RenderWatermark();
     if(menuVisible) {
         GetArcticMenu()->OnRenderMenu(&menuVisible);
-        ImGui::SetNextWindowPos(ImVec2(12,12),ImGuiCond_Always);
-        ImGui::Begin("Internal status",nullptr,ImGuiWindowFlags_AlwaysAutoResize);
-        ImGui::TextUnformatted("DirectX 11 internal | Insert: menu | End: stop");
-        ImGui::TextUnformatted(menu_input::Status());
-        ImGui::TextUnformatted(runtime_offsets::Status().c_str());
-        ImGui::TextUnformatted(bunny_hop::Status().c_str());
-        ImGui::TextUnformatted(esp_overlay::Status());
-        ImGui::TextUnformatted(esp_overlay::Diagnostics());
-        ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
-        ImGui::TextUnformatted(chams::Status());
-        ImGui::Text("%s | volumes: %d",night_mode::Status(),night_mode::ActiveVolumes());
-        if(!csgo_icons::lastError.empty()) ImGui::Text("Weapon icons: %s",csgo_icons::lastError.c_str());
-        ImGui::Text("Frame: %.1f ms | last position change: %.1f ms",esp_overlay::FrameMs(),esp_overlay::SampleMs());
-        ImGui::SliderFloat("Prediction (ms)",esp_overlay::PredictionMs(),0.f,50.f,"%.0f");
-        ImGui::TextUnformatted("F9: save menu screenshot beside DLL");
-        if(!screenshotStatus.empty()) ImGui::TextUnformatted(screenshotStatus.c_str());
-        ImGui::TextUnformatted("Chams styles: Flat, Shaded, Glow. Other preview-only features remain unchanged.");
-        if(ImGui::Button("Stop Arctic")) gArcticStopRequested=true;
-        ImGui::End();
     }
     bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
+    if(menuVisible && base_ui::GetLiveEspSettings().enabled) {
+        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
+        if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(esp_overlay::Status());
+            ImGui::TextUnformatted(esp_overlay::Diagnostics());
+            ImGui::TextUnformatted(runtime_offsets::Status().c_str());
+            ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
+        }
+        ImGui::End();
+    }
     chams::Update();
     // UI/render thread only publishes atomic settings; exposure writes occur
     // in FrameStageNotify on the game thread, never in Present().

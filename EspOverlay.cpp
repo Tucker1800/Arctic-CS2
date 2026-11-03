@@ -38,9 +38,10 @@ namespace base_ui {
 
 namespace {
     // Offset snapshot for expected build 14194; validate after game updates.
-    // An exact build match is required before using any offsets.
+    // Fixed offsets are reserved for the original build.
 
     constexpr int kExpectedBuild = 14194;
+    constexpr int kRuntimeTestBuild = 14195;
 
     uintptr_t kBuildNumber = 7053352;
 
@@ -102,17 +103,17 @@ namespace {
             *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
     }
 
-    int NamedBone(uintptr_t pawn,uintptr_t moduleBase,const char* name) {
+    int NamedBone(uintptr_t pawn,uintptr_t lookupAddress,const char* name) {
 #ifdef ARCTIC_MOCK_MEMORY
         return -1;
 #else
         constexpr unsigned char expected[]={0x40,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x89,0x30,0x03,0x00,0x00,0x48,0x8b,0xda,0x48,0x8b,0x01,0xff,0x50,0x68,0x48,0x8b};
         unsigned char actual[sizeof(expected)]{};
         SIZE_T bytes=0;
-        if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(moduleBase+0x954090),actual,sizeof(actual),&bytes) ||
+        if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(lookupAddress),actual,sizeof(actual),&bytes) ||
            bytes!=sizeof(actual) || std::memcmp(actual,expected,sizeof(actual))) return -1;
         using Lookup=int(__fastcall*)(void*,const char*);
-        __try {const int index=reinterpret_cast<Lookup>(moduleBase+0x954090)(reinterpret_cast<void*>(pawn),name);return index>=0 && index<256?index:-1;}
+        __try {const int index=reinterpret_cast<Lookup>(lookupAddress)(reinterpret_cast<void*>(pawn),name);return index>=0 && index<256?index:-1;}
         __except(GetExceptionCode()==EXCEPTION_ACCESS_VIOLATION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH) {return -1;}
 #endif
     }
@@ -150,10 +151,10 @@ namespace {
     std::map<uintptr_t,AreaVisual> liveAreas;
     std::map<uintptr_t,arctic::grenades::GrenadeTrail> grenadeTrails;
     std::string areaStatus="Live areas: disabled";
-    int areaCursor=65,areaTick=-1;
+    int areaCursor=1,areaTick=-1;
     uintptr_t areaList=0;
     ULONGLONG areaPoll=0,areaFrame=0;
-    void ClearAreas() {areaCandidates.clear();liveAreas.clear();grenadeTrails.clear();areaCursor=65;areaTick=-1;areaList=0;areaPoll=areaFrame=0;}
+    void ClearAreas() {areaCandidates.clear();liveAreas.clear();grenadeTrails.clear();areaCursor=1;areaTick=-1;areaList=0;areaPoll=areaFrame=0;}
 
     std::string status = "Waiting for CS2";
 
@@ -331,7 +332,7 @@ namespace {
             disconnect();retryAt = 0;
         }
         auto snapshot = runtime_offsets::Current();
-        if (snapshot && (!snapshot->espReady || snapshot->build != kExpectedBuild || pid != GetCurrentProcessId() ||
+        if (snapshot && (!snapshot->espReady || (snapshot->build != kExpectedBuild && snapshot->build != kRuntimeTestBuild) || pid != GetCurrentProcessId() ||
             snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
             snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
             snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) snapshot.reset();
@@ -350,8 +351,8 @@ namespace {
         if (!client || !engine || !read(engine + kBuildNumber, build)) {
             disconnect();status = "ESP: game modules unavailable";return false;
         }
-        if (build != kExpectedBuild) {
-            disconnect();status = "ESP: unsupported game build (offset update needed)";return false;
+        if (build != kExpectedBuild && !(build == kRuntimeTestBuild && snapshot && snapshot->build == build)) {
+            disconnect();status = "ESP: detected build " + std::to_string(build) + " (requires " + std::to_string(kExpectedBuild) + ")";return false;
         }
         status = "ESP: connected";pollAt = 0;return true;
     }
@@ -414,7 +415,7 @@ namespace {
         if (!read(client + kEntityList, list) || !list || !read(list + kHighestEntityIndex, highest) || highest < 1 || highest>32767) {
             weapons.clear(); return;
         }
-        for (int i = 65;i <= highest;++i) {
+        for (int i = 1;i <= highest;++i) {
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
             uintptr_t node = 0; char name[64]{};
             if (!entity || !designerName(entity, name) || !read(entity + kScene, node) || !node) continue;
@@ -442,6 +443,27 @@ namespace {
             clearTint();players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
         }
         for (float v : view) if (!std::isfinite(v)) { clearTint();players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return; }
+
+        if (attachedOffsets && attachedOffsets->build == kRuntimeTestBuild) {
+            bool localPawnResolved = false;
+            for (unsigned i = 1; i <= 64; ++i) {
+                const uintptr_t controller = resolve(list, i);
+                std::uint32_t handle = 0;
+                if (controller && read(controller + kPawnHandle, handle) &&
+                    handle != 0xffffffffu && resolve(list, handle) == local) {
+                    localPawnResolved = true;
+                    break;
+                }
+            }
+            if (!localPawnResolved) {
+                clearTint();
+                players.clear();
+                localNode = entityList = 0;
+                status = "ESP: 14195 entity layout check pending";
+                diagnostics = "No controller handle resolved to the local pawn";
+                return;
+            }
+        }
 
         for (unsigned i = 1;i <= 64;++i) {
             uintptr_t controller = resolve(list, i), pawn = 0, node = 0;
@@ -497,7 +519,7 @@ namespace {
         namespace gr=arctic::grenades;
         if(!base_ui::GrenadePredictionEnabled() || !attachedOffsets) {ClearAreas();areaStatus="Live areas: enable Grenade prediction / waiting for offsets";return;}
         uintptr_t list=0;int highest=0,tick=-1;
-        if(!read(client+kEntityList,list) || !list || !read(list+kHighestEntityIndex,highest) || highest<65 || highest>32767) {ClearAreas();areaStatus="Live areas: entity list unavailable";return;}
+        if(!read(client+kEntityList,list) || !list || !read(list+kHighestEntityIndex,highest) || highest<1 || highest>32767) {ClearAreas();areaStatus="Live areas: entity list unavailable";return;}
         const auto& globals=attachedOffsets->globals;
         auto clock=globals.find("dwNetworkGameClient"),ticks=globals.find("dwNetworkGameClient_clientTickCount");
         uintptr_t network=0;
@@ -507,7 +529,7 @@ namespace {
         areaList=list;areaTick=tick;
         const auto started=std::chrono::steady_clock::now();
         for(int n=0;n<128;++n) {
-            if(areaCursor>highest)areaCursor=65;
+            if(areaCursor>highest)areaCursor=1;
             const int index=areaCursor++;const auto entity=resolve(list,index);char name[64]{};
             if(entity && designerName(entity,name) && (!strcmp(name,"inferno") || TrailProjectile(name))) {
                 if(areaCandidates.size()<64 || areaCandidates.count(index))areaCandidates[index]=entity;
@@ -526,7 +548,7 @@ namespace {
         if(now>=areaPoll) {
             areaPoll=now+100;
             std::map<uintptr_t,AreaVisual> next;
-            int fireEntities=0;std::string fireRejected;
+            int fireEntities=0;std::string fireRejected, smokeRejected;
             for(auto it=areaCandidates.begin();it!=areaCandidates.end();) {
                 char name[64]{};const auto entity=it->second;
                 if(resolve(list,it->first)!=entity || !designerName(entity,name) || (strcmp(name,"inferno") && !TrailProjectile(name))) {it=areaCandidates.erase(it);continue;}
@@ -536,7 +558,7 @@ namespace {
                 const char* reason=nullptr;
                 auto effect=gr::ReadLiveEffect(entity,!strcmp(name,"inferno")?gr::EffectKind::Fire:gr::EffectKind::Smoke,attachedOffsets->fields,
                     [&](uintptr_t address,void* out,size_t bytes){SIZE_T got=0;return ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),out,bytes,&got) && got==bytes;},&reason);
-                if(isFire && !effect && reason)fireRejected=reason;
+                if(!effect && reason) (isFire ? fireRejected : smokeRejected)=reason;
                 if(effect) {
                     AreaVisual visual{*effect,effect->center,effect->radius};auto old=liveAreas.find(entity);
                     if(old!=liveAreas.end() && old->second.effect.beginTick==effect->beginTick && old->second.effect.kind==effect->kind && (old->second.center-effect->center).length_sq()<256*256) {
@@ -571,7 +593,7 @@ namespace {
             const bool fireReady=f.count("C_Inferno::m_fireCount") && f.count("C_Inferno::m_firePositions") && f.count("C_Inferno::m_bFireIsBurning");
             areaStatus="Live areas v5: smoke "+std::string(smokeReady?"ready":"schema missing")+", fire "+(fireReady?"ready":"schema missing")+
                 " | tracked "+std::to_string(areaCandidates.size())+", active "+std::to_string(liveAreas.size())+", trails "+std::to_string(grenadeTrails.size())+
-                " | fire entities "+std::to_string(fireEntities)+(fireRejected.empty()?"":" | "+fireRejected);
+                " | fire entities "+std::to_string(fireEntities)+(fireRejected.empty()?"":" | fire: "+fireRejected)+(smokeRejected.empty()?"":" | smoke: "+smokeRejected);
         }
         const float blend=areaFrame?1-std::exp(-float(std::min<ULONGLONG>(now-areaFrame,100))/80.f):1;areaFrame=now;
         auto badge=[&](ImVec2 p,const char* title,const char* detail,ImU32 colour,float fraction) {
@@ -772,7 +794,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
     const auto settings=base_ui::GetLiveEspSettings();
     std::lock_guard<std::mutex> lock(stateMutex);
     output.clear();
-    if(!process || !settings.enabled || !entityList || !localNode) return false;
+    if(!process || !settings.enabled || !entityList || !localNode ||
+        (attachedOffsets && attachedOffsets->build == kRuntimeTestBuild)) return false;
     Vec3 local{};
     if(!read(localNode+kOrigin,local)) return false;
     for(const auto& p:players) {
@@ -1177,7 +1200,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
 
             ImVec2 feet, head;Vec3 top = position;top.z += 72.f;
 
-            if (!project(position, size, feet) || !project(top, size, head))continue;
+            if (!project(position, size, feet)) continue;
+            if (settings.snapLines && (settings.snapColour & IM_COL32_A_MASK)) {
+                const ImVec2 start(size.x * .5f, size.y - 1.f);
+                draw->AddLine(start, feet, IM_COL32(0, 0, 0, 180), 3.f);
+                draw->AddLine(start, feet, settings.snapColour, 1.5f);
+            }
+            if (!project(top, size, head)) continue;
 
             const float height = feet.y - head.y;
 
@@ -1193,9 +1222,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             const ImVec2 b(head.x + half, feet.y);
 
             const float boxCenterX = (a.x + b.x) * 0.5f;
-            if (settings.snapLines) {
-                draw->AddLine(ImVec2(size.x * .5f, size.y), feet, settings.snapColour, 1.f);
-            }
 
             // 2D box draw
             const ImU32 accent = settings.boxColour;
@@ -1232,11 +1258,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             }
 
             if(settings.health)esp_style::HealthBar(draw,a,b,float(p.health),settings.healthColour);
-            if(settings.skeleton) {
-                // Build-gated CSkeletonInstance modelState(0x140) + bone pointer(0x80).
-                // Each world-space bone transform is 32 bytes. Resolve model-specific indices by name.
+            if(settings.skeleton && attachedPid == GetCurrentProcessId() && (!attachedOffsets || attachedOffsets->build != kRuntimeTestBuild)) {
+                const uintptr_t lookup = client + 0x954090;
+                // Each world-space bone transform is 32 bytes.
                 uintptr_t bones=0;
-                if(read(p.node+0x1c0,bones) && bones) {
+                Vec3 root{};
+                if(lookup && read(p.node+0x1c0,bones) && bones && read(bones,root) &&
+                    std::hypot(root.x-position.x, root.y-position.y, root.z-position.z) < 160.f) {
                     constexpr int links[][2]={{6,5},{5,4},{4,2},{2,0},
                         {5,8},{8,9},{9,10},{5,13},{13,14},{14,15},
                         {0,22},{22,23},{23,24},{0,25},{25,26},{26,27}};
@@ -1247,7 +1275,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                         {22,"leg_upper_L"},{23,"leg_lower_L"},{24,"ankle_L"},
                         {25,"leg_upper_R"},{26,"leg_lower_R"},{27,"ankle_R"}};
                     int indices[28];std::fill(std::begin(indices),std::end(indices),-1);
-                    for(const auto& joint:joints) indices[joint.slot]=NamedBone(p.pawn,client,joint.name);
+                    for(const auto& joint:joints) indices[joint.slot]=NamedBone(p.pawn,lookup,joint.name);
                     Vec3 points[28]{};bool valid[28]{};
                     for(int i=0;i<28;++i) {
                         if(indices[i]<0 || !read(bones+uintptr_t(indices[i])*32,points[i])) continue;
