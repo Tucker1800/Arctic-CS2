@@ -627,6 +627,7 @@ namespace {
     }
 
     // ESP > Extra > Grenade prediction. No lineup manager.
+    bool SpectatorListEnabled() { return espDetails[4]; }
     bool GrenadePredictionEnabled() { return espEnabled && espDetails[1]; }
     ImU32 GrenadePredictionColour() {
         return ImGui::ColorConvertFloat4ToU32(espPalette.details[1]);

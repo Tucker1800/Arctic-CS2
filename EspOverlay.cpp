@@ -1133,6 +1133,42 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             draw->AddLine(ImVec2(26.f, 112.f), ImVec2(198.f, 112.f), IM_COL32(130, 155, 190, 75));
             draw->AddCircleFilled(radarCenter, 3.f, IM_COL32(255, 255, 255, 255));
         }
+        if (base_ui::SpectatorListEnabled()) {
+            ImGui::SetNextWindowPos(ImVec2(24, 220), ImGuiCond_FirstUseEver);
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(.03f,.08f,.14f,.94f));
+            ImGui::PushStyleColor(ImGuiCol_TitleBgActive, ImVec4(.08f,.22f,.40f,1.f));
+            if (ImGui::Begin("Spectators", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
+                const auto observerPawn = attachedOffsets ? attachedOffsets->Field("CCSPlayerController::m_hObserverPawn") : 0;
+                const auto observerServices = attachedOffsets ? attachedOffsets->Field("C_BasePlayerPawn::m_pObserverServices") : 0;
+                const auto observerTarget = attachedOffsets ? attachedOffsets->Field("CPlayer_ObserverServices::m_hObserverTarget") : 0;
+                uintptr_t local = 0;
+                int spectators = 0;
+                if (!observerPawn || !observerServices || !observerTarget) {
+                    ImGui::TextDisabled("Waiting for observer schema");
+                } else if (entityList && read(client + kLocalPawn, local) && local) {
+                    for (unsigned i = 1; i <= 64; ++i) {
+                        const auto controller = resolve(entityList, i);
+                        std::uint32_t handle = 0, target = 0;
+                        uintptr_t services = 0;
+                        if (!controller || !read(controller + observerPawn, handle) || handle == 0xffffffffu) continue;
+                        const auto pawn = resolve(entityList, handle);
+                        if (!pawn || pawn == local || !read(pawn + observerServices, services) || !services ||
+                            !read(services + observerTarget, target) || target == 0xffffffffu ||
+                            resolve(entityList, target) != local) continue;
+                        char name[128]{};
+                        SIZE_T bytes = 0;
+                        if (ReadProcessMemory(process, reinterpret_cast<LPCVOID>(controller + kPlayerName),
+                            name, sizeof(name) - 1, &bytes) && bytes && name[0]) {
+                            ImGui::TextUnformatted(name);
+                            ++spectators;
+                        }
+                    }
+                    if (!spectators) ImGui::TextDisabled("No spectators");
+                } else ImGui::TextDisabled("Waiting for local player");
+            }
+            ImGui::End();
+            ImGui::PopStyleColor(2);
+        }
         int worldTags=0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {
             std::uint8_t dormant = 0; Vec3 pos{};

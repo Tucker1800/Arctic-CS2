@@ -182,6 +182,9 @@ void Refresh(const std::filesystem::path& config) {
         if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
             next.build < 10000 || next.build > 1000000) throw std::runtime_error("build signature missing or invalid");
         auto wanted = espFields;
+        wanted.insert("CCSPlayerController::m_hObserverPawn");
+        wanted.insert("C_BasePlayerPawn::m_pObserverServices");
+        wanted.insert("CPlayer_ObserverServices::m_hObserverTarget");
         wanted.insert("C_CSPlayerPawn::m_bIsScoped");
         wanted.insert("C_CSPlayerPawn::m_bIsDefusing");
         wanted.insert("C_CSPlayerPawn::m_ArmorValue");

@@ -32,6 +32,7 @@ struct LiveEspSettings {
 };
 
 LiveEspSettings GetLiveEspSettings();
+    bool SpectatorListEnabled();
 struct LiveChamsSettings {
     int style=0; // Off, Flat, Shaded, Glow
     bool visible=true, behindWalls=false;
