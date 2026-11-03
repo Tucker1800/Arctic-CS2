@@ -28,7 +28,7 @@ struct LiveEspSettings {
     bool boxFill=false;
     unsigned boxFillColour=0;
     bool playerStatus=false;
-    ImU32 playerStatusColour=IM_COL32_WHITE;
+    ImU32 playerStatusColour=IM_COL32_WHITE; ImU32 armorColour=IM_COL32(51,140,255,255); bool armorBar=false;
 };
 
 LiveEspSettings GetLiveEspSettings();

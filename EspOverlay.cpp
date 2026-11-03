@@ -1259,7 +1259,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             }
 
             ImFont* labelFont = ImGui::GetFont();
-            const float labelSize = 12.0f; // fixed size, does not scale with distance
+            const float labelScale = std::clamp((b.y - a.y) / 100.f, 0.65f, 1.25f);
+            const float labelSize = 12.f * labelScale;
             auto measureLabel = [&](const char* t) {
                 return labelFont->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, t);
                 };
@@ -1324,7 +1325,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     }
                 }
             }
-            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,UppercaseLabel(p.name).c_str(),boxCenterX,a.y,settings.nameColour);
+            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,UppercaseLabel(p.name).c_str(),boxCenterX,a.y+3.f*labelScale,settings.nameColour);
 
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.
@@ -1343,26 +1344,17 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     activeWeapon = resolve(entityList, active);
                     if (!text && activeWeapon && reload && read(activeWeapon + reload, flag) && flag == 1) text = "RELOADING";
                 }
-                float statusY = a.y;
-                if (text) {
-                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, text);
-                    statusY += 11.f;
-                }
-                const auto clipOffset = attachedOffsets->Field("C_BasePlayerWeapon::m_iClip1");
-                int rounds = -1;
-                if (activeWeapon && clipOffset && read(activeWeapon + clipOffset, rounds) &&
-                    rounds >= 0 && rounds <= 250) {
-                    char ammoText[16]{};
-                    std::snprintf(ammoText, sizeof(ammoText), "%d AMMO", rounds);
-                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, ammoText);
-                    statusY += 11.f;
-                }
+                if (text) draw->AddText(labelFont, 10.f * labelScale, ImVec2(b.x + 4.f * labelScale, a.y), settings.playerStatusColour, text);
+            }
+            float stripAnchorY = feet.y;
+            if (settings.armorBar && attachedOffsets) {
                 const auto armorOffset = attachedOffsets->Field("C_CSPlayerPawn::m_ArmorValue");
                 int armor = 0;
-                if (armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
-                    char armorText[16]{};
-                    std::snprintf(armorText, sizeof(armorText), "%d ARMOR", armor);
-                    draw->AddText(labelFont, 10.f, ImVec2(b.x + 4.f, statusY), settings.playerStatusColour, armorText);
+                if (settings.box2d && armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
+                    draw->AddRectFilled(ImVec2(a.x-1.f,b.y+2.f),ImVec2(b.x+1.f,b.y+7.f),IM_COL32(1,6,17,225),1.f);
+                    draw->AddRectFilled(ImVec2(a.x, b.y + 3.f), ImVec2(b.x, b.y + 6.f), IM_COL32(0,0,0,200));
+                    draw->AddRectFilled(ImVec2(a.x, b.y + 3.f), ImVec2(a.x + (b.x-a.x)*armor/100.f, b.y + 6.f), settings.armorColour);
+                    stripAnchorY = b.y + 7.f;
                 }
             }
             std::string weaponText;
@@ -1401,18 +1393,18 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 const float padX = 9.f;
                 const float gap = 7.f;
                 const float separatorW = 1.f;
-                const float stripHeight = labelSize + 9.f;
+                const float stripHeight = labelSize + 9.f * labelScale;
                 const char weaponGlyph = hasWeapon && weaponMode == 2 ? csgo_icons::Glyph(weaponText) : '\0';
                 const bool fontIcon = weaponGlyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(weaponGlyph);
                 const char iconText[2] = {weaponGlyph, '\0'};
-                const float iconSize = 18.f;
+                const float iconSize = 18.f * labelScale;
                 const float iconW = fontIcon ? csgo_icons::font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText).x : measureLabel(weaponText.c_str()).x;
                 const float weaponW = hasWeapon ? (weaponMode == 2 ? iconW : measureLabel(weaponText.c_str()).x) : 0.f;
                 const float distanceW = hasDistance ? measureLabel(distanceText).x : 0.f;
                 const float kitW = hasKit ? measureLabel("KIT").x : 0.f;
                 const float totalW = weaponW + distanceW + kitW +
                     (segmentCount - 1) * (2.f * gap + separatorW) + 2.f * padX;
-                const float topY = std::floor(feet.y + 5.f);
+                const float topY = std::floor(stripAnchorY + 5.f);
                 const float leftX = std::floor(boxCenterX - totalW * 0.5f);
                 const ImVec2 stripMin(leftX, topY);
                 const ImVec2 stripMax(leftX + totalW, topY + stripHeight);

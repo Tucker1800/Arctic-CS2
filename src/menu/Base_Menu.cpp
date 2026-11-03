@@ -191,7 +191,7 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
-        espPlayerStatus=false;espPlayerStatusColour=ImVec4(1,1,1,1);miscShowFps=false;espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
+        espPlayerStatus=false;espArmorBar=false;espArmorColour=ImVec4(.2f,.55f,1,1);espPlayerStatusColour=ImVec4(1,1,1,1);miscShowFps=false;espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode=droppedBombLabelMode=0;
         worldModesSynced=false;
@@ -396,8 +396,14 @@ namespace {
                         draw->AddLine(v,ImVec2(v.x+depthX,v.y+depthY),c,1.4f*scale);
                 }
             }
-            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y,ink(espPalette.name),scale);
+            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y+3.f*scale,ink(espPalette.name),scale);
             if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),scale);
+            if(espArmorBar && espLeft[0]) {
+                const float top=b.y+3.f*scale, bottom=b.y+6.f*scale;
+                draw->AddRectFilled(ImVec2(a.x-scale,top-scale),ImVec2(b.x+scale,bottom+scale),IM_COL32(1,6,17,225),scale);
+                draw->AddRectFilled(ImVec2(a.x,top),ImVec2(b.x,bottom),IM_COL32(0,0,0,200));
+                draw->AddRectFilled(ImVec2(a.x,top),ImVec2(a.x+(b.x-a.x)*.75f,bottom),ink(espArmorColour));
+            }
             if(espExtras[1]) {
                 const ImU32 color=ink(espPalette.skeleton);
                 const float bw=b.x-a.x;
@@ -460,7 +466,7 @@ namespace {
                 const float tagWidth=textWidth+padX*2.f;
                 const float tagHeight=size+padY*2.f;
                 // Reserve space above the control hint, even at increased zoom.
-                const float y=std::min(b.y+6.f*scale,end.y-tagHeight-20.f*scale);
+                const float y=std::min(b.y+(espArmorBar && espLeft[0] ? 13.f : 6.f)*scale,end.y-tagHeight-20.f*scale);
                 const ImVec2 boxMin(cx-tagWidth*.5f,y);
                 const ImVec2 boxMax(boxMin.x+tagWidth,y+tagHeight);
                 draw->AddRectFilled(boxMin,boxMax,IM_COL32(5,14,29,226),4.f*scale);
@@ -641,7 +647,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour) };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar };
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
@@ -1026,6 +1032,7 @@ namespace {
                 ImGui::EndDisabled();
                 check("name","Player name",espLeft[1],&espPalette.name);
                 check("health","Health bar",espLeft[2],&espPalette.health);
+                check("armorBar","Armor bar",espArmorBar,&espArmorColour);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
                 section("EXTRA");
@@ -1034,6 +1041,7 @@ namespace {
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
                 check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
+
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 section("CHAMS");const char* chams[]={"Off","Flat","Shaded","Glow"};
                 select("chams","Style",chams,4,chamsMode,nullptr,false);

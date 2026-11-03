@@ -65,7 +65,9 @@ using namespace arctic_menu;
         };
         colour("colour.box",espPalette.box);
         visit("espPlayerStatus",espPlayerStatus);
+        visit("espArmorBar",espArmorBar);
         colour("colour.playerStatus",espPlayerStatusColour);
+        colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
         colour("colour.boxFill",espBoxFillColour);
         colour("colour.name",espPalette.name);
@@ -101,8 +103,11 @@ using namespace arctic_menu;
             for(const char* channel:{"r","g","b","a"}) {
                 const std::string key=std::string("colour.playerStatus.")+channel;
                 if(!values.contains(key))values[key]=1.f;
+                const std::string armor=std::string("colour.armor.")+channel;
+                if(!values.contains(armor))values[armor]=*channel=='r'?.2f:*channel=='g'?.55f:1.f;
             }
             if(!values.contains("espPlayerStatus"))values["espPlayerStatus"]=false;
+            if(!values.contains("espArmorBar"))values["espArmorBar"]=values["espPlayerStatus"];
             if(!values.contains("espBoxFill"))values["espBoxFill"]=false;
             // Existing profiles predate the World Night Mode controls.
             if(!values.contains("nightModeEnabled"))values["nightModeEnabled"]=false;

@@ -88,8 +88,8 @@ namespace arctic_menu {
 
     inline EspPalette espPalette;
     inline bool espBoxFill=false;
-    inline bool espPlayerStatus=false;
-    inline ImVec4 espPlayerStatusColour{1,1,1,1};
+    inline bool espPlayerStatus=false, espArmorBar=false;
+    inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false;
     inline ImVec4 espBoxFillColour{0,0,0,0.5f};
 
