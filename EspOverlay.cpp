@@ -407,6 +407,18 @@ namespace {
         return "Unknown";
     }
 
+    std::string UppercaseLabel(std::string label) {
+        for (char& c : label) {
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        }
+        return label;
+    }
+
+    bool IsUnownedWeapon(uintptr_t entity) {
+        std::uint32_t owner = 0;
+        return read(entity + kOwner, owner) && (owner == 0 || owner == 0xffffffffu);
+    }
+
     void updateWeapons() {
         uintptr_t list = 0;
         int highest = 0;
@@ -421,7 +433,7 @@ namespace {
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
             const bool hostage = std::strcmp(name, "hostage_entity") == 0 || std::strcmp(name, "hostage") == 0;
             if (!isWeapon && !hostage) continue;
-            if (isWeapon) { std::uint32_t owner = 0; if (!read(entity + kOwner, owner) || owner != 0xffffffffu) continue; }
+            if (isWeapon && !IsUnownedWeapon(entity)) continue;
             const int kind = hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
             next.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
         }
@@ -1098,13 +1110,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             draw->AddCircleFilled(radarCenter, 3.f, IM_COL32(255, 255, 255, 255));
         }
         for (const WorldWeapon& weapon : weapons) {
-            std::uint32_t owner = 0; std::uint8_t dormant = 0; Vec3 pos{};
+            std::uint8_t dormant = 0; Vec3 pos{};
             // The menu owns the three presentation modes. Hostages retain their toggle.
             const int worldMode = weapon.kind==2 ? (settings.hostages ? 1 : 0)
                 : base_ui::GetWorldLabelMode(weapon.kind);
             if (worldMode==0) continue;
 
-            if (((weapon.kind == 0 || weapon.kind == 3) && (!read(weapon.entity + kOwner, owner) || owner != 0xffffffffu)) ||
+            if (((weapon.kind == 0 || weapon.kind == 3) && !IsUnownedWeapon(weapon.entity)) ||
                 !read(weapon.node + kDormant, dormant) || dormant || !read(weapon.node + kOrigin, pos) ||
                 !std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) continue;
 
@@ -1128,6 +1140,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             // For example, m4a1_silencer maps to the icon font's "m4a1 silencer".
             std::string label=weapon.name;
             if(weapon.kind==0)std::replace(label.begin(),label.end(),'_',' ');
+            if(weapon.kind!=2)label=UppercaseLabel(std::move(label));
             const char glyph = weapon.kind==3 ? csgo_icons::Glyph("c4") :
                 weapon.kind==0 ? csgo_icons::Glyph(label) : '\0';
             if(weapon.kind==2) {
@@ -1289,7 +1302,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     }
                 }
             }
-            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,p.name,boxCenterX,a.y,settings.nameColour);
+            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,UppercaseLabel(p.name).c_str(),boxCenterX,a.y,settings.nameColour);
 
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.
@@ -1303,7 +1316,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     const uintptr_t active = resolve(entityList, handle);
                     if (active && designerName(active, weaponName) &&
                         std::strncmp(weaponName, "weapon_", 7) == 0 && weaponName[7]) {
-                        weaponText = weaponName + 7;
+                        weaponText = UppercaseLabel(weaponName + 7);
                         std::replace(weaponText.begin(), weaponText.end(), '_', ' ');
                     }
                 }
