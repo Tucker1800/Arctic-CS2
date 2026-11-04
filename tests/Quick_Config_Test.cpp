@@ -33,6 +33,12 @@ int main(){
  removedChams["settings"]["chamsAnimation"]=3;
  assert(ApplyConfig(removedChams));assert(chamsMode==0);
  assert(!CaptureConfig()["settings"].contains("particleChams"));
+ auto legacyAim=alternate;
+ legacyAim["settings"].erase("aim.hitboxes");legacyAim["settings"]["aim.bone"]=2;
+ for(const char* key:{"aim.humanisation","aim.recoilX","aim.recoilY"})legacyAim["settings"].erase(key);
+ assert(ApplyConfig(legacyAim) && aimSettings.hitboxes==4 && aimSettings.humanisation==0.f);
+ auto multipleHitboxes=alternate;multipleHitboxes["settings"]["aim.hitboxes"]=5;
+ assert(ApplyConfig(multipleHitboxes) && aimSettings.hitboxes==5);
  auto legacyTrigger=alternate;
  legacyTrigger["settings"].erase("trigger.key");legacyTrigger["settings"].erase("trigger.mode");
  assert(ApplyConfig(legacyTrigger));assert(triggerSettings.key==ImGuiKey_MouseX2 && triggerSettings.mode==0);

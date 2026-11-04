@@ -6,13 +6,14 @@ namespace base_ui {
 struct LiveAimSettings {
     bool enabled=false;
     ImGuiKey key=ImGuiKey_MouseRight;
-    int mode=0,bone=0;
+    int mode=0,hitboxes=1;
     float smoothness=5.f,fov=120.f;
     int reactionDelay=0;
     bool players=false,enemiesOnly=false,team=false;
     bool visibilityCheck=false,smokeCheck=false,flashCheck=false;
     bool recoilControl=false,silentAim=false,autoStop=false;
     bool targetLock=false;
+    float humanisation=0.f,recoilX=100.f,recoilY=100.f;
 };
 LiveAimSettings GetLiveAimSettings();
 struct LiveMiscSettings {

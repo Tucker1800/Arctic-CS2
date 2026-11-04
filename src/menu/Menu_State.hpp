@@ -37,13 +37,14 @@ namespace arctic_menu {
     struct AimSettings {
         bool enabled = false;
         ImGuiKey key = ImGuiKey_MouseRight;
-        int mode = 0, bone = 0;
+        int mode = 0, hitboxes = 1;
         float smoothness = 5.f, fov = 120.f;
         int reactionDelay = 0;
         bool players = false, enemiesOnly = false, team = false;
         bool visibilityCheck = false, smokeCheck = false, flashCheck = false;
         bool recoilControl = false, silentAim = false, autoStop = false;
         bool targetLock = false;
+        float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
     };
     struct TriggerSettings {
         bool enabled=false, headOnly=false;
@@ -75,7 +76,7 @@ namespace arctic_menu {
     inline const char* miscFeatureLabels[]={"Quick Switch","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
-    
+
     inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
     inline bool miscUntrustedMode = false;
     inline bool settingsLeft[4] = { true, false, false, false };

@@ -54,7 +54,7 @@ namespace {
             {0,"Triggerbot","Trigger Delay (ms)","trigger time milliseconds"},
             {0,"Triggerbot","Hit Chance (%)","trigger spread accuracy"},
             {0,"Targeting","Enable Aimbot","master aim"},{0,"Targeting","Aim Key","bind hotkey mouse keyboard"},
-            {0,"Targeting","Aim Mode","hold toggle"},{0,"Targeting","Target Bone","head neck chest stomach pelvis"},
+            {0,"Targeting","Aim Mode","hold toggle"},{0,"Targeting","Aim movement","humanisation recoil x y horizontal vertical"},{0,"Targeting","Hitboxes","target bone head neck chest stomach pelvis"},
             {0,"Targeting","Target Lock","keep current target tracking"},
             {0,"Targeting","Smoothness","smooth aim slider"},{0,"Targeting","FOV","field of view"},
             {0,"Targeting","Reaction Delay","reaction time milliseconds"},
@@ -669,9 +669,9 @@ namespace {
 
     LiveAimSettings GetLiveAimSettings() {
         const auto& a=aimSettings;
-        return {a.enabled,a.key,a.mode,a.bone,a.smoothness,a.fov,a.reactionDelay,
+        return {a.enabled,a.key,a.mode,a.hitboxes,a.smoothness,a.fov,a.reactionDelay,
             a.players,a.enemiesOnly,a.team,a.visibilityCheck,a.smokeCheck,a.flashCheck,
-            a.recoilControl,a.silentAim,a.autoStop,a.targetLock};
+            a.recoilControl,a.silentAim,a.autoStop,a.targetLock,a.humanisation,a.recoilX,a.recoilY};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -1048,7 +1048,28 @@ namespace {
                 const char* aimModes[]={"On Hold","Toggle"};
                 const char* bones[]={"Head","Neck","Chest","Stomach","Pelvis"};
                 select("aimMode","Aim Mode",aimModes,2,aimSettings.mode);
-                select("aimBone","Target Bone",bones,5,aimSettings.bone);
+                if(matches("Hitboxes")) {
+                    std::string selected;
+                    for(int i=0;i<IM_ARRAYSIZE(bones);++i)if(aimSettings.hitboxes&(1<<i)) {
+                        if(!selected.empty())selected+=", ";
+                        selected+=bones[i];
+                    }
+                    ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Hitboxes");
+                    ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
+                    ImGui::SetNextItemWidth(-1);
+                    if(ImGui::BeginCombo("##aimHitboxes",selected.c_str())) {
+                        for(int i=0;i<IM_ARRAYSIZE(bones);++i) {
+                            const int flag=1<<i;
+                            ImGui::BeginDisabled(aimSettings.hitboxes==flag);
+                            if(ImGui::Selectable(bones[i],(aimSettings.hitboxes&flag)!=0,ImGuiSelectableFlags_NoAutoClosePopups)) {
+                                aimSettings.hitboxes^=flag;profileSaved=false;
+                            }
+                            ImGui::EndDisabled();
+                        }
+                        ImGui::EndCombo();
+                    }
+                    reveal("Hitboxes");
+                }
                 check("aimLock","Target Lock",aimSettings.targetLock);
                 auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.2f") {
                     if(!matches(title))return;
@@ -1060,6 +1081,20 @@ namespace {
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
                     reveal(title);
                 };
+                if(matches("Aim movement")) {
+                    if(ImGui::Button("Aim movement...",ImVec2(-1,0)))ImGui::OpenPopup("##aimMovement");
+                    if(ImGui::BeginPopup("##aimMovement")) {
+                        ImGui::PushItemWidth(220*scale);
+                        if(ImGui::SliderFloat("Humanisation",&aimSettings.humanisation,0.f,100.f,"%.0f%%"))profileSaved=false;
+                        if(ImGui::Checkbox("Recoil control",&aimSettings.recoilControl))profileSaved=false;
+                        ImGui::BeginDisabled(!aimSettings.recoilControl);
+                        if(ImGui::SliderFloat("Recoil X (horizontal)",&aimSettings.recoilX,0.f,100.f,"%.0f%%"))profileSaved=false;
+                        if(ImGui::SliderFloat("Recoil Y (vertical)",&aimSettings.recoilY,0.f,100.f,"%.0f%%"))profileSaved=false;
+                        ImGui::EndDisabled();
+                        ImGui::PopItemWidth();ImGui::EndPopup();
+                    }
+                    reveal("Aim movement");
+                }
                 aimSlider("##smoothness","Smoothness",aimSettings.smoothness,1,10,"%.2f");
                 aimSlider("##fov","FOV",aimSettings.fov,1,180);
                 if(matches("Reaction Delay")) {
@@ -1113,7 +1148,6 @@ namespace {
                 advanced("aimVisibility","Visibility Check",aimSettings.visibilityCheck);
                 advanced("aimSmoke","Smoke Check",aimSettings.smokeCheck);
                 advanced("aimFlash","Flash Check",aimSettings.flashCheck);
-                advanced("aimRecoil","Recoil Control",aimSettings.recoilControl);
                 advanced("aimSilent","Silent Aim",aimSettings.silentAim);
                 advanced("aimAutoStop","Auto Stop",aimSettings.autoStop);
                 ImGui::TextDisabled("Advanced options are not implemented yet.");

@@ -999,7 +999,7 @@ namespace esp_overlay {
             !local_memory::Write(client+kViewAngles,&next,sizeof(next))) {
             stop("Aimbot: view-angle write unavailable");return;
         }
-        aimStatus=std::string("Aimbot: tracking ")+bones[chosenHitbox];
+        aimStatus=std::string("Aimbot: tracking ")+bones[chosenHitbox];
         if(recoilUnavailable)aimStatus+=" | recoil data unavailable";
     }
 

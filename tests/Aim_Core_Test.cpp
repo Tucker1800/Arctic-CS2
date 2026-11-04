@@ -11,6 +11,14 @@ int main(){
  assert(std::abs(Error({0,179},{0,-179})-2)<.001f);
  auto next=Smooth({0,179},{10,-179},5,1.f/60);assert(next.pitch>0 && next.pitch<10 && next.yaw>179);
  assert(std::abs(Smooth({0,0},{10,90},1,1.f/60).yaw-90)<.001f);
+ const auto eased=HumanisedSmooth({0,179},{10,-179},5,1.f/60,100);
+ assert(eased.pitch>0 && eased.pitch<next.pitch && eased.yaw>179);
+ assert(HumanisedSmooth({0,179},{10,-179},5,1.f/60,0).pitch==next.pitch);
+ assert(HumanisedSmooth({0,0},{0,0},5,1.f/60,100).yaw==0);
+ const auto horizontal=CompensateRecoil({10,20},{2,3},50,0);
+ const auto vertical=CompensateRecoil({10,20},{2,3},0,100);
+ assert(horizontal.pitch==10 && horizontal.yaw==17);
+ assert(vertical.pitch==6 && vertical.yaw==20);
  auto at60=Angles{},at120=Angles{};
  for(int i=0;i<60;++i)at60=Smooth(at60,{30,120},8,1.f/60);
  for(int i=0;i<120;++i)at120=Smooth(at120,{30,120},8,1.f/120);

@@ -24,6 +24,20 @@ inline Angles Smooth(Angles from,Angles to,float amount,float seconds){
     const float alpha=amount<=1.f?1.f:1.f-std::exp(-60.f*std::clamp(seconds,0.f,.05f)/std::clamp(amount,1.f,10.f));
     return {std::clamp(from.pitch+(to.pitch-from.pitch)*alpha,-89.f,89.f),Wrap(from.yaw+Wrap(to.yaw-from.yaw)*alpha)};
 }
+inline Angles HumanisedSmooth(Angles from,Angles to,float smoothness,float seconds,float strength){
+    if(strength<=0.f)return Smooth(from,to,smoothness,seconds);
+    const float error=Error(from,to);
+    const float intensity=std::clamp(strength,0.f,100.f)*.01f;
+    const float fineCorrection=1.f-std::clamp(error/8.f,0.f,1.f);
+    const float damping=smoothness+intensity*(2.f+5.f*fineCorrection);
+    const float alpha=1.f-std::exp(-60.f*std::clamp(seconds,0.f,.05f)/damping);
+    return {std::clamp(from.pitch+(to.pitch-from.pitch)*alpha,-89.f,89.f),
+            Wrap(from.yaw+Wrap(to.yaw-from.yaw)*alpha)};
+}
+inline Angles CompensateRecoil(Angles target,Angles punch,float horizontal,float vertical){
+    return {std::clamp(target.pitch-punch.pitch*.02f*vertical,-89.f,89.f),
+            Wrap(target.yaw-punch.yaw*.02f*horizontal)};
+}
 inline bool TeamAllowed(bool players,bool enemiesOnly,bool includeTeam,int local,int target){
     return players&&(local==2||local==3)&&(target==2||target==3)&&
         (target!=local || (includeTeam&&!enemiesOnly));

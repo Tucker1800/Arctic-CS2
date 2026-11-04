@@ -43,7 +43,9 @@ using namespace arctic_menu;
         visit("aim.enabled",aimSettings.enabled);
         visit("aim.key",aimSettings.key);
         visit("aim.mode",aimSettings.mode);
-        visit("aim.bone",aimSettings.bone);
+        visit("aim.hitboxes",aimSettings.hitboxes);
+        visit("aim.humanisation",aimSettings.humanisation);
+        visit("aim.recoilX",aimSettings.recoilX);visit("aim.recoilY",aimSettings.recoilY);
         visit("aim.smoothness",aimSettings.smoothness);
         visit("aim.fov",aimSettings.fov);
         visit("aim.reactionDelay",aimSettings.reactionDelay);
@@ -107,6 +109,15 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            if(!values.contains("aim.hitboxes")) {
+                const auto& bone=values.at("aim.bone");
+                if(!bone.is_number() || bone<0 || bone>4 || bone.get<double>()!=bone.get<int>())
+                    throw std::runtime_error("Invalid legacy aim bone");
+                values["aim.hitboxes"]=1<<bone.get<int>();
+            }
+            if(!values.contains("aim.humanisation"))values["aim.humanisation"]=0.f;
+            if(!values.contains("aim.recoilX"))values["aim.recoilX"]=100.f;
+            if(!values.contains("aim.recoilY"))values["aim.recoilY"]=100.f;
             if(!values.contains("trigger.key"))values["trigger.key"]=ImGuiKey_MouseX2;
             if(!values.contains("trigger.mode"))values["trigger.mode"]=0;
             if(!values.contains("trigger.headOnly"))values["trigger.headOnly"]=false;
@@ -147,7 +158,8 @@ using namespace arctic_menu;
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
                     else if(key=="weaponLabelMode")high=2;
                     else if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
-                    else if(key=="aim.bone")high=4;
+                    else if(key=="aim.hitboxes"){low=1;high=31;}
+                    else if(key=="aim.humanisation" || key=="aim.recoilX" || key=="aim.recoilY")high=100;
                     else if(key=="aim.smoothness"){low=1;high=10;}
                     else if(key=="aim.fov"){low=1;high=180;}
                     else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
