@@ -105,7 +105,11 @@ inline void SyncLiveSelections() {
         bool found=selected.skinId.empty();
         const auto choices=db.byWeapon.find(entry.first);
         if(choices!=db.byWeapon.end())for(const int index:choices->second)if(db.skins[index].id==selected.skinId) {
-            request.paintKit=std::atoi(db.skins[index].paintIndex.c_str());found=true;break;
+            const auto& finish=db.skins[index];
+            request.paintKit=std::atoi(finish.paintIndex.c_str());
+            if(finish.hasWearRange && finish.minFloat<=finish.maxFloat)
+                request.wear=std::clamp(request.wear,finish.minFloat,finish.maxFloat);
+            found=true;break;
         }
         if(!found)continue;
         if(request.action==skin_runtime::Action::Select && request.paintKit<=0)continue;

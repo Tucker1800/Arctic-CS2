@@ -102,7 +102,8 @@ bool VerifyCreatedFinish(const GameInv::NewItem& requested) {
     if(seen.definition!=requested.definition || seen.paintKit!=requested.paintKit ||
        seen.seed!=requested.seed || std::fabs(seen.wear-requested.wear)>0.005f) {
         SetStatus("Skins: item paint mismatch (requested kit "+std::to_string(requested.paintKit)+
-                  ", inventory kit "+std::to_string(seen.paintKit)+"). Finish not applied.");
+                  ", inventory kit "+std::to_string(seen.paintKit)+", seed "+std::to_string(seen.seed)+
+                  ", wear "+std::to_string(seen.wear)+"). Finish not applied.");
         return false;
     }
     return true;
@@ -256,22 +257,32 @@ void CaptureCurrentItem() {
     }
     std::lock_guard<std::mutex> lock(mutex);currentItem=std::move(result);
 }
-void ApplyOwnedWeapons() {
+// Stage zero applies all items for callers that already own a safe update context.
+void ApplyOwnedWeapons(int stage=0) {
     SkinBindings bindings;
     if(!buildSkin || !ResolveBindings(bindings))return;
-    uintptr_t pawn=0,list=0,services=0,data=0;int team=0,count=0;
-    std::uint8_t teamByte=0;
-    if(!Read(bindings.client+bindings.pawn,pawn) || !pawn || !Read(pawn+999,teamByte) ||
-       !Read(bindings.client+bindings.list,list) || !list || !Read(pawn+4848,services) || !services ||
-       !Read(services+72,count) || count<0 || count>64 || !Read(services+80,data) || !data)return;
-    team=teamByte;
+    uintptr_t pawn=0,list=0,services=0;
+    std::uint8_t team=0;
+    if(!Read(bindings.client+bindings.pawn,pawn) || !pawn || !Read(pawn+999,team) || (team!=2 && team!=3) ||
+       !Read(bindings.client+bindings.list,list) || !list || !Read(pawn+4848,services) || !services)return;
+    std::uint32_t handles[65]{};
+    int count=0;
+    std::uint32_t active=0;
+    if(Read(services+96,active) && active && active!=0xffffffffu)handles[count++]=active;
+    int ownedCount=0;uintptr_t data=0;
+    if(Read(services+72,ownedCount) && ownedCount>0 && ownedCount<=64 && Read(services+80,data) && data) {
+        for(int i=0;i<ownedCount;++i) {
+            std::uint32_t handle=0;
+            if(Read(data+4*i,handle) && handle && handle!=0xffffffffu && handle!=active)handles[count++]=handle;
+        }
+    }
     for(int i=0;i<count;++i) {
-        std::uint32_t handle=0;if(!Read(data+4*i,handle))continue;
-        const uintptr_t weapon=Resolve(list,handle),item=weapon+4752+80;
+        const uintptr_t weapon=Resolve(list,handles[i]),item=weapon+4752+80;
         std::uint16_t definition=0;if(!weapon || !Read(item+442,definition))continue;
+        const bool knife=definition==42 || definition==59 || (definition>=500 && definition<600);
+        if(stage && knife!=(stage==6))continue;
         const GameInv::NewItem* chosen=nullptr;
         for(const auto& entry:localItems)if(entry.second.equip && entry.second.team==team && entry.second.data.definition==definition)chosen=&entry.second.data;
-        const bool knife=definition==42 || definition==59 || (definition>=500 && definition<600);
         auto selection=liveSelections.find({team,knife?std::uint16_t(42):definition});
         if(selection==liveSelections.end())selection=liveSelections.find({0,knife?std::uint16_t(42):definition});
         if(selection!=liveSelections.end())chosen=&selection->second;
@@ -354,7 +365,7 @@ void ApplyOwnedWeapons() {
         RefreshHudLabel(weapon,list);
     }
 }
-void Tick(bool applyWeapons) {
+void Tick() {
     if(stopping) {
         night_mode::RestoreGameThread(); // Restore exposure before game-thread hook stops.
         CleanupGame();return;
@@ -431,7 +442,8 @@ void Tick(bool applyWeapons) {
         }
         if(request.action==skin_runtime::Action::Select) {
             const int side=request.team;
-            GameInv::NewItem selected;selected.id=++nextId;selected.definition=definition;
+            GameInv::NewItem selected;do {selected.id=++nextId;}while(GameInv::HasItem(selected.id));
+            selected.definition=definition;
             selected.paintKit=request.paintKit;selected.seed=std::clamp(request.seed,0,1000);selected.wear=std::clamp(request.wear,0.f,1.f);
             selected.statTrak=request.statTrak;selected.customName=request.name.substr(0,31);
             selected.quality=request.statTrak?9:(knifeKey==42?3:4);
@@ -471,10 +483,9 @@ void Tick(bool applyWeapons) {
         if(auto own=localItems.find(event.id);own!=localItems.end()) {own->second.team=event.team;own->second.equip=true;}
     }
     if(!events.empty())Save();
-    if(applyWeapons)ApplyOwnedWeapons();
 }
-bool GuardedTick(bool applyWeapons) {
-    __try {Tick(applyWeapons);return true;}
+bool GuardedTick() {
+    __try {Tick();return true;}
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
 bool __fastcall Equip(void* api,const char* team,const char* id,const char* slot) {
@@ -485,13 +496,21 @@ bool __fastcall Equip(void* api,const char* team,const char* id,const char* slot
     }
     return result;
 }
+bool GuardedApplyWeapons(int stage) {
+    __try {ApplyOwnedWeapons(stage);return true;}
+    __except(local_memory::Filter(GetExceptionCode())) {return false;}
+}
 void __fastcall Frame(void* instance,int stage) {
+    // Match the reference timing: knives at stage 6 and guns at stage 7,
+    // before the original callback updates the render model.
+    if((stage==6 || stage==7) && !stopping && skinBindingsReady && inventoryLoaded &&
+       (!liveSelections.empty() || !localItems.empty() || !backups.empty()) && !GuardedApplyWeapons(stage))
+        SetStatus("Skins: material update failed at the game frame stage.");
     original(instance,stage);
     // Menu-only sessions can skip render-end notifications. Match Lootline's
-    // frame-stage fallback for inventory requests. Finish application waits for
-    // post-data update (stage 7), matching the supplied skin backend.
+    // frame-stage fallback for inventory requests.
     bool work=false;{std::lock_guard<std::mutex> lock(mutex);work=!pending.empty() || !equipEvents.empty();}
-    if((stage==7 || !inventoryLoaded || work || (stopping && !cleaned)) && !GuardedTick(stage==7))
+    if((stage==7 || !inventoryLoaded || work || (stopping && !cleaned)) && !GuardedTick())
         SetStatus("Skins: an engine pointer became unavailable; update skipped.");
 }
 }

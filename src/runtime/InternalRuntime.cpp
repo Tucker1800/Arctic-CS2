@@ -314,7 +314,7 @@ bool RunArcticInternal(HMODULE module) {
         return GetModuleHandleW(L"client.dll") && GetModuleHandleW(L"engine2.dll") &&
             GetModuleHandleW(L"schemasystem.dll");
     };
-    const bool scannedAtStartup=!offsetsConfig.empty() && offsetModulesReady();
+    const bool scannedAtStartup=offsetModulesReady();
     if(scannedAtStartup) runtime_offsets::Refresh(offsetsConfig);
     if(!FindMethods() || MH_Initialize()!=MH_OK) {runtimeState=4;return false;}
     if(MH_CreateHook(presentAddress,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&originalPresent))!=MH_OK ||
@@ -335,7 +335,7 @@ bool RunArcticInternal(HMODULE module) {
     } gsiLifetime;
     ULONGLONG nextOffsetScan=scannedAtStartup ? GetTickCount64()+30000 : 0;
     while(!gArcticStopRequested.load()) {
-        if(GetTickCount64()>=nextOffsetScan && !offsetsConfig.empty()) {
+        if(GetTickCount64()>=nextOffsetScan) {
             if(offsetModulesReady()) {
                 runtime_offsets::Refresh(offsetsConfig);
                 nextOffsetScan=GetTickCount64()+30000;

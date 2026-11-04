@@ -8,13 +8,14 @@ int main() {
     db.weapons.push_back({"weapon_mp9","MP9","SMGs",""});
     cs2_catalogue::Skin finish;finish.id="test-finish";finish.weaponId="weapon_mp9";
     finish.name="MP9 | Starlight Protector";finish.paintIndex="999";
+    finish.hasWearRange=true;finish.minFloat=.08f;finish.maxFloat=.7f;
     db.skins.push_back(finish);db.byWeapon["weapon_mp9"]={0};
     skin_runtime::submit=Capture;
     auto& state=skin_changer::Get();state.perWeapon.clear();
     state.perWeapon["weapon_mp9"].skinId="test-finish";
     // No Render call, click or open skin page: a saved profile is enough.
     skin_changer::SyncLiveSelections();assert(requests.size()==1);
-    assert(requests[0].paintKit==999 && requests[0].weaponId=="weapon_mp9" && requests[0].team==0);
+    assert(requests[0].paintKit==999 && requests[0].weaponId=="weapon_mp9" && requests[0].team==0 && requests[0].wear==.08f);
     skin_changer::SyncLiveSelections();assert(requests.size()==1);
     state.perWeapon["weapon_mp9"].seed=777;skin_changer::SyncLiveSelections();
     assert(requests.size()==2 && requests.back().seed==777);

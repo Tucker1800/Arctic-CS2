@@ -1,6 +1,7 @@
 #include <windows.h>
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/memory/RuntimeOffsetCore.hpp"
+#include "src/resources/CsgoFontResource.h"
 #include "third_party/json.hpp"
 #include <algorithm>
 #include <fstream>
@@ -162,6 +163,21 @@ core::Pattern Pattern(const nlohmann::json& row) {
 }
 std::string Status() { std::lock_guard<std::mutex> lock(statusMutex); return status; }
 
+std::string ReadEmbeddedOffsets() {
+    HMODULE module=nullptr;
+    static const int moduleAnchor=0;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))
+        throw std::runtime_error("cannot locate embedded offsets module");
+    const HRSRC resource=FindResourceW(module,MAKEINTRESOURCEW(IDR_RUNTIME_OFFSETS),MAKEINTRESOURCEW(10));
+    const DWORD size=resource?SizeofResource(module,resource):0;
+    if(!size || size>65536)throw std::runtime_error("embedded offsets missing or invalid");
+    const HGLOBAL loaded=LoadResource(module,resource);
+    const auto bytes=loaded?static_cast<const char*>(LockResource(loaded)):nullptr;
+    if(!bytes)throw std::runtime_error("cannot read embedded offsets");
+    return std::string(bytes,size);
+}
+
 void Refresh(const std::filesystem::path& config) {
     // This function is serialized by its only caller, the DLL worker.
     static std::string cachedKey;
@@ -169,19 +185,26 @@ void Refresh(const std::filesystem::path& config) {
         Image client, engine, schema;
         if (!Header(L"client.dll", client) || !Header(L"engine2.dll", engine) || !Header(L"schemasystem.dll", schema))
             throw std::runtime_error("waiting for client/engine/schema modules");
-        const auto bytes = std::filesystem::file_size(config);
-        if (!bytes || bytes > 65536) throw std::runtime_error("signature config must be 1..65536 bytes");
-        const auto stamp = static_cast<long long>(std::filesystem::last_write_time(config).time_since_epoch().count());
+        const bool useSidecar=!config.empty() && std::filesystem::exists(config);
+        const auto stamp=useSidecar?"file:"+std::to_string(std::filesystem::last_write_time(config).time_since_epoch().count()):"embedded";
         const auto key = std::to_string(client.base) + ":" + std::to_string(client.timestamp) + ":" + std::to_string(client.size) + ":" +
             std::to_string(engine.base) + ":" + std::to_string(engine.timestamp) + ":" + std::to_string(engine.size) + ":" +
-            std::to_string(schema.base) + ":" + std::to_string(schema.timestamp) + ":" + std::to_string(schema.size) + ":" + std::to_string(stamp);
+            std::to_string(schema.base) + ":" + std::to_string(schema.timestamp) + ":" + std::to_string(schema.size) + ":" + stamp;
         if (key == cachedKey && Current()) return;
         // A changed module/config must never keep an old resolved snapshot alive.
         std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
         SetStatus("Offsets: scanning loaded modules and client schema");
-        std::ifstream input(config, std::ios::binary);
-        std::string content(static_cast<std::size_t>(bytes), '\0');
-        if (!input.read(content.data(), static_cast<std::streamsize>(content.size()))) throw std::runtime_error("cannot read signature config");
+        std::string content;
+        if(useSidecar) {
+            const auto bytes=std::filesystem::file_size(config);
+            if(!bytes || bytes>65536)throw std::runtime_error("signature config must be 1..65536 bytes");
+            std::ifstream input(config,std::ios::binary);
+            content.resize(static_cast<std::size_t>(bytes));
+            if(!input.read(content.data(),static_cast<std::streamsize>(content.size())))
+                throw std::runtime_error("cannot read signature config");
+        } else {
+            content=ReadEmbeddedOffsets();
+        }
         const auto data = nlohmann::json::parse(content);
         const auto& modules = data.at("modules");
         if (!modules.is_array() || modules.size() != 3) throw std::runtime_error("expected client/engine/schema config");
@@ -259,7 +282,8 @@ void Refresh(const std::filesystem::path& config) {
             " globals, " + std::to_string(next.fields.size()) + " fields | Misc " + (next.miscReady ? "ready" : "unresolved") +
             ", ESP " + (next.espReady ? "ready (build guard applies)" : "unresolved") +
             ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted") +
-            ", Skin layout " + (next.skinLayoutReady ? "verified" : "unresolved/build restricted");
+            ", Skin layout " + (next.skinLayoutReady ? "verified" : "unresolved/build restricted") +
+            (useSidecar ? " | JSON sidecar" : " | embedded JSON");
         const bool aimFieldsReady=Has(next.fields,{"C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity","C_BaseModelEntity::m_vecViewOffset","CSkeletonInstance::m_modelState"});
         const bool complete = next.miscReady && next.espReady &&
             (next.build != build_compatibility::schemaLayoutBuild || next.skinLayoutReady) && (next.bhopReady || !build_compatibility::SupportsRuntimeLayout(next.build)) &&
