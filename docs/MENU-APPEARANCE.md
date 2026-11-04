@@ -22,3 +22,8 @@ or partially behind-camera projections, then draws the existing box edges.
 The bottom-left config dropdown lists saved profiles and loads a
 selection immediately. It refreshes the list when opened and uses the same
 validated loader as Settings. Failed loads preserve the current settings.
+
+Double-click a slider’s numeric value to type a number directly. Enter or clicking
+away commits it; Escape cancels. Float sliders accept decimals and values are
+clamped to the slider limits. Opacity is edited as a percentage. Seeds and
+reaction delays retain whole-number input. Disabled controls cannot be edited.

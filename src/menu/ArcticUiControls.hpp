@@ -181,12 +181,13 @@ inline bool SliderValue(const char* id,const char* text,ImVec2 right,float scale
         edit.frame=frame;
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(4*scale,0));
         ImGui::SetNextItemWidth(width);
-        if(edit.focus){ImGui::SetKeyboardFocusHere();edit.focus=false;}
+        const bool opening=edit.focus;
+        if(opening){ImGui::SetKeyboardFocusHere();edit.focus=false;}
         const bool entered=ImGui::InputText("##number",edit.text,sizeof(edit.text),
             ImGuiInputTextFlags_AutoSelectAll|ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
         const bool disabled=(ImGui::GetItemFlags()&ImGuiItemFlags_Disabled)!=0;
         const bool escaped=ImGui::IsKeyPressed(ImGuiKey_Escape,false);
-        if(entered || ImGui::IsItemDeactivated() || disabled) {
+        if(entered || (!opening && ImGui::IsItemDeactivated()) || disabled) {
             if(!escaped && !disabled) {
                 char* end=nullptr;
                 const double parsed=std::strtod(edit.text,&end);
@@ -203,7 +204,7 @@ inline bool SliderValue(const char* id,const char* text,ImVec2 right,float scale
         }
         ImGui::PopStyleVar();
     } else {
-        ImGui::InvisibleButton("##number",ImVec2(width,13.f*scale),ImGuiButtonFlags_EnableNav);
+        ImGui::InvisibleButton("##activate",ImVec2(width,13.f*scale),ImGuiButtonFlags_EnableNav);
         SliderValue(text,right,scale,colour);
         if(ImGui::IsItemHovered())ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
         if((ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ||

@@ -13,7 +13,7 @@ int main(){
   std::snprintf(number,sizeof(number),"%.2f%%",percent*100);arctic_ui::SliderValue("percent",number,{240,100},1,IM_COL32_WHITE,&percent,0.f,1.f,100.f);
   ImGui::SetCursorScreenPos({20,150});ImGui::Button("Other");ImGui::End();ImGui::Render();};
  auto click=[&](float y){io.AddMousePosEvent(200,y);frame();io.AddMouseButtonEvent(0,true);frame();io.AddMouseButtonEvent(0,false);frame();};
- auto edit=[&](float y,const char* text){std::fprintf(stderr,"Editing %s at %.0f\n",text,y);for(int i=0;i<25;++i)frame();click(y);click(y);frame();frame();assert(arctic_ui::scalarEditor.id);io.AddInputCharactersUTF8(text);frame();};
+ auto edit=[&](float y,const char* text){for(int i=0;i<25;++i)frame();click(y);click(y);frame();frame();assert(arctic_ui::scalarEditor.id);io.AddInputCharactersUTF8(text);frame();};
  auto key=[&](ImGuiKey k){io.AddKeyEvent(k,true);frame();io.AddKeyEvent(k,false);frame();};
  frame();frame();edit(25,"3.75");key(ImGuiKey_Enter);assert(std::abs(value-3.75f)<.0001f);
  edit(25,"20.5");key(ImGuiKey_Enter);assert(value==10);
