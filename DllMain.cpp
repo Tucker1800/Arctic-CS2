@@ -1,40 +1,59 @@
 #include <windows.h>
 #include <atomic>
 #include <cwchar>
+#include <string.h>          // _wcsicmp
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
 
-/// DllMain.cpp
+// DLL_PROCESS_ATTACH: gate on host exe, then run overlay logic on a worker
+// thread. DLL_PROCESS_DETACH: signal stop, join, close. The worker never calls
+// FreeLibraryAndExitThread, so the join must succeed before we return.
 namespace {
-DWORD WINAPI OverlayThread(void* module) {
-    if (!RunArcticInternal(static_cast<HMODULE>(module)))
-        FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
-    // Retain only when cleanup could not prove callbacks are disconnected.
+std::atomic<bool> gStop{false};
+HANDLE gThread = nullptr;
+
+DWORD WINAPI OverlayThread(LPVOID module) {
+    RunArcticInternal(static_cast<HMODULE>(module));
     return 0;
 }
+
+bool IsHostProcess(const wchar_t* expected) {
+    wchar_t path[32768];
+    SetLastError(0);
+    const DWORD len = GetModuleFileNameW(nullptr, path, _countof(path));
+    if (!len) return false;
+    if (len >= _countof(path) ||
+        (len == MAX_PATH && GetLastError() == ERROR_INSUFFICIENT_BUFFER))
+        return false;
+    const wchar_t* name = std::wcsrchr(path, L'\\');
+    return name && _wcsicmp(name + 1, expected) == 0;
+}
 }
 
-extern "C" __declspec(dllexport) void ArcticRequestStop() {
-    gArcticStopRequested.store(true);
-}
-
-// DllMain entry point for the DLL. This function is called by the system when the DLL is loaded or unloaded, or when threads are created or destroyed. We only handle the DLL_PROCESS_ATTACH reason, which indicates that the DLL is being loaded into the process's address space. We check if the host executable is "cs2.exe" and if so, we create a new thread to run the overlay logic. We also disable thread library calls to avoid unnecessary notifications for thread creation and destruction.
-BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) {
-        // DllMain also runs on OS-created threads with small stacks. Do not
-        // reserve a large automatic buffer in its prologue for every reason.
-        auto path = static_cast<wchar_t*>(HeapAlloc(GetProcessHeap(), 0, 32768 * sizeof(wchar_t)));
-        if (!path) return FALSE;
-        const DWORD len = GetModuleFileNameW(nullptr, path, 32768);
-        const wchar_t* name = len && len < 32768 ? std::wcsrchr(path, L'\\') : nullptr;
-        const bool supported = name && _wcsicmp(name + 1, L"cs2.exe") == 0;
-        HeapFree(GetProcessHeap(), 0, path);
-        if (!supported) return FALSE;
+BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
+    switch (reason) {
+    case DLL_PROCESS_ATTACH:
+        if (!IsHostProcess(L"cs2.exe")) return FALSE;
         DisableThreadLibraryCalls(module);
-        HANDLE thread = CreateThread(nullptr, 0, OverlayThread, module, 0, nullptr);
-        if (!thread) return FALSE;
-        CloseHandle(thread);
+        gStop.store(false, std::memory_order_relaxed);
+        gThread = CreateThread(nullptr, 0, OverlayThread, module, 0, nullptr);
+        return gThread != nullptr;
+
+    case DLL_PROCESS_DETACH: {
+        gStop.store(true, std::memory_order_release);
+        gArcticStopRequested.store(true, std::memory_order_release);
+        if (!gThread) break;
+        if (GetThreadId(gThread) != GetCurrentThreadId()) {
+            // Process exit (reserved != null) happens under the loader lock with
+            // no recovery path; a normal FreeLibrary gets the longer grace period.
+            const DWORD timeout = reserved ? 1500u : 10000u;
+            WaitForSingleObject(gThread, timeout);   // see note below on failure
+        }
+        CloseHandle(gThread);
+        gThread = nullptr;
+        break;
+    }
     }
     return TRUE;
 }
