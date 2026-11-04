@@ -3,6 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 ARCTIC_TEST_DIR=$(mktemp -d)
 trap 'rm -rf "$ARCTIC_TEST_DIR"' EXIT
+c++ -std=c++17 -I. tests/Movement_Policy_Test.cpp -o "$ARCTIC_TEST_DIR/movement-policy"
+"$ARCTIC_TEST_DIR/movement-policy"
 c++ -std=c++17 -I. tests/Aim_Core_Test.cpp -o "$ARCTIC_TEST_DIR/aim-core"
 case "$(uname -s)" in
     Darwin) AIM_LINK_FLAGS="-Wl,-dead_strip" ;;

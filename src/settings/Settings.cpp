@@ -39,6 +39,10 @@ using namespace arctic_menu;
         visit("weaponLabelMode",weaponLabelMode);
         visit("chamsInView",chamsInView);
         visit("chamsBehindWalls",chamsBehindWalls);
+        visit("trigger.key",triggerSettings.key);visit("trigger.mode",triggerSettings.mode);
+        visit("trigger.headOnly",triggerSettings.headOnly);
+        visit("trigger.delay",triggerSettings.delay);
+        visit("trigger.hitchance",triggerSettings.hitchance);
         visit("aim.enabled",aimSettings.enabled);
         visit("aim.key",aimSettings.key);
         visit("aim.mode",aimSettings.mode);
@@ -106,6 +110,11 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            if(!values.contains("trigger.key"))values["trigger.key"]=ImGuiKey_MouseX2;
+            if(!values.contains("trigger.mode"))values["trigger.mode"]=0;
+            if(!values.contains("trigger.headOnly"))values["trigger.headOnly"]=false;
+            if(!values.contains("trigger.delay"))values["trigger.delay"]=100.f;
+            if(!values.contains("trigger.hitchance"))values["trigger.hitchance"]=50.f;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("particleChams"))values["particleChams"]=false;
             if(!values.contains("particleStyle"))values["particleStyle"]=0;
@@ -151,11 +160,12 @@ using namespace arctic_menu;
                     else if(key=="chamsAnimationSpeed"){low=.1;high=5;}
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
                     else if(key=="weaponLabelMode")high=2;
-                    else if(key=="aim.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
+                    else if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
                     else if(key=="aim.bone")high=4;
                     else if(key=="aim.smoothness"){low=1;high=10;}
                     else if(key=="aim.fov"){low=1;high=180;}
-                    else if(key=="aim.reactionDelay")high=500;
+                    else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
+                    else if(key=="trigger.hitchance")high=100;
                     const double number=v.get<double>();
                     if(number<low || number>high || (!std::is_floating_point_v<T> && number!=std::floor(number)))throw std::runtime_error(key+" outside supported range ("+v.dump()+")");
                 }
@@ -177,7 +187,7 @@ using namespace arctic_menu;
                 using T=std::decay_t<decltype(value)>;
                 value=key=="miscUntrustedMode" && !values.contains(key)?T{}:values.at(key).get<T>();
             });
-            skin_changer::Get()=std::move(skin);capturingAimKey=false;profileSaved=true;return true;
+            skin_changer::Get()=std::move(skin);capturingAimKey=false;capturingTriggerKey=false;profileSaved=true;return true;
         } catch(const std::exception& e) {configStatus=std::string("Config not loaded: ")+e.what();return false;}
     }
     std::filesystem::path ConfigDirectory() {

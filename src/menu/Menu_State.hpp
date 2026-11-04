@@ -51,7 +51,16 @@ namespace arctic_menu {
         bool recoilControl = false, silentAim = false, autoStop = false;
         bool targetLock = false;
     };
+    struct TriggerSettings {
+        bool enabled=false, headOnly=false;
+        ImGuiKey key=ImGuiKey_MouseX2;
+        int mode=0;
+        float delay=100.f, hitchance=50.f;
+    };
+    inline TriggerSettings triggerSettings;
     inline AimSettings aimSettings;
+    inline bool capturingTriggerKey=false;
+    inline int triggerCaptureFrame=0;
     inline bool capturingAimKey = false;
     inline int aimCaptureFrame = 0;
 

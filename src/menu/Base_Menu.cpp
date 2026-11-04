@@ -48,6 +48,12 @@ namespace {
 
     MenuSearchResponse SearchEntireMenu(const std::string& query) {
         static const MenuSearchResult settings[] = {
+            {0,"Triggerbot","Enable Triggerbot","automatic fire trigger"},
+            {0,"Triggerbot","Trigger Key","trigger bind hotkey"},
+            {0,"Triggerbot","Trigger Mode","trigger hold toggle"},
+            {0,"Triggerbot","Head Only","trigger head"},
+            {0,"Triggerbot","Trigger Delay (ms)","trigger time milliseconds"},
+            {0,"Triggerbot","Hit Chance (%)","trigger spread accuracy"},
             {0,"Targeting","Enable Aimbot","master aim"},{0,"Targeting","Aim Key","bind hotkey mouse keyboard"},
             {0,"Targeting","Aim Mode","hold toggle"},{0,"Targeting","Target Bone","head neck chest stomach pelvis"},
             {0,"Targeting","Target Lock","keep current target tracking"},
@@ -121,7 +127,7 @@ namespace {
     }
 
     void NavigateSearchResult(const MenuSearchResult& result) {
-        activeTab=result.tab;menuSearchQuery[0]=0;capturingAimKey=false;
+        activeTab=result.tab;menuSearchQuery[0]=0;capturingAimKey=false;capturingTriggerKey=false;
         searchRevealTab=result.tab;searchRevealLabel=result.label;
         searchNeedsScroll=true;searchHighlightUntil=ImGui::GetTime()+3.0;
         if(result.tab!=2)return;
@@ -204,7 +210,7 @@ namespace {
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
         espEnabled = false;
-        aimSettings = AimSettings(); capturingAimKey = false;
+        aimSettings = AimSettings(); triggerSettings = TriggerSettings(); capturingAimKey = false;capturingTriggerKey=false;
         const bool leftDefault[4] = { false, false, false, false };
         const bool rightDefault[4] = { false, false, false, false };
         for (int i = 0; i < 4; ++i) {
@@ -806,7 +812,7 @@ namespace {
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,8.f*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(40*scale,11*scale));
             ImGui::SetCursorScreenPos(p(446,12));ImGui::SetNextItemWidth(390*scale);
-            if(!capturingAimKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K,false))ImGui::SetKeyboardFocusHere();
+            if(!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K,false))ImGui::SetKeyboardFocusHere();
             const bool submitSearch=ImGui::InputTextWithHint("##settingsSearch","Search entire menu...",settingsSearch,sizeof(settingsSearch),ImGuiInputTextFlags_EnterReturnsTrue);
             if(settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape,false))settingsSearch[0]=0;
             draw->AddCircle(p(466,28),6.f*scale,ThemeMuted(),32,1.6f*scale);
@@ -894,7 +900,7 @@ namespace {
                 const bool selected=id==activeTab;
                 icon(id,p(30,y+21),selected?ThemeText():ThemeMuted());
                 text(54,y+14,id==4?"Config":tabs[id],14,selected?ThemeText():ThemeMuted());
-                if(button("##tab",10,y,152,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;}
+                if(button("##tab",10,y,152,42)) {activeTab=id;settingsSearch[0]=0;capturingAimKey=false;capturingTriggerKey=false;}
                 ImGui::PopID();
             }
             const ImVec2 configAt=p(12,609);
@@ -1038,7 +1044,7 @@ namespace {
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
                     const char* keyText=capturingAimKey?"Press a key...":AimKeyName(aimSettings.key);
                     if(ImGui::Button(keyText,ImVec2(ImGui::GetContentRegionAvail().x,0))) {
-                        capturingAimKey=true;aimCaptureFrame=ImGui::GetFrameCount();
+                        capturingTriggerKey=false;capturingAimKey=true;aimCaptureFrame=ImGui::GetFrameCount();
                     }
                     reveal("Aim Key");
                 }
@@ -1047,7 +1053,7 @@ namespace {
                     else for(int key=ImGuiKey_NamedKey_BEGIN;key<=ImGuiKey_MouseX2;++key) {
                         if(key>=ImGuiKey_GamepadStart && key<ImGuiKey_MouseLeft)continue;
                         if(ImGui::IsKeyPressed(static_cast<ImGuiKey>(key),false)) {
-                            aimSettings.key=static_cast<ImGuiKey>(key);capturingAimKey=false;profileSaved=false;break;
+                            aimSettings.key=static_cast<ImGuiKey>(key);capturingAimKey=false;capturingTriggerKey=false;profileSaved=false;break;
                         }
                     }
                 }
@@ -1078,7 +1084,35 @@ namespace {
                     reveal("Reaction Delay");
                 }
                 ImGui::EndDisabled();endCard();
-                beginCard("##aimFilters","Filters & Tweaks",474,152,364,468);
+                beginCard("##triggerbot","Triggerbot",474,152,364,310);
+                ImGui::BeginDisabled();
+                check("triggerEnabled","Enable Triggerbot",triggerSettings.enabled,nullptr,true);
+                ImGui::EndDisabled();
+                ImGui::TextDisabled("Activation unavailable: runtime not connected.");
+                if(matches("Trigger Key")) {
+                    ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Trigger Key");
+                    ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
+                    ImGui::PushID("triggerKey");
+                    if(ImGui::Button(capturingTriggerKey?"Press a key...":AimKeyName(triggerSettings.key),ImVec2(ImGui::GetContentRegionAvail().x,0))) {
+                        capturingAimKey=false;capturingTriggerKey=true;triggerCaptureFrame=ImGui::GetFrameCount();
+                    }
+                    ImGui::PopID();reveal("Trigger Key");
+                }
+                if(capturingTriggerKey && ImGui::GetFrameCount()>triggerCaptureFrame+1) {
+                    if(ImGui::IsKeyPressed(ImGuiKey_Escape,false))capturingTriggerKey=false;
+                    else for(int key=ImGuiKey_NamedKey_BEGIN;key<=ImGuiKey_MouseX2;++key) {
+                        if(key>=ImGuiKey_GamepadStart && key<ImGuiKey_MouseLeft)continue;
+                        if(ImGui::IsKeyPressed(static_cast<ImGuiKey>(key),false)) {
+                            triggerSettings.key=static_cast<ImGuiKey>(key);capturingTriggerKey=false;profileSaved=false;break;
+                        }
+                    }
+                }
+                select("triggerMode","Trigger Mode",aimModes,2,triggerSettings.mode);
+                check("triggerHead","Head Only",triggerSettings.headOnly);
+                aimSlider("##triggerDelay","Trigger Delay (ms)",triggerSettings.delay,0,500);
+                aimSlider("##triggerChance","Hit Chance (%)",triggerSettings.hitchance,0,100);
+                endCard();
+                beginCard("##aimFilters","Filters & Tweaks",474,476,364,114);
                 ImGui::BeginDisabled(!aimSettings.enabled);
                 check("aimPlayers","Target Players",aimSettings.players);
                 check("aimEnemiesOnly","Target Enemies Only",aimSettings.enemiesOnly);
@@ -1087,6 +1121,7 @@ namespace {
                     // Old profiles may enable these: allow clearing, never enabling them.
                     ImGui::BeginDisabled(!value);check(id,label,value);ImGui::EndDisabled();
                 };
+                if(ImGui::CollapsingHeader("Advanced options")) {
                 advanced("aimVisibility","Visibility Check",aimSettings.visibilityCheck);
                 advanced("aimSmoke","Smoke Check",aimSettings.smokeCheck);
                 advanced("aimFlash","Flash Check",aimSettings.flashCheck);
@@ -1094,6 +1129,7 @@ namespace {
                 advanced("aimSilent","Silent Aim",aimSettings.silentAim);
                 advanced("aimAutoStop","Auto Stop",aimSettings.autoStop);
                 ImGui::TextDisabled("Advanced options are not implemented yet.");
+                }
                 ImGui::EndDisabled();endCard();
             } else if(activeTab==2) {
                 ImGui::SetCursorScreenPos(p(194,152));
