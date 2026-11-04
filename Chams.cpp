@@ -115,7 +115,7 @@ __declspec(noinline) bool CreateOne(const char* text,const char* name,Material* 
 std::string MaterialText(int style,bool hidden) {
     if(style>=4)return chams_presets::Source(style,hidden);
     std::string text="<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->\n{\n";
-    text+=style==1?"shader = \"csgo_unlitgeneric.vfx\"\n":style==2?"shader = \"csgo_complex.vfx\"\n":"shader = \"csgo_effects.vfx\"\n";
+    text+=style==1?"shader = \"csgo_unlitgeneric.vfx\"\n":"shader = \"csgo_effects.vfx\"\n";
     text+=style==3?"g_vColorTint = [1.0, 1.0, 1.0, 0.0]\n":"g_vColorTint = [1.0, 1.0, 1.0, 1.0]\n";
     text+="F_PAINT_VERTEX_COLORS = 1\nF_RENDER_BACKFACES = 0\n";
     if(style==1) text+="g_flModelTintAmount = 1.0\ng_flOpacityScale = 1.0\n";
@@ -123,7 +123,6 @@ std::string MaterialText(int style,bool hidden) {
     if(style!=3) text+="F_TRANSLUCENT = 1\nF_BLEND_MODE = 1\n";
     text+=style==3?"g_tColor = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n":"g_tColor = resource:\"materials/dev/primary_white_color_tga_21186c76.vtex\"\n";
     text+="g_tNormal = resource:\"materials/default/default_normal_tga_7652cb.vtex\"\n";
-    if(style==2) text+="g_flModelTintAmount = 1.0\ng_flOpacityScale = 1.0\ng_tAmbientOcclusion = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tTintMask = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n";
     // Supplied Source 2 outline material: zero diffuse alpha, Fresnel rim and neutral masks.
     // Source 1 envmap min/max values cannot be copied directly into this shader.
     if(style==3) text+="F_ADDITIVE_BLEND = 1\nF_BLEND_MODE = 1\nF_TRANSLUCENT = 1\ng_flFresnelExponent = 0.75\ng_flFresnelFalloff = 1.0\ng_flFresnelMax = 0.0\ng_flFresnelMin = 1.0\ng_flColorBoost = 2.25\ng_flOpacityScale = 0.45\ng_flToolsVisCubemapReflectionRoughness = 1.0\ng_flBeginMixingRoughness = 1.0\ng_tMask1 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tMask2 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tMask3 = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\ng_tSceneDepth = resource:\"materials/default/default_mask_tga_fde710a5.vtex\"\n";
@@ -176,7 +175,7 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
         }
         config=settings;visibleMat=activeVisible;hiddenMat=activeHidden;visibleBase=activeVisibleBase;hiddenBase=activeHiddenBase;
     }
-    if(config.style<1 || config.style>chams_presets::Count) return original(desc,scene,view,output);
+    if(!chams_presets::IsEnabledStyle(config.style)) return original(desc,scene,view,output);
     std::uint32_t current=0;int health=0;
     if(!player.pawn || !local_memory::Read(player.controller+2348,&current,sizeof(current)) || current!=owner ||
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
@@ -214,7 +213,7 @@ void Update() {
     // If the hooks are installed but the scene generation hook is not ready, we clear the state and set the status message to indicate that a restart is required. This can happen if the game has been updated or if the hooks were not installed correctly.
     if(installed && !generationReady) {Clear();status="Chams: scene hook enable failed; restart required";return;}
     const auto config=base_ui::GetLiveChamsSettings();
-    const bool playerOn=config.style>=1 && config.style<=chams_presets::Count && (config.visible || config.behindWalls);
+    const bool playerOn=chams_presets::IsEnabledStyle(config.style) && (config.visible || config.behindWalls);
     if(!playerOn) {Clear();status="Chams: off";return;}
     std::vector<esp_overlay::ChamsTarget> next;
     if(!esp_overlay::ChamsTargets(next)) {Clear();status="Chams: waiting for supported game/player data";return;}

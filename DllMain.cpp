@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <atomic>
 #include <cwchar>
+#include <iterator>
 #include <string.h>          // _wcsicmp
 
 extern std::atomic<bool> gArcticStopRequested;
@@ -20,10 +21,11 @@ DWORD WINAPI OverlayThread(LPVOID module) {
 
 bool IsHostProcess(const wchar_t* expected) {
     wchar_t path[32768];
+    constexpr DWORD pathCapacity = static_cast<DWORD>(std::size(path));
     SetLastError(0);
-    const DWORD len = GetModuleFileNameW(nullptr, path, _countof(path));
+    const DWORD len = GetModuleFileNameW(nullptr, path, pathCapacity);
     if (!len) return false;
-    if (len >= _countof(path) ||
+    if (len >= pathCapacity ||
         (len == MAX_PATH && GetLastError() == ERROR_INSUFFICIENT_BUFFER))
         return false;
     const wchar_t* name = std::wcsrchr(path, L'\\');

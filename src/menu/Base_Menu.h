@@ -47,10 +47,8 @@ struct LiveEspSettings {
 
 LiveEspSettings GetLiveEspSettings();
     bool SpectatorListEnabled();
-struct LiveParticleSettings {bool enabled=false;int style=0;float radius=9.f,speed=.4f;ImU32 color=IM_COL32(80,180,255,230);};
-LiveParticleSettings GetLiveParticleSettings();
 struct LiveChamsSettings {
-    int style=0; // Off, Flat, Shaded, Glow
+    int style=0; // Stable profile ID
     bool visible=true, behindWalls=false;
     unsigned visibleColour=0, hiddenColour=0;
     unsigned visibleGlowColour=0,hiddenGlowColour=0;

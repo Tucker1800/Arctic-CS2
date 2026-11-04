@@ -6,7 +6,7 @@ set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
     src/menu/VisualEnhancements.hpp
-    Particles.cpp ParticleChams.cpp ChamsMaterials.hpp
+    ChamsMaterials.hpp
     AimCore.hpp
     src/grenades/grenade_effects.cpp
     src/grenades/grenade_prediction.cpp

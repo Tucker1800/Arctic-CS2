@@ -23,7 +23,7 @@ c++ -std=c++17 -I. tests/Game_State_Tests.cpp GameState.cpp -o "$ARCTIC_TEST_DIR
 "$ARCTIC_TEST_DIR/state"
 c++ -std=c++17 -I. -Ithird_party/imgui tests/Texture_Bridge_Test.cpp Catalogue_Images.cpp -o "$ARCTIC_TEST_DIR/bridge"
 "$ARCTIC_TEST_DIR/bridge"
-IMGUI_SRC="Particles.cpp ParticleChams.cpp third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/imgui_tables.cpp"
+IMGUI_SRC="third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/imgui_tables.cpp"
 MENU_SUPPORT="tests/Menu_Runtime_Stubs.cpp src/grenades/grenade_prediction.cpp"
 c++ -std=c++17 -I. -Ithird_party/imgui tests/Chams_Effects_Test.cpp $IMGUI_SRC -o "$ARCTIC_TEST_DIR/chams-effects"
 "$ARCTIC_TEST_DIR/chams-effects"

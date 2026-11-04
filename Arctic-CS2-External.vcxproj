@@ -70,8 +70,6 @@
   <ItemGroup>
     <ClCompile Include="BunnyHop.cpp" />
     <ClCompile Include="RuntimeOffsets.cpp" />
-    <ClCompile Include="Particles.cpp" />
-    <ClCompile Include="ParticleChams.cpp" />
     <ClCompile Include="Chams.cpp" />
     <ClCompile Include="SkinRuntime.cpp" />
     <ClCompile Include="NightMode.cpp" />
@@ -109,8 +107,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ChamsMaterials.hpp" />
-    <ClInclude Include="Particles.h" />
-    <ClInclude Include="ParticleChams.h" />
     <ClInclude Include="Chams.hpp" />
     <ClInclude Include="SkinRuntime.hpp" />
     <ClInclude Include="NightMode.hpp" />

@@ -1,4 +1,3 @@
-#include "ParticleChams.h"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
@@ -1426,7 +1425,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             const ImVec2 b(head.x + half, feet.y);
 
             const float boxCenterX = (a.x + b.x) * 0.5f;
-            particle_chams::Draw(draw,a,b,base_ui::GetLiveParticleSettings(),ImGui::GetTime(),float(p.pawnHandle%100));
 
             // 2D box draw
             const ImU32 accent = settings.boxColour;

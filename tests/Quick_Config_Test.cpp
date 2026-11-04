@@ -17,7 +17,7 @@ int main(){
  const auto initial=CaptureConfig();
  aimSettings.fov=23;espEnabled=true;aimSettings.targetLock=true;
  espBoxStyle=2;espBarStyle=2;espSnapStyle=1;espBarValues=true;
- chamsMode=12;chamsAnimation=3;chamsAnimationSpeed=2.f;particleChams=true;particleStyle=3;
+ chamsMode=8;
  triggerSettings.key=ImGuiKey_V;triggerSettings.mode=1;
  const auto alternate=CaptureConfig();
  assert(WriteConfigFile(directory/"Alpha.json",initial));
@@ -27,6 +27,12 @@ int main(){
  for(const char* key:{"espBoxStyle","espBarStyle","espSnapStyle","espBarValues"})legacy["settings"].erase(key);
  assert(ApplyConfig(legacy));assert(!aimSettings.targetLock);
  assert(espBoxStyle==0 && espBarStyle==0 && espSnapStyle==0 && !espBarValues);
+ auto removedChams=alternate;
+ removedChams["settings"]["chamsMode"]=12;
+ removedChams["settings"]["particleChams"]=true;
+ removedChams["settings"]["chamsAnimation"]=3;
+ assert(ApplyConfig(removedChams));assert(chamsMode==0);
+ assert(!CaptureConfig()["settings"].contains("particleChams"));
  auto legacyTrigger=alternate;
  legacyTrigger["settings"].erase("trigger.key");legacyTrigger["settings"].erase("trigger.mode");
  assert(ApplyConfig(legacyTrigger));assert(triggerSettings.key==ImGuiKey_MouseX2 && triggerSettings.mode==0);

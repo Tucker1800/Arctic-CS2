@@ -1,3 +1,4 @@
+#include "ChamsMaterials.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -32,10 +33,6 @@ using namespace arctic_menu;
         visit("nightModeEnabled",nightModeEnabled);
         visit("nightExposure",nightExposure);
         visit("chamsMode",chamsMode);
-        visit("particleChams",particleChams);visit("particleStyle",particleStyle);
-        visit("particleRadius",particleRadius);visit("particleSpeed",particleSpeed);
-        visit("particleColour.r",particleColour.x);visit("particleColour.g",particleColour.y);visit("particleColour.b",particleColour.z);visit("particleColour.a",particleColour.w);
-        visit("chamsAnimation",chamsAnimation);visit("chamsAnimationSpeed",chamsAnimationSpeed);
         visit("weaponLabelMode",weaponLabelMode);
         visit("chamsInView",chamsInView);
         visit("chamsBehindWalls",chamsBehindWalls);
@@ -116,13 +113,6 @@ using namespace arctic_menu;
             if(!values.contains("trigger.delay"))values["trigger.delay"]=100.f;
             if(!values.contains("trigger.hitchance"))values["trigger.hitchance"]=50.f;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
-            if(!values.contains("particleChams"))values["particleChams"]=false;
-            if(!values.contains("particleStyle"))values["particleStyle"]=0;
-            if(!values.contains("particleRadius"))values["particleRadius"]=9.f;
-            if(!values.contains("particleSpeed"))values["particleSpeed"]=.4f;
-            for(const auto& channel:std::vector<std::pair<const char*,float>>{{"r",.31f},{"g",.7f},{"b",1.f},{"a",.9f}})if(!values.contains(std::string("particleColour.")+channel.first))values[std::string("particleColour.")+channel.first]=channel.second;
-            if(!values.contains("chamsAnimation"))values["chamsAnimation"]=0;
-            if(!values.contains("chamsAnimationSpeed"))values["chamsAnimationSpeed"]=1.f;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
             if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
@@ -154,10 +144,6 @@ using namespace arctic_menu;
                     if(key=="espRange"){low=1;high=100;}
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=12;
-                    else if(key=="chamsAnimation" || key=="particleStyle")high=3;
-                    else if(key=="particleRadius"){low=2;high=30;}
-                    else if(key=="particleSpeed")high=2;
-                    else if(key=="chamsAnimationSpeed"){low=.1;high=5;}
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
                     else if(key=="weaponLabelMode")high=2;
                     else if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
@@ -170,6 +156,7 @@ using namespace arctic_menu;
                     if(number<low || number>high || (!std::is_floating_point_v<T> && number!=std::floor(number)))throw std::runtime_error(key+" outside supported range ("+v.dump()+")");
                 }
             });
+            if(!chams_presets::IsEnabledStyle(values.at("chamsMode").get<int>()))values["chamsMode"]=0;
             auto skin=skin_changer::Get();skin.perWeapon.clear();
             const auto& skins=j.at("skins");
             skin.weaponId=skins.at("weapon").get<std::string>();skin.group=skins.at("group").get<int>();

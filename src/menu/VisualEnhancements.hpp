@@ -11,13 +11,13 @@ inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float s
     if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0)return;
     const float radius=style==2?std::min({6.f*scale,(b.x-a.x)*.2f,(b.y-a.y)*.2f}):0.f;
     if(fill&IM_COL32_A_MASK)draw->AddRectFilled(a,b,fill,radius);
-    if(style==0){esp_style::Box2D(draw,a,b,color,scale);return;}
+    if(style==0){draw->AddRect(a,b,color,0,0,1.15f*scale);return;}
     if(style==2){
         const float rounding=std::min({6.f*scale,(b.x-a.x)*.2f,(b.y-a.y)*.2f});
         draw->AddRect(a,b,IM_COL32(0,0,0,220),rounding,0,3.f*scale);
         draw->AddRect(a,b,color,rounding,0,1.15f*scale);return;
     }
-    const float x=(b.x-a.x)*.28f,y=(b.y-a.y)*.28f;
+    const float x=(b.x-a.x)*.18f,y=(b.y-a.y)*.18f;
     for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy){
         const ImVec2 corner(ix?b.x:a.x,iy?b.y:a.y);
         const ImVec2 horizontal(corner.x+(ix?-x:x),corner.y),vertical(corner.x,corner.y+(iy?-y:y));
