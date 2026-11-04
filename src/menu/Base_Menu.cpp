@@ -1046,23 +1046,23 @@ namespace {
                 select("aimMode","Aim Mode",aimModes,2,aimSettings.mode);
                 select("aimBone","Target Bone",bones,5,aimSettings.bone);
                 check("aimLock","Target Lock",aimSettings.targetLock);
-                auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.0f") {
+                auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.2f") {
                     if(!matches(title))return;
                     ImGui::Spacing();ImGui::TextUnformatted(title);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
                     char number[24];std::snprintf(number,sizeof(number),format,value);
-                    arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
+                    if(arctic_ui::SliderValue(id,number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&value,min,max))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
                     reveal(title);
                 };
-                aimSlider("##smoothness","Smoothness",aimSettings.smoothness,1,10,"%.1f");
+                aimSlider("##smoothness","Smoothness",aimSettings.smoothness,1,10,"%.2f");
                 aimSlider("##fov","FOV",aimSettings.fov,1,180);
                 if(matches("Reaction Delay")) {
                     ImGui::Spacing();ImGui::TextUnformatted("Reaction Delay");
                     const ImVec2 at=ImGui::GetItemRectMin();
                     char delay[24];std::snprintf(delay,sizeof(delay),"%d ms",aimSettings.reactionDelay);
-                    arctic_ui::SliderValue(delay,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,at.y),scale,ThemeText());
+                    if(arctic_ui::SliderValue("reactionValue",delay,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,at.y),scale,ThemeText(),&aimSettings.reactionDelay,0,500))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderInt("##reactionDelay",&aimSettings.reactionDelay,0,500,scale))profileSaved=false;
                     reveal("Reaction Delay");
@@ -1187,7 +1187,7 @@ namespace {
                     ImGui::TextUnformatted("Night exposure");
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
                     char number[24];std::snprintf(number,sizeof(number),"%.2f",nightExposure);
-                    arctic_ui::SliderValue(number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
+                    if(arctic_ui::SliderValue("exposureValue",number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&nightExposure,.05f,.8f))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat("##nightExposure",&nightExposure,0.05f,0.8f,scale))profileSaved=false;
                     ImGui::EndDisabled();
@@ -1203,9 +1203,9 @@ namespace {
                 check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
                 if(matches("Max distance")) {
                     ImGui::TextUnformatted("Max distance");char distance[24];
-                    std::snprintf(distance,sizeof(distance),"%.0f m",espRange);
+                    std::snprintf(distance,sizeof(distance),"%.2f m",espRange);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
-                    arctic_ui::SliderValue(distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
+                    if(arctic_ui::SliderValue("rangeValue",distance,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&espRange,1.f,100.f))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat("##range",&espRange,1,100,scale))profileSaved=false;
                     reveal("Max distance");
@@ -1307,8 +1307,8 @@ namespace {
                     if(ImGui::ColorEdit4("##hex",&editedColour->x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_InputRGB|
                         ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
                     ImGui::Spacing();ImGui::TextUnformatted((editedColour==&chamsVisible || editedColour==&chamsOccluded)?"Model opacity":(editedColour==&chamsVisibleGlow || editedColour==&chamsHiddenGlow)?"Glow opacity":"Opacity");
-                    const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.0f%%",editedColour->w*100);
-                    arctic_ui::SliderValue(alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText());
+                    const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.2f%%",editedColour->w*100);
+                    if(arctic_ui::SliderValue("opacityValue",alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&editedColour->w,0.f,1.f,100.f))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;
                 }
                 ImGui::EndPopup();

@@ -458,11 +458,12 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     }
     if(chosen){
         text(540,64,"Float / Wear",muted);char number[32];std::snprintf(number,sizeof(number),"%.4f",chosen->wear);
-        arctic_ui::SliderValue(number,P(810,64),scale,white);
-        at(540,83,270);ImGui::BeginDisabled(!skin || !skin->hasWearRange);
         const float low=skin?skin->minFloat:0,high=skin?skin->maxFloat:1;
+        ImGui::BeginDisabled(!skin || !skin->hasWearRange);
+        if(arctic_ui::SliderValue("wearValue",number,P(810,64),scale,white,&chosen->wear,low,high))changed();
+        at(540,83,270);
         if(arctic_ui::SliderFloat("##wear",&chosen->wear,low,high,scale))changed();ImGui::EndDisabled();
-        text(540,120,"Pattern Seed",muted);std::snprintf(number,sizeof(number),"%d",chosen->seed);arctic_ui::SliderValue(number,P(810,120),scale,white);
+        text(540,120,"Pattern Seed",muted);std::snprintf(number,sizeof(number),"%d",chosen->seed);if(arctic_ui::SliderValue("seedValue",number,P(810,120),scale,white,&chosen->seed,0,1000))changed();
         at(540,139,270);if(arctic_ui::SliderInt("##seed",&chosen->seed,0,1000,scale))changed();
         text(540,178,"StatTrak",white);ImGui::BeginDisabled(!skin || !skin->statTrak);
         if(arctic_ui::Toggle("##statTrak",P(774,174),&chosen->statTrak,scale))changed();ImGui::EndDisabled();

@@ -4,6 +4,11 @@
 #include <algorithm>
 #include <string>
 #include <cfloat>
+#include <cmath>
+#include <cstdlib>
+#include <cstdio>
+#include <cctype>
+#include <type_traits>
 
 namespace arctic_ui {
 inline bool animationsEnabled=false;
@@ -143,6 +148,73 @@ inline void SliderValue(const char* text, ImVec2 right, float scale, ImU32 colou
     const float size = 11.f * scale;
     const ImVec2 measured = font->CalcTextSizeA(size, 10000.f, 0.f, text);
     ImGui::GetWindowDrawList()->AddText(font, size, ImVec2(right.x - measured.x, right.y), ImGui::GetColorU32(colour), text);
+}
+
+struct ScalarEditor {
+    ImGuiContext* context=nullptr;
+    ImGuiID id=0;
+    int frame=-1;
+    bool focus=false;
+    double original=0;
+    char text[64]{};
+};
+inline ScalarEditor scalarEditor;
+
+// Edits the numeric label without changing the slider's layout. Values are
+// committed on Enter/click-away, clamped to the slider range, and cancelled by Esc.
+template<class T>
+inline bool SliderValue(const char* id,const char* text,ImVec2 right,float scale,
+                        ImU32 colour,T* value,T min,T max,float displayScale=1.f) {
+    const ImVec2 cursor=ImGui::GetCursorScreenPos();
+    const int frame=ImGui::GetFrameCount();
+    auto& edit=scalarEditor;
+    if(edit.context!=ImGui::GetCurrentContext() || edit.frame<frame-1)edit.id=0;
+    ImGui::PushID(id);ImGui::PushID(value);
+    const ImGuiID widget=ImGui::GetID("##number");
+    if(edit.id==widget && double(*value)!=edit.original)edit.id=0;
+    const float textWidth=ImGui::GetFont()->CalcTextSizeA(11.f*scale,FLT_MAX,0,text).x;
+    const float width=std::max(76.f*scale,textWidth+8.f*scale);
+    const ImVec2 at(right.x-width,right.y-scale);
+    bool changed=false;
+    ImGui::SetCursorScreenPos(at);
+    if(edit.id==widget) {
+        edit.frame=frame;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(4*scale,0));
+        ImGui::SetNextItemWidth(width);
+        if(edit.focus){ImGui::SetKeyboardFocusHere();edit.focus=false;}
+        const bool entered=ImGui::InputText("##number",edit.text,sizeof(edit.text),
+            ImGuiInputTextFlags_AutoSelectAll|ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_CharsScientific);
+        const bool disabled=(ImGui::GetItemFlags()&ImGuiItemFlags_Disabled)!=0;
+        const bool escaped=ImGui::IsKeyPressed(ImGuiKey_Escape,false);
+        if(entered || ImGui::IsItemDeactivated() || disabled) {
+            if(!escaped && !disabled) {
+                char* end=nullptr;
+                const double parsed=std::strtod(edit.text,&end);
+                const bool parsedAny=end!=edit.text;
+                while(end && std::isspace(static_cast<unsigned char>(*end)))++end;
+                const double number=parsed/displayScale;
+                const bool whole=!std::is_integral_v<T> || std::trunc(number)==number;
+                if(parsedAny && end && !*end && std::isfinite(number) && whole) {
+                    const T next=static_cast<T>(std::clamp(number,double(min),double(max)));
+                    changed=next!=*value;*value=next;
+                }
+            }
+            edit.id=0;
+        }
+        ImGui::PopStyleVar();
+    } else {
+        ImGui::InvisibleButton("##number",ImVec2(width,13.f*scale),ImGuiButtonFlags_EnableNav);
+        SliderValue(text,right,scale,colour);
+        if(ImGui::IsItemHovered())ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+        if((ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) ||
+            (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Enter,false))) {
+            edit.context=ImGui::GetCurrentContext();edit.id=widget;edit.frame=frame;edit.focus=true;edit.original=double(*value);
+            std::snprintf(edit.text,sizeof(edit.text),"%.9g",double(*value)*displayScale);
+        }
+    }
+    ImGui::PopID();ImGui::PopID();
+    ImGui::SetCursorScreenPos(cursor);
+    return changed;
 }
 
 }
