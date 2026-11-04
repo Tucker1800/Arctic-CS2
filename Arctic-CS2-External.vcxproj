@@ -132,6 +132,7 @@
     <ClInclude Include="src\movement\BunnyHop.hpp" />
     <ClInclude Include="src\movement\BunnyHopTick.hpp" />
     <ClInclude Include="src\memory\RuntimeOffsets.hpp" />
+    <ClInclude Include="src\memory\BuildCompatibility.hpp" />
     <ClInclude Include="src\memory\RuntimeOffsetCore.hpp" />
     <ClInclude Include="src\misc\MiscOffsets.hpp" />
     <ClInclude Include="src\misc\MiscRuntime.hpp" />

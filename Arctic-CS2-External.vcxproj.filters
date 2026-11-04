@@ -252,6 +252,9 @@
     <ClInclude Include="src\memory\RuntimeOffsets.hpp">
       <Filter>Memory</Filter>
     </ClInclude>
+    <ClInclude Include="src\memory\BuildCompatibility.hpp">
+      <Filter>Memory</Filter>
+    </ClInclude>
     <ClInclude Include="src\memory\RuntimeOffsetCore.hpp">
       <Filter>Memory</Filter>
     </ClInclude>

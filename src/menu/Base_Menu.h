@@ -1,6 +1,7 @@
 #pragma once
 struct ImFont;
 #include "imgui.h"
+#include "src/aim/AimCore.hpp"
 
 namespace base_ui {
 struct LiveAimSettings {
@@ -14,8 +15,18 @@ struct LiveAimSettings {
     bool recoilControl=false,silentAim=false,autoStop=false;
     bool targetLock=false;
     float humanisation=0.f,recoilX=100.f,recoilY=100.f;
+    bool recoilVisual=false;
 };
 LiveAimSettings GetLiveAimSettings();
+struct LiveTriggerSettings {
+    bool enabled;
+    ImGuiKey key;
+    int mode;
+    float delay;
+    bool headOnly;
+    float hitchance;
+};
+LiveTriggerSettings GetLiveTriggerSettings();
 struct LiveMiscSettings {
     bool preventAfk = false, hitSound = false, logHits = false, logDamage = false;
     bool bunnyHop = false;

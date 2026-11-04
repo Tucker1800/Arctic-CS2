@@ -44,15 +44,15 @@ inline void Update(HWND gameWindow, bool menuVisible) {
     if (resolved && (!resolved->miscReady || resolved->client != client || resolved->engine != engine ||
         resolved->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) resolved.reset();
     if (resolved != trackedOffsets) { Reset(); trackedOffsets = resolved; }
-    const auto buildOffset = resolved ? resolved->Global("dwBuildNumber") : misc_offsets::buildNumber;
-    const auto pawnOffset = resolved ? resolved->Global("dwLocalPlayerPawn") : misc_offsets::localPawn;
+    const auto buildOffset = resolved ? resolved->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
+    const auto pawnOffset = resolved ? resolved->Global("dwLocalPlayerPawn") : build_compatibility::localPawnOffset;
     const auto healthOffset = resolved ? resolved->Field("C_BaseEntity::m_iHealth") : misc_offsets::health;
     const auto bulletOffset = resolved ? resolved->Field("C_CSPlayerPawn::m_pBulletServices") : misc_offsets::bulletServices;
     const auto hitOffset = resolved ? resolved->Field("CCSPlayer_BulletServices::m_totalHitsOnServer") : misc_offsets::totalHitsOnServer;
     int build = 0, health = 0;
     uintptr_t pawn = 0;
     if (!client || !engine ||
-        !local_memory::Read(engine + buildOffset, &build, sizeof(build)) || build != (resolved ? resolved->build : misc_offsets::expectedBuild) ||
+        !local_memory::Read(engine + buildOffset, &build, sizeof(build)) || build != (resolved ? resolved->build : build_compatibility::fixedLayoutBuild) ||
         !local_memory::Read(client + pawnOffset, &pawn, sizeof(pawn)) || !pawn ||
         !local_memory::Read(pawn + healthOffset, &health, sizeof(health)) || health < 0 || health > 100) {
         Reset();

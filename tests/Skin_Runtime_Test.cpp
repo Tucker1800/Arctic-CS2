@@ -115,6 +115,21 @@ int main() {
     std::uint64_t restored=0;assert(Read(item+456,restored) && restored==123);
     assert(Read(weapon+6312,paint) && paint==42 && backups.empty());
     assert(Read(item+528,attributes) && attributes.count==0 && attributes.data==0);
+    // Schema builds must resolve globals from a validated snapshot.
+    auto snapshot=std::make_shared<runtime_offsets::Snapshot>();
+    snapshot->build=build_compatibility::schemaLayoutBuild;
+    snapshot->client=client;snapshot->engine=engine;
+    snapshot->globals={{"dwBuildNumber",0x200},{"dwLocalPlayerPawn",0x100},{"dwEntityList",0x108}};
+    Write(engine+build_compatibility::buildNumberOffset,snapshot->build);
+    Write(engine+0x200,snapshot->build);
+    Write(client+0x100,pawn);Write(client+0x108,list);
+    std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(snapshot));
+    assert(!Supported());
+    auto verified=std::make_shared<runtime_offsets::Snapshot>(*snapshot);verified->skinLayoutReady=true;
+    std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(verified));
+    SkinBindings bindings;
+    assert(ResolveBindings(bindings) && bindings.pawn==0x100 && bindings.list==0x108);
+    std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>{});
     std::free(reinterpret_cast<void*>(buffer));
     VirtualFree(testClient,0,MEM_RELEASE);VirtualFree(testEngine,0,MEM_RELEASE);testClient=testEngine=nullptr;
     std::puts("PASS: item definitions, invalid values, coalesced live edits, knife definition preserved, fallback attributes, HUD label invalidation, automatic attribute/HUD recovery, vanilla and restoration");

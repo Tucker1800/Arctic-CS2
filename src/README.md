@@ -14,3 +14,10 @@ under this directory on disk.
 - `resources/` contains the font resource and icon definitions.
 - `legacy-host/` contains the previous standalone host and its window tracker,
   which the internal runtime also uses.
+
+Build compatibility lives in `memory/BuildCompatibility.hpp`. It records the
+supported layouts and their shared fallback offsets. `RuntimeOffsets` scans the
+loaded game and publishes the detected build with its resolved offsets. When a
+game update keeps a layout compatible, update its build entry there after
+verification. If a layout, signature, or native entry point changed, update
+that binding before enabling the new build.

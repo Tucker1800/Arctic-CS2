@@ -1,7 +1,6 @@
 #include "src/movement/BunnyHop.hpp"
 #include "src/movement/BunnyHopTick.hpp"
 #include "src/memory/LocalMemory.hpp"
-#include "src/misc/MiscOffsets.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/minhook/include/MinHook.h"
 #include <atomic>
@@ -39,17 +38,18 @@ bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
 }
 bool Supported(const runtime_offsets::Snapshot& offsets) {
     int build = 0;
-    return offsets.bhopReady && offsets.build == misc_offsets::expectedBuild && CurrentModules(offsets) &&
-        Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == misc_offsets::expectedBuild;
+    return offsets.bhopReady && build_compatibility::SupportsRuntimeLayout(offsets.build) &&
+        CurrentModules(offsets) &&
+        Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == offsets.build;
 }
 // Only undo a value we still own, on the same supported client module.
 bool ReleaseOwned() {
     if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
         std::uint32_t value = 0;
-        const auto address = ownedOffsets->client + misc_offsets::jumpButton;
+        const auto address = ownedOffsets->client + build_compatibility::jumpButtonOffset;
         if (!Read(address, value)) return false;
         if ((value & jumpMask) == lastWritten) {
-            const std::uint32_t cleared = value & ~jumpMask;
+            const std::uint32_t cleared = (value & ~jumpMask) | (ownedOffsets->build == build_compatibility::schemaLayoutBuild ? jumpReleased : 0);
             if (!local_memory::Write(address, &cleared, sizeof(cleared))) return false;
         }
     }
@@ -57,6 +57,22 @@ bool ReleaseOwned() {
     return true;
 }
 bool Reset() { const bool released = ReleaseOwned(); gate.Reset(); sampledOffsets.reset(); return released; }
+
+void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, Action action) {
+    const auto address = offsets->client + build_compatibility::jumpButtonOffset;
+    std::uint32_t current = 0;
+    if (!Read(address, current)) { Reset(); return; }
+    // Read-modify-write so movement, attack and duck bits are preserved. The
+    // per-tick pressed/released flags are rebuilt rather than accumulated, so a
+    // stale flag from the game cannot leak into our sample.
+    const std::uint32_t value = action == Action::Press
+        ? ((current & ~jumpMask) | jumpHeld | jumpPressed)
+        : ((current & ~jumpMask) | jumpReleased);
+    ownsButton = true; ownedOffsets = offsets; lastWritten = value & jumpMask;
+    if (value == current) return;
+    if (!local_memory::Write(address, &value, sizeof(value))) { Reset(); return; }
+    if (action == Action::Press) ++presses;
+}
 
 void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
     // Preserve the game's function and arguments exactly; only slot 0 is handled.
@@ -70,7 +86,7 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
         Reset(); return;
     }
     const auto offsets = runtime_offsets::Current();
-    if (!offsets || !Supported(*offsets) ||
+    if (!offsets || offsets->build != build_compatibility::fixedLayoutBuild || !Supported(*offsets) ||
         reinterpret_cast<uintptr_t>(hookAddress) != offsets->client + offsets->Global("dwCreateMove")) {
         Reset(); return;
     }
@@ -89,26 +105,33 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
     }
     const auto action = gate.Sample(pawn, clock, command, tick, (flags & 1u) != 0);
     if (action == Action::None) return;
-    const auto address = offsets->client + misc_offsets::jumpButton;
-    std::uint32_t current = 0;
-    if (!Read(address, current)) { Reset(); return; }
-    // Read-modify-write so movement, attack and duck bits are preserved. The
-    // per-tick pressed/released flags are rebuilt rather than accumulated, so a
-    // stale flag from the game cannot leak into our sample.
-    const std::uint32_t value = action == Action::Press
-        ? ((current & ~jumpMask) | jumpHeld | jumpPressed)
-        : ((current & ~jumpMask) | jumpReleased);
-    ownsButton = true; ownedOffsets = offsets; lastWritten = value & jumpMask;
-    if (value == current) return;
-    if (!local_memory::Write(address, &value, sizeof(value))) { Reset(); return; }
-    if (action == Action::Press) ++presses;
+    WriteJump(offsets, action);
 }
 }
 
 void SetContext(HWND window, bool enabled, bool open) {
     std::lock_guard<std::mutex> lock(stateMutex);
     gameWindow = window; requested = enabled; menuOpen = open;
-    if (!enabled || open || !window) Reset();
+    if (!enabled || open || !window || stopping.load()) { Reset(); return; }
+    const auto offsets = runtime_offsets::Current();
+    if (!offsets) { Reset(); return; }
+    if (offsets->build != build_compatibility::schemaLayoutBuild) return;
+    // This build uses the reference's frame-based input path.
+    if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
+        !Supported(*offsets)) { Reset(); return; }
+    if (sampledOffsets != offsets) { if (!Reset()) return; sampledOffsets = offsets; }
+    uintptr_t pawn = 0;
+    int health = 0;
+    std::uint32_t flags = 0;
+    std::uint8_t moveType = 0;
+    if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2) {
+        Reset(); return;
+    }
+    ++calls;
+    WriteJump(offsets, (flags & 1u) ? Action::Press : Action::Release);
 }
 void Maintain() {
     if (stopping.load()) return;
@@ -119,8 +142,9 @@ void Maintain() {
     }
     const auto offsets = runtime_offsets::Current();
     if (!offsets || !Supported(*offsets)) {
-        SetStatus("Bhop: waiting for build-14194 movement signatures/schema"); return;
+        SetStatus("Bhop: waiting for supported movement offsets"); return;
     }
+    if (offsets->build == build_compatibility::schemaLayoutBuild) { SetStatus("Bhop: frame input ready | hold Space"); return; }
     const auto address = reinterpret_cast<void*>(offsets->client + offsets->Global("dwCreateMove"));
     if (installed) {
         SetStatus(address == hookAddress ? "Bhop: hook ready | hold Space" : "Bhop: CreateMove changed; restart required");

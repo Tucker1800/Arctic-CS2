@@ -8,7 +8,7 @@
 #include <atomic>
 std::map<uintptr_t,std::vector<unsigned char>> mem;
 base_ui::LiveEspSettings settings{true,true,true,true,false,false,IM_COL32(255,0,0,255),IM_COL32(255,255,255,255),IM_COL32(0,255,0,255)};
-namespace base_ui {LiveAimSettings GetLiveAimSettings(){return {};} int GetWeaponLabelMode(){return 0;} LiveEspSettings GetLiveEspSettings(){return settings;}}
+namespace base_ui {LiveAimSettings GetLiveAimSettings(){return {};} LiveTriggerSettings GetLiveTriggerSettings(){return {};} int GetWeaponLabelMode(){return 0;} LiveEspSettings GetLiveEspSettings(){return settings;}}
 namespace local_memory {
 bool Read(uintptr_t address,void* dst,size_t size) {
  auto it=mem.find(address);if(it==mem.end() || it->second.size()<size) return false;
@@ -57,7 +57,7 @@ int main(){
  assert(fillDraw->VtxBuffer.Size==filledVertices);ImGui::Render();
  uintptr_t c=0x10000000,e=0x20000000,list=0x30000000,chunk=0x40000000;
  uintptr_t local=0x50000000,controller=0x60000000,pawn=0x70000000,node=0x80000000;
- put(e+kBuildNumber,kExpectedBuild);put(c+kEntityList,list);put(c+kLocalPawn,local);
+ put(e+kBuildNumber,build_compatibility::fixedLayoutBuild);put(c+kEntityList,list);put(c+kLocalPawn,local);
  struct Matrix{float v[16];}; Matrix mat{};mat.v[0]=.01f;mat.v[6]=.01f;mat.v[15]=1.f;put(c+kViewMatrix,mat);
  put(local+kTeam,std::uint8_t(2));put(local+kHealth,100);put(list+16,chunk);
  put(chunk+kEntityStride,controller);put(controller+kPawnHandle,std::uint32_t(2));put(chunk+kEntityStride*2,pawn);

@@ -38,7 +38,7 @@ std::string status="Select a finish, then add it to your local inventory.";
 bool installed=false,attempted=false,inventoryInitialized=false,inventoryLoaded=false;
 ULONGLONG inventoryRetryAt=0;
 std::atomic<bool> stopping{false},cleaned{false};
-std::atomic<bool> inspectRequested{false};
+std::atomic<bool> inspectRequested{false},skinBindingsReady{false};
 skin_runtime::CurrentItem currentItem;
 struct LocalItem {GameInv::NewItem data;int team=2;bool equip=false;};
 std::map<std::pair<int,std::uint16_t>,GameInv::NewItem> liveSelections;
@@ -142,10 +142,26 @@ uintptr_t HudWeapon(uintptr_t pawn,uintptr_t weapon,uintptr_t list) {
     }
     return 0;
 }
-bool Supported() {
+struct SkinBindings { uintptr_t client=0,pawn=0,list=0; };
+bool ResolveBindings(SkinBindings& out) {
+    const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
     const auto engine=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
-    int build=0;return engine && Read(engine+7053352,build) && (build==14193 || build==14194);
+    if(!client || !engine)return false;
+    const auto offsets=runtime_offsets::Current();
+    const bool schema=offsets && offsets->skinLayoutReady && offsets->client==client && offsets->engine==engine &&
+        offsets->schema==reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll"));
+    int build=0;
+    const auto buildOffset=schema?offsets->Global("dwBuildNumber"):build_compatibility::buildNumberOffset;
+    if(!Read(engine+buildOffset,build))return false;
+    if(schema && build==offsets->build && build==build_compatibility::schemaLayoutBuild) {
+        out={client,offsets->Global("dwLocalPlayerPawn"),offsets->Global("dwEntityList")};
+        return out.pawn && out.list;
+    }
+    if(!build_compatibility::SupportsLegacySkins(build))return false;
+    out={client,build_compatibility::localPawnOffset,build_compatibility::LegacySkinEntityList(build)};
+    return true;
 }
+bool Supported() { SkinBindings bindings;return ResolveBindings(bindings); }
 void Save() {
     try {
         std::filesystem::create_directories(ConfigDirectory());
@@ -199,11 +215,10 @@ void RestoreWeapon(uintptr_t weapon,const WeaponBackup& saved) {
     local_memory::Write(saved.item+760,saved.name,sizeof(saved.name));Write(saved.item+512,uintptr_t(0));
     if(buildSkin) {
         CallBuild(saved.item,weapon);
-        const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-        const auto engine=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
-        int build=0;uintptr_t pawn=0,list=0;
-        if(Read(engine+7053352,build) && Read(client+39229640,pawn) && pawn &&
-           Read(client+(build==14194?41020200:41020168),list)) {
+        SkinBindings bindings;
+        uintptr_t pawn=0,list=0;
+        if(ResolveBindings(bindings) && Read(bindings.client+bindings.pawn,pawn) && pawn &&
+           Read(bindings.client+bindings.list,list)) {
             if(const auto hud=HudWeapon(pawn,weapon,list))CallBuild(saved.item,hud);
             RefreshHudLabel(weapon,list);
         }
@@ -218,12 +233,11 @@ void CleanupGame() {
 }
 void CaptureCurrentItem() {
     skin_runtime::CurrentItem result;
-    const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-    const auto engine=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
-    uintptr_t pawn=0,services=0,list=0;std::uint32_t handle=0;int build=0;
-    if(Read(engine+7053352,build) && Read(client+39229640,pawn) && pawn &&
+    SkinBindings bindings;
+    uintptr_t pawn=0,services=0,list=0;std::uint32_t handle=0;
+    if(ResolveBindings(bindings) && Read(bindings.client+bindings.pawn,pawn) && pawn &&
        Read(pawn+4848,services) && services && Read(services+96,handle) &&
-       Read(client+(build==14194?41020200:41020168),list)) {
+       Read(bindings.client+bindings.list,list)) {
         const auto weapon=Resolve(list,handle);
         // An ordinary equipped weapon may have a stock/faux item ID which is
         // not returned by the local inventory cache. Identify the held model
@@ -243,12 +257,12 @@ void CaptureCurrentItem() {
     std::lock_guard<std::mutex> lock(mutex);currentItem=std::move(result);
 }
 void ApplyOwnedWeapons() {
-    if(!buildSkin)return;
-    const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+    SkinBindings bindings;
+    if(!buildSkin || !ResolveBindings(bindings))return;
     uintptr_t pawn=0,list=0,services=0,data=0;int team=0,count=0;
     std::uint8_t teamByte=0;
-    if(!Read(client+39229640,pawn) || !pawn || !Read(pawn+999,teamByte) ||
-       !Read(client+([]{const auto e=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));int b=0;Read(e+7053352,b);return b==14194?41020200:41020168;}()),list) || !list || !Read(pawn+4848,services) || !services ||
+    if(!Read(bindings.client+bindings.pawn,pawn) || !pawn || !Read(pawn+999,teamByte) ||
+       !Read(bindings.client+bindings.list,list) || !list || !Read(pawn+4848,services) || !services ||
        !Read(services+72,count) || count<0 || count>64 || !Read(services+80,data) || !data)return;
     team=teamByte;
     for(int i=0;i<count;++i) {
@@ -347,7 +361,7 @@ void Tick(bool applyWeapons) {
     }
     // Post-processing is independent of weapon inventory and ESP enablement.
     night_mode::TickGameThread();
-    if(!Supported()) {SetStatus("Skins: unsupported game build; no items applied.");return;}
+    if(!skinBindingsReady.load() || !Supported())return;
     // Held-weapon detection must work even while the local inventory is loading.
     CaptureCurrentItem();
     if(!inventoryInitialized) {
@@ -501,24 +515,25 @@ void Queue(ItemRequest request) {
 }
 void Update() {
     submit=Queue;statusProvider=Status;
-    if(installed || attempted)return;
+    if(attempted || skinBindingsReady.load())return;
     bool requested=inspectRequested;{std::lock_guard<std::mutex> lock(mutex);requested=requested || !pending.empty();}
     if(!requested) {std::error_code error;requested=std::filesystem::exists(ConfigDirectory()/"local-inventory.txt",error) && !error;}
     // Enable game-thread updates for Night Mode even without a skin selection.
     requested=requested || night_mode::NeedsTick();
     if(!requested)return;
-    const bool skinsSupported=Supported();
-    if(!skinsSupported && !night_mode::NeedsTick()) {
-        SetStatus("Skins: unsupported game build; no items applied.");return;
-    }
     const auto snapshot=runtime_offsets::Current();
-    if(!skinsSupported && !snapshot)return;
-    attempted=true;
+    const bool skinsSupported=Supported();
     if(!skinsSupported) {
+        if(snapshot && snapshot->build==build_compatibility::schemaLayoutBuild)
+            SetStatus("Skins: waiting for a matching item schema and runtime offsets.");
+        else
+            SetStatus("Skins: unsupported game build or runtime offsets still loading.");
+        if(installed || !night_mode::NeedsTick() || !snapshot ||
+           snapshot->build!=build_compatibility::schemaLayoutBuild)return;
         frameAddress=M::FindPattern("client.dll",Patterns::FrameStageNotify);
-        if(snapshot->build!=14195 || !frameAddress ||
-           reinterpret_cast<uintptr_t>(frameAddress)!=snapshot->client+0xb6ee70) {
-            SetStatus("Night Mode: unsupported frame-stage entry.");
+        if(!frameAddress ||
+           reinterpret_cast<uintptr_t>(frameAddress)!=snapshot->client+build_compatibility::schemaFrameStageOffset) {
+            attempted=true;SetStatus("Night Mode: unsupported frame-stage entry.");
             return;
         }
         if(MH_CreateHook(frameAddress,reinterpret_cast<void*>(Frame),reinterpret_cast<void**>(&original))!=MH_OK) {
@@ -533,28 +548,38 @@ void Update() {
         installed=true;
         return;
     }
+    attempted=true;
     using Factory=void*(__cdecl*)(const char*,int*);
     const auto factory=reinterpret_cast<Factory>(GetProcAddress(GetModuleHandleW(L"client.dll"),"CreateInterface"));
     I::Source2Client=factory?static_cast<CSource2Client*>(factory("Source2Client002",nullptr)):nullptr;
     if(!I::Source2Client){SetStatus("Skins: Source2Client interface unavailable.");return;}
-    frameAddress=M::FindPattern("client.dll",Patterns::FrameStageNotify);
+    const auto frame=M::FindPattern("client.dll",Patterns::FrameStageNotify);
+    if(!frame || (installed && frame!=frameAddress) ||
+       (snapshot && snapshot->build==build_compatibility::schemaLayoutBuild &&
+        reinterpret_cast<uintptr_t>(frame)!=snapshot->client+build_compatibility::schemaFrameStageOffset)) {
+        SetStatus("Skins: frame-stage entry did not match the verified layout.");return;
+    }
     buildSkin=reinterpret_cast<BuildFn>(M::FindPattern("client.dll",Patterns::BuildModernSkin));
     findHud=reinterpret_cast<FindHudFn>(M::FindPattern("client.dll",Patterns::FindHudElement));
     if(const auto call=M::FindPattern("client.dll",Patterns::ClearHudWeapon)) {
         std::int32_t displacement=0;if(Read(reinterpret_cast<uintptr_t>(call)+1,displacement))
             clearHud=reinterpret_cast<ClearHudFn>(call+5+displacement);
     }
-    if(!frameAddress || !buildSkin){SetStatus("Skins: game functions did not match uniquely.");return;}
-    if(MH_CreateHook(frameAddress,reinterpret_cast<void*>(Frame),reinterpret_cast<void**>(&original))!=MH_OK) {
-        SetStatus("Skins: game-thread hook could not be created.");return;
+    if(!buildSkin){SetStatus("Skins: material rebuild signature did not match uniquely.");return;}
+    if(!installed) {
+        frameAddress=frame;
+        if(MH_CreateHook(frameAddress,reinterpret_cast<void*>(Frame),reinterpret_cast<void**>(&original))!=MH_OK) {
+            SetStatus("Skins: game-thread hook could not be created.");return;
+        }
+        if(MH_EnableHook(frameAddress)!=MH_OK){MH_RemoveHook(frameAddress);SetStatus("Skins: game-thread hook could not be enabled.");return;}
+        installed=true;
     }
-    if(MH_EnableHook(frameAddress)!=MH_OK){MH_RemoveHook(frameAddress);SetStatus("Skins: game-thread hook could not be enabled.");return;}
-    installed=true;
     equipAddress=GameInv::LoadoutEquipFunction();
     if(equipAddress && MH_CreateHook(equipAddress,reinterpret_cast<void*>(Equip),reinterpret_cast<void**>(&originalEquip))==MH_OK) {
         if(MH_EnableHook(equipAddress)==MH_OK)equipHookInstalled=true;
         else MH_RemoveHook(equipAddress);
     }
+    skinBindingsReady=true;
 }
 bool Stop() {
     if(!installed)return true;

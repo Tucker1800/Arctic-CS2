@@ -103,6 +103,38 @@ const std::set<std::string> effectFields{
     "C_Inferno::m_nFireEffectTickBegin", "C_Inferno::m_nFireLifetime",
     "C_Inferno::m_bInPostEffectTime", "C_Inferno::m_maxFireHalfWidth"
 };
+// Native skin calls still consume fixed item structures. Check their exposed
+// fields against the loaded schema before allowing the schema-build backend.
+const std::pair<const char*,uintptr_t> skinLayout[] = {
+    {"CGameSceneNode::m_pChild", 0x40},
+    {"CGameSceneNode::m_pNextSibling", 0x48},
+    {"CGameSceneNode::m_pOwner", 0x30},
+    {"CPlayer_WeaponServices::m_hActiveWeapon", 0x60},
+    {"CPlayer_WeaponServices::m_hMyWeapons", 0x48},
+    {"C_AttributeContainer::m_Item", 0x50},
+    {"C_BaseEntity::m_hOwnerEntity", 0x520},
+    {"C_BaseEntity::m_iTeamNum", 0x3e7},
+    {"C_BaseEntity::m_pGameSceneNode", 0x330},
+    {"C_BasePlayerPawn::m_pWeaponServices", 0x12f0},
+    {"C_CSPlayerPawn::m_hHudModelArms", 0x1da8},
+    {"C_EconEntity::m_AttributeManager", 0x1290},
+    {"C_EconEntity::m_flFallbackWear", 0x18b0},
+    {"C_EconEntity::m_nFallbackPaintKit", 0x18a8},
+    {"C_EconEntity::m_nFallbackSeed", 0x18ac},
+    {"C_EconEntity::m_nFallbackStatTrak", 0x18b4},
+    {"C_EconItemView::m_AttributeList", 0x208},
+    {"C_EconItemView::m_NetworkedDynamicAttributes", 0x280},
+    {"C_EconItemView::m_bDisallowSOC", 0x1e9},
+    {"C_EconItemView::m_bInitialized", 0x1e8},
+    {"C_EconItemView::m_bRestoreCustomMaterialAfterPrecache", 0x1b8},
+    {"C_EconItemView::m_iAccountID", 0x1d8},
+    {"C_EconItemView::m_iEntityQuality", 0x1bc},
+    {"C_EconItemView::m_iItemDefinitionIndex", 0x1ba},
+    {"C_EconItemView::m_iItemID", 0x1c8},
+    {"C_EconItemView::m_iItemIDHigh", 0x1d0},
+    {"C_EconItemView::m_iItemIDLow", 0x1d4},
+    {"C_EconItemView::m_szCustomName", 0x2f8},
+};
 bool Has(const std::map<std::string, uintptr_t>& values, const std::set<std::string>& names) {
     for (const auto& name : names) if (!values.count(name)) return false;
     return true;
@@ -194,6 +226,8 @@ void Refresh(const std::filesystem::path& config) {
         wanted.insert("C_BaseEntity::m_lifeState");
         wanted.insert("C_BaseModelEntity::m_vecViewOffset");
         wanted.insert("CSkeletonInstance::m_modelState");
+        wanted.insert("C_CSPlayerPawn::m_iIDEntIndex");
+        wanted.insert("C_CSWeaponBase::m_fAccuracyPenalty");
         wanted.insert("C_CSPlayerPawn::m_iShotsFired");
         wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");
         wanted.insert("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
@@ -202,21 +236,34 @@ void Refresh(const std::filesystem::path& config) {
         wanted.insert(bhopFields.begin(), bhopFields.end());
         wanted.insert(effectFields.begin(), effectFields.end());
         wanted.insert(exposureFields.begin(), exposureFields.end());
+        for (const auto& field : skinLayout) wanted.insert(field.first);
         if (schemaRoot) next.fields = core::Schemas(static_cast<bool(*)(uintptr_t,void*,std::size_t)>(Read), schemaRoot, wanted);
+        next.skinLayoutReady = next.build == build_compatibility::schemaLayoutBuild &&
+            Has(next.globals, {"dwEntityList", "dwLocalPlayerPawn"}) &&
+            std::all_of(std::begin(skinLayout), std::end(skinLayout), [&](const auto& expected) {
+                const auto it = next.fields.find(expected.first);
+                return it != next.fields.end() && it->second == expected.second;
+            });
         next.miscReady = next.globals.count("dwLocalPlayerPawn") && Has(next.fields, miscFields);
         next.espReady = Has(next.globals, {"dwEntityList", "dwLocalPlayerPawn", "dwViewMatrix", "dwViewAngles", "dwGameEntitySystem_highestEntityIndex"}) && Has(next.fields, espFields);
-        // The native CreateMove ABI and jump button encoding remain build-pinned.
-        next.bhopReady = next.build == 14194 && client.size > 0x2238460 + sizeof(std::uint32_t) &&
-            Has(next.globals, {"dwCreateMove", "dwLocalPlayerPawn", "dwNetworkGameClient", "dwNetworkGameClient_clientTickCount"}) &&
-            next.Global("dwNetworkGameClient_clientTickCount") == 0x398 && Has(next.fields, bhopFields);
+        // Schema layout uses frame input. The fixed layout uses CreateMove.
+        const bool jumpDataReady = client.size >= build_compatibility::jumpButtonOffset + sizeof(std::uint32_t) &&
+            next.Global("dwLocalPlayerPawn") && Has(next.fields, bhopFields);
+        next.bhopReady = jumpDataReady && (next.build == build_compatibility::schemaLayoutBuild ||
+            (next.build == build_compatibility::fixedLayoutBuild &&
+             Has(next.globals, {"dwCreateMove", "dwNetworkGameClient", "dwNetworkGameClient_clientTickCount"}) &&
+             next.Global("dwNetworkGameClient_clientTickCount") == build_compatibility::fixedClientTickOffset));
         if (!next.miscReady && !next.espReady && !next.bhopReady) throw std::runtime_error("required signatures or schema fields unresolved");
         const auto message = "Offsets: runtime build " + std::to_string(next.build) + " | " + std::to_string(next.globals.size()) +
             " globals, " + std::to_string(next.fields.size()) + " fields | Misc " + (next.miscReady ? "ready" : "unresolved") +
             ", ESP " + (next.espReady ? "ready (build guard applies)" : "unresolved") +
-            ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted");
+            ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted") +
+            ", Skin layout " + (next.skinLayoutReady ? "verified" : "unresolved/build restricted");
         const bool aimFieldsReady=Has(next.fields,{"C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity","C_BaseModelEntity::m_vecViewOffset","CSkeletonInstance::m_modelState"});
-        const bool complete = next.miscReady && next.espReady && (next.bhopReady || next.build != 14194) &&
-            (aimFieldsReady || (next.build != 14194 && next.build != 14195));
+        const bool complete = next.miscReady && next.espReady &&
+            (next.build != build_compatibility::schemaLayoutBuild || next.skinLayoutReady) && (next.bhopReady || !build_compatibility::SupportsRuntimeLayout(next.build)) &&
+            ((aimFieldsReady && Has(next.fields,{"C_CSPlayerPawn::m_iIDEntIndex"})) ||
+             !build_compatibility::SupportsRuntimeLayout(next.build));
         std::atomic_store(&published, std::make_shared<const Snapshot>(std::move(next)));
         cachedKey = complete ? key : std::string{}; // Retry partially initialized schemas.
         SetStatus(message);

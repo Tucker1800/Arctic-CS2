@@ -40,17 +40,14 @@ namespace base_ui {
 }
 
 namespace {
-    // Offset snapshot for expected build 14194; validate after game updates.
     // Fixed offsets are reserved for the original build.
 
-    constexpr int kExpectedBuild = 14194;
-    constexpr int kRuntimeTestBuild = 14195;
 
-    uintptr_t kBuildNumber = 7053352;
+    uintptr_t kBuildNumber = build_compatibility::buildNumberOffset;
 
-    uintptr_t kEntityList = 41020200;
+    uintptr_t kEntityList = build_compatibility::fixedEntityListOffset;
 
-    uintptr_t kLocalPawn = 39229640;
+    uintptr_t kLocalPawn = build_compatibility::localPawnOffset;
 
     uintptr_t kViewMatrix = 39252432;
 
@@ -129,6 +126,24 @@ namespace {
     uintptr_t aimLocalPawn=0;
     std::string aimStatus="Aimbot: disabled";
     bool aimPaused=false;
+    aim_core::Gate triggerGate;
+    std::string triggerStatus="Triggerbot: disabled";
+    uintptr_t triggerLocalPawn=0;
+    ULONGLONG triggerReleaseAt=0;
+#ifdef _WIN32
+    bool SendTriggerInput(DWORD flags) {
+        INPUT input{};
+        input.type=INPUT_MOUSE;
+        input.mi.dwFlags=flags;
+        return SendInput(1,&input,sizeof(input))==1;
+    }
+    bool ReleaseTriggerInput() {
+        if(!triggerReleaseAt)return true;
+        if(!SendTriggerInput(MOUSEEVENTF_LEFTUP))return false;
+        triggerReleaseAt=0;
+        return true;
+    }
+#endif
     struct Vec3 { float x, y, z; };
 
     struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; int health; int team; char name[128]; };
@@ -343,7 +358,7 @@ namespace {
             disconnect();retryAt = 0;
         }
         auto snapshot = runtime_offsets::Current();
-        if (snapshot && (!snapshot->espReady || (snapshot->build != kExpectedBuild && snapshot->build != kRuntimeTestBuild) || pid != GetCurrentProcessId() ||
+        if (snapshot && (!snapshot->espReady || !build_compatibility::SupportsRuntimeLayout(snapshot->build) || pid != GetCurrentProcessId() ||
             snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
             snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
             snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) snapshot.reset();
@@ -362,8 +377,8 @@ namespace {
         if (!client || !engine || !read(engine + kBuildNumber, build)) {
             disconnect();status = "ESP: game modules unavailable";return false;
         }
-        if (build != kExpectedBuild && !(build == kRuntimeTestBuild && snapshot && snapshot->build == build)) {
-            disconnect();status = "ESP: detected build " + std::to_string(build) + " (requires " + std::to_string(kExpectedBuild) + ")";return false;
+        if (build != build_compatibility::fixedLayoutBuild && !(build == build_compatibility::schemaLayoutBuild && snapshot && snapshot->build == build)) {
+            disconnect();status = "ESP: detected build " + std::to_string(build) + " is unsupported";return false;
         }
         status = "ESP: connected";pollAt = 0;return true;
     }
@@ -430,7 +445,7 @@ namespace {
         std::uint32_t owner = 0;
         if (!read(entity + kOwner, owner)) return false;
         if (!owner || owner == 0xffffffffu) return true;
-        if (!attachedOffsets || attachedOffsets->build != kRuntimeTestBuild) return false;
+        if (!attachedOffsets || attachedOffsets->build != build_compatibility::schemaLayoutBuild) return false;
         const auto offset = attachedOffsets->Field("CPlayer_WeaponServices::m_hMyWeapons");
         const auto pawn = resolve(list, owner);
         uintptr_t services = 0, memory = 0;
@@ -491,7 +506,7 @@ namespace {
         }
         for (float v : view) if (!std::isfinite(v)) { clearTint();players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return; }
 
-        if (attachedOffsets && attachedOffsets->build == kRuntimeTestBuild) {
+        if (attachedOffsets && attachedOffsets->build == build_compatibility::schemaLayoutBuild) {
             bool localPawnResolved = false;
             for (unsigned i = 1; i <= 64; ++i) {
                 const uintptr_t controller = resolve(list, i);
@@ -506,7 +521,7 @@ namespace {
                 clearTint();
                 players.clear();
                 localNode = entityList = 0;
-                status = "ESP: 14195 entity layout check pending";
+                status = "ESP: schema entity layout check pending";
                 diagnostics = "No controller handle resolved to the local pawn";
                 return;
             }
@@ -540,6 +555,22 @@ namespace {
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
         std::copy(view, view + 16, matrix);localTeam = team;players = std::move(next);status = "ESP: connected";
+    }
+
+    bool ReadAimPunch(const runtime_offsets::Snapshot& offsets,uintptr_t pawn,aim_core::Angles& punch) {
+        const auto field=[&](const char* name) {
+            const auto it=offsets.fields.find(name);
+            return it==offsets.fields.end()?uintptr_t(0):it->second;
+        };
+        const auto shotsOffset=field("C_CSPlayerPawn::m_iShotsFired");
+        const auto servicesOffset=field("C_CSPlayerPawn::m_pAimPunchServices");
+        const auto punchOffset=field("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
+        int shots=0;
+        if(!shotsOffset || !servicesOffset || !punchOffset || !read(pawn+shotsOffset,shots))return false;
+        if(shots<=0){punch={};return true;}
+        uintptr_t services=0;
+        return read(pawn+servicesOffset,services) && services && read(services+punchOffset,punch) &&
+            std::abs(punch.pitch)<=45.f && std::abs(punch.yaw)<=45.f;
     }
 
     bool project(const Vec3& v, const ImVec2& size, ImVec2& out) {
@@ -866,14 +897,14 @@ namespace esp_overlay {
         const ULONGLONG now=GetTickCount64();
         if(!attach(game,now)){aimGate.Reset(held);aimLocalPawn=0;aimStatus="Aimbot: "+status;return;}
         const auto offsets=attachedOffsets;
-        if(!offsets || (offsets->build!=kExpectedBuild && offsets->build!=kRuntimeTestBuild) ||
+        if(!offsets || !build_compatibility::SupportsRuntimeLayout(offsets->build) ||
             attachedPid!=GetCurrentProcessId()) {
-            stop("Aimbot: resolved offsets for build 14194 or 14195 required");return;
+            stop("Aimbot: resolved offsets for a supported build required");return;
         }
-        const bool useIndexedBones=offsets->build==kRuntimeTestBuild;
-        const uintptr_t modelState=offsets->Field("CSkeletonInstance::m_modelState");
-        if(useIndexedBones && !modelState){stop("Aimbot: skeleton schema unresolved");return;}
+        const bool useIndexedBones=offsets->build==build_compatibility::schemaLayoutBuild;
         auto field=[&](const char* name){const auto it=offsets->fields.find(name);return it==offsets->fields.end()?uintptr_t(0):it->second;};
+        const uintptr_t modelState=field("CSkeletonInstance::m_modelState");
+        if(useIndexedBones && !modelState){stop("Aimbot: skeleton schema unresolved");return;}
         const uintptr_t lifeOffset=field("C_BaseEntity::m_lifeState");
         const uintptr_t immunityOffset=field("C_CSPlayerPawn::m_bGunGameImmunity");
         if(!lifeOffset || !immunityOffset){stop("Aimbot: life or immunity schema unresolved");return;}
@@ -944,7 +975,7 @@ namespace esp_overlay {
             int closestHitbox=-1;
             for(int i=0;i<IM_ARRAYSIZE(bones);++i) {
                 if(!(settings.hitboxes&(1<<i)))continue;
-                const int bone=useIndexedBones?boneIndices[i]:NamedBone(candidate.pawn,client+0x954090,bones[i]);
+                const int bone=useIndexedBones?boneIndices[i]:NamedBone(candidate.pawn,client+build_compatibility::fixedBoneLookupOffset,bones[i]);
                 if(bone<0 || !read(boneArray+uintptr_t(bone)*32,point) || !finite(point) ||
                     std::hypot(point.x-position.x,point.y-position.y,point.z-position.z)>160.f)continue;
                 aim_core::Angles target;
@@ -978,20 +1009,9 @@ namespace esp_overlay {
         }
         bool recoilUnavailable=false;
         if(settings.recoilControl && (settings.recoilX>0.f || settings.recoilY>0.f)) {
-            const auto shotsOffset=field("C_CSPlayerPawn::m_iShotsFired");
-            const auto servicesOffset=field("C_CSPlayerPawn::m_pAimPunchServices");
-            const auto punchOffset=field("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
-            int shots=0;
-            uintptr_t services=0;
             aim_core::Angles punch{};
-            if(!shotsOffset || !servicesOffset || !punchOffset || !read(local+shotsOffset,shots)) {
-                recoilUnavailable=true;
-            } else if(shots>0) {
-                if(read(local+servicesOffset,services) && services && read(services+punchOffset,punch) &&
-                    std::abs(punch.pitch)<=45.f && std::abs(punch.yaw)<=45.f) {
-                    desired=aim_core::CompensateRecoil(desired,punch,settings.recoilX,settings.recoilY);
-                } else recoilUnavailable=true;
-            }
+            recoilUnavailable=!ReadAimPunch(*offsets,local,punch);
+            if(!recoilUnavailable)desired=aim_core::CompensateRecoil(desired,punch,settings.recoilX,settings.recoilY);
         }
         const auto next=aim_core::HumanisedSmooth({latest.pitch,aim_core::Wrap(latest.yaw)},
             desired,settings.smoothness,ImGui::GetIO().DeltaTime,settings.humanisation);
@@ -1001,6 +1021,253 @@ namespace esp_overlay {
         }
         aimStatus=std::string("Aimbot: tracking ")+bones[chosenHitbox];
         if(recoilUnavailable)aimStatus+=" | recoil data unavailable";
+    }
+
+    void DrawRecoilVisual(HWND game) {
+        if(!base_ui::GetLiveAimSettings().recoilVisual)return;
+        aim_core::Angles view{},punch{};
+        float projection[16]{};
+        {
+            std::lock_guard<std::mutex> lock(stateMutex);
+            if(!attach(game,GetTickCount64()) || !attachedOffsets)return;
+            uintptr_t pawn=0;
+            int health=0;
+            if(!read(client+kLocalPawn,pawn) || !pawn || !read(pawn+kHealth,health) || health<=0 || health>100 ||
+                !ReadAimPunch(*attachedOffsets,pawn,punch) || std::hypot(punch.pitch,punch.yaw)<.01f ||
+                !read(client+kViewAngles,view) || !std::isfinite(view.pitch) || !std::isfinite(view.yaw) ||
+                !read(client+kViewMatrix,projection))return;
+        }
+        const ImVec2 size=ImGui::GetIO().DisplaySize;
+        // Project directions without translation and measure the difference
+        // so recoil already present in the rendered camera is not counted twice.
+        const auto projectDirection=[&](aim_core::Angles angles,ImVec2& out) {
+            constexpr float radians=3.14159265f/180.f;
+            const float pitch=angles.pitch*radians,yaw=angles.yaw*radians;
+            const Vec3 direction{std::cos(pitch)*std::cos(yaw),std::cos(pitch)*std::sin(yaw),-std::sin(pitch)};
+            const auto dot=[&](int i){return projection[i]*direction.x+projection[i+1]*direction.y+projection[i+2]*direction.z;};
+            const float w=dot(12);
+            if(!std::isfinite(w) || w<.01f)return false;
+            out={dot(0)/w,-dot(4)/w};
+            return std::isfinite(out.x) && std::isfinite(out.y);
+        };
+        ImVec2 base{},shifted{};
+        const aim_core::Angles recoiled=aim_core::ClampAngles({view.pitch+2.f*punch.pitch,view.yaw+2.f*punch.yaw});
+        if(!projectDirection(view,base) || !projectDirection(recoiled,shifted))return;
+        const ImVec2 center{(1.f+shifted.x-base.x)*size.x*.5f,(1.f+shifted.y-base.y)*size.y*.5f};
+        if(center.x<0 || center.x>size.x || center.y<0 || center.y>size.y)return;
+        auto* draw=ImGui::GetBackgroundDrawList();
+        draw->AddCircle(center,5.f,IM_COL32(0,0,0,225),16,3.f);
+        draw->AddCircle(center,5.f,IM_COL32(255,202,90,255),16,1.5f);
+    }
+
+#ifdef _WIN32
+    enum class TriggerCheck { Ready, NoHead, LowChance, Unavailable };
+    TriggerCheck CheckTriggerShot(const runtime_offsets::Snapshot& offsets,uintptr_t list,
+                                  uintptr_t local,const Player& target,const base_ui::LiveTriggerSettings& settings) {
+        if(!settings.headOnly && settings.hitchance<=0.f)return TriggerCheck::Ready;
+        const auto field=[&](const char* name) {
+            const auto it=offsets.fields.find(name);
+            return it==offsets.fields.end()?uintptr_t(0):it->second;
+        };
+        const auto viewOffset=field("C_BaseModelEntity::m_vecViewOffset");
+        uintptr_t localNode=0,targetNode=0;
+        Vec3 origin{},eyeOffset{},targetOrigin{};
+        aim_core::Angles view{},punch{};
+        const auto finite=[](Vec3 v){return aim_core::Finite({v.x,v.y,v.z});};
+        if(!viewOffset || !read(local+kScene,localNode) || !localNode || !read(localNode+kOrigin,origin) ||
+            !read(local+viewOffset+0x10,eyeOffset.x) || !read(local+viewOffset+0x18,eyeOffset.y) ||
+            !read(local+viewOffset+0x20,eyeOffset.z) || !finite(origin) || !finite(eyeOffset) ||
+            std::hypot(eyeOffset.x,eyeOffset.y)>32.f || eyeOffset.z<16.f || eyeOffset.z>80.f ||
+            !read(target.pawn+kScene,targetNode) || !targetNode || targetNode!=target.node ||
+            !read(targetNode+kOrigin,targetOrigin) || !finite(targetOrigin) ||
+            !read(client+kViewAngles,view) || !std::isfinite(view.pitch) || !std::isfinite(view.yaw))
+            return TriggerCheck::Unavailable;
+        if(ReadAimPunch(offsets,local,punch)) {
+            view.pitch+=2.f*punch.pitch;
+            view.yaw+=2.f*punch.yaw;
+        }
+        const Vec3 eye{origin.x+eyeOffset.x,origin.y+eyeOffset.y,origin.z+eyeOffset.z};
+        Vec3 head{},low{},high{};
+        if(settings.headOnly) {
+            const auto modelState=field("CSkeletonInstance::m_modelState");
+            uintptr_t bones=0;
+            if(!modelState || !read(targetNode+modelState+0x80,bones) || !bones ||
+                !read(bones+6*32,head) || !finite(head) ||
+                std::hypot(head.x-targetOrigin.x,head.y-targetOrigin.y,head.z-targetOrigin.z)>100.f)
+                return TriggerCheck::Unavailable;
+            head.z+=2.f;
+        } else {
+            uintptr_t collision=0;
+            if(!read(target.pawn+kCollision,collision) || !collision ||
+                !read(collision+kBoundsMin,low) || !read(collision+kBoundsMax,high) || !finite(low) || !finite(high) ||
+                low.x>=high.x || low.y>=high.y || low.z>=high.z ||
+                high.x-low.x>80.f || high.y-low.y>80.f || high.z-low.z>100.f)
+                return TriggerCheck::Unavailable;
+        }
+        constexpr float radians=3.14159265359f/180.f;
+        const float pitch=view.pitch*radians,yaw=view.yaw*radians;
+        const float cp=std::cos(pitch),sp=std::sin(pitch),cy=std::cos(yaw),sy=std::sin(yaw);
+        const Vec3 forward{cp*cy,cp*sy,-sp},right{-sy,cy,0.f},up{sp*cy,sp*sy,cp};
+        const auto hits=[&](Vec3 ray) {
+            if(settings.headOnly) {
+                const Vec3 delta{head.x-eye.x,head.y-eye.y,head.z-eye.z};
+                const float along=delta.x*ray.x+delta.y*ray.y+delta.z*ray.z;
+                constexpr float radius=4.f;
+                return along>0.f && delta.x*delta.x+delta.y*delta.y+delta.z*delta.z-
+                    along*along/(ray.x*ray.x+ray.y*ray.y+ray.z*ray.z)<=radius*radius;
+            }
+            const float starts[]={eye.x-targetOrigin.x,eye.y-targetOrigin.y,eye.z-targetOrigin.z};
+            const float directions[]={ray.x,ray.y,ray.z};
+            const float mins[]={low.x,low.y,low.z},maxs[]={high.x,high.y,high.z};
+            float entry=0.f,exit=8192.f;
+            for(int i=0;i<3;++i) {
+                if(std::abs(directions[i])<.00001f) {
+                    if(starts[i]<mins[i] || starts[i]>maxs[i])return false;
+                    continue;
+                }
+                const float a=(mins[i]-starts[i])/directions[i],b=(maxs[i]-starts[i])/directions[i];
+                entry=std::max(entry,std::min(a,b));exit=std::min(exit,std::max(a,b));
+                if(entry>exit)return false;
+            }
+            return true;
+        };
+        if(settings.headOnly && !hits(forward))return TriggerCheck::NoHead;
+        if(settings.hitchance<=0.f)return TriggerCheck::Ready;
+        const auto penaltyOffset=field("C_CSWeaponBase::m_fAccuracyPenalty");
+        uintptr_t services=0;
+        std::uint32_t handle=0;
+        float penalty=0.f;
+        if(!penaltyOffset || !read(local+kWeaponServices,services) || !services ||
+            !read(services+kActiveWeapon,handle) || !handle || handle==0xffffffffu)
+            return TriggerCheck::Unavailable;
+        const auto weapon=resolve(list,handle);
+        if(!weapon || !read(weapon+penaltyOffset,penalty) || !std::isfinite(penalty) || penalty<0.f || penalty>1.f)
+            return TriggerCheck::Unavailable;
+        // This disk uses the live accuracy penalty as a spread proxy.
+        constexpr int samples=64;
+        const float spread=std::max(.002f,penalty);
+        int count=0;
+        for(int i=0;i<samples;++i) {
+            const float radius=spread*std::sqrt((i+.5f)/samples);
+            const float angle=2.39996323f*i;
+            const float x=radius*std::cos(angle),y=radius*std::sin(angle);
+            if(hits({forward.x+x*right.x+y*up.x,forward.y+x*right.y+y*up.y,forward.z+x*right.z+y*up.z}))++count;
+        }
+        return count*100.f>=settings.hitchance*samples?TriggerCheck::Ready:TriggerCheck::LowChance;
+    }
+#endif
+
+    const char* TriggerStatus() { return triggerStatus.c_str(); }
+
+    // Release the click even if frame presentation pauses after a press.
+    void MaintainTriggerInput() {
+#ifdef _WIN32
+        std::lock_guard<std::mutex> lock(stateMutex);
+        if(triggerReleaseAt && GetTickCount64()>=triggerReleaseAt)ReleaseTriggerInput();
+#endif
+    }
+
+    void UpdateTrigger(HWND game,bool inputBlocked) {
+#ifdef _WIN32
+        const auto settings=base_ui::GetLiveTriggerSettings();
+        const bool validKey=settings.key>=ImGuiKey_NamedKey_BEGIN && settings.key<=ImGuiKey_MouseX2 &&
+            settings.key!=ImGuiKey_MouseLeft &&
+            !(settings.key>=ImGuiKey_GamepadStart && settings.key<ImGuiKey_MouseLeft);
+        const bool held=validKey && ImGui::IsKeyDown(settings.key);
+        const ULONGLONG now=GetTickCount64();
+        std::lock_guard<std::mutex> lock(stateMutex);
+        auto stop=[&](const char* reason) {
+            triggerGate.Reset(held);triggerLocalPawn=0;triggerStatus=reason;
+        };
+        const bool paused=inputBlocked || GetForegroundWindow()!=game;
+        const bool blocked=!settings.enabled || paused;
+        if(triggerReleaseAt && (blocked || now>=triggerReleaseAt)) {
+            if(!ReleaseTriggerInput()){stop("Triggerbot: fire release failed");return;}
+            if(!blocked)return;
+        }
+        if(!settings.enabled){stop("Triggerbot: disabled");return;}
+        if(paused){triggerGate.Reset(held);triggerLocalPawn=0;return;}
+        if(triggerReleaseAt)return;
+        if(!validKey){stop("Triggerbot: choose a key other than Mouse 1");return;}
+        if(!std::isfinite(settings.delay) || settings.delay<0.f || settings.delay>500.f) {
+            stop("Triggerbot: invalid delay");return;
+        }
+        if(!attach(game,now) || !attachedOffsets ||
+            !build_compatibility::SupportsRuntimeLayout(attachedOffsets->build)) {
+            stop("Triggerbot: waiting for supported runtime offsets");return;
+        }
+        const auto offsets=attachedOffsets;
+        const auto indexOffset=offsets->fields.find("C_CSPlayerPawn::m_iIDEntIndex");
+        const auto lifeOffset=offsets->fields.find("C_BaseEntity::m_lifeState");
+        const auto immunityOffset=offsets->fields.find("C_CSPlayerPawn::m_bGunGameImmunity");
+        if(indexOffset==offsets->fields.end() || lifeOffset==offsets->fields.end() ||
+            immunityOffset==offsets->fields.end() || !indexOffset->second || !lifeOffset->second ||
+            !immunityOffset->second) {stop("Triggerbot: crosshair schema unresolved");return;}
+        uintptr_t local=0;
+        int health=0;
+        std::uint8_t team=0,life=1;
+        if(!read(client+kLocalPawn,local) || !local || !read(local+kHealth,health) ||
+            health<=0 || health>100 || !read(local+kTeam,team) || (team!=2 && team!=3) ||
+            !read(local+lifeOffset->second,life) || life!=0) {
+            stop("Triggerbot: waiting for a live local player");return;
+        }
+        if(triggerLocalPawn!=local){triggerGate.Reset(held);triggerLocalPawn=local;}
+        if(!triggerGate.Active(true,held,settings.mode)){triggerStatus="Triggerbot: waiting for trigger key";return;}
+        if(GetAsyncKeyState(VK_LBUTTON)&0x8000) {
+            triggerGate.ClearTarget();triggerStatus="Triggerbot: manual fire";return;
+        }
+        if(now>=pollAt){pollAt=now+20;update();}
+        uintptr_t list=0;
+        int index=0;
+        if(!entityList || !read(client+kEntityList,list) || list!=entityList ||
+            !read(local+indexOffset->second,index) || index<=0 || index>0x7fff) {
+            triggerGate.ClearTarget();triggerStatus="Triggerbot: no enemy under crosshair";return;
+        }
+        const auto target=resolve(list,static_cast<unsigned>(index));
+        const auto player=std::find_if(players.begin(),players.end(),[target](const Player& p){return p.pawn==target;});
+        std::uint32_t handle=0;
+        std::uint8_t targetTeam=0,immune=1;
+        int targetHealth=0;
+        if(!target || player==players.end() || !read(player->controller+kPawnHandle,handle) ||
+            handle!=player->pawnHandle || resolve(list,handle)!=target ||
+            !read(target+kTeam,targetTeam) || (targetTeam!=2 && targetTeam!=3) || targetTeam==team ||
+            !read(target+kHealth,targetHealth) || targetHealth<=0 || targetHealth>100 ||
+            !read(target+lifeOffset->second,life) || life!=0 ||
+            !read(target+immunityOffset->second,immune) || immune!=0) {
+            triggerGate.ClearTarget();triggerStatus="Triggerbot: no eligible enemy under crosshair";return;
+        }
+        if(!std::isfinite(settings.hitchance) || settings.hitchance<0.f || settings.hitchance>100.f) {
+            stop("Triggerbot: invalid hit chance");return;
+        }
+        const auto shot=CheckTriggerShot(*offsets,list,local,*player,settings);
+        if(shot!=TriggerCheck::Ready) {
+            triggerGate.ClearTarget();
+            triggerStatus=shot==TriggerCheck::NoHead?"Triggerbot: crosshair outside head":
+                shot==TriggerCheck::LowChance?"Triggerbot: below estimated hit chance":"Triggerbot: aim or accuracy data unavailable";
+            return;
+        }
+        if(!triggerGate.Ready(handle,now,static_cast<int>(std::ceil(settings.delay)))) {
+            triggerStatus="Triggerbot: fire delay";return;
+        }
+        uintptr_t latestLocal=0;
+        int latestIndex=0,build=0;
+        if(runtime_offsets::Current()!=offsets || !read(engine+kBuildNumber,build) || build!=offsets->build ||
+            !read(client+kLocalPawn,latestLocal) || latestLocal!=local ||
+            !read(local+indexOffset->second,latestIndex) || latestIndex!=index ||
+            GetForegroundWindow()!=game || (GetAsyncKeyState(VK_LBUTTON)&0x8000)) {
+            triggerGate.ClearTarget();triggerStatus="Triggerbot: game or input changed";return;
+        }
+        if(SendTriggerInput(MOUSEEVENTF_LEFTDOWN)) {
+            triggerReleaseAt=now+10;
+            triggerGate.ClearTarget();
+            triggerStatus="Triggerbot: fired";
+        } else {
+            triggerGate.ClearTarget();
+            triggerStatus="Triggerbot: fire input unavailable";
+        }
+#else
+        (void)game;(void)inputBlocked;
+#endif
     }
 
 bool ChamsTargets(std::vector<ChamsTarget>& output) {
@@ -1031,7 +1298,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             clearTint();
-            if(!base_ui::GetLiveAimSettings().enabled){disconnect();retryAt=0;}
+            const auto aim=base_ui::GetLiveAimSettings();
+            if(!aim.enabled && !aim.recoilVisual && !base_ui::GetLiveTriggerSettings().enabled){disconnect();retryAt=0;}
             status="ESP: disabled";trajectoryStatus="Trajectory: enable ESP first";return;
         }
 
@@ -1511,12 +1779,18 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             }
 
             if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
-            if(settings.skeleton && attachedPid == GetCurrentProcessId() && (!attachedOffsets || attachedOffsets->build != kRuntimeTestBuild)) {
-                const uintptr_t lookup = client + 0x954090;
+            if(settings.skeleton && attachedPid == GetCurrentProcessId()) {
+                const bool useIndexedBones=attachedOffsets && attachedOffsets->build==build_compatibility::schemaLayoutBuild;
+                uintptr_t boneArrayOffset=0x1c0;
+                if(useIndexedBones) {
+                    const auto modelState=attachedOffsets->fields.find("CSkeletonInstance::m_modelState");
+                    boneArrayOffset=modelState!=attachedOffsets->fields.end() && modelState->second
+                        ? modelState->second+0x80 : 0;
+                }
                 // Each world-space bone transform is 32 bytes.
                 uintptr_t bones=0;
                 Vec3 root{};
-                if(lookup && read(p.node+0x1c0,bones) && bones && read(bones,root) &&
+                if(boneArrayOffset && read(p.node+boneArrayOffset,bones) && bones && read(bones,root) &&
                     std::hypot(root.x-position.x, root.y-position.y, root.z-position.z) < 160.f) {
                     constexpr int links[][2]={{6,5},{5,4},{4,2},{2,0},
                         {5,8},{8,9},{9,10},{5,13},{13,14},{14,15},
@@ -1528,7 +1802,9 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                         {22,"leg_upper_L"},{23,"leg_lower_L"},{24,"ankle_L"},
                         {25,"leg_upper_R"},{26,"leg_lower_R"},{27,"ankle_R"}};
                     int indices[28];std::fill(std::begin(indices),std::end(indices),-1);
-                    for(const auto& joint:joints) indices[joint.slot]=NamedBone(p.pawn,lookup,joint.name);
+                    for(const auto& joint:joints)
+                        indices[joint.slot]=useIndexedBones?joint.slot:
+                            NamedBone(p.pawn,client+build_compatibility::fixedBoneLookupOffset,joint.name);
                     Vec3 points[28]{};bool valid[28]{};
                     for(int i=0;i<28;++i) {
                         if(indices[i]<0 || !read(bones+uintptr_t(indices[i])*32,points[i])) continue;
@@ -1712,7 +1988,11 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         if(collisionLoading.valid()) collisionLoading.wait();
         collisionLoading = {};
         ResetCollision();collisionMap.clear();
-        { std::lock_guard<std::mutex> lock(stateMutex);aimGate.Reset();aimStatus="Aimbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
+        { std::lock_guard<std::mutex> lock(stateMutex);aimGate.Reset();aimStatus="Aimbot: stopped";
+#ifdef _WIN32
+          ReleaseTriggerInput();
+#endif
+          triggerGate.Reset();triggerLocalPawn=0;triggerStatus="Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
     }
 }
 

@@ -1,6 +1,9 @@
 #pragma once
 #include "imgui.h"
 #include <string>
+#include <algorithm>
+#include <cstdint>
+#include "src/aim/AimCore.hpp"
 
 namespace arctic_menu {
     // Five pages in the same order as the sidebar and icon switch.
@@ -42,9 +45,18 @@ namespace arctic_menu {
         int reactionDelay = 0;
         bool players = false, enemiesOnly = false, team = false;
         bool visibilityCheck = false, smokeCheck = false, flashCheck = false;
+        bool recoilVisual = false;
         bool recoilControl = false, silentAim = false, autoStop = false;
         bool targetLock = false;
         float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
+        // Humanisation feel. Percent units are converted in ToHumanParams().
+        float overshoot = 22.f;        // % of angular error travelled past the target
+        float tremor = 0.30f;          // degrees of idle hand shake
+        float settle = 55.f;           // % corrective damping after a flick
+        float deadzone = 15.f;         // hundredths of a degree
+        float pitchLooseness = 18.f;   // % vertical lag
+        float maxTurnSpeed = 900.f;    // deg/sec ceiling
+        float reactionJitter = 50.f;   // % spread on the reaction delay
     };
     struct TriggerSettings {
         bool enabled=false, headOnly=false;
@@ -68,6 +80,53 @@ namespace arctic_menu {
         case ImGuiKey_MouseX2: return "Mouse 5";
         default: return ImGui::GetKeyName(key);
         }
+    }
+
+    // Humanisation state. `inline` so every TU shares one instance.
+    inline aim_core::Humanizer  gHumaniser;
+    inline aim_core::RecoilState gRecoil;
+    inline std::uint64_t gLastTarget = 0;
+
+    // Menu units -> runtime units. Clamped so a hand-edited config cannot
+    // produce a deadzone of zero or a turn speed the integrator cannot use.
+    inline aim_core::HumanParams ToHumanParams(const AimSettings& a) {
+        aim_core::HumanParams p;
+        p.strength = std::clamp(a.humanisation, 0.f, 100.f);
+        p.overshoot = std::clamp(a.overshoot, 0.f, 60.f) * .01f;
+        p.tremor = std::clamp(a.tremor, 0.f, 1.5f);
+        p.settle = std::clamp(a.settle, 0.f, 100.f) * .01f;
+        p.deadzone = std::max(.02f, std::clamp(a.deadzone, 2.f, 100.f) * .01f);
+        p.pitchScale = 1.f - std::clamp(a.pitchLooseness, 0.f, 60.f) * .01f;
+        p.maxSpeed = std::clamp(a.maxTurnSpeed, 100.f, 2000.f);
+        p.reactionMs = float(std::clamp(a.reactionDelay, 0, 500));
+        p.reactionSpread = std::clamp(a.reactionJitter, 0.f, 100.f) * .01f;
+        return p;
+    }
+
+    // Call once per frame with the resolved identity, before StepAim.
+    // Returns false when nothing is locked.
+    inline bool SyncAimTarget(std::uint64_t id, aim_core::Angles cur, const AimSettings& a) {
+        if (id != gLastTarget) {
+            gLastTarget = id;
+            if (id) gHumaniser.Acquire(cur, ToHumanParams(a));
+            else    gHumaniser.Release();
+        }
+        return id != 0;
+    }
+
+    // Recoil is folded into the goal before smoothing, so the humaniser never
+    // smooths the punch and the aim separately.
+    inline aim_core::Angles StepAim(aim_core::Angles cur, aim_core::Angles goal,
+        aim_core::Angles punch, float dt, const AimSettings& a) {
+        gRecoil.Update(punch, dt, a.recoilControl ? 100.f : 0.f);
+        return gHumaniser.Update(cur, gRecoil.Apply(goal), dt, ToHumanParams(a));
+    }
+
+    // Gate closed, target died, weapon changed, menu reset.
+    inline void ResetAimState() {
+        gHumaniser.Release();
+        gRecoil.Reset();
+        gLastTarget = 0;
     }
 
     inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",

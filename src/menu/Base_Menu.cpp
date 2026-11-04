@@ -668,10 +668,15 @@ namespace {
     }
 
     LiveAimSettings GetLiveAimSettings() {
-        const auto& a=aimSettings;
-        return {a.enabled,a.key,a.mode,a.hitboxes,a.smoothness,a.fov,a.reactionDelay,
+        const auto& a = aimSettings;
+        return { a.enabled,a.key,a.mode,a.hitboxes,a.smoothness,a.fov,a.reactionDelay,
             a.players,a.enemiesOnly,a.team,a.visibilityCheck,a.smokeCheck,a.flashCheck,
-            a.recoilControl,a.silentAim,a.autoStop,a.targetLock,a.humanisation,a.recoilX,a.recoilY};
+            a.recoilControl,a.silentAim,a.autoStop,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual };
+    }
+
+    LiveTriggerSettings GetLiveTriggerSettings() {
+        const auto& t=triggerSettings;
+        return {t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -1081,17 +1086,69 @@ namespace {
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
                     reveal(title);
                 };
-                if(matches("Aim movement")) {
-                    if(ImGui::Button("Aim movement...",ImVec2(-1,0)))ImGui::OpenPopup("##aimMovement");
-                    if(ImGui::BeginPopup("##aimMovement")) {
-                        ImGui::PushItemWidth(220*scale);
-                        if(ImGui::SliderFloat("Humanisation",&aimSettings.humanisation,0.f,100.f,"%.0f%%"))profileSaved=false;
-                        if(ImGui::Checkbox("Recoil control",&aimSettings.recoilControl))profileSaved=false;
-                        ImGui::BeginDisabled(!aimSettings.recoilControl);
-                        if(ImGui::SliderFloat("Recoil X (horizontal)",&aimSettings.recoilX,0.f,100.f,"%.0f%%"))profileSaved=false;
-                        if(ImGui::SliderFloat("Recoil Y (vertical)",&aimSettings.recoilY,0.f,100.f,"%.0f%%"))profileSaved=false;
+                if (matches("Aim movement")) {
+                    if (ImGui::Button("Aim movement...", ImVec2(-1, 0)))ImGui::OpenPopup("##aimMovement");
+                    ImGui::SetNextWindowSizeConstraints(ImVec2(320 * scale, 0), ImVec2(320 * scale, 560 * scale));
+                    if (ImGui::BeginPopup("##aimMovement")) {
+                        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6 * scale, 6 * scale));
+                        ImGui::TextColored(arctic_theme::Accent(), "Humanisation");ImGui::Separator();
+                        ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##humanisation", &aimSettings.humanisation, 0.f, 100.f, "Strength %.0f%%"))profileSaved = false;
+                        const bool humanised = aimSettings.humanisation > 0.f;
+                        ImGui::TextDisabled(humanised ? "Lower strength stays closer to a bot." : "Off: instant, perfectly centred snap.");
+
+                        ImGui::Spacing();ImGui::TextDisabled("Presets");
+                        static const struct { const char* name; float h, o, t, s, d, l, sp, rj; } presets[] = {
+                            { "Off",0.f,22.f,.30f,55.f,15.f,18.f,900.f,50.f },
+                            { "Subtle",30.f,12.f,.14f,70.f,8.f,10.f,1200.f,30.f },
+                            { "Natural",60.f,24.f,.32f,50.f,15.f,20.f,800.f,55.f },
+                            { "Sloppy",90.f,42.f,.55f,30.f,32.f,35.f,520.f,80.f }
+                        };
+                        for (int i = 0;i < IM_ARRAYSIZE(presets);++i) {
+                            if (i)ImGui::SameLine();
+                            ImGui::PushID(i);
+                            if (ImGui::Button(presets[i].name, ImVec2(66.f * scale, 0))) {
+                                const auto& p = presets[i];
+                                aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.tremor = p.t;
+                                aimSettings.settle = p.s;aimSettings.deadzone = p.d;aimSettings.pitchLooseness = p.l;
+                                aimSettings.maxTurnSpeed = p.sp;aimSettings.reactionJitter = p.rj;profileSaved = false;
+                            }
+                            ImGui::PopID();
+                        }
+
+                        ImGui::Spacing();ImGui::BeginDisabled(!humanised);
+                        ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##overshoot", &aimSettings.overshoot, 0.f, 60.f, "Overshoot %.0f%%"))profileSaved = false;
+                        ImGui::TextDisabled("How far past the target a flick travels.");
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##tremor", &aimSettings.tremor, 0.f, 1.5f, "Hand shake %.2f deg"))profileSaved = false;
+                        ImGui::TextDisabled("Idle drift while tracking.");
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##settle", &aimSettings.settle, 0.f, 100.f, "Correction damping %.0f%%"))profileSaved = false;
+                        ImGui::TextDisabled("Higher settles faster after a flick.");
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##deadzone", &aimSettings.deadzone, 2.f, 100.f, "Deadzone %.2f deg"))profileSaved = false;
+                        ImGui::TextDisabled("Stops the crosshair chasing pixels.");
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##pitchLooseness", &aimSettings.pitchLooseness, 0.f, 60.f, "Pitch looseness %.0f%%"))profileSaved = false;
+                        ImGui::TextDisabled("Vertical aim trails the horizontal.");
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##maxTurnSpeed", &aimSettings.maxTurnSpeed, 100.f, 2000.f, "Max turn speed %.0f deg/s"))profileSaved = false;
+                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##reactionJitter", &aimSettings.reactionJitter, 0.f, 100.f, "Reaction jitter %.0f%%"))profileSaved = false;
+                        ImGui::TextDisabled("Randomises the reaction delay per target.");
                         ImGui::EndDisabled();
-                        ImGui::PopItemWidth();ImGui::EndPopup();
+
+                        ImGui::Spacing();ImGui::Separator();
+                        if (ImGui::Checkbox("Recoil visual", &aimSettings.recoilVisual))profileSaved = false;
+                        if (ImGui::Checkbox("Recoil control", &aimSettings.recoilControl))profileSaved = false;
+                        ImGui::BeginDisabled(!aimSettings.recoilControl);
+                        ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##recoilX", &aimSettings.recoilX, 0.f, 100.f, "Recoil X %.0f%%"))profileSaved = false;
+                        ImGui::SetNextItemWidth(-1);
+                        if (ImGui::SliderFloat("##recoilY", &aimSettings.recoilY, 0.f, 100.f, "Recoil Y %.0f%%"))profileSaved = false;
+                        ImGui::EndDisabled();
+                        ImGui::PopStyleVar();ImGui::EndPopup();
                     }
                     reveal("Aim movement");
                 }
@@ -1108,10 +1165,7 @@ namespace {
                 }
                 ImGui::EndDisabled();endCard();
                 beginCard("##triggerbot","Triggerbot",474,152,364,310);
-                ImGui::BeginDisabled();
                 check("triggerEnabled","Enable Triggerbot",triggerSettings.enabled,nullptr,true);
-                ImGui::EndDisabled();
-                ImGui::TextDisabled("Activation unavailable: runtime not connected.");
                 if(matches("Trigger Key")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Trigger Key");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
@@ -1124,7 +1178,7 @@ namespace {
                 if(capturingTriggerKey && ImGui::GetFrameCount()>triggerCaptureFrame+1) {
                     if(ImGui::IsKeyPressed(ImGuiKey_Escape,false))capturingTriggerKey=false;
                     else for(int key=ImGuiKey_NamedKey_BEGIN;key<=ImGuiKey_MouseX2;++key) {
-                        if(key>=ImGuiKey_GamepadStart && key<ImGuiKey_MouseLeft)continue;
+                        if(key==ImGuiKey_MouseLeft || (key>=ImGuiKey_GamepadStart && key<ImGuiKey_MouseLeft))continue;
                         if(ImGui::IsKeyPressed(static_cast<ImGuiKey>(key),false)) {
                             triggerSettings.key=static_cast<ImGuiKey>(key);capturingTriggerKey=false;profileSaved=false;break;
                         }
@@ -1134,6 +1188,7 @@ namespace {
                 check("triggerHead","Head Only",triggerSettings.headOnly);
                 aimSlider("##triggerDelay","Trigger Delay (ms)",triggerSettings.delay,0,500);
                 aimSlider("##triggerChance","Hit Chance (%)",triggerSettings.hitchance,0,100);
+                ImGui::TextDisabled("Hit chance is an estimate.");
                 endCard();
                 beginCard("##aimFilters","Filters & Tweaks",474,476,364,114);
                 ImGui::BeginDisabled(!aimSettings.enabled);

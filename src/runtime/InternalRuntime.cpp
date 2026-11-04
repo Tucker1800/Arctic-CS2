@@ -173,12 +173,16 @@ void Draw(IDXGISwapChain* chain) {
     bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
-    esp_overlay::UpdateAim(gameWindow,menuVisible || !focused || gArcticStopRequested.load());
-    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop || base_ui::GetLiveAimSettings().enabled)) {
+    const bool inputBlocked=menuVisible || !focused || gArcticStopRequested.load();
+    esp_overlay::UpdateTrigger(gameWindow,inputBlocked);
+    esp_overlay::UpdateAim(gameWindow,inputBlocked);
+    if(!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
+    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop || base_ui::GetLiveAimSettings().enabled || base_ui::GetLiveTriggerSettings().enabled)) {
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
         if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(esp_overlay::Status());
             if(base_ui::GetLiveAimSettings().enabled)ImGui::TextUnformatted(esp_overlay::AimStatus());
+            if(base_ui::GetLiveTriggerSettings().enabled)ImGui::TextUnformatted(esp_overlay::TriggerStatus());
             ImGui::TextUnformatted(esp_overlay::Diagnostics());
             ImGui::TextUnformatted(runtime_offsets::Status().c_str());
             if(base_ui::GetLiveMiscSettings().bunnyHop) ImGui::TextUnformatted(bunny_hop::Status().c_str());
@@ -333,6 +337,7 @@ bool RunArcticInternal(HMODULE module) {
                 nextOffsetScan=GetTickCount64()+100;
             }
         }
+        esp_overlay::MaintainTriggerInput();
         bunny_hop::Maintain();
         Sleep(20);
     }

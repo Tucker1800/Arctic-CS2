@@ -18,7 +18,7 @@ int main(){
  aimSettings.fov=23;espEnabled=true;aimSettings.targetLock=true;
  espBoxStyle=2;espBarStyle=2;espSnapStyle=1;espBarValues=true;
  chamsMode=8;
- triggerSettings.key=ImGuiKey_V;triggerSettings.mode=1;
+ triggerSettings.enabled=true;triggerSettings.key=ImGuiKey_V;triggerSettings.mode=1;triggerSettings.delay=175.f;
  const auto alternate=CaptureConfig();
  assert(WriteConfigFile(directory/"Alpha.json",initial));
  assert(WriteConfigFile(directory/"Bravo.json",alternate));
@@ -40,8 +40,9 @@ int main(){
  auto multipleHitboxes=alternate;multipleHitboxes["settings"]["aim.hitboxes"]=5;
  assert(ApplyConfig(multipleHitboxes) && aimSettings.hitboxes==5);
  auto legacyTrigger=alternate;
+ legacyTrigger["settings"].erase("trigger.enabled");
  legacyTrigger["settings"].erase("trigger.key");legacyTrigger["settings"].erase("trigger.mode");
- assert(ApplyConfig(legacyTrigger));assert(triggerSettings.key==ImGuiKey_MouseX2 && triggerSettings.mode==0);
+ assert(ApplyConfig(legacyTrigger));assert(!triggerSettings.enabled && triggerSettings.key==ImGuiKey_MouseX2 && triggerSettings.mode==0);
  auto invalidTrigger=alternate;invalidTrigger["settings"]["trigger.mode"]=2;
  assert(!ApplyConfig(invalidTrigger));
  RefreshConfigs();assert(configNames.size()==3);
