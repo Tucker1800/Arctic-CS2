@@ -4,11 +4,11 @@
 #include "imgui.h"
 #include "imgui_impl_metal.h"
 #include "imgui_impl_osx.h"
-#include "CArcticMenu.hpp"
-#include "CsgoWeaponIcons.h"
-#include "AppActions.hpp"
-#include "Catalogue_Images.h"
-#include "SkinRuntime.hpp"
+#include "src/menu/CArcticMenu.hpp"
+#include "src/resources/CsgoWeaponIcons.h"
+#include "src/runtime/AppActions.hpp"
+#include "src/catalogue/Catalogue_Images.h"
+#include "src/skins/SkinRuntime.hpp"
 #include <algorithm>
 #include <vector>
 

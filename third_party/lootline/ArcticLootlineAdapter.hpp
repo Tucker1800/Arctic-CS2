@@ -1,6 +1,6 @@
 #pragma once
 #include "patterns.hpp"
-#include "../../LocalMemory.hpp"
+#include "../../src/memory/LocalMemory.hpp"
 #include <vector>
 #include <sstream>
 #include <cstdint>

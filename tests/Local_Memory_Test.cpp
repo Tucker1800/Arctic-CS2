@@ -1,4 +1,4 @@
-#include "../LocalMemory.hpp"
+#include "../src/memory/LocalMemory.hpp"
 #include <cstdio>
 int main() {
     auto page=static_cast<int*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));

@@ -1,102 +1,358 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="BunnyHop.cpp" />
-    <ClCompile Include="RuntimeOffsets.cpp" />
-    <ClCompile Include="Chams.cpp" />
-    <ClCompile Include="SkinRuntime.cpp" />
-    <ClCompile Include="NightMode.cpp" />
-    <ClCompile Include="third_party\lootline\game_inventory.cpp" />
-    <ClCompile Include="ModuleQuiescence.cpp" />
-    <ClCompile Include="InternalRuntime.cpp" />
-    <ClCompile Include="SdlMenuInput.cpp" />
-    <ClCompile Include="InternalScreenshot.cpp" />
-    <ClCompile Include="DllMain.cpp" />
-    <ClCompile Include="third_party\minhook\src\buffer.c" />
-    <ClCompile Include="third_party\minhook\src\hook.c" />
-    <ClCompile Include="third_party\minhook\src\trampoline.c" />
-    <ClCompile Include="third_party\minhook\src\hde\hde64.c" />
-    <ClCompile Include="EspOverlay.cpp" />
-    <ClCompile Include="AppConfig.cpp" />
-    <ClCompile Include="WindowTracker.cpp" />
-    <ClCompile Include="GameState.cpp" />
-    <ClCompile Include="GsiServer.cpp" />
-    <ClCompile Include="GameStateHud.cpp" />
-    <ClCompile Include="CArcticMenu.cpp" />
-    <ClCompile Include="src/menu/Base_Menu.cpp" />
-    <ClCompile Include="src\settings\Settings.cpp" />
-    <ClCompile Include="Catalogue_Images.cpp" />
-    <ClCompile Include="Catalogue_Images_Dx11.cpp" />
-    <ClCompile Include="third_party\imgui\imgui.cpp" />
-    <ClCompile Include="third_party\imgui\imgui_draw.cpp" />
-    <ClCompile Include="third_party\imgui\imgui_tables.cpp" />
-    <ClCompile Include="third_party\imgui\imgui_widgets.cpp" />
-    <ClCompile Include="third_party\imgui\imgui_impl_win32.cpp" />
-    <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp" />
+    <Filter Include="Aim">
+      <UniqueIdentifier>{1918a472-663d-4882-889f-3b5dfb5c820b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Catalogue">
+      <UniqueIdentifier>{66fb5457-2df4-414a-8326-c99d0655a286}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Game State">
+      <UniqueIdentifier>{2e3d680b-cb5e-44d7-bdec-2e852ab6b40d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Grenades">
+      <UniqueIdentifier>{6b93da42-39a2-48a7-a3e0-8c3271df709c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Legacy Host">
+      <UniqueIdentifier>{b4214a2e-c615-4477-8756-5e9fd1409b27}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Memory">
+      <UniqueIdentifier>{72232739-0397-44d9-b777-794ac5d8ebdf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Menu">
+      <UniqueIdentifier>{cfda28cb-2846-48e0-96ae-56cda4e9ed66}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Misc">
+      <UniqueIdentifier>{f083bf79-388e-4596-b766-9f7d461ae086}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Movement">
+      <UniqueIdentifier>{917e4266-f624-499c-a0a2-87db71f0cfcf}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resources">
+      <UniqueIdentifier>{3e91d1ce-a675-4413-9128-f50d5c0fc214}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Runtime">
+      <UniqueIdentifier>{0213c726-cf63-4712-ab7a-8f16861723b2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Settings">
+      <UniqueIdentifier>{75f152ee-ffab-47a1-bc9b-25bdce4d8fd4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Skins">
+      <UniqueIdentifier>{a109ceaa-2934-4ce7-93b5-283029165305}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party">
+      <UniqueIdentifier>{1f08cafa-d1e8-4955-aaf4-5d4e7af944c1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party\ImGui">
+      <UniqueIdentifier>{4acdaaee-4c69-4955-a36d-81a98b785136}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party\Lootline">
+      <UniqueIdentifier>{c151ca33-44cc-4101-8450-9728a26c108a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party\MinHook">
+      <UniqueIdentifier>{4012220d-d84f-4c66-93da-b8998135ed08}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Visuals">
+      <UniqueIdentifier>{b9d6ff40-2a7a-4662-8496-9381ba14778f}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Visuals\Chams">
+      <UniqueIdentifier>{44aa0369-498e-461e-bbc8-7ff091dcae10}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Visuals\Environment">
+      <UniqueIdentifier>{455c9014-ff49-4dcf-a2d6-56dde6fd1a58}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Visuals\ESP">
+      <UniqueIdentifier>{bc2cc426-8039-480a-a0a3-0c46ed5c7b6a}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\movement\BunnyHop.cpp">
+      <Filter>Movement</Filter>
+    </ClCompile>
+    <ClCompile Include="src\memory\RuntimeOffsets.cpp">
+      <Filter>Memory</Filter>
+    </ClCompile>
+    <ClCompile Include="src\visuals\chams\Chams.cpp">
+      <Filter>Visuals\Chams</Filter>
+    </ClCompile>
+    <ClCompile Include="src\skins\SkinRuntime.cpp">
+      <Filter>Skins</Filter>
+    </ClCompile>
+    <ClCompile Include="src\visuals\environment\NightMode.cpp">
+      <Filter>Visuals\Environment</Filter>
+    </ClCompile>
     <ClCompile Include="src\grenades\grenade_imgui.cpp">
       <Filter>Grenades</Filter>
     </ClCompile>
     <ClCompile Include="src\grenades\grenade_prediction.cpp">
       <Filter>Grenades</Filter>
     </ClCompile>
-    <ClCompile Include="src\grenades\grenade_collision_mesh.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClInclude Include="ChamsMaterials.hpp" />
-    <ClInclude Include="Chams.hpp" />
-    <ClInclude Include="SkinRuntime.hpp" />
-    <ClInclude Include="NightMode.hpp" />
-    <ClInclude Include="third_party\lootline\game_inventory.h" />
-    <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />
-    <ClInclude Include="ChamsPrimitives.hpp" />
-    <ClInclude Include="ChamsOrdering.hpp" />
-    <ClInclude Include="ModuleQuiescence.hpp" />
-    <ClInclude Include="CArcticMenu.hpp" />
-    <ClInclude Include="src\menu\Base_Menu.h" />
-    <ClInclude Include="src\menu\Menu_State.hpp" />
-    <ClInclude Include="src\menu\ArcticUiControls.hpp" />
-    <ClInclude Include="src\menu\Skin_Changer.h" />
-    <ClInclude Include="src\menu\EspVisualStyle.hpp" />
-    <ClInclude Include="src\settings\Settings.hpp" />
-    <ClInclude Include="CsgoWeaponIcons.h" />
-    <ClInclude Include="src/menu/MenuTheme.hpp" />
-    <ClInclude Include="src\menu\VisualEnhancements.hpp" />
-    <ClInclude Include="AimCore.hpp" />
-    <ClInclude Include="BunnyHop.hpp" />
-    <ClInclude Include="BunnyHopTick.hpp" />
-    <ClInclude Include="RuntimeOffsets.hpp" />
-    <ClInclude Include="RuntimeOffsetCore.hpp" />
-    <ClInclude Include="MiscOffsets.hpp" />
-    <ClInclude Include="MiscRuntime.hpp" />
-    <ClInclude Include="EspOverlay.hpp" />
-    <ClInclude Include="AppConfig.hpp" />
-    <ClInclude Include="Renderer.hpp" />
-    <ClInclude Include="WindowTracker.hpp" />
-    <ClInclude Include="GameState.hpp" />
-    <ClInclude Include="GsiServer.hpp" />
-    <ClInclude Include="third_party/json.hpp" />
-    <ClInclude Include="third_party\imgui\imconfig.h" />
-    <ClInclude Include="third_party\imgui\imgui.h" />
-    <ClInclude Include="third_party\imgui\imgui_impl_dx11.h" />
-    <ClInclude Include="third_party\imgui\imgui_impl_win32.h" />
-    <ClInclude Include="third_party\imgui\imgui_internal.h" />
-    <ClInclude Include="third_party\imgui\imstb_rectpack.h" />
-    <ClInclude Include="third_party\imgui\imstb_textedit.h" />
-    <ClInclude Include="third_party\imgui\imstb_truetype.h" />
+    <ClCompile Include="src\grenades\grenade_effects.cpp">
+      <Filter>Grenades</Filter>
+    </ClCompile>
+    <ClCompile Include="src\grenades\grenade_collision_mesh.cpp">
+      <Filter>Grenades</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\lootline\game_inventory.cpp">
+      <Filter>Third Party\Lootline</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime\ModuleQuiescence.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime\InternalRuntime.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime\SdlMenuInput.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime\InternalScreenshot.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime\DllMain.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\minhook\src\buffer.c">
+      <Filter>Third Party\MinHook</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\minhook\src\hook.c">
+      <Filter>Third Party\MinHook</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\minhook\src\trampoline.c">
+      <Filter>Third Party\MinHook</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\minhook\src\hde\hde64.c">
+      <Filter>Third Party\MinHook</Filter>
+    </ClCompile>
+    <ClCompile Include="src\visuals\esp\EspOverlay.cpp">
+      <Filter>Visuals\ESP</Filter>
+    </ClCompile>
+    <ClCompile Include="src\settings\AppConfig.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="src\legacy-host\WindowTracker.cpp">
+      <Filter>Legacy Host</Filter>
+    </ClCompile>
+    <ClCompile Include="src\game-state\GameState.cpp">
+      <Filter>Game State</Filter>
+    </ClCompile>
+    <ClCompile Include="src\game-state\GsiServer.cpp">
+      <Filter>Game State</Filter>
+    </ClCompile>
+    <ClCompile Include="src\game-state\GameStateHud.cpp">
+      <Filter>Game State</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\CArcticMenu.cpp">
+      <Filter>Menu</Filter>
+    </ClCompile>
+    <ClCompile Include="src\menu\Base_Menu.cpp">
+      <Filter>Menu</Filter>
+    </ClCompile>
+    <ClCompile Include="src\settings\Settings.cpp">
+      <Filter>Settings</Filter>
+    </ClCompile>
+    <ClCompile Include="src\catalogue\Catalogue_Images.cpp">
+      <Filter>Catalogue</Filter>
+    </ClCompile>
+    <ClCompile Include="src\catalogue\Catalogue_Images_Dx11.cpp">
+      <Filter>Catalogue</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui_draw.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui_tables.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui_widgets.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui_impl_win32.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp">
+      <Filter>Third Party\ImGui</Filter>
+    </ClCompile>
+    <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp">
+      <Filter>Visuals\Chams</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\chams\Chams.hpp">
+      <Filter>Visuals\Chams</Filter>
+    </ClInclude>
+    <ClInclude Include="src\skins\SkinRuntime.hpp">
+      <Filter>Skins</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\environment\NightMode.hpp">
+      <Filter>Visuals\Environment</Filter>
+    </ClInclude>
     <ClInclude Include="src\grenades\grenade_imgui.h">
       <Filter>Grenades</Filter>
     </ClInclude>
     <ClInclude Include="src\grenades\grenade_prediction.h">
       <Filter>Grenades</Filter>
     </ClInclude>
-    <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ResourceCompile Include="CsgoFontResource.rc" />
-  </ItemGroup>
-  <ItemGroup>
-    <Filter Include="Grenades">
-      <UniqueIdentifier>{4a5fce07-055e-4610-8b68-7e34f12bdf26}</UniqueIdentifier>
-    </Filter>
+    <ClInclude Include="src\grenades\grenade_collision_mesh.h">
+      <Filter>Grenades</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lootline\game_inventory.h">
+      <Filter>Third Party\Lootline</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp">
+      <Filter>Third Party\Lootline</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\chams\ChamsPrimitives.hpp">
+      <Filter>Visuals\Chams</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\chams\ChamsOrdering.hpp">
+      <Filter>Visuals\Chams</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime\ModuleQuiescence.hpp">
+      <Filter>Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\CArcticMenu.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\Base_Menu.h">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\Menu_State.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\ArcticUiControls.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\Skin_Changer.h">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\EspVisualStyle.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\settings\Settings.hpp">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="src\resources\CsgoWeaponIcons.h">
+      <Filter>Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\MenuTheme.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\VisualEnhancements.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\aim\AimCore.hpp">
+      <Filter>Aim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\movement\BunnyHop.hpp">
+      <Filter>Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="src\movement\BunnyHopTick.hpp">
+      <Filter>Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="src\memory\RuntimeOffsets.hpp">
+      <Filter>Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="src\memory\RuntimeOffsetCore.hpp">
+      <Filter>Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="src\misc\MiscOffsets.hpp">
+      <Filter>Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="src\misc\MiscRuntime.hpp">
+      <Filter>Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\esp\EspOverlay.hpp">
+      <Filter>Visuals\ESP</Filter>
+    </ClInclude>
+    <ClInclude Include="src\settings\AppConfig.hpp">
+      <Filter>Settings</Filter>
+    </ClInclude>
+    <ClInclude Include="src\legacy-host\Renderer.hpp">
+      <Filter>Legacy Host</Filter>
+    </ClInclude>
+    <ClInclude Include="src\legacy-host\WindowTracker.hpp">
+      <Filter>Legacy Host</Filter>
+    </ClInclude>
+    <ClInclude Include="src\game-state\GameState.hpp">
+      <Filter>Game State</Filter>
+    </ClInclude>
+    <ClInclude Include="src\game-state\GsiServer.hpp">
+      <Filter>Game State</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\json.hpp">
+      <Filter>Third Party</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imconfig.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imgui.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imgui_impl_dx11.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imgui_impl_win32.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imgui_internal.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imstb_rectpack.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imstb_textedit.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ClInclude Include="third_party\imgui\imstb_truetype.h">
+      <Filter>Third Party\ImGui</Filter>
+    </ClInclude>
+    <ResourceCompile Include="src\resources\CsgoFontResource.rc">
+      <Filter>Resources</Filter>
+    </ResourceCompile>
+    <ClInclude Include="src\catalogue\Catalogue_Data.h">
+      <Filter>Catalogue</Filter>
+    </ClInclude>
+    <ClInclude Include="src\catalogue\Catalogue_Downloads.h">
+      <Filter>Catalogue</Filter>
+    </ClInclude>
+    <ClInclude Include="src\catalogue\Catalogue_Images.h">
+      <Filter>Catalogue</Filter>
+    </ClInclude>
+    <ClInclude Include="src\catalogue\Catalogue_Images_Dx11.h">
+      <Filter>Catalogue</Filter>
+    </ClInclude>
+    <ClInclude Include="src\grenades\grenade_effects.h">
+      <Filter>Grenades</Filter>
+    </ClInclude>
+    <ClInclude Include="src\grenades\grenade_trail.h">
+      <Filter>Grenades</Filter>
+    </ClInclude>
+    <None Include="src\legacy-host\Main.cpp">
+      <Filter>Legacy Host</Filter>
+    </None>
+    <None Include="src\legacy-host\Renderer.cpp">
+      <Filter>Legacy Host</Filter>
+    </None>
+    <ClInclude Include="src\memory\LocalMemory.hpp">
+      <Filter>Memory</Filter>
+    </ClInclude>
+    <ClInclude Include="src\menu\Watermark.h">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="src\movement\Movement_Policy.hpp">
+      <Filter>Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="src\resources\CsgoFontResource.h">
+      <Filter>Resources</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime\AppActions.hpp">
+      <Filter>Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime\SdlMenuInput.hpp">
+      <Filter>Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="src\skins\MusicKits.hpp">
+      <Filter>Skins</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

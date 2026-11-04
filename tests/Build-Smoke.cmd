@@ -18,7 +18,7 @@ if errorlevel 1 exit /b 1
 if not exist tests\input-bin mkdir tests\input-bin
 cl /nologo /EHsc /std:c++17 /MD /Od /LD tests\Sdl3_Fixture.cpp /Fo:tests\input-bin\fixture.obj /Fe:tests\input-bin\SDL3.dll
 if errorlevel 1 exit /b 1
-cl /nologo /EHsc /std:c++17 /MD /I. tests\Sdl_Input_Test.cpp SdlMenuInput.cpp /Fo:tests\input-bin\ /Fe:tests\input-bin\sdl_input_test.exe Arctic-C.AABDBA90\x64\Release\buffer.obj Arctic-C.AABDBA90\x64\Release\hook.obj Arctic-C.AABDBA90\x64\Release\trampoline.obj Arctic-C.AABDBA90\x64\Release\hde64.obj /link user32.lib
+cl /nologo /EHsc /std:c++17 /MD /I. tests\Sdl_Input_Test.cpp src\runtime\SdlMenuInput.cpp /Fo:tests\input-bin\ /Fe:tests\input-bin\sdl_input_test.exe Arctic-C.AABDBA90\x64\Release\buffer.obj Arctic-C.AABDBA90\x64\Release\hook.obj Arctic-C.AABDBA90\x64\Release\trampoline.obj Arctic-C.AABDBA90\x64\Release\hde64.obj /link user32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /EHsc /std:c++17 /MD /DNOMINMAX tests\Chams_Primitives_Test.cpp /Fo:tests\bin\chams.obj /Fe:tests\bin\chams_primitives_test.exe
 if errorlevel 1 exit /b 1

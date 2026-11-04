@@ -3,7 +3,7 @@
 int MockAimBone(uintptr_t,uintptr_t,const char*);
 #define ARCTIC_MOCK_BONE_LOOKUP MockAimBone
 #include "aim_win32_mocks/Extras.hpp"
-#include "EspOverlay.cpp"
+#include "src/visuals/esp/EspOverlay.cpp"
 #include <map>
 #include <cassert>
 #include <cstdio>

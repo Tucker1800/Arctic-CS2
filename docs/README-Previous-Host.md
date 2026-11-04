@@ -69,15 +69,15 @@ CS2 uses the `game/csgo/cfg` location; test payload availability in the target g
 
 | File | Responsibility / changes |
 | --- | --- |
-| `Main.cpp` | Application lifecycle, hotkeys, focus, tray, deferred resizing, device recovery, waiting/reacquisition |
-| `CArcticMenu.cpp` | Existing menu preserved; real preferences/GSI display; unsupported controls disabled; resize bounds clamping |
+| `src/legacy-host/Main.cpp` | Application lifecycle, hotkeys, focus, tray, deferred resizing, device recovery, waiting/reacquisition |
+| `src/menu/CArcticMenu.cpp` | Existing menu preserved; real preferences/GSI display; unsupported controls disabled; resize bounds clamping |
 | `AppConfig.hpp/.cpp` | Typed settings, range validation, versioned JSON, atomic replacement in LocalAppData; transient search/capture state excluded |
 | `Renderer.hpp/.cpp` | Existing DX11/DirectComposition implementation and PNG capture extracted from main |
 | `WindowTracker.hpp/.cpp` | Window metadata detection and physical client bounds |
 | `GameState.hpp/.cpp` | Pure authenticated JSON decoding, safe missing values, packet/depth limits |
 | `GsiServer.hpp/.cpp` | Bounded HTTP POST receiver, worker shutdown, snapshot locking, freshness, config export |
-| `GameStateHud.cpp` | ImGui presentation of GSI snapshots, separate from receiver/data |
-| `AppActions.hpp` | UI exit command consumed by application loop |
+| `src/game-state/GameStateHud.cpp` | ImGui presentation of GSI snapshots, separate from receiver/data |
+| `src/runtime/AppActions.hpp` | UI exit command consumed by application loop |
 | `.vcxproj`, `CMakeLists.txt` | Register modules, v143/x64 settings, Winsock/Shell dependencies |
 | `Build-X64.cmd` | Locate installed Visual Studio and rebuild Release x64 |
 | `third_party/json.hpp`, `JSON-LICENSE.MIT` | Bundled nlohmann JSON 3.11.3 (MIT) |

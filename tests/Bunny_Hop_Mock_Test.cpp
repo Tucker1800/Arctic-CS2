@@ -1,5 +1,5 @@
 #define ARCTIC_MOCK_MEMORY
-#include "BunnyHop.cpp"
+#include "src/movement/BunnyHop.cpp"
 #include <cassert>
 #include <cstring>
 #include <cwchar>

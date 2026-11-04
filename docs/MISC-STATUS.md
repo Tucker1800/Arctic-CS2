@@ -27,7 +27,7 @@ Untrusted Mode unlocks them.
 
 ## Utility features
 
-The selected offsets in `MiscOffsets.hpp` come from
+The selected offsets in `src/misc/MiscOffsets.hpp` come from
 [sezzyaep/CS2-OFFSETS](https://github.com/sezzyaep/CS2-OFFSETS), reporting build
 14194 and generation time 2026-10-30T22:27:00.351724900+00:00. The module offsets
 match Arctic's existing snapshot. These are now the build-pinned fallback.

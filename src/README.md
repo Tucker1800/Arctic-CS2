@@ -1,9 +1,16 @@
 # Source layout
 
-- `menu/`: menu rendering, shared controls, Skin Changer UI, visual styles and shared menu state.
-- `settings/Settings.hpp`: public config and Settings panel interface.
-- `settings/Settings.cpp`: JSON serialization and validation, config files, defaults, clipboard actions, delete and Settings panel rendering.
+The same feature groups appear under Solution Explorer in Visual Studio and
+under this directory on disk.
 
-`CArcticMenu.cpp` remains the host adapter. Both the Mac preview and Windows DLL compile the same menu and settings modules. Existing JSON keys and Documents/Arctic storage remain compatible.
-
-Gameplay/runtime and image-loading files remain at the repository root. Generated catalogue data stays in `catalogue/`, artwork in `assets/`, platform previews in `preview/`, and checks in `tests/`.
+- `runtime/` and `memory/` contain DLL startup, input, screenshots, and offsets.
+- `visuals/` contains ESP, chams, and environment rendering. Grenade prediction,
+  trails, and collision live in `grenades/`.
+- `aim/`, `movement/`, `skins/`, and `misc/` contain their feature logic.
+- `menu/` and `settings/` contain the shared interface and profile configuration.
+- `catalogue/` contains image loading and downloads. Generated catalogue data
+  and artwork live in the root `catalogue/` and `assets/` directories.
+- `game-state/` contains game-state integration and its HUD.
+- `resources/` contains the font resource and icon definitions.
+- `legacy-host/` contains the previous standalone host and its window tracker,
+  which the internal runtime also uses.

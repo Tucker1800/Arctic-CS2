@@ -1,4 +1,4 @@
-#include "../CsgoWeaponIcons.h"
+#include "../src/resources/CsgoWeaponIcons.h"
 #include <cassert>
 #include <cstdio>
 int wmain(int argc,wchar_t** argv) {

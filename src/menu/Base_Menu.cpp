@@ -12,7 +12,7 @@
 #include "src/menu/Skin_Changer.h"
 #include "imgui.h"
 #include <functional>
-#include "CsgoWeaponIcons.h"
+#include "src/resources/CsgoWeaponIcons.h"
 #include "src/menu/EspVisualStyle.hpp"
 #include <algorithm>
 #include <array>
@@ -505,7 +505,7 @@ namespace {
         draw->PopClipRect();
     }
 
-    // World scene has fixed image-space object bounds, measured from
+    // World scene has fixed image-space label anchors, measured from
     // assets/esp-world-items.png (1774x887 transparent PNG).
     // This is only the ESP menu preview; no gameplay/entity writes occur.
     void DrawEspPreview(ImVec2 at, ImVec2 available) {
@@ -547,22 +547,21 @@ namespace {
         ImFont* font=ImGui::GetFont();
         const float fontSize=12.f*scale;
         auto item=[&](const char* label,const char* itemName,
-                      float x1,float y1,float x2,float y2,int mode,ImU32 tint) {
+                      float x,float y,int mode,ImU32 tint) {
             if(mode==0)return;
-            const ImVec2 a=point(x1,y1),b=point(x2,y2);
-            esp_style::Box2D(draw,a,b,tint,scale);
-            esp_style::WorldTag(draw,font,fontSize,label,(a.x+b.x)*.5f,a.y,
+            const ImVec2 anchor=point(x,y);
+            esp_style::WorldTag(draw,font,fontSize,label,anchor.x,anchor.y,
                                 tint,mode,csgo_icons::font,csgo_icons::Glyph(itemName),scale);
         };
         // The weapon toggle controls BOTH the AK-47 and the USP-S.
         if(espRight[0] && droppedWeaponLabelMode>0 && espRange>=8.f) {
             const ImU32 tint=color(espPalette.world[0]);
-            item("AK-47","ak47",233,337,707,481,droppedWeaponLabelMode,tint);
-            item("USP-S","usp silencer",1232,373,1487,473,droppedWeaponLabelMode,tint);
+            item("AK-47","ak47",470,337,droppedWeaponLabelMode,tint);
+            item("USP-S","usp silencer",1359.5f,373,droppedWeaponLabelMode,tint);
         }
         // The dropped-bomb toggle controls C4 independently.
         if(espDetails[3] && droppedBombLabelMode>0 && espRange>=6.f)
-            item("C4","c4",746,452,1138,824,droppedBombLabelMode,
+            item("C4","c4",942,452,droppedBombLabelMode,
                  color(espPalette.details[3]));
         // Existing World extras still preview their current settings.
         if(espDetails[0]) {

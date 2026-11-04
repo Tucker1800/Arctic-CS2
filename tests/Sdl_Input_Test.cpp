@@ -1,4 +1,4 @@
-#include "../SdlMenuInput.hpp"
+#include "../src/runtime/SdlMenuInput.hpp"
 #include "../third_party/minhook/include/MinHook.h"
 #include <cstdio>
 LRESULT CALLBACK Proc(HWND h,UINT m,WPARAM w,LPARAM l){return menu_input::HandleMessage(m)?0:DefWindowProcW(h,m,w,l);}

@@ -1,4 +1,4 @@
-#include "GameState.hpp"
+#include "src/game-state/GameState.hpp"
 #include <cassert>
 #include <iostream>
 int main(){

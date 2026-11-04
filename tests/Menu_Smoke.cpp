@@ -1,6 +1,6 @@
 #include "src/menu/Base_Menu.cpp"
-#include "CArcticMenu.hpp"
-#include "AppActions.hpp"
+#include "src/menu/CArcticMenu.hpp"
+#include "src/runtime/AppActions.hpp"
 #include "imgui_internal.h"
 #include <cassert>
 #include <iostream>

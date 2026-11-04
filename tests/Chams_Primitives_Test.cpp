@@ -1,4 +1,4 @@
-#include "../ChamsPrimitives.hpp"
+#include "../src/visuals/chams/ChamsPrimitives.hpp"
 #include <cstdio>
 #include <cstring>
 #include <cassert>

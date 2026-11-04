@@ -9,10 +9,10 @@ This is editable UI source, not a Mac executable. It contains the current five-t
 Compile these three files:
 
 - `Base_Menu.cpp`
-- `Catalogue_Images.cpp`
-- `Catalogue_Images_Dx11.cpp` (the supplied optional Direct3D 11 texture adapter)
+- `src/catalogue/Catalogue_Images.cpp`
+- `src/catalogue/Catalogue_Images_Dx11.cpp` (the supplied optional Direct3D 11 texture adapter)
 
-Keep their headers, `Skin_Changer.h` and `Catalogue_Data.h` alongside them. Skin Changer is header-only: do not look for a skin_changer.cpp.
+Keep their headers, `Skin_Changer.h` and `src/catalogue/Catalogue_Data.h` alongside them. Skin Changer is header-only: do not look for a skin_changer.cpp.
 
 The UI was built with Dear ImGui **1.93.1 WIP**. That exact core and Windows/DX11 backends are included under `third_party/imgui`. Use one matching ImGui installation across your entire application. Do not compile both the bundled copy and another copy. Older ImGui releases may need changes to font-size calls and draw-list APIs.
 
@@ -26,8 +26,8 @@ The host must already create the window, D3D11 device, ImGui context and Win32/D
 
 ```cpp
 #include "Base_Menu.h"
-#include "Catalogue_Images.h"
-#include "Catalogue_Images_Dx11.h"
+#include "src/catalogue/Catalogue_Images.h"
+#include "src/catalogue/Catalogue_Images_Dx11.h"
 
 // Once, after your ImGui context and D3D11 device exist:
 const std::string uiRoot = "C:/YourProject/Arctic-UI-Base";
@@ -66,7 +66,7 @@ The main ZIP includes the complete current catalogue metadata and the ESP/hero a
 
 The supplied WIC/DX11 adapter loads local PNG files, including cached `.image` files. It does not download images. The optional cache is a snapshot of previously loaded images, not every possible catalogue finish. Missing thumbnails remain unavailable until supplied locally or through your own image loader.
 
-If your renderer already has texture loading, omit `Catalogue_Images_Dx11.cpp` and register your own callback with `SetTextureLoader`. The bridge passes a local filename when cached; otherwise it passes the catalogue HTTPS URL. It retries missing textures on subsequent frames, which allows your callback to queue asynchronous downloads and return an empty Texture until ready.
+If your renderer already has texture loading, omit `src/catalogue/Catalogue_Images_Dx11.cpp` and register your own callback with `SetTextureLoader`. The bridge passes a local filename when cached; otherwise it passes the catalogue HTTPS URL. It retries missing textures on subsequent frames, which allows your callback to queue asynchronous downloads and return an empty Texture until ready.
 
 ```cpp
 catalogue_images::SetAssetRoot(uiRoot.c_str());

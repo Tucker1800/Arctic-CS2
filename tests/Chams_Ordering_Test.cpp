@@ -1,4 +1,4 @@
-#include "../ChamsOrdering.hpp"
+#include "../src/visuals/chams/ChamsOrdering.hpp"
 #include <cassert>
 #include <cstdio>
 int main() {

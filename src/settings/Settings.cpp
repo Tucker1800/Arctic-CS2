@@ -1,4 +1,4 @@
-#include "ChamsMaterials.hpp"
+#include "src/visuals/chams/ChamsMaterials.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX

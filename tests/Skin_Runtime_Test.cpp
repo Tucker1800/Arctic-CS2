@@ -16,7 +16,7 @@ static FARPROC MockProc(HMODULE module,LPCSTR name) {
 }
 #define GetModuleHandleW MockModule
 #define GetProcAddress MockProc
-#include "../SkinRuntime.cpp"
+#include "../src/skins/SkinRuntime.cpp"
 #undef GetModuleHandleW
 #undef GetProcAddress
 #include <cassert>

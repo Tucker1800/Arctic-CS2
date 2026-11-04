@@ -146,9 +146,9 @@ catalogue/image-audit.json records the complete current cache audit.
 
 ## Integration details
 
-CArcticMenu.cpp adapts the existing host calls to base_ui::Render, handles the
+src/menu/CArcticMenu.cpp adapts the existing host calls to base_ui::Render, handles the
 font/style setup and exposes panel bounds for screenshot cropping.
-Main.cpp initializes the WIC/DX11 loader after the backends, releases textures
+src/legacy-host/Main.cpp initializes the WIC/DX11 loader after the backends, releases textures
 before destroying the device, and reinstalls the loader after device recovery.
 The downloader stops before teardown; WIC decoding and GPU uploads remain on the
 render thread. Downloads use HTTPS, timeouts, bounded file sizes and temporary files.

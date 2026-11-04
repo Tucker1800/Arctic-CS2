@@ -1,4 +1,4 @@
-#include "Catalogue_Images.h"
+#include "src/catalogue/Catalogue_Images.h"
 #include <cassert>
 #include <string>
 #include <cstdio>

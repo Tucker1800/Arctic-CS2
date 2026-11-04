@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REF = ROOT / "tests/data/cs2_econ_reference_2026-07.json"
 WEAPONS = ROOT / "catalogue/weapons.tsv"
 SKINS = ROOT / "catalogue/skins.tsv"
-RUNTIME = ROOT / "SkinRuntime.cpp"
+RUNTIME = ROOT / "src/skins/SkinRuntime.cpp"
 
 
 def rows(path: Path, expected: int):
@@ -46,7 +46,7 @@ def runtime_definition_map() -> dict[str, int]:
         r"static\s+const\s+std::map<std::string,std::uint16_t>\s+ids\s*\{(.*?)\};",
         source, re.S)
     if not found:
-        raise ValueError("SkinRuntime.cpp: cannot find Definition() map")
+        raise ValueError("src/skins/SkinRuntime.cpp: cannot find Definition() map")
     return {key: int(index) for key, index in
             re.findall(r'\{"([^"]+)",(\d+)\}', found.group(1))}
 
@@ -155,9 +155,9 @@ def main() -> int:
         got = runtime_ids.get(normalized)
         expected = ref["item_definitions"].get(wid)
         if got is None:
-            failures.append(f"SkinRuntime.cpp: {wid} has painted skins but no definition mapping")
+            failures.append(f"src/skins/SkinRuntime.cpp: {wid} has painted skins but no definition mapping")
         elif expected is not None and got != expected:
-            failures.append(f"SkinRuntime.cpp: {wid} definition {got} != schema {expected}")
+            failures.append(f"src/skins/SkinRuntime.cpp: {wid} definition {got} != schema {expected}")
 
     expected_counts = ref["latest_gun_counts"]
     current_gaps = []

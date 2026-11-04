@@ -1,13 +1,13 @@
 #pragma once
 #include "src/menu/ArcticUiControls.hpp"
-#include "SkinRuntime.hpp"
-#include "MusicKits.hpp"
+#include "src/skins/SkinRuntime.hpp"
+#include "src/skins/MusicKits.hpp"
 // Arctic CS2 catalogue gallery with queued local inventory/loadout actions.
-// Uses existing Catalogue_Data.h and Catalogue_Images.h; does not change image hosts.
+// Uses existing src/catalogue/Catalogue_Data.h and src/catalogue/Catalogue_Images.h; does not change image hosts.
 
 #include "imgui.h"
-#include "Catalogue_Data.h"
-#include "Catalogue_Images.h"
+#include "src/catalogue/Catalogue_Data.h"
+#include "src/catalogue/Catalogue_Images.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

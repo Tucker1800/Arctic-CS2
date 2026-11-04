@@ -1,4 +1,4 @@
-#include "ChamsMaterials.hpp"
+#include "src/visuals/chams/ChamsMaterials.hpp"
 #include <cassert>
 #include <cstdio>
 int main(){

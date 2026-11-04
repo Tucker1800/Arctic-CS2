@@ -6,35 +6,35 @@ set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
     src/menu/VisualEnhancements.hpp
-    ChamsMaterials.hpp
-    AimCore.hpp
+    src/visuals/chams/ChamsMaterials.hpp
+    src/aim/AimCore.hpp
     src/grenades/grenade_effects.cpp
     src/grenades/grenade_prediction.cpp
     src/grenades/grenade_collision_mesh.cpp
     src/grenades/grenade_imgui.cpp
-    CsgoFontResource.rc
-    BunnyHop.cpp
-    RuntimeOffsets.cpp
-    DllMain.cpp
-    SkinRuntime.cpp
-    NightMode.cpp
+    src/resources/CsgoFontResource.rc
+    src/movement/BunnyHop.cpp
+    src/memory/RuntimeOffsets.cpp
+    src/runtime/DllMain.cpp
+    src/skins/SkinRuntime.cpp
+    src/visuals/environment/NightMode.cpp
     third_party/lootline/game_inventory.cpp
-    Chams.cpp
-    ModuleQuiescence.cpp
-    InternalRuntime.cpp
-    SdlMenuInput.cpp
-    InternalScreenshot.cpp
-    EspOverlay.cpp
-    CArcticMenu.cpp
+    src/visuals/chams/Chams.cpp
+    src/runtime/ModuleQuiescence.cpp
+    src/runtime/InternalRuntime.cpp
+    src/runtime/SdlMenuInput.cpp
+    src/runtime/InternalScreenshot.cpp
+    src/visuals/esp/EspOverlay.cpp
+    src/menu/CArcticMenu.cpp
     src/menu/Base_Menu.cpp
     src/settings/Settings.cpp
-    Catalogue_Images.cpp
-    Catalogue_Images_Dx11.cpp
-    AppConfig.cpp
-    WindowTracker.cpp
-    GameState.cpp
-    GsiServer.cpp
-    GameStateHud.cpp
+    src/catalogue/Catalogue_Images.cpp
+    src/catalogue/Catalogue_Images_Dx11.cpp
+    src/settings/AppConfig.cpp
+    src/legacy-host/WindowTracker.cpp
+    src/game-state/GameState.cpp
+    src/game-state/GsiServer.cpp
+    src/game-state/GameStateHud.cpp
     ${IMGUI}/imgui.cpp
     ${IMGUI}/imgui_draw.cpp
     ${IMGUI}/imgui_tables.cpp
