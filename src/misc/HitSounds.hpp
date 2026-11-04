@@ -6,9 +6,8 @@
 #include <vector>
 
 namespace hit_sounds {
-inline const std::filesystem::path& Folder() {
-    static const std::filesystem::path path=L"C:\\Arctic\\Hitsounds";
-    return path;
+inline std::filesystem::path Folder() {
+    return L"C:\\Arctic\\Hitsounds";
 }
 
 inline bool IsWaveFile(const std::string& name) {
