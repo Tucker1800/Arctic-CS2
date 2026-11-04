@@ -227,6 +227,7 @@ void Refresh(const std::filesystem::path& config) {
         wanted.insert("C_BaseModelEntity::m_vecViewOffset");
         wanted.insert("CSkeletonInstance::m_modelState");
         wanted.insert("C_CSPlayerPawn::m_iIDEntIndex");
+        wanted.insert("C_BaseEntity::m_vecAbsVelocity");
         wanted.insert("C_CSWeaponBase::m_fAccuracyPenalty");
         wanted.insert("C_CSPlayerPawn::m_iShotsFired");
         wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");

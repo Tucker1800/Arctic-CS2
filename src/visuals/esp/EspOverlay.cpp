@@ -173,15 +173,19 @@ namespace {
     std::vector<Player> players;
 
     std::vector<WorldWeapon> weapons;
-    struct AreaVisual { arctic::grenades::LiveEffect effect; arctic::grenades::Vec3 center{}; float radius=0; std::array<float,72> groundZ{}; bool grounded=false; };
+    struct AreaVisual {
+        arctic::grenades::LiveEffect effect;
+        std::array<arctic::grenades::Vec3,48> perimeter{};
+        ULONGLONG firstSeen=0;
+    };
     std::map<int,uintptr_t> areaCandidates;
     std::map<uintptr_t,AreaVisual> liveAreas;
     std::map<uintptr_t,arctic::grenades::GrenadeTrail> grenadeTrails;
     std::string areaStatus="Live areas: disabled";
     int areaCursor=1,areaTick=-1;
     uintptr_t areaList=0;
-    ULONGLONG areaPoll=0,areaFrame=0;
-    void ClearAreas() {areaCandidates.clear();liveAreas.clear();grenadeTrails.clear();areaCursor=1;areaTick=-1;areaList=0;areaPoll=areaFrame=0;}
+    ULONGLONG areaPoll=0;
+    void ClearAreas() {areaCandidates.clear();liveAreas.clear();grenadeTrails.clear();areaCursor=1;areaTick=-1;areaList=0;areaPoll=0;}
 
     std::string status = "Waiting for CS2";
 
@@ -193,16 +197,6 @@ namespace {
     Vec3 lastLocalSample{};
     Vec3 localThrowVelocity{};
     ULONGLONG lastLocalSampleAt = 0;
-    // Render input smoothing is separate from the 50ms movement sampling.
-    // Keeping this state between frames avoids visible trajectory jumps.
-    struct TrajectoryFilter {
-        bool ready = false;
-        int kind = -1;
-        ULONGLONG updatedAt = 0;
-        Vec3 origin{}, inheritedVelocity{};
-        float pitch = 0.0f, yaw = 0.0f;
-    } trajectoryFilter;
-
     using CollisionMeshPtr = std::shared_ptr<const arctic::grenades::CollisionMesh>;
     struct MeshLoadResult { CollisionMeshPtr mesh; std::string error,map,stamp; unsigned generation=0; };
     CollisionMeshPtr collisionMesh;
@@ -210,8 +204,6 @@ namespace {
     ULONGLONG collisionCheckAt = 0;
     std::string collisionError = "no map mesh", collisionMap, collisionStamp, collisionAttempt;
     unsigned collisionGeneration=0;
-    arctic::grenades::Trajectory cachedGrenadeTrajectory;
-    ULONGLONG lastTrajectorySimulation = 0;
 
     std::filesystem::path GetCollisionObjPath(const std::string& map) {
         wchar_t overridePath[32768]{};
@@ -231,7 +223,7 @@ namespace {
     }
     void ResetCollision() {
         ++collisionGeneration;collisionMesh.reset();collisionStamp.clear();collisionAttempt.clear();collisionCheckAt=0;
-        cachedGrenadeTrajectory={};lastTrajectorySimulation=0;trajectoryFilter={};
+
     }
     void CheckCollisionMesh(ULONGLONG now) {
         try {
@@ -246,16 +238,16 @@ namespace {
             try {
                 const auto result=collisionLoading.get();
                 if(result.generation==collisionGeneration && result.map==collisionMap && result.stamp==collisionStamp) {
-                    collisionMesh=result.mesh;collisionError=result.error;lastTrajectorySimulation=0;
+                    collisionMesh=result.mesh;collisionError=result.error;
                 }
-            } catch(...) {collisionMesh.reset();collisionError="geometry load failed";lastTrajectorySimulation=0;}
+            } catch(...) {collisionMesh.reset();collisionError="geometry load failed";}
         }
         if(map.empty()) {collisionError="fresh GSI map required ("+state.status+")";return;}
         if(now<collisionCheckAt)return;
         collisionCheckAt=now+1000;
         const auto path=GetCollisionObjPath(map),source=InstalledMapPath(map);
         if(!gr::LocalGeometryPath(path) || !gr::LocalGeometryPath(source)) {
-            collisionMesh.reset();cachedGrenadeTrajectory={};lastTrajectorySimulation=0;
+            collisionMesh.reset();
             collisionError="geometry requires absolute local paths / a registered module";return;
         }
         const auto stamp=path.u8string()+"|"+gr::CollisionFileStamp(path)+"|"+
@@ -264,7 +256,7 @@ namespace {
             source.u8string()+"|"+gr::CollisionFileStamp(source);
         if(stamp!=collisionStamp) {
             collisionMesh.reset();collisionStamp=stamp;++collisionGeneration;
-            cachedGrenadeTrajectory={};lastTrajectorySimulation=0;
+
         } else if(collisionMesh)return;
         if(collisionLoading.valid() || collisionAttempt==stamp)return;
         collisionAttempt=stamp;
@@ -326,9 +318,9 @@ namespace {
         trajectoryStatus = "Trajectory: disconnected";
         lastLocalSampleAt = 0;
         localThrowVelocity = {};
-        trajectoryFilter = {};
-        cachedGrenadeTrajectory = {};
-        lastTrajectorySimulation = 0;
+
+
+
     }
 
     template<class T> bool read(uintptr_t address, T& result) {
@@ -581,19 +573,16 @@ namespace {
         if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 4 || std::abs(y) > 4)return false;
         out = ImVec2((x + 1) * size.x * .5f, (1 - y) * size.y * .5f);return true;
     }
-    void GrenadeGlow(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 colour) {
-        const ImU32 rgb=colour & ~IM_COL32_A_MASK;
-        const unsigned alpha=(colour>>IM_COL32_A_SHIFT)&255;
-        draw->AddLine(a,b,rgb|((alpha/12)<<IM_COL32_A_SHIFT),12.f);
-        draw->AddLine(a,b,rgb|((alpha/6)<<IM_COL32_A_SHIFT),8.f);
-        draw->AddLine(a,b,rgb|((alpha/3)<<IM_COL32_A_SHIFT),5.f);
-        draw->AddLine(a,b,colour,2.2f);
+    void OutlinedGrenadeLine(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 colour) {
+        const ImU32 outline=colour & IM_COL32_A_MASK;
+        draw->AddLine(a,b,outline,3.5f);
+        draw->AddLine(a,b,colour,1.5f);
     }
     bool TrailProjectile(const char* name) {
         return !strcmp(name,"smokegrenade_projectile") || !strcmp(name,"flashbang_projectile") || !strcmp(name,"molotov_projectile");
     }
 
-    void DrawLiveAreas(ImDrawList* draw,ImVec2 size,ULONGLONG now,Vec3 local,bool haveLocal,bool teamCheck) {
+    void DrawLiveAreas(ImDrawList* draw,ImVec2 size,ULONGLONG now) {
         namespace gr=arctic::grenades;
         if(!base_ui::GrenadePredictionEnabled() || !attachedOffsets) {ClearAreas();areaStatus="Live areas: enable Grenade prediction / waiting for offsets";return;}
         uintptr_t list=0;int highest=0,tick=-1;
@@ -638,28 +627,25 @@ namespace {
                     [&](uintptr_t address,void* out,size_t bytes){SIZE_T got=0;return ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),out,bytes,&got) && got==bytes;},&reason);
                 if(!effect && reason) (isFire ? fireRejected : smokeRejected)=reason;
                 if(effect) {
-                    AreaVisual visual{*effect,effect->center,effect->radius};auto old=liveAreas.find(entity);
-                    if(old!=liveAreas.end() && old->second.effect.beginTick==effect->beginTick && old->second.effect.kind==effect->kind && (old->second.center-effect->center).length_sq()<256*256) {
-                        visual.center=old->second.center;visual.radius=old->second.radius;
-                    }
-                    // Cache terrain samples with the effect update, never run 72
-                    // extra geometry queries per effect per rendering frame.
-                    visual.groundZ.fill(effect->center.z);
-                    if(collisionMesh && next.size()<16) {
-                        visual.grounded=true;
-                        float anchor=effect->center.z;
-                        const auto floor=collisionMesh->TraceSphere(effect->center+gr::Vec3{0,0,8},effect->center-gr::Vec3{0,0,384},.5f);
-                        const bool haveFloor=floor && floor->hit && floor->normal.z>.5f;
-                        if(haveFloor)anchor=floor->end_pos.z;
-                        for(int n=0;n<72;++n) {
-                            const float angle=n*6.2831853f/72;
-                            const float x=effect->center.x+effect->radius*std::cos(angle),y=effect->center.y+effect->radius*std::sin(angle);
-                            const auto hit=collisionMesh->TraceSphere({x,y,anchor+12},{x,y,anchor-128},0.5f);
-                            if(hit && hit->hit && hit->normal.z>.5f)visual.groundZ[n]=hit->end_pos.z;
-                            // Keep a continuous reference footprint where a wall
-                            // interrupts the terrain query. This plane is approximate.
-                            else {visual.groundZ[n]=anchor;visual.grounded=false;}
+                    AreaVisual visual;
+                    visual.effect=*effect;
+                    const auto old=liveAreas.find(entity);
+                    visual.firstSeen=old!=liveAreas.end() && old->second.effect.beginTick==effect->beginTick &&
+                        old->second.effect.kind==effect->kind?old->second.firstSeen:now;
+                    const bool fire=effect->kind==gr::EffectKind::Fire;
+                    for(size_t n=0;n<visual.perimeter.size();++n) {
+                        const float angle=6.2831853f*float(n)/float(visual.perimeter.size());
+                        const float x=std::cos(angle),y=std::sin(angle);
+                        gr::Vec3 edge=effect->center;
+                        float radius=effect->radius;
+                        if(fire) {
+                            // Use the outermost burning patch in this direction.
+                            const auto patch=std::max_element(effect->burning.begin(),effect->burning.end(),
+                                [&](auto a,auto b){return a.x*x+a.y*y<b.x*x+b.y*y;});
+                            if(patch!=effect->burning.end())edge=*patch;
+                            radius=effect->patchRadius;
                         }
+                        visual.perimeter[n]={edge.x+x*radius,edge.y+y*radius,edge.z+3.f};
                     }
                     next.emplace(entity,std::move(visual));
                 }
@@ -673,20 +659,6 @@ namespace {
                 " | tracked "+std::to_string(areaCandidates.size())+", active "+std::to_string(liveAreas.size())+", trails "+std::to_string(grenadeTrails.size())+
                 " | fire entities "+std::to_string(fireEntities)+(fireRejected.empty()?"":" | fire: "+fireRejected)+(smokeRejected.empty()?"":" | smoke: "+smokeRejected);
         }
-        const float blend=areaFrame?1-std::exp(-float(std::min<ULONGLONG>(now-areaFrame,100))/80.f):1;areaFrame=now;
-        auto badge=[&](ImVec2 p,const char* title,const char* detail,ImU32 colour,float fraction) {
-            const ImVec2 a=ImGui::CalcTextSize(title),b=ImGui::CalcTextSize(detail);
-            const float w=std::max(a.x,b.x)+26,h=a.y+b.y+22;
-            p.x=std::clamp(p.x-w*.5f,4.f,std::max(4.f,size.x-w-4));p.y=std::clamp(p.y,4.f,std::max(4.f,size.y-h-4));
-            draw->AddRectFilled(ImVec2(p.x-2,p.y-2),ImVec2(p.x+w+2,p.y+h+2),IM_COL32(0,0,0,65),9);
-            draw->AddRectFilled(p,ImVec2(p.x+w,p.y+h),IM_COL32(10,16,24,225),8);
-            draw->AddRect(p,ImVec2(p.x+w,p.y+h),colour,8.f,ImDrawFlags_None,1.f);
-            draw->AddCircleFilled(ImVec2(p.x+8,p.y+12),2.5f,colour);
-            draw->AddText(ImVec2(p.x+15,p.y+5),IM_COL32(245,249,255,255),title);
-            draw->AddText(ImVec2(p.x+12,p.y+8+a.y),IM_COL32(179,192,207,255),detail);
-            draw->AddRectFilled(ImVec2(p.x+8,p.y+h-5),ImVec2(p.x+w-8,p.y+h-3),IM_COL32(65,76,90,180),2);
-            if(fraction>0)draw->AddRectFilled(ImVec2(p.x+8,p.y+h-5),ImVec2(p.x+8+(w-16)*fraction,p.y+h-3),colour,2);
-        };
         draw->PushClipRect(ImVec2(0,0),size,true);
         for(auto it=grenadeTrails.begin();it!=grenadeTrails.end();) {
             const float opacity=it->second.Opacity(now);
@@ -696,59 +668,35 @@ namespace {
             ImVec2 previous{};bool valid=false;
             for(const auto& p:it->second.points) {
                 ImVec2 screen{};const bool projected=project({p.x,p.y,p.z},size,screen);
-                if(projected && valid)GrenadeGlow(draw,previous,screen,colour);
+                if(projected && valid)OutlinedGrenadeLine(draw,previous,screen,colour);
                 valid=projected;previous=screen;
             }
             ++it;
         }
-        for(auto& entry:liveAreas) {
-            auto& v=entry.second;const auto& e=v.effect;v.center=v.center+(e.center-v.center)*blend;v.radius+=(e.radius-v.radius)*blend;
-            const bool fire=e.kind==gr::EffectKind::Fire;const auto timer=gr::RemainingEffect(e,tick);
-            const ImU32 rgb=base_ui::GrenadePredictionColour() & ~IM_COL32_A_MASK;
-            const ImU32 colour=rgb | (230u<<IM_COL32_A_SHIFT);
-            for(int i=0;i<72;++i) {
-                const float a=i*6.2831853f/72,b=(i+1)*6.2831853f/72;ImVec2 p,q;
-                const float z0=v.groundZ[i],z1=v.groundZ[(i+1)%72];
-                if(!std::isfinite(z0) || !std::isfinite(z1))continue;
-                if(project({v.center.x+v.radius*std::cos(a),v.center.y+v.radius*std::sin(a),z0+3},size,p) &&
-                   project({v.center.x+v.radius*std::cos(b),v.center.y+v.radius*std::sin(b),z1+3},size,q)) {
-                    GrenadeGlow(draw,p,q,colour);
-                }
+        for(const auto& entry:liveAreas) {
+            const auto& visual=entry.second;
+            const auto& effect=visual.effect;
+            const auto timer=gr::RemainingEffect(effect,tick);
+            if(timer.known && timer.remaining<=0.f)continue;
+            const ImU32 colour=effect.kind==gr::EffectKind::Fire?IM_COL32(255,141,70,240):IM_COL32(215,230,243,240);
+            for(size_t i=0;i<visual.perimeter.size();++i) {
+                const auto& a=visual.perimeter[i];
+                const auto& b=visual.perimeter[(i+1)%visual.perimeter.size()];
+                ImVec2 p{},q{};
+                if(project({a.x,a.y,a.z},size,p) && project({b.x,b.y,b.z},size,q))
+                    OutlinedGrenadeLine(draw,p,q,colour);
             }
-            ImVec2 screen;
-            if(project({v.center.x,v.center.y,v.center.z+24},size,screen)) {
-                char title[96];
-                if(timer.known && timer.remaining>0)snprintf(title,sizeof(title),"%s  ~%.1fs",fire?"FIRE":"SMOKE",timer.remaining);
-                else snprintf(title,sizeof(title),"%s  %s",fire?"FIRE":"SMOKE",timer.known?"FADING":"TIME UNKNOWN");
-                badge(screen,title,fire?"If exposed: ~40 HP/s | approx. area":"Smoke: 0 HP | approx. area / fade",colour,timer.known?timer.fraction:1);
+            const float remaining=timer.known?timer.remaining:
+                effect.duration-float(now-visual.firstSeen)*.001f;
+            ImVec2 screen{};
+            if(remaining>0.f && project({effect.center.x,effect.center.y,effect.center.z+24.f},size,screen)) {
+                char label[24]{};
+                std::snprintf(label,sizeof(label),"%s%.1fs",timer.known?"":"~",remaining);
+                const auto bounds=ImGui::CalcTextSize(label);
+                const ImVec2 at(screen.x-bounds.x*.5f,screen.y-bounds.y*.5f);
+                draw->AddText(ImVec2(at.x+1.f,at.y+1.f),IM_COL32(0,0,0,240),label);
+                draw->AddText(at,colour,label);
             }
-        }
-        auto damageLabel=[&](Vec3 feet,int hp,ImVec2 anchor,const char* name) {
-            for(const auto& entry:liveAreas) {
-                const auto& e=entry.second.effect;if(e.kind!=gr::EffectKind::Fire)continue;
-                auto damage=gr::EstimateEffectDamage(e,tick,{feet.x,feet.y,feet.z},hp,gr::EffectSight::Clear);
-                if(!damage.inFire)continue;
-                // Conditional exposure model: static/dynamic occlusion and server damage rules are not measured.
-                char title[96],detail[128];snprintf(title,sizeof(title),"%.40s | IF EXPOSED (EST.)",name);
-                if(damage.totalKnown)snprintf(detail,sizeof(detail),"~%.0f HP next 1s / ~%.0f if staying",damage.nextSecond,damage.ifStaying);
-                else snprintf(detail,sizeof(detail),"~%.0f HP next 1s if exposed",damage.nextSecond);
-                badge(anchor,title,detail,IM_COL32(255,141,70,230),1);return true; // do not sum overlapping fires
-            }
-            return false;
-        };
-        if(haveLocal) {uintptr_t pawn=0;int hp=0;if(read(client+kLocalPawn,pawn) && pawn && read(pawn+kHealth,hp))damageLabel(local,hp,ImVec2(size.x*.5f,size.y-130),"YOU");}
-        int shown=0;
-        std::vector<const Player*> nearby;
-        for(const auto& p:players)nearby.push_back(&p);
-        auto distance=[&](const Player* p){const float x=p->pos.x-local.x,y=p->pos.y-local.y;return x*x+y*y;};
-        std::sort(nearby.begin(),nearby.end(),[&](const Player* a,const Player* b){return distance(a)<distance(b);});
-        for(const auto* player:nearby) {
-            const auto& p=*player;
-            if(shown>=12)break;
-            if(teamCheck && p.team==localTeam)continue;
-            const float dx=p.pos.x-local.x,dy=p.pos.y-local.y;
-            if(!haveLocal || dx*dx+dy*dy>2000.f*2000.f)continue;
-            ImVec2 screen;if(project({p.pos.x,p.pos.y,p.pos.z+44},size,screen) && damageLabel(p.pos,p.health,screen,p.name))++shown;
         }
         draw->PopClipRect();
     }
@@ -1354,14 +1302,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             std::abs(viewAngles.y) <= 360.0f;
         const bool showRadar = settings.radar && haveLocal && haveViewAngles;
 
-        // Estimate player movement at ~20Hz. Low-pass the sampled speed rather
-        // than jumping instantly between a raw sample and zero every poll.
+        // Use live velocity when available; the position samples are a fallback.
         if (haveLocal) {
             if (!lastLocalSampleAt) {
                 lastLocalSample = localPosition;
                 lastLocalSampleAt = now;
                 localThrowVelocity = {};
-            } else if (now > lastLocalSampleAt && now - lastLocalSampleAt >= 50) {
+            } else if (now > lastLocalSampleAt && now - lastLocalSampleAt >= 24) {
                 const ULONGLONG delta = now - lastLocalSampleAt;
                 Vec3 target{};
                 if (delta <= 200) {
@@ -1373,9 +1320,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     if (std::isfinite(speedSq) && speedSq <= 400.0f*400.0f)
                         target = v;
                 }
-                // 125ms time constant suppresses jitter from discretised
-                // player positions without forcing a stop on every sample.
-                const float alpha = 1.0f - std::exp(-float(delta)/125.0f);
+                // Keep the fallback stable over short position samples.
+                const float alpha = 1.0f - std::exp(-float(delta)/45.0f);
                 localThrowVelocity.x += (target.x-localThrowVelocity.x)*alpha;
                 localThrowVelocity.y += (target.y-localThrowVelocity.y)*alpha;
                 localThrowVelocity.z += (target.z-localThrowVelocity.z)*alpha;
@@ -1385,7 +1331,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         } else {
             localThrowVelocity = {};
             lastLocalSampleAt = 0;
-            trajectoryFilter = {};
+
         }
 
         const auto throwCamera=haveLocal && currentViewValid
@@ -1394,12 +1340,10 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         // Mesh loading occurs off-thread; the main render loop only polls status.
         // Local-floor fallback explicitly lacks map walls and obstacles.
         if (!base_ui::GrenadePredictionEnabled()) {
-            lastTrajectorySimulation=0;
-            trajectoryFilter = {};
+
             trajectoryStatus = "Trajectory: disabled (ESP > Extra)";
         } else if (!haveLocal || (!haveViewAngles && !throwCamera) || !currentViewValid) {
-            lastTrajectorySimulation=0;
-            trajectoryFilter = {};
+
             trajectoryStatus = "Trajectory: waiting for player position / view angles";
         } else if (const auto kind = equippedGrenade()) {
             namespace gr = arctic::grenades;
@@ -1410,57 +1354,20 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             const gr::Vec3 eye=throwCamera?throwCamera->eye:gr::Vec3{localPosition.x,localPosition.y,localPosition.z+64.0f};
             const Vec3 rawOrigin{eye.x+forward.x*16.0f,eye.y+forward.y*16.0f,eye.z+forward.z*16.0f};
 
-            // Dampen the simulated throw state, not the camera/view matrix.
-            // Angular differences use wraparound so crossing +/-180 won't
-            // sweep the line through an entire circle.
-            const int kindId = static_cast<int>(*kind);
-            const float dx = rawOrigin.x-trajectoryFilter.origin.x;
-            const float dy = rawOrigin.y-trajectoryFilter.origin.y;
-            const float dz = rawOrigin.z-trajectoryFilter.origin.z;
-            const bool stale = !trajectoryFilter.ready || trajectoryFilter.kind != kindId ||
-                now < trajectoryFilter.updatedAt || now-trajectoryFilter.updatedAt > 250;
-            const bool teleported = dx*dx+dy*dy+dz*dz > 160.0f*160.0f;
-            if (stale || teleported) {
-                lastTrajectorySimulation=0;
-                trajectoryFilter.ready = true;
-                trajectoryFilter.kind = kindId;
-                trajectoryFilter.origin = rawOrigin;
-                trajectoryFilter.inheritedVelocity = localThrowVelocity;
-                trajectoryFilter.pitch = rawAngles.pitch;
-                trajectoryFilter.yaw = rawAngles.yaw;
-            } else {
-                const float dt = std::clamp(ImGui::GetIO().DeltaTime, 0.001f, 0.05f);
-                const float positionMix = 1.0f-std::exp(-dt/0.008f);
-                const float angleMix = 1.0f-std::exp(-dt/0.012f);
-                const float velocityMix = 1.0f-std::exp(-dt/0.045f);
-                trajectoryFilter.origin.x += dx*positionMix;
-                trajectoryFilter.origin.y += dy*positionMix;
-                trajectoryFilter.origin.z += dz*positionMix;
-                const float pitchDifference = rawAngles.pitch-trajectoryFilter.pitch;
-                const float yawDifference = std::remainder(rawAngles.yaw-trajectoryFilter.yaw, 360.0f);
-                // Don't visually drag an old trajectory across a large flick.
-                if (std::abs(yawDifference) > 50.0f || std::abs(pitchDifference) > 35.0f) {
-                    trajectoryFilter.pitch = rawAngles.pitch;
-                    trajectoryFilter.yaw = rawAngles.yaw;
-                } else {
-                    trajectoryFilter.pitch += pitchDifference*angleMix;
-                    trajectoryFilter.yaw += yawDifference*angleMix;
-                }
-                trajectoryFilter.inheritedVelocity.x += (localThrowVelocity.x-trajectoryFilter.inheritedVelocity.x)*velocityMix;
-                trajectoryFilter.inheritedVelocity.y += (localThrowVelocity.y-trajectoryFilter.inheritedVelocity.y)*velocityMix;
-                trajectoryFilter.inheritedVelocity.z += (localThrowVelocity.z-trajectoryFilter.inheritedVelocity.z)*velocityMix;
+            Vec3 liveVelocity{};
+            if(attachedOffsets) {
+                const auto offset=attachedOffsets->fields.find("C_BaseEntity::m_vecAbsVelocity");
+                uintptr_t pawn=0;
+                if(offset!=attachedOffsets->fields.end() && offset->second &&
+                   read(client+kLocalPawn,pawn) && pawn && read(pawn+offset->second,liveVelocity) &&
+                   std::hypot(liveVelocity.x,liveVelocity.y,liveVelocity.z)<4000.f)
+                    localThrowVelocity=liveVelocity;
             }
-            trajectoryFilter.updatedAt = now;
-            const gr::Angles angles{trajectoryFilter.pitch, trajectoryFilter.yaw, rawAngles.roll};
-            const gr::Vec3 origin{trajectoryFilter.origin.x,
-                trajectoryFilter.origin.y, trajectoryFilter.origin.z};
-            const gr::Vec3 inherited{trajectoryFilter.inheritedVelocity.x,
-                trajectoryFilter.inheritedVelocity.y, trajectoryFilter.inheritedVelocity.z};
-            const gr::Vec3 velocity = gr::ComputeInitialVelocity(angles,
-                gr::DefaultThrowSpeed(*kind), 1.0f, inherited);
+            const gr::Vec3 origin{rawOrigin.x,rawOrigin.y,rawOrigin.z};
+            const gr::Vec3 inherited{localThrowVelocity.x,localThrowVelocity.y,localThrowVelocity.z};
+            const gr::Vec3 velocity=gr::ComputeInitialVelocity(rawAngles,gr::DefaultThrowSpeed(*kind),1.f,inherited);
             const ImU32 arcColour = base_ui::GrenadePredictionColour();
-            // Reproject and simulate the filtered throw every frame. A 35ms cache
-            // visibly stepped against the live camera, especially while moving.
+            gr::Trajectory trajectory;
             {
                 gr::CollisionProvider collision;
                 if(collisionMesh) {
@@ -1479,12 +1386,10 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     launchAvailable=bool(release);
                     if(release && release->hit)launch=release->end_pos+release->normal*0.01f;
                 }
-                if(launchAvailable)cachedGrenadeTrajectory=gr::Simulate(launch,velocity,*kind,collision);
-                else {cachedGrenadeTrajectory={};cachedGrenadeTrajectory.reason=gr::EndReason::TraceUnavailable;}
-                lastTrajectorySimulation=now;
+                if(launchAvailable)trajectory=gr::Simulate(launch,velocity,*kind,collision);
+                else trajectory.reason=gr::EndReason::TraceUnavailable;
             }
 
-            const gr::Trajectory& trajectory=cachedGrenadeTrajectory;
             int drawn = 0;
             ImVec2 previous{};
             bool havePrevious = false;
@@ -1508,70 +1413,27 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                        clip(-dy,a.y) && clip(dy,size.y-a.y)) {
                         const ImVec2 clippedA(a.x+t0*dx,a.y+t0*dy);
                         const ImVec2 clippedB(a.x+t1*dx,a.y+t1*dy);
-                        GrenadeGlow(draw,clippedA,clippedB,arcColour);
+                        OutlinedGrenadeLine(draw,clippedA,clippedB,arcColour);
                         ++drawn;
                     }
                 }
                 havePrevious=projected;
                 if(projected)previous=screen;
             }
-            // Bounces and end marker are estimates, not engine-confirmed impacts.
-            for(const auto& p:trajectory.bounces) {
-                ImVec2 screen{};
-                if(project({p.x,p.y,p.z},size,screen) &&
-                   screen.x>=0 && screen.x<=size.x && screen.y>=0 && screen.y<=size.y) {
-                    draw->AddCircleFilled(screen,4.0f,IM_COL32(0,0,0,220));
-                    draw->AddCircle(screen,5.0f,arcColour,16,2.0f);
-                }
-            }
-            if(trajectory.valid()) {
-                // Plan-view reference radius at endpoint height. Does not claim a
-                // terrain-clipped damage boundary or a physically simulated smoke/fire shape.
-                const bool fire=*kind==gr::GrenadeKind::Molotov || *kind==gr::GrenadeKind::Incendiary;
-                const float radius=fire && !trajectory.surface_detonation?0:gr::PreviewRadius(*kind);
-                if(radius>0) {
-                    ImVec2 last{};bool haveLast=false;
-                    for(int j=0;j<=96;++j) {
-                        const float theta=6.28318530718f*float(j)/96.0f;
-                        const auto center=trajectory.end_pos;
-                        ImVec2 ring{};
-                        const bool ok=project({center.x+radius*std::cos(theta),
-                            center.y+radius*std::sin(theta),center.z+1.0f},size,ring) &&
-                            ring.x>=0 && ring.x<=size.x && ring.y>=0 && ring.y<=size.y;
-                        if(ok && haveLast) {
-                            draw->AddLine(last,ring,IM_COL32(0,0,0,180),4.0f);
-                            draw->AddLine(last,ring,arcColour,2.0f);
-                        }
-                        haveLast=ok;if(ok)last=ring;
-                    }
-                }
-                const auto& p=trajectory.end_pos;
-                ImVec2 screen{};
-                if(project({p.x,p.y,p.z},size,screen) &&
-                   screen.x>=0 && screen.x<=size.x && screen.y>=0 && screen.y<=size.y) {
-                    draw->AddCircleFilled(screen,3.5f,arcColour);
-                    const std::string label=std::string(collisionMesh?"":"FLOOR ONLY | ")+
-                        (fire && !trajectory.surface_detonation?"airborne timeout: no fire footprint":gr::RadiusLabel(*kind));
-                    draw->AddText(ImVec2(screen.x+9.0f,screen.y+5.0f),IM_COL32(0,0,0,220),label.c_str());
-                    draw->AddText(ImVec2(screen.x+8.0f,screen.y+4.0f),arcColour,label.c_str());
-                }
-            }
             const std::string collisionLabel=collisionMesh
                 ? "hash-matched static physics OBJ (estimated simulation)" : "local-floor ONLY (approx; no walls)";
             trajectoryStatus=std::string("Trajectory: ")+grenadeLabel(*kind)+" "+collisionLabel+
                 " | bounces: "+std::to_string(trajectory.bounces.size())+
                 (drawn?" | preview":" | outside view")+
-                (trajectory.valid()?std::string(" | ")+gr::RadiusLabel(*kind):" | incomplete: no radius")+
                 (trajectory.reason==gr::EndReason::TraceUnavailable?" | trace unavailable":"")+
                 (!collisionMesh
                   ? " | "+collisionError : "");
         } else {
-            lastTrajectorySimulation=0;
-            trajectoryFilter = {};
+
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
-        if(currentViewValid)DrawLiveAreas(draw,size,now,localPosition,haveLocal,settings.teamCheck);
+        if(currentViewValid)DrawLiveAreas(draw,size,now);
         else ClearAreas();
         const ImVec2 radarCenter(112.f, 112.f);
 

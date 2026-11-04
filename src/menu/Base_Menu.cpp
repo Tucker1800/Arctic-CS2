@@ -286,11 +286,11 @@ namespace {
             return ImVec2(at.x + size.x*(.08f + .84f*(v.x-minX)/dx),
                           at.y + size.y*(.80f - .61f*v.z/dz));
         };
-        for (std::size_t i=1; i<sample.points.size(); ++i)
-            dl->AddLine(toScreen(sample.points[i-1]),toScreen(sample.points[i]),colour,2.0f*scale);
-        for (Vec3 bounce : sample.bounces)
-            dl->AddCircleFilled(toScreen(bounce),2.6f*scale,colour);
-        dl->AddCircle(toScreen(sample.end_pos),6.0f*scale,colour,24,1.7f*scale);
+        std::vector<ImVec2> path;
+        path.reserve(sample.points.size());
+        for(const auto& point:sample.points)path.push_back(toScreen(point));
+        dl->AddPolyline(path.data(),static_cast<int>(path.size()),IM_COL32(0,0,0,225),4.f*scale);
+        dl->AddPolyline(path.data(),static_cast<int>(path.size()),colour,2.f*scale);
     }
 
 
