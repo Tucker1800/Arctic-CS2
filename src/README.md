@@ -21,3 +21,9 @@ loaded game and publishes the detected build with its resolved offsets. When a
 game update keeps a layout compatible, update its build entry there after
 verification. If a layout, signature, or native entry point changed, update
 that binding before enabling the new build.
+
+## Menu controls
+
+For new menu features, follow the neighbouring panels in `menu/Base_Menu.cpp`.
+Use the shared controls in `menu/ArcticUiControls.hpp` for dropdowns, toggles,
+and sliders, and take colours from `menu/MenuTheme.hpp`.
