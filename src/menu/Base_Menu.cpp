@@ -1,4 +1,6 @@
 #include "src/menu/VisualEnhancements.hpp"
+#include <bitset>
+#include "src/misc/HitSounds.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -59,9 +61,7 @@ namespace {
             {0,"Targeting","Smoothness","smooth aim slider"},{0,"Targeting","FOV","field of view"},
             {0,"Targeting","Reaction Delay","reaction time milliseconds"},
             {0,"Filters & Tweaks","Target Players",""},{0,"Filters & Tweaks","Target Enemies Only",""},
-            {0,"Filters & Tweaks","Target Team","teammates"},{0,"Filters & Tweaks","Visibility Check","visible"},
-            {0,"Filters & Tweaks","Smoke Check",""},{0,"Filters & Tweaks","Flash Check","flashbanged"},
-            {0,"Filters & Tweaks","Recoil Control",""},{0,"Filters & Tweaks","Silent Aim",""},{0,"Filters & Tweaks","Auto Stop",""},
+            {0,"Filters & Tweaks","Target Team","teammates"},
             {1,"Players & world","ESP enabled","master overlay"},{1,"Players & world","Team check","team filter"},
             {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Box fill","tint opacity colour color"},
             {1,"Players & world","Player name","names"},
@@ -90,6 +90,7 @@ namespace {
             {3,"Movement","Quick Switch","weapon switch untrusted"},
             {3,"Features","Prevent AFK Kick","anti afk"},{3,"Features","Unlock Loadout","inventory loadout unlock"},
             {3,"Features","Hit Sound","hitsound audio"},
+            {3,"Features","Hit sound options","file picker wav audio volume"},
             {3,"Features","Automatic Purchase","auto buy autobuy"},{3,"Features","Automatic Grenade Release",""},
             {3,"Features","Auto-Accept Matchmaking","auto accept queue"},
             {3,"Features","Log Events","hits misses damage purchases round events logs"},
@@ -222,7 +223,7 @@ namespace {
         const bool detailDefaults[5] = { false, false, false, false, false };
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for(bool& enabled:miscMovement)enabled=false;
-        miscUntrustedMode=false;miscFovEnabled=false;miscThirdPerson=false;miscCameraFov=90.f;
+        miscUntrustedMode=false;miscHitSoundFile="hit.wav";miscHitSoundVolume=100.f;miscFovEnabled=false;miscThirdPerson=false;miscCameraFov=90.f;
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
         settingsLeft[0]=true;
@@ -666,14 +667,14 @@ namespace {
 
     LiveMiscSettings GetLiveMiscSettings() {
         return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
-            miscFovEnabled,miscThirdPerson,miscCameraFov};
+            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume};
     }
 
     LiveAimSettings GetLiveAimSettings() {
         const auto& a = aimSettings;
         return { a.enabled,a.key,a.mode,a.hitboxes,a.smoothness,a.fov,a.reactionDelay,
-            a.players,a.enemiesOnly,a.team,a.visibilityCheck,a.smokeCheck,a.flashCheck,
-            a.recoilControl,a.silentAim,a.autoStop,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual };
+            a.players,a.enemiesOnly,a.team,
+            a.recoilControl,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual,ImGui::ColorConvertFloat4ToU32(a.recoilVisualColour) };
     }
 
     LiveTriggerSettings GetLiveTriggerSettings() {
@@ -968,6 +969,62 @@ namespace {
             };
             auto endCard=[&]() {ImGui::EndChild();ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);};
             auto section=[&](const char* title){ImGui::Spacing();ImGui::TextColored(arctic_theme::Accent(),"%s",title);ImGui::Separator();};
+            auto drawLiveColourPicker=[&]() {
+                if(openColourPicker) {
+                    ImGui::OpenPopup("##LiveColourPicker");
+                    openColourPicker=false;
+                    ImGui::SetNextWindowPos(ImVec2(std::clamp(editedColourPopupPos.x,12.f,std::max(12.f,display.x-264*scale-12)),
+                        std::clamp(editedColourPopupPos.y,12.f,std::max(12.f,display.y-480*scale-12))),ImGuiCond_Appearing);
+                }
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
+                ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,12*scale);
+                ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,6*scale);
+                ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Surface(1.4f));
+                ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
+                ImGui::SetNextWindowSize(ImVec2(264*scale,0),ImGuiCond_Always);
+                ImGui::SetNextWindowSizeConstraints(ImVec2(264*scale,0),ImVec2(264*scale,display.y-24));
+                if(ImGui::BeginPopup("##LiveColourPicker",ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar)) {
+                    if(editedColour) {
+                        ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted("Colour");ImGui::PopFont();
+                        ImGui::TextDisabled("%s",editedColourTitle.c_str());ImGui::Separator();
+                        const bool visibleChams=editedColour==&chamsVisible || editedColour==&chamsVisibleGlow;
+                        const bool hiddenChams=editedColour==&chamsOccluded || editedColour==&chamsHiddenGlow;
+                        if(chamsMode==3 && (visibleChams || hiddenChams)) {
+                            ImVec4* model=visibleChams?&chamsVisible:&chamsOccluded;
+                            ImVec4* glow=visibleChams?&chamsVisibleGlow:&chamsHiddenGlow;
+                            if(ImGui::RadioButton("Model",editedColour==model)) editedColour=model;
+                            ImGui::SameLine();
+                            if(ImGui::RadioButton("Glow",editedColour==glow)) editedColour=glow;
+                            ImGui::Separator();
+                        }
+                        ImGui::SetNextItemWidth(236*scale);
+                        const ImGuiColorEditFlags pickerFlags=ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoInputs|
+                            ImGuiColorEditFlags_NoSidePreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoLabel|
+                            ImGuiColorEditFlags_PickerHueBar|ImGuiColorEditFlags_InputRGB;
+                        if(ImGui::ColorPicker4("##liveValue",&editedColour->x,pickerFlags))profileSaved=false;
+                        ImGui::Spacing();ImGui::TextDisabled("Presets");
+                        const ImVec4 presets[]={ImVec4(.96f,.98f,1,1),ImVec4(.25f,.55f,1,1),ImVec4(.25f,.85f,1,1),
+                            ImVec4(1,.25f,.4f,1),ImVec4(.25f,1,.55f,1),ImVec4(1,.7f,.2f,1),ImVec4(.8f,.35f,1,1)};
+                        for(int i=0;i<7;++i) {
+                            ImGui::PushID(i);if(i)ImGui::SameLine(0,9*scale);
+                            if(ImGui::ColorButton("##preset",presets[i],ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoDragDrop,ImVec2(26*scale,20*scale))) {
+                                const float alpha=editedColour->w;*editedColour=presets[i];editedColour->w=alpha;profileSaved=false;
+                            }
+                            ImGui::PopID();
+                        }
+                        ImGui::Spacing();ImGui::TextDisabled("Hex colour");ImGui::SetNextItemWidth(-1);
+                        if(ImGui::ColorEdit4("##hex",&editedColour->x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_InputRGB|
+                            ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
+                        ImGui::Spacing();ImGui::TextUnformatted((editedColour==&chamsVisible || editedColour==&chamsOccluded)?"Model opacity":(editedColour==&chamsVisibleGlow || editedColour==&chamsHiddenGlow)?"Glow opacity":"Opacity");
+                        const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.2f%%",editedColour->w*100);
+                        if(arctic_ui::SliderValue("opacityValue",alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&editedColour->w,0.f,1.f,100.f))profileSaved=false;
+                        ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;
+                    }
+                    ImGui::EndPopup();
+                }
+                ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
+            };
             auto check=[&](const char* id,const char* title,bool& value,ImVec4* colour=nullptr,bool always=false) {
                 if(!always && !matches(title))return;
                 ImGui::PushID(id);ImGui::BeginGroup();
@@ -1063,42 +1120,59 @@ namespace {
                     }
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Hitboxes");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
-                    ImGui::SetNextItemWidth(-1);
-                    if(ImGui::BeginCombo("##aimHitboxes",selected.c_str())) {
+                    const auto at=ImGui::GetCursorScreenPos();
+                    const float width=ImGui::GetContentRegionAvail().x,height=ImGui::GetFrameHeight();
+                    const auto summary=ImGui::CalcTextSize(selected.c_str()).x>width-30*scale
+                        ?std::to_string(std::bitset<5>(aimSettings.hitboxes).count())+" selected":selected;
+                    if(arctic_ui::DropdownButton("aimHitboxes",summary.c_str(),width,scale))
+                        ImGui::OpenPopup("##aimHitboxOptions");
+                    if(arctic_ui::BeginDropdownPopup("##aimHitboxOptions",at,width,height,scale)) {
+                        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
                         for(int i=0;i<IM_ARRAYSIZE(bones);++i) {
                             const int flag=1<<i;
                             ImGui::BeginDisabled(aimSettings.hitboxes==flag);
-                            if(ImGui::Selectable(bones[i],(aimSettings.hitboxes&flag)!=0,ImGuiSelectableFlags_NoAutoClosePopups)) {
+                            if(ImGui::Selectable(bones[i],(aimSettings.hitboxes&flag)!=0,
+                               ImGuiSelectableFlags_NoAutoClosePopups,ImVec2(0,24*scale))) {
                                 aimSettings.hitboxes^=flag;profileSaved=false;
                             }
                             ImGui::EndDisabled();
                         }
-                        ImGui::EndCombo();
+                        ImGui::PopStyleVar();
+                        arctic_ui::EndDropdownPopup();
                     }
                     reveal("Hitboxes");
                 }
                 check("aimLock","Target Lock",aimSettings.targetLock);
-                auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.2f") {
-                    if(!matches(title))return;
+                auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.2f",bool searchable=true) {
+                    if(searchable && !matches(title))return;
                     ImGui::Spacing();ImGui::TextUnformatted(title);
                     const ImVec2 labelAt=ImGui::GetItemRectMin();
                     char number[24];std::snprintf(number,sizeof(number),format,value);
                     if(arctic_ui::SliderValue(id,number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&value,min,max))profileSaved=false;
                     ImGui::SetNextItemWidth(-1);
                     if(arctic_ui::SliderFloat(id,&value,min,max,scale))profileSaved=false;
-                    reveal(title);
+                    if(searchable)reveal(title);
                 };
-                if (matches("Aim movement")) {
-                    if (ImGui::Button("Aim movement...", ImVec2(-1, 0)))ImGui::OpenPopup("##aimMovement");
-                    ImGui::SetNextWindowSizeConstraints(ImVec2(320 * scale, 0), ImVec2(320 * scale, 560 * scale));
-                    if (ImGui::BeginPopup("##aimMovement")) {
-                        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6 * scale, 6 * scale));
-                        ImGui::TextColored(arctic_theme::Accent(), "Humanisation");ImGui::Separator();
-                        ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##humanisation", &aimSettings.humanisation, 0.f, 100.f, "Strength %.0f%%"))profileSaved = false;
-                        const bool humanised = aimSettings.humanisation > 0.f;
-                        ImGui::TextDisabled(humanised ? "Lower strength stays closer to a bot." : "Off: instant, perfectly centred snap.");
-
+                if(matches("Aim movement")) {
+                    if(arctic_ui::DropdownButton("aimMovementButton","Aim movement",ImGui::GetContentRegionAvail().x,scale))
+                        ImGui::OpenPopup("##aimMovement");
+                    const float maxHeight=std::max(1.f,std::min(520.f*scale,display.y-24.f*scale));
+                    ImGui::SetNextWindowSizeConstraints(ImVec2(344.f*scale,0),ImVec2(344.f*scale,maxHeight));
+                    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,12.f*scale);
+                    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14.f*scale,12.f*scale));
+                    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7.f*scale);
+                    ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Surface(1.4f));
+                    ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
+                    ImGui::PushStyleColor(ImGuiCol_Button,arctic_theme::Button());
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::Tone(arctic_theme::Button(),1.5f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(arctic_theme::Button(),2.f));
+                    if(ImGui::BeginPopup("##aimMovement",ImGuiWindowFlags_NoScrollbar)) {
+                        ImGui::PushFont(titleFont,14.f*scale);
+                        ImGui::TextUnformatted("Aim movement");
+                        ImGui::PopFont();
+                        section("Humanisation");
+                        aimSlider("##humanisation","Strength",aimSettings.humanisation,0,100,"%.0f%%",false);
                         ImGui::Spacing();ImGui::TextDisabled("Presets");
                         static const struct { const char* name; float h, o, t, s, d, l, sp, rj; } presets[] = {
                             { "Off",0.f,22.f,.30f,55.f,15.f,18.f,900.f,50.f },
@@ -1106,10 +1180,12 @@ namespace {
                             { "Natural",60.f,24.f,.32f,50.f,15.f,20.f,800.f,55.f },
                             { "Sloppy",90.f,42.f,.55f,30.f,32.f,35.f,520.f,80.f }
                         };
+                        const float presetWidth=(ImGui::GetContentRegionAvail().x-
+                            ImGui::GetStyle().ItemSpacing.x*(IM_ARRAYSIZE(presets)-1))/IM_ARRAYSIZE(presets);
                         for (int i = 0;i < IM_ARRAYSIZE(presets);++i) {
                             if (i)ImGui::SameLine();
                             ImGui::PushID(i);
-                            if (ImGui::Button(presets[i].name, ImVec2(66.f * scale, 0))) {
+                            if (ImGui::Button(presets[i].name, ImVec2(presetWidth,0))) {
                                 const auto& p = presets[i];
                                 aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.tremor = p.t;
                                 aimSettings.settle = p.s;aimSettings.deadzone = p.d;aimSettings.pitchLooseness = p.l;
@@ -1117,41 +1193,27 @@ namespace {
                             }
                             ImGui::PopID();
                         }
-
-                        ImGui::Spacing();ImGui::BeginDisabled(!humanised);
-                        ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##overshoot", &aimSettings.overshoot, 0.f, 60.f, "Overshoot %.0f%%"))profileSaved = false;
-                        ImGui::TextDisabled("How far past the target a flick travels.");
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##tremor", &aimSettings.tremor, 0.f, 1.5f, "Hand shake %.2f deg"))profileSaved = false;
-                        ImGui::TextDisabled("Idle drift while tracking.");
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##settle", &aimSettings.settle, 0.f, 100.f, "Correction damping %.0f%%"))profileSaved = false;
-                        ImGui::TextDisabled("Higher settles faster after a flick.");
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##deadzone", &aimSettings.deadzone, 2.f, 100.f, "Deadzone %.2f deg"))profileSaved = false;
-                        ImGui::TextDisabled("Stops the crosshair chasing pixels.");
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##pitchLooseness", &aimSettings.pitchLooseness, 0.f, 60.f, "Pitch looseness %.0f%%"))profileSaved = false;
-                        ImGui::TextDisabled("Vertical aim trails the horizontal.");
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##maxTurnSpeed", &aimSettings.maxTurnSpeed, 100.f, 2000.f, "Max turn speed %.0f deg/s"))profileSaved = false;
-                        ImGui::Spacing();ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##reactionJitter", &aimSettings.reactionJitter, 0.f, 100.f, "Reaction jitter %.0f%%"))profileSaved = false;
-                        ImGui::TextDisabled("Randomises the reaction delay per target.");
+                        ImGui::BeginDisabled(aimSettings.humanisation<=0.f);
+                        aimSlider("##overshoot","Overshoot",aimSettings.overshoot,0,60,"%.0f%%",false);
+                        aimSlider("##tremor","Hand shake",aimSettings.tremor,0,1.5f,"%.2f deg",false);
+                        aimSlider("##settle","Correction damping",aimSettings.settle,0,100,"%.0f%%",false);
+                        aimSlider("##deadzone","Deadzone",aimSettings.deadzone,2,100,"%.2f",false);
+                        aimSlider("##pitchLooseness","Pitch looseness",aimSettings.pitchLooseness,0,60,"%.0f%%",false);
+                        aimSlider("##maxTurnSpeed","Max turn speed",aimSettings.maxTurnSpeed,100,2000,"%.0f deg/s",false);
+                        aimSlider("##reactionJitter","Reaction jitter",aimSettings.reactionJitter,0,100,"%.0f%%",false);
                         ImGui::EndDisabled();
-
-                        ImGui::Spacing();ImGui::Separator();
-                        if (ImGui::Checkbox("Recoil visual", &aimSettings.recoilVisual))profileSaved = false;
-                        if (ImGui::Checkbox("Recoil control", &aimSettings.recoilControl))profileSaved = false;
+                        section("Recoil");
+                        check("aimRecoilVisual","Recoil visual",aimSettings.recoilVisual,&aimSettings.recoilVisualColour,true);
+                        if(editedColour==&aimSettings.recoilVisualColour)drawLiveColourPicker();
+                        check("aimRecoilControl","Recoil control",aimSettings.recoilControl,nullptr,true);
                         ImGui::BeginDisabled(!aimSettings.recoilControl);
-                        ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##recoilX", &aimSettings.recoilX, 0.f, 100.f, "Recoil X %.0f%%"))profileSaved = false;
-                        ImGui::SetNextItemWidth(-1);
-                        if (ImGui::SliderFloat("##recoilY", &aimSettings.recoilY, 0.f, 100.f, "Recoil Y %.0f%%"))profileSaved = false;
+                        aimSlider("##recoilX","Recoil X",aimSettings.recoilX,0,100,"%.0f%%",false);
+                        aimSlider("##recoilY","Recoil Y",aimSettings.recoilY,0,100,"%.0f%%",false);
                         ImGui::EndDisabled();
-                        ImGui::PopStyleVar();ImGui::EndPopup();
+                        ImGui::EndPopup();
                     }
+                    ImGui::PopStyleColor(5);
+                    ImGui::PopStyleVar(4);
                     reveal("Aim movement");
                 }
                 aimSlider("##smoothness","Smoothness",aimSettings.smoothness,1,10,"%.2f");
@@ -1197,18 +1259,6 @@ namespace {
                 check("aimPlayers","Target Players",aimSettings.players);
                 check("aimEnemiesOnly","Target Enemies Only",aimSettings.enemiesOnly);
                 check("aimTeam","Target Team",aimSettings.team);
-                auto advanced=[&](const char* id,const char* label,bool& value) {
-                    // Old profiles may enable these: allow clearing, never enabling them.
-                    ImGui::BeginDisabled(!value);check(id,label,value);ImGui::EndDisabled();
-                };
-                if(ImGui::CollapsingHeader("Advanced options")) {
-                advanced("aimVisibility","Visibility Check",aimSettings.visibilityCheck);
-                advanced("aimSmoke","Smoke Check",aimSettings.smokeCheck);
-                advanced("aimFlash","Flash Check",aimSettings.flashCheck);
-                advanced("aimSilent","Silent Aim",aimSettings.silentAim);
-                advanced("aimAutoStop","Auto Stop",aimSettings.autoStop);
-                ImGui::TextDisabled("Advanced options are not implemented yet.");
-                }
                 ImGui::EndDisabled();endCard();
             } else if(activeTab==2) {
                 ImGui::SetCursorScreenPos(p(194,152));
@@ -1373,18 +1423,64 @@ namespace {
                 beginCard("##miscFeatures","Features",474,152,364,468);
                 for(int i=2;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
                     ImGui::PopID();}
+                if(matches("Hit sound options")) {
+                    static std::vector<std::string> sounds;
+                    static double nextSoundRefresh=0;
+                    const ImVec2 at=ImGui::GetCursorScreenPos();
+                    const float width=ImGui::GetContentRegionAvail().x,height=ImGui::GetFrameHeight();
+                    const char* label=miscHitSoundFile.empty()?"Default hit sound":miscHitSoundFile.c_str();
+                    if(arctic_ui::DropdownButton("hitSoundPicker",label,width,scale)) {
+                        nextSoundRefresh=0;
+                        ImGui::OpenPopup("##hitSoundOptions");
+                    }
+                    if(arctic_ui::BeginDropdownPopup("##hitSoundOptions",at,width,height,scale)) {
+                        const double now=ImGui::GetTime();
+                        if(now>=nextSoundRefresh) {
+                            sounds=hit_sounds::ListFiles();
+                            nextSoundRefresh=now+.5;
+                        }
+                        auto chooseSound=[&](const char* title,const std::string& file) {
+                            if(ImGui::Selectable(title,miscHitSoundFile==file)) {miscHitSoundFile=file;profileSaved=false;}
+                        };
+                        chooseSound("Default hit sound",{});
+                        if(sounds.empty())ImGui::TextDisabled("Add WAV files to C:\\Arctic\\Hitsounds");
+                        else {
+                            const float listHeight=std::min<size_t>(sounds.size(),6)*ImGui::GetTextLineHeightWithSpacing();
+                            if(ImGui::BeginChild("##soundFiles",ImVec2(0,listHeight),ImGuiChildFlags_None,ImGuiWindowFlags_NoScrollbar))
+                                for(const auto& file:sounds)chooseSound(file.c_str(),file);
+                            ImGui::EndChild();
+                        }
+                        arctic_ui::EndDropdownPopup();
+                    }
+                    ImGui::TextUnformatted("Hit sound volume");
+                    const auto atLabel=ImGui::GetItemRectMin();
+                    char volume[16];std::snprintf(volume,sizeof(volume),"%.0f%%",miscHitSoundVolume);
+                    if(arctic_ui::SliderValue("##hitSoundVolume",volume,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,atLabel.y),scale,ThemeText(),&miscHitSoundVolume,0.f,100.f))profileSaved=false;
+                    ImGui::SetNextItemWidth(-1);
+                    if(arctic_ui::SliderFloat("##hitSoundVolume",&miscHitSoundVolume,0,100,scale))profileSaved=false;
+                    reveal("Hit sound options");
+                }
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 check("showFps","FPS on watermark",miscShowFps);
                 if(matches("Camera options")) {
-                    if(ImGui::Button("Camera options...",ImVec2(-1,0)))ImGui::OpenPopup("##miscCamera");
-                    if(ImGui::BeginPopup("##miscCamera")) {
-                        if(ImGui::Checkbox("FOV Changer",&miscFovEnabled))profileSaved=false;
+                    const auto at=ImGui::GetCursorScreenPos();
+                    const float width=ImGui::GetContentRegionAvail().x,height=ImGui::GetFrameHeight();
+                    if(arctic_ui::DropdownButton("cameraOptions","Camera options",width,scale))
+                        ImGui::OpenPopup("##miscCamera");
+                    if(arctic_ui::BeginDropdownPopup("##miscCamera",at,width,height,scale)) {
+                        check("cameraFovEnabled","FOV Changer",miscFovEnabled,nullptr,true);
                         ImGui::BeginDisabled(!miscFovEnabled);
-                        ImGui::SetNextItemWidth(190*scale);
-                        if(ImGui::SliderFloat("Camera FOV",&miscCameraFov,20.f,160.f,"%.0f deg"))profileSaved=false;
+                        ImGui::TextUnformatted("Camera FOV");
+                        const auto label=ImGui::GetItemRectMin();
+                        char degrees[16];std::snprintf(degrees,sizeof(degrees),"%.0f deg",miscCameraFov);
+                        if(arctic_ui::SliderValue("##cameraFov",degrees,
+                           ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,label.y),
+                           scale,ThemeText(),&miscCameraFov,20.f,160.f))profileSaved=false;
+                        ImGui::SetNextItemWidth(-1);
+                        if(arctic_ui::SliderFloat("##cameraFov",&miscCameraFov,20.f,160.f,scale))profileSaved=false;
                         ImGui::EndDisabled();
-                        if(ImGui::Checkbox("Third Person",&miscThirdPerson))profileSaved=false;
-                        ImGui::EndPopup();
+                        check("cameraThirdPerson","Third Person",miscThirdPerson,nullptr,true);
+                        arctic_ui::EndDropdownPopup();
                     }
                     reveal("Camera options");
                 }
@@ -1412,59 +1508,7 @@ namespace {
                 arctic_settings::Render({scale,stopRequested,activeTab==searchRevealTab,searchRevealLabel,
                     beginCard,endCard,[&](const char* id,const char* label,bool& value){check(id,label,value);},section,reveal});
             }
-            if(openColourPicker) {
-                ImGui::OpenPopup("##LiveColourPicker");
-                ImGui::SetNextWindowPos(ImVec2(std::clamp(editedColourPopupPos.x,12.f,std::max(12.f,display.x-264*scale-12)),
-                    std::clamp(editedColourPopupPos.y,12.f,std::max(12.f,display.y-480*scale-12))),ImGuiCond_Appearing);
-            }
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(14*scale,14*scale));
-            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,12*scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,6*scale);
-            ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Surface(1.4f));
-            ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
-            ImGui::SetNextWindowSize(ImVec2(264*scale,0),ImGuiCond_Always);
-            ImGui::SetNextWindowSizeConstraints(ImVec2(264*scale,0),ImVec2(264*scale,display.y-24));
-            if(ImGui::BeginPopup("##LiveColourPicker",ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar)) {
-                if(editedColour) {
-                    ImGui::PushFont(titleFont,14*scale);ImGui::TextUnformatted("Colour");ImGui::PopFont();
-                    ImGui::TextDisabled("%s",editedColourTitle.c_str());ImGui::Separator();
-                    const bool visibleChams=editedColour==&chamsVisible || editedColour==&chamsVisibleGlow;
-                    const bool hiddenChams=editedColour==&chamsOccluded || editedColour==&chamsHiddenGlow;
-                    if(chamsMode==3 && (visibleChams || hiddenChams)) {
-                        ImVec4* model=visibleChams?&chamsVisible:&chamsOccluded;
-                        ImVec4* glow=visibleChams?&chamsVisibleGlow:&chamsHiddenGlow;
-                        if(ImGui::RadioButton("Model",editedColour==model)) editedColour=model;
-                        ImGui::SameLine();
-                        if(ImGui::RadioButton("Glow",editedColour==glow)) editedColour=glow;
-                        ImGui::Separator();
-                    }
-                    ImGui::SetNextItemWidth(236*scale);
-                    const ImGuiColorEditFlags pickerFlags=ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoInputs|
-                        ImGuiColorEditFlags_NoSidePreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoLabel|
-                        ImGuiColorEditFlags_PickerHueBar|ImGuiColorEditFlags_InputRGB;
-                    if(ImGui::ColorPicker4("##liveValue",&editedColour->x,pickerFlags))profileSaved=false;
-                    ImGui::Spacing();ImGui::TextDisabled("Presets");
-                    const ImVec4 presets[]={ImVec4(.96f,.98f,1,1),ImVec4(.25f,.55f,1,1),ImVec4(.25f,.85f,1,1),
-                        ImVec4(1,.25f,.4f,1),ImVec4(.25f,1,.55f,1),ImVec4(1,.7f,.2f,1),ImVec4(.8f,.35f,1,1)};
-                    for(int i=0;i<7;++i) {
-                        ImGui::PushID(i);if(i)ImGui::SameLine(0,9*scale);
-                        if(ImGui::ColorButton("##preset",presets[i],ImGuiColorEditFlags_NoTooltip|ImGuiColorEditFlags_NoDragDrop,ImVec2(26*scale,20*scale))) {
-                            const float alpha=editedColour->w;*editedColour=presets[i];editedColour->w=alpha;profileSaved=false;
-                        }
-                        ImGui::PopID();
-                    }
-                    ImGui::Spacing();ImGui::TextDisabled("Hex colour");ImGui::SetNextItemWidth(-1);
-                    if(ImGui::ColorEdit4("##hex",&editedColour->x,ImGuiColorEditFlags_DisplayHex|ImGuiColorEditFlags_InputRGB|
-                        ImGuiColorEditFlags_NoPicker|ImGuiColorEditFlags_NoSmallPreview|ImGuiColorEditFlags_NoOptions|ImGuiColorEditFlags_NoTooltip))profileSaved=false;
-                    ImGui::Spacing();ImGui::TextUnformatted((editedColour==&chamsVisible || editedColour==&chamsOccluded)?"Model opacity":(editedColour==&chamsVisibleGlow || editedColour==&chamsHiddenGlow)?"Glow opacity":"Opacity");
-                    const ImVec2 labelAt=ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha,sizeof(alpha),"%.2f%%",editedColour->w*100);
-                    if(arctic_ui::SliderValue("opacityValue",alpha,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),scale,ThemeText(),&editedColour->w,0.f,1.f,100.f))profileSaved=false;
-                    ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat("##opacity",&editedColour->w,0,1,scale))profileSaved=false;
-                }
-                ImGui::EndPopup();
-            }
-            ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
+            if(editedColour!=&aimSettings.recoilVisualColour)drawLiveColourPicker();
             ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }

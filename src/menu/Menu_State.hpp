@@ -44,9 +44,9 @@ namespace arctic_menu {
         float smoothness = 5.f, fov = 120.f;
         int reactionDelay = 0;
         bool players = false, enemiesOnly = false, team = false;
-        bool visibilityCheck = false, smokeCheck = false, flashCheck = false;
         bool recoilVisual = false;
-        bool recoilControl = false, silentAim = false, autoStop = false;
+        ImVec4 recoilVisualColour{1.f,202.f/255.f,90.f/255.f,1.f};
+        bool recoilControl = false;
         bool targetLock = false;
         float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
         // Humanisation feel. Percent units are converted in ToHumanParams().
@@ -164,6 +164,8 @@ namespace arctic_menu {
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
     inline float miscCameraFov=90.f;
+    inline std::string miscHitSoundFile="hit.wav";
+    inline float miscHitSoundVolume=100.f;
     inline ImVec4 espBoxFillColour{0,0,0,0.5f};
 
 }

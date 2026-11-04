@@ -140,13 +140,11 @@ int main() {
     io.AddKeyEvent(ImGuiKey_Escape,false);frame();
     // Features start off; master-disabled controls reject clicks.
     assert(!aimSettings.enabled && !aimSettings.players && !aimSettings.enemiesOnly && !aimSettings.team &&
-        !aimSettings.visibilityCheck && !aimSettings.smokeCheck && !aimSettings.flashCheck &&
-        !aimSettings.recoilControl && !aimSettings.silentAim && !aimSettings.autoStop);
+        !aimSettings.recoilControl);
     // Check the screenshot controls using pointer and keyboard input.
     activeTab=0;frame();frame();
     click(350,240);assert(!capturingAimKey);
     click(806,211);assert(!aimSettings.players);
-    click(806,411);assert(!aimSettings.autoStop);
     click(430,363);assert(aimSettings.smoothness==5.f);
     click(426,211);assert(aimSettings.enabled);
     click(281,272);frame();frame();
@@ -164,7 +162,6 @@ int main() {
     assert(!capturingAimKey && aimSettings.key==ImGuiKey_K);
     io.AddKeyEvent(ImGuiKey_Escape,false);frame();
     click(806,211);assert(aimSettings.players);
-    click(806,411);assert(aimSettings.autoStop);
     click(430,363);assert(aimSettings.smoothness>9.5f && aimSettings.smoothness<=10.f);
     click(430,481);assert(aimSettings.reactionDelay>450 && aimSettings.reactionDelay<=500);
     click(426,211);assert(!aimSettings.enabled);

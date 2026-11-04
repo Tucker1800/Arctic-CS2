@@ -267,6 +267,9 @@
     <ClInclude Include="src\misc\MiscRuntime.hpp">
       <Filter>Misc</Filter>
     </ClInclude>
+    <ClInclude Include="src\misc\HitSounds.hpp">
+      <Filter>Misc</Filter>
+    </ClInclude>
     <ClInclude Include="src\visuals\esp\EspOverlay.hpp">
       <Filter>Visuals\ESP</Filter>
     </ClInclude>

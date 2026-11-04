@@ -50,7 +50,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -64,7 +64,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -137,6 +137,7 @@
     <ClInclude Include="src\memory\RuntimeOffsetCore.hpp" />
     <ClInclude Include="src\misc\MiscOffsets.hpp" />
     <ClInclude Include="src\misc\MiscRuntime.hpp" />
+    <ClInclude Include="src\misc\HitSounds.hpp" />
     <ClInclude Include="src\visuals\esp\EspOverlay.hpp" />
     <ClInclude Include="src\settings\AppConfig.hpp" />
     <ClInclude Include="src\legacy-host\Renderer.hpp" />

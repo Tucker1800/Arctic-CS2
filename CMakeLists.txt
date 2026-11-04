@@ -45,7 +45,7 @@ add_library(ArcticCS2Overlay SHARED
 set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)
 target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI})
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(ArcticCS2Overlay PRIVATE minhook winhttp d3d11 dxgi d3dcompiler user32 gdi32 imm32 windowscodecs ole32 shell32 ws2_32 uuid dwmapi)
+target_link_libraries(ArcticCS2Overlay PRIVATE minhook winhttp winmm d3d11 dxgi d3dcompiler user32 gdi32 imm32 windowscodecs ole32 shell32 ws2_32 uuid dwmapi)
 
 foreach(ASSET_DIR assets Fonts catalogue Licenses)
  add_custom_command(TARGET ArcticCS2Overlay POST_BUILD

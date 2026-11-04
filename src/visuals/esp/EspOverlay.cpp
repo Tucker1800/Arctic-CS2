@@ -833,10 +833,6 @@ namespace esp_overlay {
         if(!settings.enabled){stop("Aimbot: disabled");return;}
         if(inputBlocked){aimGate.Reset(held);aimLocalPawn=0;return;}
         if(!validKey || !settings.players){stop("Aimbot: choose an aim key and enable Target Players");return;}
-        if(settings.visibilityCheck || settings.smokeCheck || settings.flashCheck ||
-            settings.silentAim || settings.autoStop) {
-            stop("Aimbot: disable unsupported advanced options");return;
-        }
         if(settings.hitboxes<1 || settings.hitboxes>31 || settings.mode<0 || settings.mode>1 ||
             !std::isfinite(settings.fov) || settings.fov<1 || settings.fov>180 ||
             !std::isfinite(settings.smoothness) || settings.smoothness<1 || settings.smoothness>10) {
@@ -972,7 +968,8 @@ namespace esp_overlay {
     }
 
     void DrawRecoilVisual(HWND game) {
-        if(!base_ui::GetLiveAimSettings().recoilVisual)return;
+        const auto settings=base_ui::GetLiveAimSettings();
+        if(!settings.recoilVisual || !(settings.recoilVisualColour&IM_COL32_A_MASK))return;
         aim_core::Angles view{},punch{};
         float projection[16]{};
         {
@@ -1004,8 +1001,9 @@ namespace esp_overlay {
         const ImVec2 center{(1.f+shifted.x-base.x)*size.x*.5f,(1.f+shifted.y-base.y)*size.y*.5f};
         if(center.x<0 || center.x>size.x || center.y<0 || center.y>size.y)return;
         auto* draw=ImGui::GetBackgroundDrawList();
-        draw->AddCircle(center,5.f,IM_COL32(0,0,0,225),16,3.f);
-        draw->AddCircle(center,5.f,IM_COL32(255,202,90,255),16,1.5f);
+        const ImU32 alpha=(settings.recoilVisualColour>>IM_COL32_A_SHIFT)*225u/255u;
+        draw->AddCircle(center,5.f,alpha<<IM_COL32_A_SHIFT,16,3.f);
+        draw->AddCircle(center,5.f,settings.recoilVisualColour,16,1.5f);
     }
 
 #ifdef _WIN32

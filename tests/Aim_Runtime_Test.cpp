@@ -57,7 +57,6 @@ int main(){
  Store(pawn+kTeam,std::uint8_t(2));frame();assert(aimWrites==before);Store(pawn+kTeam,std::uint8_t(3));
  aimConfig.fov=1;Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimWrites==before);aimConfig.fov=20;
  Store(local+kHealth,0);frame();assert(aimWrites==before);Store(local+kHealth,100);
- aimConfig.visibilityCheck=true;frame();assert(aimWrites==before);aimConfig.visibilityCheck=false;
  io.AddMouseButtonEvent(1,false);frame();assert(aimWrites==before);
  io.AddMouseButtonEvent(1,true);aimConfig.reactionDelay=100;for(int i=0;i<6;++i)frame();assert(aimWrites==before);for(int i=0;i<3;++i)frame();assert(aimWrites>before);
  // A nearer challenger must not steal a valid lock; invalid locks reacquire.
@@ -75,5 +74,5 @@ int main(){
  std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(updated));
  before=aimWrites;frame();assert(aimWrites==before+1);
  before=aimWrites;auto wrongBuild=std::make_shared<runtime_offsets::Snapshot>(*offsets);wrongBuild->build=14196;Store(e+kBuildNumber,14196);std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(wrongBuild));frame();assert(aimWrites==before);
- ImGui::DestroyContext();std::puts("PASS: mocked aiming writes, ESP independence, FOV/team/immunity/death/key/menu/advanced/build gates and reaction delay");
+ ImGui::DestroyContext();std::puts("PASS: mocked aiming writes, ESP independence, FOV/team/immunity/death/key/menu/build gates and reaction delay");
 }

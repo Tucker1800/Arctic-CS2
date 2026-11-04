@@ -7,6 +7,7 @@
 #include <shlobj.h>
 #endif
 #include "Settings.hpp"
+#include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
 #include "../menu/ArcticUiControls.hpp"
@@ -54,13 +55,8 @@ using namespace arctic_menu;
         visit("aim.enemiesOnly",aimSettings.enemiesOnly);
         visit("aim.team",aimSettings.team);
         visit("aim.targetLock",aimSettings.targetLock);
-        visit("aim.visibilityCheck",aimSettings.visibilityCheck);
-        visit("aim.smokeCheck",aimSettings.smokeCheck);
-        visit("aim.flashCheck",aimSettings.flashCheck);
         visit("aim.recoilControl",aimSettings.recoilControl);
         visit("aim.recoilVisual",aimSettings.recoilVisual);
-        visit("aim.silentAim",aimSettings.silentAim);
-        visit("aim.autoStop",aimSettings.autoStop);
         for(int i=0;i<4;++i)visit(std::string("espLeft.")+std::to_string(i),espLeft[i]);
         visit("espBoxFill",espBoxFill);
         for(int i=0;i<4;++i)visit(std::string("espRight.")+std::to_string(i),espRight[i]);
@@ -81,9 +77,11 @@ using namespace arctic_menu;
         colour("colour.playerStatus",espPlayerStatusColour);
         colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
+        visit("miscHitSoundFile",miscHitSoundFile);visit("miscHitSoundVolume",miscHitSoundVolume);
         visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
         visit("miscCameraFov",miscCameraFov);
         colour("colour.boxFill",espBoxFillColour);
+        colour("colour.recoilVisual",aimSettings.recoilVisualColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
         colour("colour.box3d",espPalette.box3d);
@@ -121,6 +119,11 @@ using namespace arctic_menu;
             }
             if(!values.contains("aim.humanisation"))values["aim.humanisation"]=0.f;
             if(!values.contains("aim.recoilVisual"))values["aim.recoilVisual"]=false;
+            const auto recoilColour=AimSettings{}.recoilVisualColour;
+            if(!values.contains("colour.recoilVisual.r"))values["colour.recoilVisual.r"]=recoilColour.x;
+            if(!values.contains("colour.recoilVisual.g"))values["colour.recoilVisual.g"]=recoilColour.y;
+            if(!values.contains("colour.recoilVisual.b"))values["colour.recoilVisual.b"]=recoilColour.z;
+            if(!values.contains("colour.recoilVisual.a"))values["colour.recoilVisual.a"]=recoilColour.w;
             if(!values.contains("aim.recoilX"))values["aim.recoilX"]=100.f;
             if(!values.contains("aim.recoilY"))values["aim.recoilY"]=100.f;
             if(!values.contains("trigger.enabled"))values["trigger.enabled"]=false;
@@ -132,6 +135,8 @@ using namespace arctic_menu;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            if(!values.contains("miscHitSoundFile"))values["miscHitSoundFile"]="hit.wav";
+            if(!values.contains("miscHitSoundVolume"))values["miscHitSoundVolume"]=100.f;
             if(!values.contains("miscFovEnabled"))values["miscFovEnabled"]=false;
             if(!values.contains("miscThirdPerson"))values["miscThirdPerson"]=false;
             if(!values.contains("miscCameraFov"))values["miscCameraFov"]=90.f;
@@ -158,11 +163,16 @@ using namespace arctic_menu;
                 if(key=="miscUntrustedMode" && !values.contains(key))return;
                 const auto& v=values.at(key);
                 if constexpr(std::is_same_v<T,bool>) {if(!v.is_boolean())throw std::runtime_error("Expected toggle");}
-                else {
+                else if constexpr(std::is_same_v<T,std::string>) {
+                    if(!v.is_string())throw std::runtime_error("Expected a hit sound filename");
+                    const auto& name=v.get_ref<const std::string&>();
+                    if(!name.empty() && !hit_sounds::IsWaveFile(name))throw std::runtime_error("Invalid hit sound filename");
+                } else {
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;
                     if(key=="espRange"){low=1;high=100;}
                     else if(key=="miscCameraFov"){low=20;high=160;}
+                    else if(key=="miscHitSoundVolume")high=100;
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=12;
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;

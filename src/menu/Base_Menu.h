@@ -1,6 +1,7 @@
 #pragma once
 struct ImFont;
 #include "imgui.h"
+#include <string>
 #include "src/aim/AimCore.hpp"
 
 namespace base_ui {
@@ -11,11 +12,11 @@ struct LiveAimSettings {
     float smoothness=5.f,fov=120.f;
     int reactionDelay=0;
     bool players=false,enemiesOnly=false,team=false;
-    bool visibilityCheck=false,smokeCheck=false,flashCheck=false;
-    bool recoilControl=false,silentAim=false,autoStop=false;
+    bool recoilControl=false;
     bool targetLock=false;
     float humanisation=0.f,recoilX=100.f,recoilY=100.f;
     bool recoilVisual=false;
+    ImU32 recoilVisualColour=IM_COL32(255,202,90,255);
 };
 LiveAimSettings GetLiveAimSettings();
 struct LiveTriggerSettings {
@@ -32,6 +33,8 @@ struct LiveMiscSettings {
     bool bunnyHop = false;
     bool fovEnabled=false,thirdPerson=false;
     float cameraFov=90.f;
+    std::string hitSoundFile="hit.wav";
+    float hitSoundVolume=100.f;
 };
 LiveMiscSettings GetLiveMiscSettings();
 // Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.

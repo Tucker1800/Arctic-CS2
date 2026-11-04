@@ -2,10 +2,15 @@
 #include <windows.h>
 #include <cstdint>
 #include <deque>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <mmsystem.h>
 #include <string>
 #include <utility>
 #include "src/memory/LocalMemory.hpp"
 #include "src/misc/MiscOffsets.hpp"
+#include "src/misc/HitSounds.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/menu/Base_Menu.h"
 #include "imgui.h"
@@ -18,6 +23,108 @@ inline int previousHits = -1, previousHealth = -1;
 inline ULONGLONG idleSince = 0;
 inline LONG direction = 1;
 inline std::shared_ptr<const runtime_offsets::Snapshot> trackedOffsets;
+
+inline std::vector<char> hitSoundBuffer;
+
+inline void EnsureHitSoundFolder() {
+    std::error_code ignored;
+    std::filesystem::create_directories(hit_sounds::Folder(),ignored);
+}
+
+inline void StopHitSound() {
+    if(!hitSoundBuffer.empty())PlaySoundW(nullptr,nullptr,0);
+}
+
+inline bool ScaleHitSound(std::vector<char>& bytes,float gain) {
+    if(bytes.size()<44 || std::memcmp(bytes.data(),"RIFF",4) || std::memcmp(bytes.data()+8,"WAVE",4))return false;
+    const auto read=[&](size_t at,size_t count) {
+        std::uint32_t value=0;
+        for(size_t i=0;i<count;++i)value|=std::uint32_t(static_cast<unsigned char>(bytes[at+i]))<<(8*i);
+        return value;
+    };
+    const size_t end=8ull+read(4,4);
+    if(end>bytes.size() || end<44)return false;
+    unsigned bits=0,block=0;
+    size_t samples=0,sampleBytes=0;
+    for(size_t at=12;at+8<=end;) {
+        const size_t count=read(at+4,4),start=at+8;
+        if(count>end-start)return false;
+        if(!std::memcmp(bytes.data()+at,"fmt ",4)) {
+            if(count<16 || read(start,2)!=1)return false;
+            bits=read(start+14,2);
+            const auto channels=read(start+2,2),rate=read(start+4,4);
+            block=read(start+12,2);
+            if((bits!=8 && bits!=16) || !channels || channels>2 || rate<8000 || rate>192000 ||
+                block!=channels*bits/8 || read(start+8,4)!=rate*block)return false;
+        } else if(!std::memcmp(bytes.data()+at,"data",4) && !samples) {
+            samples=start;sampleBytes=count;
+        }
+        at=start+count+(count&1u);
+    }
+    if(!bits || !samples || !sampleBytes || sampleBytes%block)return false;
+    const auto write=[&](size_t at,std::uint16_t value) {
+        bytes[at]=static_cast<char>(value&255);
+        bytes[at+1]=static_cast<char>(value>>8);
+    };
+    for(size_t at=samples;at<samples+sampleBytes;at+=bits/8) {
+        if(bits==8) {
+            const int centered=static_cast<unsigned char>(bytes[at])-128;
+            bytes[at]=static_cast<char>(128+std::lround(centered*gain));
+        } else {
+            const auto raw=read(at,2);
+            const int sample=raw>=32768?int(raw)-65536:int(raw);
+            write(at,static_cast<std::uint16_t>(std::lround(sample*gain)));
+        }
+    }
+    return true;
+}
+
+inline std::vector<char> DefaultHitSound(float gain) {
+    constexpr int rate=24000,samples=1680;
+    std::vector<char> wav(44+samples*2);
+    std::memcpy(wav.data(),"RIFF",4);std::memcpy(wav.data()+8,"WAVEfmt ",8);
+    std::memcpy(wav.data()+36,"data",4);
+    const auto write=[&](size_t at,unsigned value,size_t count) {
+        for(size_t i=0;i<count;++i)wav[at+i]=static_cast<char>((value>>(8*i))&255);
+    };
+    write(4,36+samples*2,4);write(16,16,4);write(20,1,2);write(22,1,2);
+    write(24,rate,4);write(28,rate*2,4);write(32,2,2);write(34,16,2);write(40,samples*2,4);
+    for(int i=0;i<samples;++i) {
+        const float fade=1.f-float(i)/samples;
+        const auto sample=std::lround(std::sin(i*(6.2831853f*900.f/rate))*fade*fade*10000.f*gain);
+        write(44+2*i,static_cast<std::uint16_t>(sample),2);
+    }
+    return wav;
+}
+
+inline void PlayHitSound(const std::string& selected,float volume) {
+    if(!std::isfinite(volume) || volume<=0.f)return;
+    const float gain=std::clamp(volume,0.f,100.f)*.01f;
+    static std::string cachedName;
+    static float cachedVolume=-1.f;
+    static std::filesystem::file_time_type cachedStamp{};
+    const auto path=hit_sounds::IsWaveFile(selected)?hit_sounds::Folder()/std::filesystem::u8path(selected):
+        std::filesystem::path{};
+    std::error_code ec;
+    const auto stamp=path.empty()?std::filesystem::file_time_type{}:std::filesystem::last_write_time(path,ec);
+    if(hitSoundBuffer.empty() || cachedName!=selected || cachedVolume!=gain || cachedStamp!=stamp) {
+        std::vector<char> next;
+        if(!path.empty() && !ec) {
+            const auto size=std::filesystem::file_size(path,ec);
+            if(!ec && size>=44 && size<=4*1024*1024) {
+                next.resize(static_cast<size_t>(size));
+                std::ifstream input(path,std::ios::binary);
+                if(!input.read(next.data(),static_cast<std::streamsize>(next.size())) || !ScaleHitSound(next,gain))
+                    next.clear();
+            }
+        }
+        if(next.empty())next=DefaultHitSound(gain);
+        StopHitSound();
+        hitSoundBuffer=std::move(next);
+        cachedName=selected;cachedVolume=gain;cachedStamp=stamp;
+    }
+    PlaySoundW(reinterpret_cast<LPCWSTR>(hitSoundBuffer.data()),nullptr,SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
 
 inline void Reset() {
     trackedPawn = trackedServices = 0;
@@ -75,7 +182,7 @@ inline void Update(HWND gameWindow, bool menuVisible) {
         if (local_memory::Read(pawn + bulletOffset, &services, sizeof(services)) && services &&
             local_memory::Read(services + hitOffset, &hits, sizeof(hits)) && hits >= 0) {
             if (trackedServices == services && previousHits >= 0 && hits > previousHits && health > 0) {
-                if (settings.hitSound) MessageBeep(MB_OK); // Asynchronous system sound, no render-thread sleep.
+                if (settings.hitSound) PlayHitSound(settings.hitSoundFile,settings.hitSoundVolume);
                 if (settings.logHits) AddEvent("Server hits +" + std::to_string(hits - previousHits), now, true);
             }
             trackedServices = services;

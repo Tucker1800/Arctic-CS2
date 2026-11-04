@@ -98,6 +98,7 @@ void Cleanup() {
     // Keep the forwarding address valid until already-dispatched calls drain.
     bunny_hop::SetContext(nullptr,false,true);
     camera_runtime::SetOptions(false,90.f,false);
+    misc_runtime::StopHitSound();
     misc_runtime::Reset();
     esp_overlay::Shutdown();
     chams::Clear();
@@ -182,20 +183,6 @@ void Draw(IDXGISwapChain* chain) {
     esp_overlay::UpdateTrigger(gameWindow,inputBlocked);
     esp_overlay::UpdateAim(gameWindow,inputBlocked);
     if(!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
-    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || misc.bunnyHop || misc.fovEnabled || misc.thirdPerson || base_ui::GetLiveAimSettings().enabled || base_ui::GetLiveTriggerSettings().enabled)) {
-        ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
-        if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted(esp_overlay::Status());
-            if(base_ui::GetLiveAimSettings().enabled)ImGui::TextUnformatted(esp_overlay::AimStatus());
-            if(base_ui::GetLiveTriggerSettings().enabled)ImGui::TextUnformatted(esp_overlay::TriggerStatus());
-            if(misc.fovEnabled || misc.thirdPerson)ImGui::TextUnformatted(camera_runtime::Status());
-            ImGui::TextUnformatted(esp_overlay::Diagnostics());
-            ImGui::TextUnformatted(runtime_offsets::Status().c_str());
-            if(base_ui::GetLiveMiscSettings().bunnyHop) ImGui::TextUnformatted(bunny_hop::Status().c_str());
-            ImGui::TextUnformatted(esp_overlay::TrajectoryStatus());
-        }
-        ImGui::End();
-    }
     chams::Update();
     // UI/render thread only publishes atomic settings; exposure writes occur
     // in FrameStageNotify on the game thread, never in Present().
@@ -305,6 +292,7 @@ extern "C" __declspec(dllexport) void ArcticSetMenuVisible(BOOL visible){request
 bool RunArcticInternal(HMODULE module) {
     moduleHandle=module;
     LoadConfig();
+    misc_runtime::EnsureHitSoundFolder();
     if(gArcticStopRequested.load()) {runtimeState=3;return false;}
     wchar_t dllPath[32768]{};
     const DWORD pathLength=GetModuleFileNameW(module,dllPath,32768);
