@@ -16,6 +16,12 @@ inline constexpr uintptr_t jumpButtonOffset = 0x2238460;
 inline constexpr uintptr_t schemaFrameStageOffset = 0xb6ee70;
 inline constexpr uintptr_t fixedBoneLookupOffset = 0x954090;
 inline constexpr uintptr_t fixedClientTickOffset = 0x398;
+inline constexpr uintptr_t overrideViewOffset = 0xb9e220;
+inline constexpr uintptr_t renderFovOffset = 0x498;
+inline constexpr uintptr_t cameraInputSlot = 0x223fc90;
+inline constexpr uintptr_t thirdPersonFlagOffset = 0x229;
+inline constexpr uintptr_t enterThirdPersonOffset = 0xb65900;
+inline constexpr uintptr_t enterFirstPersonOffset = 0xb65820;
 
 constexpr bool SupportsRuntimeLayout(int build) {
     return build == fixedLayoutBuild || build == schemaLayoutBuild;

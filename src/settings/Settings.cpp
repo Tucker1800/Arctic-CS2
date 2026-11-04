@@ -81,6 +81,8 @@ using namespace arctic_menu;
         colour("colour.playerStatus",espPlayerStatusColour);
         colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
+        visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
+        visit("miscCameraFov",miscCameraFov);
         colour("colour.boxFill",espBoxFillColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
@@ -130,6 +132,9 @@ using namespace arctic_menu;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            if(!values.contains("miscFovEnabled"))values["miscFovEnabled"]=false;
+            if(!values.contains("miscThirdPerson"))values["miscThirdPerson"]=false;
+            if(!values.contains("miscCameraFov"))values["miscCameraFov"]=90.f;
             if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
             for(const char* channel:{"r","g","b","a"}) {
                 const std::string key=std::string("colour.playerStatus.")+channel;
@@ -157,6 +162,7 @@ using namespace arctic_menu;
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;
                     if(key=="espRange"){low=1;high=100;}
+                    else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=12;
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;

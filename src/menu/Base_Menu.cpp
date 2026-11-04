@@ -82,6 +82,7 @@ namespace {
             {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
             {2,"Catalogue","Other",""},
             {3,"Movement","Untrusted Mode","unlock movement"},
+            {3,"Features","Camera options","fov field of view third person camera"},
             {3,"Movement","Bunny Hop","bhop jump"},{3,"Movement","Air Strafe","autostrafe"},
             {3,"Movement","Jump Bug",""},{3,"Movement","No Fall Damage","jumpbug fall"},
             {3,"Movement","Standalone Quick Stop","stop movement"},{3,"Movement","Strafe Assist",""},
@@ -221,7 +222,7 @@ namespace {
         const bool detailDefaults[5] = { false, false, false, false, false };
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for(bool& enabled:miscMovement)enabled=false;
-        miscUntrustedMode=false;
+        miscUntrustedMode=false;miscFovEnabled=false;miscThirdPerson=false;miscCameraFov=90.f;
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
         settingsLeft[0]=true;
@@ -664,7 +665,8 @@ namespace {
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
-        return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0]};
+        return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
+            miscFovEnabled,miscThirdPerson,miscCameraFov};
     }
 
     LiveAimSettings GetLiveAimSettings() {
@@ -773,7 +775,7 @@ namespace {
                     pageEnabled|=miscUntrustedMode && miscFeatures[0];
                     for(int i=2;i<8;++i)pageEnabled|=miscFeatures[i];
                     for(bool value:miscLogEvents)pageEnabled|=value;
-                    pageEnabled|=miscShowFps;
+                    pageEnabled|=miscShowFps || miscFovEnabled || miscThirdPerson;
                     break;
                 case 5: feature="World";pageEnabled=espEnabled || nightModeEnabled;break;
                 default: break;
@@ -1373,6 +1375,19 @@ namespace {
                     ImGui::PopID();}
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 check("showFps","FPS on watermark",miscShowFps);
+                if(matches("Camera options")) {
+                    if(ImGui::Button("Camera options...",ImVec2(-1,0)))ImGui::OpenPopup("##miscCamera");
+                    if(ImGui::BeginPopup("##miscCamera")) {
+                        if(ImGui::Checkbox("FOV Changer",&miscFovEnabled))profileSaved=false;
+                        ImGui::BeginDisabled(!miscFovEnabled);
+                        ImGui::SetNextItemWidth(190*scale);
+                        if(ImGui::SliderFloat("Camera FOV",&miscCameraFov,20.f,160.f,"%.0f deg"))profileSaved=false;
+                        ImGui::EndDisabled();
+                        if(ImGui::Checkbox("Third Person",&miscThirdPerson))profileSaved=false;
+                        ImGui::EndPopup();
+                    }
+                    reveal("Camera options");
+                }
                 if(matches("Log Events")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Log Events");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);

@@ -186,6 +186,9 @@
     <ClInclude Include="src\visuals\environment\NightMode.hpp">
       <Filter>Visuals\Environment</Filter>
     </ClInclude>
+    <ClInclude Include="src\visuals\environment\CameraRuntime.hpp">
+      <Filter>Visuals\Environment</Filter>
+    </ClInclude>
     <ClInclude Include="src\grenades\grenade_imgui.h">
       <Filter>Grenades</Filter>
     </ClInclude>

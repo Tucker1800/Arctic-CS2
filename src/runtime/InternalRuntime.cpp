@@ -24,6 +24,7 @@
 #include "src/misc/MiscRuntime.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/movement/BunnyHop.hpp"
+#include "src/visuals/environment/CameraRuntime.hpp"
 #include "src/game-state/GsiServer.hpp"
 #include "src/menu/Skin_Changer.h"
 #include "src/resources/CsgoWeaponIcons.h"
@@ -96,6 +97,7 @@ void Cleanup() {
     }
     // Keep the forwarding address valid until already-dispatched calls drain.
     bunny_hop::SetContext(nullptr,false,true);
+    camera_runtime::SetOptions(false,90.f,false);
     misc_runtime::Reset();
     esp_overlay::Shutdown();
     chams::Clear();
@@ -170,19 +172,23 @@ void Draw(IDXGISwapChain* chain) {
     if(menuVisible) {
         GetArcticMenu()->OnRenderMenu(&menuVisible);
     }
-    bunny_hop::SetContext(gameWindow,base_ui::GetLiveMiscSettings().bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
+    const auto misc=base_ui::GetLiveMiscSettings();
+    const bool active=focused && !gArcticStopRequested.load();
+    bunny_hop::SetContext(gameWindow,misc.bunnyHop && !gArcticStopRequested.load(),menuVisible || !focused);
+    camera_runtime::SetOptions(active && misc.fovEnabled,misc.cameraFov,active && misc.thirdPerson);
     if(!gArcticStopRequested.load()) misc_runtime::Update(gameWindow,menuVisible);
     esp_overlay::Render(gameWindow);
     const bool inputBlocked=menuVisible || !focused || gArcticStopRequested.load();
     esp_overlay::UpdateTrigger(gameWindow,inputBlocked);
     esp_overlay::UpdateAim(gameWindow,inputBlocked);
     if(!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
-    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || base_ui::GetLiveMiscSettings().bunnyHop || base_ui::GetLiveAimSettings().enabled || base_ui::GetLiveTriggerSettings().enabled)) {
+    if(menuVisible && (base_ui::GetLiveEspSettings().enabled || misc.bunnyHop || misc.fovEnabled || misc.thirdPerson || base_ui::GetLiveAimSettings().enabled || base_ui::GetLiveTriggerSettings().enabled)) {
         ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
         if(ImGui::Begin("ESP diagnostics", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(esp_overlay::Status());
             if(base_ui::GetLiveAimSettings().enabled)ImGui::TextUnformatted(esp_overlay::AimStatus());
             if(base_ui::GetLiveTriggerSettings().enabled)ImGui::TextUnformatted(esp_overlay::TriggerStatus());
+            if(misc.fovEnabled || misc.thirdPerson)ImGui::TextUnformatted(camera_runtime::Status());
             ImGui::TextUnformatted(esp_overlay::Diagnostics());
             ImGui::TextUnformatted(runtime_offsets::Status().c_str());
             if(base_ui::GetLiveMiscSettings().bunnyHop) ImGui::TextUnformatted(bunny_hop::Status().c_str());
@@ -339,9 +345,11 @@ bool RunArcticInternal(HMODULE module) {
         }
         esp_overlay::MaintainTriggerInput();
         bunny_hop::Maintain();
+        camera_runtime::Maintain();
         Sleep(20);
     }
     const bool bhopRemoved=bunny_hop::Stop();
+    const bool cameraRemoved=camera_runtime::Stop();
     // Cleanup must run on the render thread that owns the ImGui and COM state.
     // If presentation has stopped, retain callbacks until a frame can clean up.
     for(;;) {
@@ -357,7 +365,7 @@ bool RunArcticInternal(HMODULE module) {
     const bool skinsRemoved=skin_runtime::Stop();
     const bool chamsRemoved=chams::Stop();
     runtimeState=3;
-    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved && bhopRemoved && !windowCallbackRetained &&
+    if(presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved && bhopRemoved && cameraRemoved && !windowCallbackRetained &&
        WaitForModuleCallbacks(module,10000) && MH_Uninitialize()==MH_OK) return false;
     runtimeState=5;
     try {

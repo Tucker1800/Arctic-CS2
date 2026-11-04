@@ -162,7 +162,8 @@ namespace arctic_menu {
     inline bool espBoxFill=false;
     inline bool espPlayerStatus=false, espArmorBar=false;
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
-    inline bool miscShowFps=false;
+    inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
+    inline float miscCameraFov=90.f;
     inline ImVec4 espBoxFillColour{0,0,0,0.5f};
 
 }

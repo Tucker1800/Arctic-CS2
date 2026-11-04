@@ -30,6 +30,8 @@ LiveTriggerSettings GetLiveTriggerSettings();
 struct LiveMiscSettings {
     bool preventAfk = false, hitSound = false, logHits = false, logDamage = false;
     bool bunnyHop = false;
+    bool fovEnabled=false,thirdPerson=false;
+    float cameraFov=90.f;
 };
 LiveMiscSettings GetLiveMiscSettings();
 // Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
