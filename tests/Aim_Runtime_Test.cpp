@@ -60,6 +60,14 @@ int main(){
  aimConfig.visibilityCheck=true;frame();assert(aimWrites==before);aimConfig.visibilityCheck=false;
  io.AddMouseButtonEvent(1,false);frame();assert(aimWrites==before);
  io.AddMouseButtonEvent(1,true);aimConfig.reactionDelay=100;for(int i=0;i<6;++i)frame();assert(aimWrites==before);for(int i=0;i<3;++i)frame();assert(aimWrites>before);
+ // A nearer challenger must not steal a valid lock; invalid locks reacquire.
+ const uintptr_t secondController=0xb0000000,secondPawn=0xc0000000,secondNode=0xd0000000,secondBones=0xe0000000;
+ Store(chunk+3*kEntityStride,secondController);Store(secondController+kPawnHandle,std::uint32_t(4));Store(chunk+4*kEntityStride,secondPawn);
+ Store(secondPawn+kScene,secondNode);Store(secondPawn+kHealth,100);Store(secondPawn+kTeam,std::uint8_t(3));Store(secondNode+kOrigin,Vec3{100,2,0});Store(secondNode+kDormant,std::uint8_t(0));Store(secondPawn+0x4000,std::uint8_t(0));Store(secondPawn+0x4001,std::uint8_t(0));Store(secondNode+0x1c0,secondBones);Store(secondBones+6*32,Vec3{100,2,64});
+ aimConfig.reactionDelay=0;aimConfig.targetLock=true;pollAt=0;Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==2);
+ Store(pawn+0x4001,std::uint8_t(1));Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==4);
+ Store(pawn+0x4001,std::uint8_t(0));Store(secondPawn+kHealth,0);Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==2);
+ aimConfig.targetLock=false;Store(secondPawn+kHealth,100);pollAt=0;Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==4);
  before=aimWrites;auto wrongBuild=std::make_shared<runtime_offsets::Snapshot>(*offsets);wrongBuild->build=14195;Store(e+kBuildNumber,14195);std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(wrongBuild));frame();assert(aimWrites==before);
  ImGui::DestroyContext();std::puts("PASS: mocked aiming writes, ESP independence, FOV/team/immunity/death/key/menu/advanced/build gates and reaction delay");
 }

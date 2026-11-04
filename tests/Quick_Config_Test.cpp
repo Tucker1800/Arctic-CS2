@@ -15,11 +15,13 @@ int main(){
  setenv("ARCTIC_CONFIG_DIR",directory.c_str(),1);
 #endif
  const auto initial=CaptureConfig();
- aimSettings.fov=23;espEnabled=true;
+ aimSettings.fov=23;espEnabled=true;aimSettings.targetLock=true;
  const auto alternate=CaptureConfig();
  assert(WriteConfigFile(directory/"Alpha.json",initial));
  assert(WriteConfigFile(directory/"Bravo.json",alternate));
  assert(WriteConfigFile(directory/"Broken.json",ConfigJson::object()));
+ auto legacy=alternate;legacy["settings"].erase("aim.targetLock");
+ assert(ApplyConfig(legacy));assert(!aimSettings.targetLock);
  RefreshConfigs();assert(configNames.size()==3);
  assert(LoadConfig("Alpha"));assert(CaptureConfig()==initial && selectedConfig=="Alpha");
  assert(LoadConfig("Bravo"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");

@@ -28,6 +28,19 @@ inline bool TeamAllowed(bool players,bool enemiesOnly,bool includeTeam,int local
     return players&&(local==2||local==3)&&(target==2||target==3)&&
         (target!=local || (includeTeam&&!enemiesOnly));
 }
+// Prefer the existing lock only while it remains an eligible in-FOV candidate.
+// Otherwise acquire the closest angular target from the already filtered list.
+struct Selection {
+    float radius,bestError;
+    std::uint64_t locked=0,chosen=0;
+    Selection(float coneRadius,std::uint64_t lock=0):radius(coneRadius),bestError(coneRadius),locked(lock){}
+    bool Consider(std::uint64_t identity,float error){
+        if(!identity || !std::isfinite(error) || error<0 || error>=radius)return false;
+        if(chosen && chosen==locked)return false;
+        if(identity==locked || error<bestError){chosen=identity;bestError=error;return true;}
+        return false;
+    }
+};
 struct Gate {
     bool down=false,latched=false;
     int previousMode=-1;

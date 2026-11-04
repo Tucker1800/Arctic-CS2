@@ -48,6 +48,7 @@ namespace {
         static const MenuSearchResult settings[] = {
             {0,"Targeting","Enable Aimbot","master aim"},{0,"Targeting","Aim Key","bind hotkey mouse keyboard"},
             {0,"Targeting","Aim Mode","hold toggle"},{0,"Targeting","Target Bone","head neck chest stomach pelvis"},
+            {0,"Targeting","Target Lock","keep current target tracking"},
             {0,"Targeting","Smoothness","smooth aim slider"},{0,"Targeting","FOV","field of view"},
             {0,"Targeting","Reaction Delay","reaction time milliseconds"},
             {0,"Filters & Tweaks","Target Players",""},{0,"Filters & Tweaks","Target Enemies Only",""},
@@ -666,7 +667,7 @@ namespace {
         const auto& a=aimSettings;
         return {a.enabled,a.key,a.mode,a.bone,a.smoothness,a.fov,a.reactionDelay,
             a.players,a.enemiesOnly,a.team,a.visibilityCheck,a.smokeCheck,a.flashCheck,
-            a.recoilControl,a.silentAim,a.autoStop};
+            a.recoilControl,a.silentAim,a.autoStop,a.targetLock};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -1044,6 +1045,7 @@ namespace {
                 const char* bones[]={"Head","Neck","Chest","Stomach","Pelvis"};
                 select("aimMode","Aim Mode",aimModes,2,aimSettings.mode);
                 select("aimBone","Target Bone",bones,5,aimSettings.bone);
+                check("aimLock","Target Lock",aimSettings.targetLock);
                 auto aimSlider=[&](const char* id,const char* title,float& value,float min,float max,const char* format="%.0f") {
                     if(!matches(title))return;
                     ImGui::Spacing();ImGui::TextUnformatted(title);

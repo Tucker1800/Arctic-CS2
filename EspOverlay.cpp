@@ -900,7 +900,7 @@ namespace esp_overlay {
         if(!aimGate.Active(true,held,settings.mode)){aimStatus="Aimbot: waiting for aim key";return;}
         const aim_core::Vec3 eye{camera->eye.x,camera->eye.y,camera->eye.z};
         static const char* bones[]={"head","neck_0","spine_2","spine_0","pelvis"};
-        float bestError=settings.fov*.5f;
+        aim_core::Selection selection(settings.fov*.5f,settings.targetLock?aimGate.target:0);
         const Player* best=nullptr;aim_core::Angles desired{};
         for(const auto& candidate:players) {
             std::uint32_t handle=0;uintptr_t currentNode=0,boneArray=0;
@@ -923,7 +923,7 @@ namespace esp_overlay {
             aim_core::Angles target;
             if(!aim_core::LookAt(eye,{point.x,point.y,point.z},target))continue;
             const float error=aim_core::Error(current,target);
-            if(error<bestError){bestError=error;best=&candidate;desired=target;}
+            if(selection.Consider(candidate.pawnHandle,error)){best=&candidate;desired=target;}
         }
         if(!best){aimGate.ClearTarget();aimStatus="Aimbot: no eligible target in FOV";return;}
         if(!aimGate.Ready(best->pawnHandle,now,settings.reactionDelay)) {

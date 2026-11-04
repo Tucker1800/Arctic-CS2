@@ -43,6 +43,7 @@ using namespace arctic_menu;
         visit("aim.players",aimSettings.players);
         visit("aim.enemiesOnly",aimSettings.enemiesOnly);
         visit("aim.team",aimSettings.team);
+        visit("aim.targetLock",aimSettings.targetLock);
         visit("aim.visibilityCheck",aimSettings.visibilityCheck);
         visit("aim.smokeCheck",aimSettings.smokeCheck);
         visit("aim.flashCheck",aimSettings.flashCheck);
@@ -100,6 +101,7 @@ using namespace arctic_menu;
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
             for(const char* channel:{"r","g","b","a"}) {
                 const std::string key=std::string("colour.playerStatus.")+channel;
                 if(!values.contains(key))values[key]=1.f;

@@ -7,6 +7,13 @@ full cone angle in degrees (a value of 20 allows 10 degrees on either side).
 Smoothness 1 snaps; larger values ease toward the target with frame-rate
 independent smoothing. Reaction Delay restarts when the selected player changes.
 
+**Target Lock** retains the selected player while activation remains on and that
+player still passes every enabled filter and stays in FOV. If the player dies,
+becomes immune, changes identity/team, disappears or leaves FOV, the runtime
+selects another eligible target and restarts Reaction Delay. Releasing hold,
+turning toggle mode off, opening the menu or losing focus clears the lock.
+The option is saved in configs; older configs default it off.
+
 Target Players selects enemies by default. Target Team also permits teammates;
 Target Enemies Only overrides that permission. Dead, dormant and spawn-immune
 players are excluded. Named bones cover Head, Neck, Chest, Stomach and Pelvis.

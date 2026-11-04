@@ -18,6 +18,13 @@ int main(){
  assert(!TeamAllowed(false,false,true,2,3));assert(TeamAllowed(true,false,false,2,3));
  assert(!TeamAllowed(true,false,false,2,2));assert(TeamAllowed(true,false,true,2,2));
  assert(!TeamAllowed(true,true,true,2,2));assert(!TeamAllowed(true,false,true,0,3));
+ Selection closest(10);
+ assert(closest.Consider(1,6));assert(closest.Consider(2,2));assert(!closest.Consider(3,4));assert(closest.chosen==2);
+ Selection locked(10,1);
+ assert(locked.Consider(2,2));assert(locked.Consider(1,8));assert(!locked.Consider(3,1));assert(locked.chosen==1);
+ Selection lostLock(10,1);
+ assert(!lostLock.Consider(1,12));assert(lostLock.Consider(2,3));assert(lostLock.chosen==2);
+ assert(!lostLock.Consider(3,NAN));assert(!lostLock.Consider(0,1));
  Gate gate;
  assert(!gate.Active(true,false,0));assert(gate.Active(true,true,0));assert(!gate.Active(true,false,0));
  assert(gate.Active(true,true,1));assert(gate.Active(true,true,1));assert(gate.Active(true,false,1));

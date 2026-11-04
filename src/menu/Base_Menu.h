@@ -12,6 +12,7 @@ struct LiveAimSettings {
     bool players=false,enemiesOnly=false,team=false;
     bool visibilityCheck=false,smokeCheck=false,flashCheck=false;
     bool recoilControl=false,silentAim=false,autoStop=false;
+    bool targetLock=false;
 };
 LiveAimSettings GetLiveAimSettings();
 struct LiveMiscSettings {
