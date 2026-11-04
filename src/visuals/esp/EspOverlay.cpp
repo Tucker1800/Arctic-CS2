@@ -855,54 +855,75 @@ namespace esp_overlay {
         if(inputBlocked){aimGate.Reset(held);aimLocalPawn=0;return;}
         if(!validKey || !settings.players){stop("Aimbot: choose an aim key and enable Target Players");return;}
         if(settings.visibilityCheck || settings.smokeCheck || settings.flashCheck ||
-            settings.recoilControl || settings.silentAim || settings.autoStop) {
+            settings.silentAim || settings.autoStop) {
             stop("Aimbot: disable unsupported advanced options");return;
         }
-        if(settings.bone<0 || settings.bone>4 || settings.mode<0 || settings.mode>1 ||
+        if(settings.hitboxes<1 || settings.hitboxes>31 || settings.mode<0 || settings.mode>1 ||
             !std::isfinite(settings.fov) || settings.fov<1 || settings.fov>180 ||
             !std::isfinite(settings.smoothness) || settings.smoothness<1 || settings.smoothness>10) {
             stop("Aimbot: invalid settings");return;
         }
         const ULONGLONG now=GetTickCount64();
-        if(!attach(game,now)){stop("Aimbot: game state unavailable");return;}
+        if(!attach(game,now)){aimGate.Reset(held);aimLocalPawn=0;aimStatus="Aimbot: "+status;return;}
         const auto offsets=attachedOffsets;
-        // The existing bone lookup ABI and transform stride are only verified here.
-        if(!offsets || offsets->build!=kExpectedBuild || attachedPid!=GetCurrentProcessId()) {
-            stop("Aimbot: runtime offsets and build 14194 required");return;
+        if(!offsets || (offsets->build!=kExpectedBuild && offsets->build!=kRuntimeTestBuild) ||
+            attachedPid!=GetCurrentProcessId()) {
+            stop("Aimbot: resolved offsets for build 14194 or 14195 required");return;
         }
+        const bool useIndexedBones=offsets->build==kRuntimeTestBuild;
+        const uintptr_t modelState=offsets->Field("CSkeletonInstance::m_modelState");
+        if(useIndexedBones && !modelState){stop("Aimbot: skeleton schema unresolved");return;}
         auto field=[&](const char* name){const auto it=offsets->fields.find(name);return it==offsets->fields.end()?uintptr_t(0):it->second;};
         const uintptr_t lifeOffset=field("C_BaseEntity::m_lifeState");
         const uintptr_t immunityOffset=field("C_CSPlayerPawn::m_bGunGameImmunity");
         if(!lifeOffset || !immunityOffset){stop("Aimbot: life or immunity schema unresolved");return;}
-        if(kViewAngles!=39321608){stop("Aimbot: view-angle binding differs from verified build");return;}
+        if(!kViewAngles || kViewAngles!=offsets->Global("dwViewAngles")){stop("Aimbot: view-angle binding unresolved");return;}
         if(now>=pollAt){pollAt=now+20;update();}
         uintptr_t local=0,node=0,list=0;
         int health=0;std::uint8_t life=1,team=0;
-        Vec3 origin{},angles{};
-        float cameraMatrix[16]{};
+        Vec3 origin{};
+        aim_core::Angles angles{};
         if(!entityList || !read(client+kEntityList,list) || list!=entityList ||
             !read(client+kLocalPawn,local) || !local || !read(local+kScene,node) || !node || node!=localNode ||
             !read(local+kHealth,health) || health<=0 || health>100 || !read(local+lifeOffset,life) || life!=0 ||
             !read(local+kTeam,team) || (team!=2 && team!=3) || !read(node+kOrigin,origin) ||
-            !read(client+kViewMatrix,cameraMatrix) || !read(client+kViewAngles,angles)) {
+            !read(client+kViewAngles,angles)) {
             stop("Aimbot: waiting for a live local player");return;
         }
         auto finite=[](Vec3 v){return aim_core::Finite({v.x,v.y,v.z});};
-        if(!finite(origin)||!finite(angles)||std::abs(angles.x)>89.5f || std::abs(angles.y)>360.f) {
+        if(!finite(origin) || !std::isfinite(angles.pitch) || !std::isfinite(angles.yaw) ||
+            std::abs(angles.pitch)>89.5f || std::abs(angles.yaw)>360.f) {
             stop("Aimbot: invalid camera data");return;
         }
-        // Reuse the verified first-person camera extraction used by grenade previews.
-        const auto camera=arctic::grenades::CameraFromViewProjection(cameraMatrix,{origin.x,origin.y,origin.z});
-        const aim_core::Angles current{angles.x,aim_core::Wrap(angles.y)};
-        if(!camera || aim_core::Error(current,{camera->angles.pitch,camera->angles.yaw})>5.f) {
-            stop("Aimbot: waiting for a matching first-person camera");return;
+        const aim_core::Angles current{angles.pitch,aim_core::Wrap(angles.yaw)};
+        const uintptr_t viewOffset=field("C_BaseModelEntity::m_vecViewOffset");
+        Vec3 offset{};
+        aim_core::Vec3 eye{};
+        // CNetworkViewOffsetVector stores three quantized floats after a 16-byte header.
+        if(viewOffset && read(local+viewOffset+0x10,offset.x) &&
+            read(local+viewOffset+0x18,offset.y) && read(local+viewOffset+0x20,offset.z) &&
+            finite(offset) &&
+            std::hypot(offset.x,offset.y)<=32.f && offset.z>=16.f && offset.z<=80.f) {
+            eye={origin.x+offset.x,origin.y+offset.y,origin.z+offset.z};
+        } else {
+            float cameraMatrix[16]{};
+            if(!read(client+kViewMatrix,cameraMatrix)) {
+                stop("Aimbot: eye position unavailable");return;
+            }
+            const auto camera=arctic::grenades::CameraFromViewProjection(cameraMatrix,{origin.x,origin.y,origin.z});
+            if(!camera || aim_core::Error(current,{camera->angles.pitch,camera->angles.yaw})>5.f) {
+                stop("Aimbot: waiting for a matching first-person camera");return;
+            }
+            eye={camera->eye.x,camera->eye.y,camera->eye.z};
         }
         if(aimLocalPawn!=local){aimGate.Reset(held);aimLocalPawn=local;}
         if(!aimGate.Active(true,held,settings.mode)){aimStatus="Aimbot: waiting for aim key";return;}
-        const aim_core::Vec3 eye{camera->eye.x,camera->eye.y,camera->eye.z};
         static const char* bones[]={"head","neck_0","spine_2","spine_0","pelvis"};
+        // Standard player rig indices for the build without a verified named-bone ABI.
+        static constexpr int boneIndices[]={6,5,4,2,0};
+        const uintptr_t boneArrayOffset=useIndexedBones?modelState+0x80:0x1c0;
         aim_core::Selection selection(settings.fov*.5f,settings.targetLock?aimGate.target:0);
-        const Player* best=nullptr;aim_core::Angles desired{};
+        const Player* best=nullptr;aim_core::Angles desired{};int chosenHitbox=0;
         for(const auto& candidate:players) {
             std::uint32_t handle=0;uintptr_t currentNode=0,boneArray=0;
             Vec3 position{},point{};std::uint8_t dormant=1,immune=1,targetLife=1,targetTeam=0;
@@ -917,14 +938,23 @@ namespace esp_overlay {
                 !read(candidate.pawn+kTeam,targetTeam) ||
                 !aim_core::TeamAllowed(settings.players,settings.enemiesOnly,settings.team,team,targetTeam) ||
                 !read(currentNode+kOrigin,position) || !finite(position) ||
-                !read(currentNode+0x1c0,boneArray) || !boneArray)continue;
-            const int bone=NamedBone(candidate.pawn,client+0x954090,bones[settings.bone]);
-            if(bone<0 || !read(boneArray+uintptr_t(bone)*32,point) || !finite(point) ||
-                std::hypot(point.x-position.x,point.y-position.y,point.z-position.z)>160.f)continue;
-            aim_core::Angles target;
-            if(!aim_core::LookAt(eye,{point.x,point.y,point.z},target))continue;
-            const float error=aim_core::Error(current,target);
-            if(selection.Consider(candidate.pawnHandle,error)){best=&candidate;desired=target;}
+                !read(currentNode+boneArrayOffset,boneArray) || !boneArray)continue;
+            float closest=selection.radius;
+            aim_core::Angles closestAngles{};
+            int closestHitbox=-1;
+            for(int i=0;i<IM_ARRAYSIZE(bones);++i) {
+                if(!(settings.hitboxes&(1<<i)))continue;
+                const int bone=useIndexedBones?boneIndices[i]:NamedBone(candidate.pawn,client+0x954090,bones[i]);
+                if(bone<0 || !read(boneArray+uintptr_t(bone)*32,point) || !finite(point) ||
+                    std::hypot(point.x-position.x,point.y-position.y,point.z-position.z)>160.f)continue;
+                aim_core::Angles target;
+                if(!aim_core::LookAt(eye,{point.x,point.y,point.z},target))continue;
+                const float error=aim_core::Error(current,target);
+                if(error<closest){closest=error;closestAngles=target;closestHitbox=i;}
+            }
+            if(closestHitbox>=0 && selection.Consider(candidate.pawnHandle,closest)) {
+                best=&candidate;desired=closestAngles;chosenHitbox=closestHitbox;
+            }
         }
         if(!best){aimGate.ClearTarget();aimStatus="Aimbot: no eligible target in FOV";return;}
         if(!aimGate.Ready(best->pawnHandle,now,settings.reactionDelay)) {
@@ -933,24 +963,44 @@ namespace esp_overlay {
         // Recheck identity/liveness and the published offset snapshot before the sole write.
         uintptr_t currentLocal=0;std::uint32_t handle=0;int build=0,targetHealth=0;
         std::uint8_t targetLife=1,immune=1;
-        Vec3 latest{};
-        if(runtime_offsets::Current()!=offsets || !read(engine+kBuildNumber,build) || build!=kExpectedBuild ||
+        aim_core::Angles latest{};
+        if(runtime_offsets::Current()!=offsets || !read(engine+kBuildNumber,build) || build!=offsets->build ||
             !read(client+kLocalPawn,currentLocal) || currentLocal!=local ||
             !read(local+kHealth,health) || health<=0 || !read(local+lifeOffset,life) || life!=0 ||
             !read(best->controller+kPawnHandle,handle) || handle!=best->pawnHandle || resolve(list,handle)!=best->pawn ||
             !read(best->pawn+kHealth,targetHealth) || targetHealth<=0 ||
             !read(best->pawn+lifeOffset,targetLife) || targetLife!=0 ||
             !read(best->pawn+immunityOffset,immune) || immune!=0 ||
-            !read(client+kViewAngles,latest) || !finite(latest) || std::abs(latest.x)>89.5f || std::abs(latest.y)>360.f ||
-            aim_core::Error({latest.x,aim_core::Wrap(latest.y)},desired)>settings.fov*.5f) {
+            !read(client+kViewAngles,latest) || !std::isfinite(latest.pitch) || !std::isfinite(latest.yaw) ||
+            std::abs(latest.pitch)>89.5f || std::abs(latest.yaw)>360.f ||
+            aim_core::Error({latest.pitch,aim_core::Wrap(latest.yaw)},desired)>settings.fov*.5f) {
             stop("Aimbot: game state changed");return;
         }
-        const auto next=aim_core::Smooth({latest.x,aim_core::Wrap(latest.y)},desired,settings.smoothness,ImGui::GetIO().DeltaTime);
-        const Vec3 output{next.pitch,next.yaw,0.f};
-        if(!finite(output) || !local_memory::Write(client+kViewAngles,&output,sizeof(output))) {
+        bool recoilUnavailable=false;
+        if(settings.recoilControl && (settings.recoilX>0.f || settings.recoilY>0.f)) {
+            const auto shotsOffset=field("C_CSPlayerPawn::m_iShotsFired");
+            const auto servicesOffset=field("C_CSPlayerPawn::m_pAimPunchServices");
+            const auto punchOffset=field("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
+            int shots=0;
+            uintptr_t services=0;
+            aim_core::Angles punch{};
+            if(!shotsOffset || !servicesOffset || !punchOffset || !read(local+shotsOffset,shots)) {
+                recoilUnavailable=true;
+            } else if(shots>0) {
+                if(read(local+servicesOffset,services) && services && read(services+punchOffset,punch) &&
+                    std::abs(punch.pitch)<=45.f && std::abs(punch.yaw)<=45.f) {
+                    desired=aim_core::CompensateRecoil(desired,punch,settings.recoilX,settings.recoilY);
+                } else recoilUnavailable=true;
+            }
+        }
+        const auto next=aim_core::HumanisedSmooth({latest.pitch,aim_core::Wrap(latest.yaw)},
+            desired,settings.smoothness,ImGui::GetIO().DeltaTime,settings.humanisation);
+        if(!std::isfinite(next.pitch) || !std::isfinite(next.yaw) ||
+            !local_memory::Write(client+kViewAngles,&next,sizeof(next))) {
             stop("Aimbot: view-angle write unavailable");return;
         }
-        aimStatus=std::string("Aimbot: tracking ")+bones[settings.bone];
+        aimStatus=std::string("Aimbot: tracking ")+bones[chosenHitbox];
+        if(recoilUnavailable)aimStatus+=" | recoil data unavailable";
     }
 
 bool ChamsTargets(std::vector<ChamsTarget>& output) {

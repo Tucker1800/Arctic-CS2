@@ -42,16 +42,16 @@ int main(){
  offsets->globals={{"dwBuildNumber",kBuildNumber},{"dwEntityList",kEntityList},{"dwLocalPlayerPawn",kLocalPawn},{"dwViewMatrix",kViewMatrix},{"dwViewAngles",kViewAngles},{"dwGameEntitySystem_highestEntityIndex",kHighestEntityIndex}};
  for(const auto& name:std::vector<const char*>{"C_BaseEntity::m_iHealth","C_BaseEntity::m_iTeamNum","C_BaseEntity::m_pGameSceneNode","CGameSceneNode::m_vecAbsOrigin","CGameSceneNode::m_bDormant","CCSPlayerController::m_hPlayerPawn","CBasePlayerController::m_iszPlayerName","CEntityInstance::m_pEntity","CEntityIdentity::m_designerName","C_BaseEntity::m_hOwnerEntity","C_BaseModelEntity::m_clrRender","C_BaseEntity::m_pCollision","CCollisionProperty::m_vecMins","CCollisionProperty::m_vecMaxs","CGameSceneNode::m_angAbsRotation","C_BasePlayerPawn::m_pWeaponServices","CPlayer_WeaponServices::m_hActiveWeapon","C_BasePlayerPawn::m_pItemServices","CCSPlayer_ItemServices::m_bHasDefuser"})offsets->fields[name]=1;
  offsets->fields["C_BaseEntity::m_iHealth"]=kHealth;offsets->fields["C_BaseEntity::m_iTeamNum"]=kTeam;offsets->fields["C_BaseEntity::m_pGameSceneNode"]=kScene;offsets->fields["CGameSceneNode::m_vecAbsOrigin"]=kOrigin;offsets->fields["CGameSceneNode::m_bDormant"]=kDormant;offsets->fields["CCSPlayerController::m_hPlayerPawn"]=kPawnHandle;offsets->fields["CBasePlayerController::m_iszPlayerName"]=kPlayerName;
- offsets->fields["C_BaseEntity::m_lifeState"]=0x4000;offsets->fields["C_CSPlayerPawn::m_bGunGameImmunity"]=0x4001;
+ offsets->fields["C_BaseModelEntity::m_vecViewOffset"]=0x4100;offsets->fields["C_BaseEntity::m_lifeState"]=0x4000;offsets->fields["C_CSPlayerPawn::m_bGunGameImmunity"]=0x4001;
  std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(offsets));
  const uintptr_t c=offsets->client,e=offsets->engine,list=0x30000000,chunk=0x40000000,local=0x50000000,controller=0x60000000,pawn=0x70000000,node=0x80000000,localNodeAddress=0x90000000,bones=0xa0000000;
  Store(e+kBuildNumber,14194);Store(c+kEntityList,list);Store(c+kLocalPawn,local);Store(list+16,chunk);Store(chunk+kEntityStride,controller);Store(controller+kPawnHandle,std::uint32_t(2));Store(chunk+2*kEntityStride,pawn);
  Store(local+kScene,localNodeAddress);Store(localNodeAddress+kOrigin,Vec3{0,0,0});Store(local+kHealth,100);Store(local+kTeam,std::uint8_t(2));Store(local+0x4000,std::uint8_t(0));
  Store(pawn+kScene,node);Store(pawn+kHealth,100);Store(pawn+kTeam,std::uint8_t(3));Store(node+kOrigin,Vec3{100,6,0});Store(node+kDormant,std::uint8_t(0));Store(pawn+0x4000,std::uint8_t(0));Store(pawn+0x4001,std::uint8_t(0));Store(node+0x1c0,bones);Store(bones+6*32,Vec3{100,6,64});
- struct Matrix{float v[16];};Matrix matrix{};matrix.v[1]=1;matrix.v[6]=1;matrix.v[7]=-64;matrix.v[12]=1;Store(c+kViewMatrix,matrix);Store(c+kViewAngles,Vec3{0,0,0});
+ Store(local+0x4110,0.f);Store(local+0x4118,0.f);Store(local+0x4120,64.f);Store(c+kViewAngles,Vec3{0,0,17});
  aimConfig.enabled=aimConfig.players=true;aimConfig.fov=20;aimConfig.smoothness=1;
  auto frame=[&](bool blocked=false){ImGui::NewFrame();esp_overlay::UpdateAim((HWND)1,blocked);ImGui::Render();};
- io.AddMouseButtonEvent(1,true);frame();assert(aimWrites==1);Vec3 out{};local_memory::Read(c+kViewAngles,&out,sizeof(out));assert(out.y>3 && out.y<4);
+ io.AddMouseButtonEvent(1,true);frame();assert(aimWrites==1);Vec3 out{};local_memory::Read(c+kViewAngles,&out,sizeof(out));assert(out.y>3 && out.y<4 && out.z==17);
  int before=aimWrites;frame(true);assert(aimWrites==before);
  Store(pawn+0x4001,std::uint8_t(1));frame();assert(aimWrites==before);Store(pawn+0x4001,std::uint8_t(0));
  Store(pawn+kTeam,std::uint8_t(2));frame();assert(aimWrites==before);Store(pawn+kTeam,std::uint8_t(3));
@@ -68,6 +68,12 @@ int main(){
  Store(pawn+0x4001,std::uint8_t(1));Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==4);
  Store(pawn+0x4001,std::uint8_t(0));Store(secondPawn+kHealth,0);Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==2);
  aimConfig.targetLock=false;Store(secondPawn+kHealth,100);pollAt=0;Store(c+kViewAngles,Vec3{0,0,0});frame();assert(aimGate.target==4);
- before=aimWrites;auto wrongBuild=std::make_shared<runtime_offsets::Snapshot>(*offsets);wrongBuild->build=14195;Store(e+kBuildNumber,14195);std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(wrongBuild));frame();assert(aimWrites==before);
+ auto updated=std::make_shared<runtime_offsets::Snapshot>(*offsets);
+ updated->build=14195;updated->fields["CSkeletonInstance::m_modelState"]=0x140;
+ Store(chunk+5*kEntityStride,uintptr_t(0xf0000000));Store(0xf0000000+kPawnHandle,std::uint32_t(6));Store(chunk+6*kEntityStride,local);
+ Store(e+kBuildNumber,14195);Store(c+kViewAngles,Vec3{0,0,17});
+ std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(updated));
+ before=aimWrites;frame();assert(aimWrites==before+1);
+ before=aimWrites;auto wrongBuild=std::make_shared<runtime_offsets::Snapshot>(*offsets);wrongBuild->build=14196;Store(e+kBuildNumber,14196);std::atomic_store(&runtime_offsets::published,std::shared_ptr<const runtime_offsets::Snapshot>(wrongBuild));frame();assert(aimWrites==before);
  ImGui::DestroyContext();std::puts("PASS: mocked aiming writes, ESP independence, FOV/team/immunity/death/key/menu/advanced/build gates and reaction delay");
 }
