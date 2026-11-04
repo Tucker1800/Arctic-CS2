@@ -36,11 +36,20 @@ namespace {
     HANDLE gThread = nullptr;
 
     DWORD WINAPI OverlayThread(LPVOID module) {
-        HANDLE g = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, 12345); // cs2 pid
-        Log("cs2 open=%p\r\n", g);
+        Log("overlay start pid=%lu\r\n", GetCurrentProcessId());
+
+        HANDLE g = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE,
+            GetCurrentProcessId());
+        Log("self open=%p\r\n", g);
         if (g) CloseHandle(g);
 
-        RunArcticInternal(static_cast<HMODULE>(module));
+        __try {
+            RunArcticInternal(static_cast<HMODULE>(module));
+            Log("overlay returned\r\n");
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            Log("overlay crashed code=0x%08lX\r\n", GetExceptionCode());
+        }
         return 0;
     }
 
@@ -61,6 +70,7 @@ namespace {
 BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
     switch (reason) {
     case DLL_PROCESS_ATTACH:
+        Log("dllmain attach\r\n");
         if (!IsHostProcess(L"cs2.exe")) {
             Log("wrong host pid=%lu\r\n", GetCurrentProcessId());
             return FALSE;
