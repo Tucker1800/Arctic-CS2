@@ -1,3 +1,5 @@
+#include "ParticleChams.h"
+#include "src/menu/VisualEnhancements.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -63,7 +65,7 @@ namespace {
             {5,"Dropped items","Dropped weapons","weapons text icons"},{5,"Entities","Hostages",""},
             {5,"Entities","Other entities",""},{1,"Chams","Style","chams material flat shaded glow"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
-            {1,"Extra","Snap lines",""},{1,"Players & world","Weapon","text icons weapon label"},
+            {1,"Players & world","Box style","full corners rounded"},{1,"Players & world","Bar style","solid gradient segmented"},{1,"Players & world","Bar values","health armour numbers"},{1,"Extra","Snap line style","solid dashed"},{1,"Extra","Snap lines",""},{1,"Players & world","Weapon","text icons weapon label"},
             {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
             {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
             {3,"Features","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
@@ -193,6 +195,8 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
+        chamsAnimation=particleStyle=0;chamsAnimationSpeed=1.f;particleChams=false;particleRadius=9.f;particleSpeed=.4f;particleColour=ImVec4(.31f,.7f,1.f,.9f);
+        espBoxStyle=espBarStyle=espSnapStyle=0;espBarValues=false;
         espPlayerStatus=false;espArmorBar=false;espArmorColour=ImVec4(.2f,.55f,1,1);espPlayerStatusColour=ImVec4(1,1,1,1);miscShowFps=false;espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode=droppedBombLabelMode=0;
@@ -292,6 +296,13 @@ namespace {
 
     // Render the 36-frame turntable inside the existing ESP preview panel.
     // When no turntable textures are registered, retain the original PNG preview.
+    ImVec4 AnimatedChamsColour(ImVec4 colour){
+        const float phase=float(std::fmod(ImGui::GetTime()*chamsAnimationSpeed,1000.0));
+        if(chamsAnimation==1)ImGui::ColorConvertHSVtoRGB(std::fmod(phase*.15f,1.f),.8f,1.f,colour.x,colour.y,colour.z);
+        else if(chamsAnimation==2){const float amount=.55f+.45f*std::sin(phase*3.f);colour.x*=amount;colour.y*=amount;colour.z*=amount;}
+        else if(chamsAnimation==3){const float t=.5f+.5f*std::sin(phase*2.f);colour.x+=(chamsVisibleGlow.x-colour.x)*t;colour.y+=(chamsVisibleGlow.y-colour.y)*t;colour.z+=(chamsVisibleGlow.z-colour.z)*t;}
+        return colour;
+    }
     void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         ImDrawList* draw=ImGui::GetWindowDrawList();
         const float scale=ImGui::GetFontSize()/13.f;
@@ -363,27 +374,28 @@ namespace {
         ImFont* font=ImGui::GetFont();const float size=12*scale;
 
         if(espEnabled && espRange>=12.f) {
+            particle_chams::Draw(draw,a,b,base_ui::GetLiveParticleSettings(),ImGui::GetTime());
             if(chamsMode && mask && chamsInView) {
                 if(chamsMode==3)for(int ring=4;ring>0;--ring) {
-                    ImVec4 glow=chamsVisibleGlow;glow.w*=.08f;
+                    ImVec4 glow=AnimatedChamsColour(chamsVisibleGlow);glow.w*=.08f;
                     const ImU32 color=ink(glow);
                     for(const ImVec2 offset:{ImVec2(-ring*scale,0),ImVec2(ring*scale,0),
                                              ImVec2(0,-ring*scale),ImVec2(0,ring*scale)})
                         quad(mask,color,offset.x,offset.y);
                 }
-                quad(chamsMode==2?character:mask,ink(chamsVisible));
+                quad(chamsMode==2?character:mask,ink(AnimatedChamsColour(chamsVisible)));
             }
             if(chamsMode && mask && chamsBehindWalls) {
                 const ImVec2 wallMin(cx,a.y+bodyHeight*.33f),wallMax(b.x+7*scale,b.y);
                 draw->AddRectFilled(wallMin,wallMax,IM_COL32(16,30,52,210),3*scale);
                 draw->AddRect(wallMin,wallMax,IM_COL32(67,89,126,180),3*scale);
                 draw->PushClipRect(wallMin,wallMax,true);
-                quad(chamsMode==2?character:mask,ink(chamsOccluded));
+                quad(chamsMode==2?character:mask,ink(AnimatedChamsColour(chamsOccluded)));
                 draw->PopClipRect();
             }
             if(espLeft[0] || espLeft[3]) {
-                if(espBoxFill)draw->AddRectFilled(a,b,ink(espBoxFillColour));
-                if(espLeft[0])esp_style::Box2D(draw,a,b,ink(espPalette.box),scale);
+                if(espBoxFill && espLeft[3])draw->AddRectFilled(a,b,ink(espBoxFillColour));
+                if(espLeft[0])visual_enhancements::Box(draw,a,b,ink(espPalette.box),espBoxStyle,scale,espBoxFill?ink(espBoxFillColour):0);
                 if(espLeft[3]) {
                     // Two projected rectangle faces connected at each corner.
                     // Offset is pronounced even head-on, and rotates with yaw.
@@ -406,12 +418,9 @@ namespace {
                 }
             }
             if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y+3.f*scale,ink(espPalette.name),scale);
-            if(espLeft[2])esp_style::HealthBar(draw,a,b,100,ink(espPalette.health),scale);
+            if(espLeft[2])visual_enhancements::Health(draw,a,b,100,ink(espPalette.health),espBarStyle,espBarValues,scale);
             if(espArmorBar && espLeft[0]) {
-                const float top=b.y+3.f*scale, bottom=b.y+6.f*scale;
-                draw->AddRectFilled(ImVec2(a.x-scale,top-scale),ImVec2(b.x+scale,bottom+scale),IM_COL32(1,6,17,225),scale);
-                draw->AddRectFilled(ImVec2(a.x,top),ImVec2(b.x,bottom),IM_COL32(0,0,0,200));
-                draw->AddRectFilled(ImVec2(a.x,top),ImVec2(a.x+(b.x-a.x)*.75f,bottom),ink(espArmorColour));
+                visual_enhancements::Armor(draw,a,b,75,ink(espArmorColour),espBarStyle,espBarValues,scale);
             }
             if(espPlayerStatus)
                 draw->AddText(font,10.f*scale,ImVec2(b.x+4.f*scale,a.y),ink(espPlayerStatusColour),"SCOPED");
@@ -439,8 +448,8 @@ namespace {
                 bone(spread*.65f,.54f,spread*.70f,.74f);
                 bone(spread*.70f,.74f,spread*.78f,.96f);
             }
-            if(espExtras[0])draw->AddLine(ImVec2(at.x+available.x*.5f,end.y),
-                                          ImVec2(cx,b.y),ink(espPalette.snap),scale);
+            if(espExtras[0])visual_enhancements::Line(draw,ImVec2(at.x+available.x*.5f,end.y),
+                                          ImVec2(cx,b.y),ink(espPalette.snap),espSnapStyle,1.f,scale);
             const bool weapon=espExtras[2] && weaponLabelMode!=0;
             const bool distance=espExtras[3],kit=espDetails[2];
             if(weapon||distance||kit) {
@@ -656,7 +665,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues };
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
@@ -670,10 +679,11 @@ namespace {
             a.recoilControl,a.silentAim,a.autoStop,a.targetLock};
     }
 
+    LiveParticleSettings GetLiveParticleSettings(){return {espEnabled&&particleChams,particleStyle,particleRadius,particleSpeed,ImGui::ColorConvertFloat4ToU32(particleColour)};}
     LiveChamsSettings GetLiveChamsSettings() {
         return { espEnabled ? chamsMode : 0,chamsInView,chamsBehindWalls,
-            ImGui::ColorConvertFloat4ToU32(chamsVisible),ImGui::ColorConvertFloat4ToU32(chamsOccluded),
-            ImGui::ColorConvertFloat4ToU32(chamsVisibleGlow),ImGui::ColorConvertFloat4ToU32(chamsHiddenGlow) };
+            ImGui::ColorConvertFloat4ToU32(AnimatedChamsColour(chamsVisible)),ImGui::ColorConvertFloat4ToU32(AnimatedChamsColour(chamsOccluded)),
+            ImGui::ColorConvertFloat4ToU32(AnimatedChamsColour(chamsVisibleGlow)),ImGui::ColorConvertFloat4ToU32(AnimatedChamsColour(chamsHiddenGlow)) };
     }
 
     void Render(bool* visible, bool* stopRequested) {
@@ -1121,12 +1131,19 @@ namespace {
                 const char* boxes[]={"Off","2D","3D"};
                 select("box","Box",boxes,3,boxMode,espLeft[3]?&espPalette.box3d:&espPalette.box);
                 espLeft[0]=boxMode==1;espLeft[3]=boxMode==2;
+                const char* boxStyles[]={"Full","Corners","Rounded"};
+                ImGui::BeginDisabled(boxMode!=1);
+                select("boxStyle","Box style",boxStyles,3,espBoxStyle,nullptr,false);
+                ImGui::EndDisabled();
                 ImGui::BeginDisabled(boxMode==0);
                 check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
                 ImGui::EndDisabled();
                 check("name","Player name",espLeft[1],&espPalette.name);
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("armorBar","Armor bar",espArmorBar,&espArmorColour);
+                const char* barStyles[]={"Solid","Gradient","Segmented"};
+                select("barStyle","Bar style",barStyles,3,espBarStyle,nullptr,false);
+                check("barValues","Bar values",espBarValues);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
@@ -1136,6 +1153,8 @@ namespace {
                 ImGui::BeginDisabled(!espEnabled);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
+                const char* snapStyles[]={"Solid","Dashed"};
+                select("snapStyle","Snap line style",snapStyles,2,espSnapStyle,nullptr,false);
                 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
                 check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
 
@@ -1144,10 +1163,34 @@ namespace {
                     }},
                     {"##espChams","Chams",1, [&] {
                 ImGui::BeginDisabled(!espEnabled);
-                const char* chams[]={"Off","Flat","Shaded","Glow"};
-                select("chams","Style",chams,4,chamsMode,nullptr,false);
+                const char* chams[]={"Off","Flat","Shaded","Glow","Liquid","Metallic","Matte","Bloom","Outlines","Electric","Distortion","Hologram","Pearl"};
+                select("chams","Style",chams,13,chamsMode,nullptr,false);
                 check("visible","Visible",chamsInView,&chamsVisible);
                 check("occluded","Behind walls",chamsBehindWalls,&chamsOccluded);
+                if(ImGui::Button("Chams effects...",ImVec2(-1,28*scale)))ImGui::OpenPopup("##chamsEffects");
+                ImGui::SetNextWindowSizeConstraints(ImVec2(340*scale,0),ImVec2(420*scale,ImGui::GetIO().DisplaySize.y-24*scale));
+                if(ImGui::BeginPopup("##chamsEffects")) {
+                    ImGui::TextUnformatted("Tint animation");
+                    ImGui::TextDisabled("2D material preview is approximate.");
+                    const char* animations[]={"Static","Rainbow","Breathing","Gradient"};
+                    select("chamsAnimation","Animation",animations,4,chamsAnimation,nullptr,false);
+                    auto effectSlider=[&](const char* id,const char* title,float& value,float low,float high){
+                        ImGui::TextUnformatted(title);const auto label=ImGui::GetItemRectMin();
+                        char number[32];std::snprintf(number,sizeof(number),"%.2f",value);
+                        if(arctic_ui::SliderValue(id,number,ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,label.y),scale,ThemeText(),&value,low,high))profileSaved=false;
+                        ImGui::SetNextItemWidth(-1);if(arctic_ui::SliderFloat(id,&value,low,high,scale))profileSaved=false;
+                    };
+                    effectSlider("##tintSpeed","Speed",chamsAnimationSpeed,.1f,5.f);
+                    if(ImGui::ColorEdit4("Secondary tint",&chamsVisibleGlow.x,ImGuiColorEditFlags_NoTooltip))profileSaved=false;
+                    ImGui::Separator();
+                    check("particleChams","Particle Chams (overlay)",particleChams);
+                    const char* styles[]={"Orbiting sparks","Electric glow","Electric arcs","Star glimmer"};
+                    select("particleStyle","Particle style",styles,4,particleStyle,nullptr,false);
+                    effectSlider("##particleRadius","Radius",particleRadius,2.f,30.f);
+                    effectSlider("##orbitSpeed","Orbit speed",particleSpeed,0.f,2.f);
+                    if(ImGui::ColorEdit4("Particle colour",&particleColour.x,ImGuiColorEditFlags_NoTooltip))profileSaved=false;
+                    ImGui::EndPopup();
+                }
                 ImGui::EndDisabled();
                     }},
                 };

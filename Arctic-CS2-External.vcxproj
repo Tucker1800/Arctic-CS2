@@ -70,6 +70,8 @@
   <ItemGroup>
     <ClCompile Include="BunnyHop.cpp" />
     <ClCompile Include="RuntimeOffsets.cpp" />
+    <ClCompile Include="Particles.cpp" />
+    <ClCompile Include="ParticleChams.cpp" />
     <ClCompile Include="Chams.cpp" />
     <ClCompile Include="SkinRuntime.cpp" />
     <ClCompile Include="NightMode.cpp" />
@@ -106,6 +108,9 @@
     <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ChamsMaterials.hpp" />
+    <ClInclude Include="Particles.h" />
+    <ClInclude Include="ParticleChams.h" />
     <ClInclude Include="Chams.hpp" />
     <ClInclude Include="SkinRuntime.hpp" />
     <ClInclude Include="NightMode.hpp" />
@@ -126,6 +131,7 @@
     <ClInclude Include="src\settings\Settings.hpp" />
     <ClInclude Include="CsgoWeaponIcons.h" />
     <ClInclude Include="src/menu/MenuTheme.hpp" />
+    <ClInclude Include="src\menu\VisualEnhancements.hpp" />
     <ClInclude Include="AimCore.hpp" />
     <ClInclude Include="BunnyHop.hpp" />
     <ClInclude Include="BunnyHopTick.hpp" />
@@ -150,7 +156,7 @@
     <ClInclude Include="third_party\imgui\imstb_truetype.h" />
   </ItemGroup>
   <ItemGroup>
-    <ArcticAssets Include="assets\**\*;Fonts\**\*;catalogue\**\*" />
+    <ArcticAssets Include="assets\**\*;Fonts\**\*;catalogue\**\*;Licenses\**\*" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="CsgoFontResource.rc" />

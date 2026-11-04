@@ -41,10 +41,14 @@ struct LiveEspSettings {
     unsigned boxFillColour=0;
     bool playerStatus=false;
     ImU32 playerStatusColour=IM_COL32_WHITE; ImU32 armorColour=IM_COL32(51,140,255,255); bool armorBar=false;
+    int boxStyle=0,barStyle=0,snapStyle=0;
+    bool barValues=false;
 };
 
 LiveEspSettings GetLiveEspSettings();
     bool SpectatorListEnabled();
+struct LiveParticleSettings {bool enabled=false;int style=0;float radius=9.f,speed=.4f;ImU32 color=IM_COL32(80,180,255,230);};
+LiveParticleSettings GetLiveParticleSettings();
 struct LiveChamsSettings {
     int style=0; // Off, Flat, Shaded, Glow
     bool visible=true, behindWalls=false;

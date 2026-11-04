@@ -21,10 +21,18 @@ namespace arctic_menu {
     inline bool espExtras[5] = { false, false, false, false, false };
     inline bool espDetails[5] = { false, false, false, false, false };
     inline float espRange = 50.f;
+    inline int espBoxStyle=0,espBarStyle=0,espSnapStyle=0;
+    inline bool espBarValues=false;
     // Visual environment effect, disabled by default. Lower exposure is darker.
     inline bool nightModeEnabled = false;
     inline float nightExposure = 0.18f;
-    inline int chamsMode = 0; // Material style: Off, Flat, Shaded, Glow.
+    inline bool particleChams=false;
+    inline int particleStyle=0;
+    inline float particleRadius=9.f,particleSpeed=.4f;
+    inline ImVec4 particleColour{.31f,.7f,1.f,.9f};
+    inline int chamsAnimation=0;
+    inline float chamsAnimationSpeed=1.f;
+    inline int chamsMode = 0; // Stable IDs 0–3: Off, Flat, Shaded, Glow; imported presets use 4–12.
     inline int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
     inline bool chamsInView = false;
     inline bool chamsBehindWalls = false;

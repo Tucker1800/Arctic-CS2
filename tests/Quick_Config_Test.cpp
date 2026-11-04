@@ -16,16 +16,24 @@ int main(){
 #endif
  const auto initial=CaptureConfig();
  aimSettings.fov=23;espEnabled=true;aimSettings.targetLock=true;
+ espBoxStyle=2;espBarStyle=2;espSnapStyle=1;espBarValues=true;
+ chamsMode=12;chamsAnimation=3;chamsAnimationSpeed=2.f;particleChams=true;particleStyle=3;
  const auto alternate=CaptureConfig();
  assert(WriteConfigFile(directory/"Alpha.json",initial));
  assert(WriteConfigFile(directory/"Bravo.json",alternate));
  assert(WriteConfigFile(directory/"Broken.json",ConfigJson::object()));
  auto legacy=alternate;legacy["settings"].erase("aim.targetLock");
+ for(const char* key:{"espBoxStyle","espBarStyle","espSnapStyle","espBarValues"})legacy["settings"].erase(key);
  assert(ApplyConfig(legacy));assert(!aimSettings.targetLock);
+ assert(espBoxStyle==0 && espBarStyle==0 && espSnapStyle==0 && !espBarValues);
  RefreshConfigs();assert(configNames.size()==3);
  assert(LoadConfig("Alpha"));assert(CaptureConfig()==initial && selectedConfig=="Alpha");
  assert(LoadConfig("Bravo"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
  assert(std::string(configName)=="Bravo");
+ auto invalidStyle=alternate;invalidStyle["settings"]["espBarStyle"]=3;
+ assert(!ApplyConfig(invalidStyle));assert(CaptureConfig()==alternate);
+ invalidStyle=alternate;invalidStyle["settings"]["chamsMode"]=13;
+ assert(!ApplyConfig(invalidStyle));assert(CaptureConfig()==alternate);
  assert(!LoadConfig("Broken"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
  assert(!LoadConfig("Missing"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");
  assert(!LoadConfig("../outside"));assert(CaptureConfig()==alternate && selectedConfig=="Bravo");

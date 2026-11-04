@@ -1,4 +1,5 @@
 #include "Chams.hpp"
+#include "ChamsMaterials.hpp"
 #include "ChamsPrimitives.hpp"
 #include "ChamsOrdering.hpp"
 #include "EspOverlay.hpp"
@@ -42,8 +43,8 @@ std::string status="Chams: off";
 // Retain engine resource bindings until process exit: queued GPU/scene work can
 // outlive our hooks. Never invoke engine resource destruction during DLL detach.
 struct Material {uintptr_t binding=0,object=0;};
-std::array<std::array<Material,2>,3> materials{};
-std::array<std::array<bool,2>,3> attempted{};
+std::array<std::array<Material,2>,chams_presets::Count> materials{};
+std::array<std::array<bool,2>,chams_presets::Count> attempted{};
 uintptr_t activeVisible=0,activeHidden=0,activeVisibleBase=0,activeHiddenBase=0;
 ULONGLONG retryAfter=0;
 
@@ -112,6 +113,7 @@ __declspec(noinline) bool CreateOne(const char* text,const char* name,Material* 
 
 // Generates the material text for a given style and visibility. The material text is in KV3 format and specifies the shader, color tint, and other properties. The function returns the material text as a string.
 std::string MaterialText(int style,bool hidden) {
+    if(style>=4)return chams_presets::Source(style,hidden);
     std::string text="<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->\n{\n";
     text+=style==1?"shader = \"csgo_unlitgeneric.vfx\"\n":style==2?"shader = \"csgo_complex.vfx\"\n":"shader = \"csgo_effects.vfx\"\n";
     text+=style==3?"g_vColorTint = [1.0, 1.0, 1.0, 0.0]\n":"g_vColorTint = [1.0, 1.0, 1.0, 1.0]\n";
@@ -174,7 +176,7 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
         }
         config=settings;visibleMat=activeVisible;hiddenMat=activeHidden;visibleBase=activeVisibleBase;hiddenBase=activeHiddenBase;
     }
-    if(config.style<1 || config.style>3) return original(desc,scene,view,output);
+    if(config.style<1 || config.style>chams_presets::Count) return original(desc,scene,view,output);
     std::uint32_t current=0;int health=0;
     if(!player.pawn || !local_memory::Read(player.controller+2348,&current,sizeof(current)) || current!=owner ||
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
@@ -212,7 +214,7 @@ void Update() {
     // If the hooks are installed but the scene generation hook is not ready, we clear the state and set the status message to indicate that a restart is required. This can happen if the game has been updated or if the hooks were not installed correctly.
     if(installed && !generationReady) {Clear();status="Chams: scene hook enable failed; restart required";return;}
     const auto config=base_ui::GetLiveChamsSettings();
-    const bool playerOn=config.style>=1 && config.style<=3 && (config.visible || config.behindWalls);
+    const bool playerOn=config.style>=1 && config.style<=chams_presets::Count && (config.visible || config.behindWalls);
     if(!playerOn) {Clear();status="Chams: off";return;}
     std::vector<esp_overlay::ChamsTarget> next;
     if(!esp_overlay::ChamsTargets(next)) {Clear();status="Chams: waiting for supported game/player data";return;}
@@ -244,7 +246,7 @@ void Update() {
     if(playerOn && ((config.visible && !vis) || (config.behindWalls && !hidden))) {Clear();status="Chams: material creation failed (restart to retry)";return;}
     {
         std::lock_guard<std::mutex> lock(snapshotMutex);
-        for(int i=0;i<3;++i) {passMaterials.visible[i]=materials[i][0].object;passMaterials.hidden[i]=materials[i][1].object;}
+        for(int i=0;i<chams_presets::Count;++i) {passMaterials.visible[i]=materials[i][0].object;passMaterials.hidden[i]=materials[i][1].object;}
         settings=config;targets=std::move(next);sampledAt=GetTickCount64();activeVisible=vis;activeHidden=hidden;activeVisibleBase=visBase;activeHiddenBase=hidBase;
     }
     enabled.store(true,std::memory_order_release);

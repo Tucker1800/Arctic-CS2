@@ -8,7 +8,7 @@
 #include <atomic>
 std::map<uintptr_t,std::vector<unsigned char>> mem;
 base_ui::LiveEspSettings settings{true,true,true,true,false,false,IM_COL32(255,0,0,255),IM_COL32(255,255,255,255),IM_COL32(0,255,0,255)};
-namespace base_ui {LiveAimSettings GetLiveAimSettings(){return {};} int GetWeaponLabelMode(){return 0;} LiveEspSettings GetLiveEspSettings(){return settings;}}
+namespace base_ui {LiveParticleSettings GetLiveParticleSettings(){return {};} LiveAimSettings GetLiveAimSettings(){return {};} int GetWeaponLabelMode(){return 0;} LiveEspSettings GetLiveEspSettings(){return settings;}}
 namespace local_memory {
 bool Read(uintptr_t address,void* dst,size_t size) {
  auto it=mem.find(address);if(it==mem.end() || it->second.size()<size) return false;

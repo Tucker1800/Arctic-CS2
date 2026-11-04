@@ -1,3 +1,5 @@
+#include "ParticleChams.h"
+#include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "EspOverlay.hpp"
 #include "AimCore.hpp"
@@ -1405,8 +1407,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             if (!project(position, size, feet)) continue;
             if (settings.snapLines && (settings.snapColour & IM_COL32_A_MASK)) {
                 const ImVec2 start(size.x * .5f, size.y - 1.f);
-                draw->AddLine(start, feet, IM_COL32(0, 0, 0, 180), 3.f);
-                draw->AddLine(start, feet, settings.snapColour, 1.5f);
+                visual_enhancements::Line(draw,start,feet,IM_COL32(0,0,0,180),settings.snapStyle,3.f);
+                visual_enhancements::Line(draw,start,feet,settings.snapColour,settings.snapStyle);
             }
             if (!project(top, size, head)) continue;
 
@@ -1424,13 +1426,13 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             const ImVec2 b(head.x + half, feet.y);
 
             const float boxCenterX = (a.x + b.x) * 0.5f;
+            particle_chams::Draw(draw,a,b,base_ui::GetLiveParticleSettings(),ImGui::GetTime(),float(p.pawnHandle%100));
 
             // 2D box draw
             const ImU32 accent = settings.boxColour;
 
             if(settings.box2d) {
-                if(settings.boxFill)draw->AddRectFilled(a,b,settings.boxFillColour);
-                esp_style::Box2D(draw,a,b,accent);
+                visual_enhancements::Box(draw,a,b,accent,settings.boxStyle,1.f,settings.boxFill?settings.boxFillColour:0);
             }
 
             ImFont* labelFont = ImGui::GetFont();
@@ -1460,7 +1462,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 }
             }
 
-            if(settings.health)esp_style::HealthBar(draw,a,b,float(p.health),settings.healthColour);
+            if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
             if(settings.skeleton && attachedPid == GetCurrentProcessId() && (!attachedOffsets || attachedOffsets->build != kRuntimeTestBuild)) {
                 const uintptr_t lookup = client + 0x954090;
                 // Each world-space bone transform is 32 bytes.
@@ -1523,12 +1525,11 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             }
             float stripAnchorY = feet.y;
             if (settings.armorBar && attachedOffsets) {
-                const auto armorOffset = attachedOffsets->Field("C_CSPlayerPawn::m_ArmorValue");
+                const auto armorField=attachedOffsets->fields.find("C_CSPlayerPawn::m_ArmorValue");
+                const uintptr_t armorOffset=armorField==attachedOffsets->fields.end()?0:armorField->second;
                 int armor = 0;
                 if (settings.box2d && armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
-                    draw->AddRectFilled(ImVec2(a.x-1.f,b.y+2.f),ImVec2(b.x+1.f,b.y+7.f),IM_COL32(1,6,17,225),1.f);
-                    draw->AddRectFilled(ImVec2(a.x, b.y + 3.f), ImVec2(b.x, b.y + 6.f), IM_COL32(0,0,0,200));
-                    draw->AddRectFilled(ImVec2(a.x, b.y + 3.f), ImVec2(a.x + (b.x-a.x)*armor/100.f, b.y + 6.f), settings.armorColour);
+                    visual_enhancements::Armor(draw,a,b,armor,settings.armorColour,settings.barStyle,settings.barValues);
                     stripAnchorY = b.y + 7.f;
                 }
             }

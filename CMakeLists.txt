@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
+    src/menu/VisualEnhancements.hpp
+    Particles.cpp ParticleChams.cpp ChamsMaterials.hpp
     AimCore.hpp
     src/grenades/grenade_effects.cpp
     src/grenades/grenade_prediction.cpp
@@ -45,7 +47,7 @@ target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} 
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(ArcticCS2Overlay PRIVATE minhook winhttp d3d11 dxgi d3dcompiler user32 gdi32 imm32 windowscodecs ole32 shell32 ws2_32 uuid dwmapi)
 
-foreach(ASSET_DIR assets Fonts catalogue)
+foreach(ASSET_DIR assets Fonts catalogue Licenses)
  add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
    "${CMAKE_CURRENT_SOURCE_DIR}/${ASSET_DIR}"

@@ -27,9 +27,15 @@ using namespace arctic_menu;
     template<class Visitor> void VisitConfig(Visitor visit) {
         visit("espEnabled",espEnabled);
         visit("espRange",espRange);
+        visit("espBoxStyle",espBoxStyle);visit("espBarStyle",espBarStyle);
+        visit("espSnapStyle",espSnapStyle);visit("espBarValues",espBarValues);
         visit("nightModeEnabled",nightModeEnabled);
         visit("nightExposure",nightExposure);
         visit("chamsMode",chamsMode);
+        visit("particleChams",particleChams);visit("particleStyle",particleStyle);
+        visit("particleRadius",particleRadius);visit("particleSpeed",particleSpeed);
+        visit("particleColour.r",particleColour.x);visit("particleColour.g",particleColour.y);visit("particleColour.b",particleColour.z);visit("particleColour.a",particleColour.w);
+        visit("chamsAnimation",chamsAnimation);visit("chamsAnimationSpeed",chamsAnimationSpeed);
         visit("weaponLabelMode",weaponLabelMode);
         visit("chamsInView",chamsInView);
         visit("chamsBehindWalls",chamsBehindWalls);
@@ -100,6 +106,15 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
+            if(!values.contains("particleChams"))values["particleChams"]=false;
+            if(!values.contains("particleStyle"))values["particleStyle"]=0;
+            if(!values.contains("particleRadius"))values["particleRadius"]=9.f;
+            if(!values.contains("particleSpeed"))values["particleSpeed"]=.4f;
+            for(const auto& channel:std::vector<std::pair<const char*,float>>{{"r",.31f},{"g",.7f},{"b",1.f},{"a",.9f}})if(!values.contains(std::string("particleColour.")+channel.first))values[std::string("particleColour.")+channel.first]=channel.second;
+            if(!values.contains("chamsAnimation"))values["chamsAnimation"]=0;
+            if(!values.contains("chamsAnimationSpeed"))values["chamsAnimationSpeed"]=1.f;
+            if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
             if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
             for(const char* channel:{"r","g","b","a"}) {
@@ -129,7 +144,12 @@ using namespace arctic_menu;
                     double low=0,high=1;
                     if(key=="espRange"){low=1;high=100;}
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
-                    else if(key=="chamsMode")high=3;
+                    else if(key=="chamsMode")high=12;
+                    else if(key=="chamsAnimation" || key=="particleStyle")high=3;
+                    else if(key=="particleRadius"){low=2;high=30;}
+                    else if(key=="particleSpeed")high=2;
+                    else if(key=="chamsAnimationSpeed"){low=.1;high=5;}
+                    else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
                     else if(key=="weaponLabelMode")high=2;
                     else if(key=="aim.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
                     else if(key=="aim.bone")high=4;

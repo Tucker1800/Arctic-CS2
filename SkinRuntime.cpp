@@ -52,6 +52,7 @@ struct WeaponBackup {
     std::uint32_t account=0,high=0,low=0;int quality=0;
     AttributeVector attributes{},networked{};uintptr_t customAttributes=0,lastHud=0;
     std::byte fallback[16]{},name[161]{};bool initialized=false,disallow=false,restoreMaterial=false;
+    bool materialReady=false;
 };
 std::map<uintptr_t,WeaponBackup> backups;
 constexpr std::uint64_t IdBase=0x0000710000000000ull;
@@ -80,6 +81,9 @@ std::uint16_t Definition(std::string id) {
         {"sporty_gloves",5030},{"slick_gloves",5031},{"leather_handwraps",5032},{"motorcycle_gloves",5033},
         {"specialist_gloves",5034},{"studded_hydra_gloves",5035},{"studded_brokenfang_gloves",4725}};
     auto found=ids.find(id);return found==ids.end()?0:found->second;
+}
+std::uint16_t SkinSelectionKey(std::uint16_t definition) {
+    return definition==42 || definition==59 || (definition>=500 && definition<600)?42:definition;
 }
 bool CallCreate(const GameInv::NewItem* item) {
     __try {return GameInv::CreateItem(*item);}
@@ -269,11 +273,15 @@ void ApplyOwnedWeapons() {
         if(!Read(item+456,id))continue;
         if(id==chosen->id && Read(item+464,high) && high==0xffffffffu && Read(weapon+6312,paint) && paint==chosen->paintKit) {
             auto prior=backups.find(weapon);AttributeVector current{};int seed=0,stat=0;float wear=0;
-            if(prior!=backups.end() && Read(item+528,current) && current.data==prior->second.customAttributes &&
+            if(prior!=backups.end() && prior->second.materialReady && Read(item+528,current) && current.data==prior->second.customAttributes &&
                Read(weapon+6316,seed) && seed==chosen->seed && Read(weapon+6320,wear) && wear==chosen->wear &&
                Read(weapon+6324,stat) && stat==(chosen->statTrak?chosen->statTrakKills:-1)) {
                 const auto hud=HudWeapon(pawn,weapon,list);
-                if(hud!=prior->second.lastHud) {if(hud)CallBuild(item,hud);prior->second.lastHud=hud;RefreshHudLabel(weapon,list);}
+                if(hud!=prior->second.lastHud) {
+                    if(!hud || CallBuild(item,hud)) {
+                        prior->second.lastHud=hud;RefreshHudLabel(weapon,list);
+                    } else prior->second.materialReady=false;
+                }
                 continue;
             }
         }
@@ -323,6 +331,7 @@ void ApplyOwnedWeapons() {
         const auto hud=HudWeapon(pawn,weapon,list);
         const bool hudBuilt=!hud || CallBuild(item,hud);
         backups[weapon].lastHud=hud;
+        backups[weapon].materialReady=built && hudBuilt;
         if(!built || !hudBuilt) {
             SetStatus("Skins: material rebuild call failed; weapon appearance may not match.");
         } else {
@@ -331,7 +340,7 @@ void ApplyOwnedWeapons() {
         RefreshHudLabel(weapon,list);
     }
 }
-void Tick() {
+void Tick(bool applyWeapons) {
     if(stopping) {
         night_mode::RestoreGameThread(); // Restore exposure before game-thread hook stops.
         CleanupGame();return;
@@ -394,7 +403,7 @@ void Tick() {
         }
         const auto definition=Definition(request.weaponId);
         if(!definition) {SetStatus("This catalogue item does not yet have a verified item definition.");continue;}
-        const auto knifeKey=(definition==42 || definition==59 || (definition>=500 && definition<600))?std::uint16_t(42):definition;
+        const auto knifeKey=SkinSelectionKey(definition);
         if(request.action==skin_runtime::Action::Clear) {
             if(auto old=liveSelections.find({request.team,knifeKey});old!=liveSelections.end())GameInv::RemoveItem(old->second.id);
             liveSelections.erase({request.team,knifeKey});
@@ -407,9 +416,7 @@ void Tick() {
             Save();SetStatus("Removed matching local inventory copies.");continue;
         }
         if(request.action==skin_runtime::Action::Select) {
-            int side=request.team;uintptr_t pawn=0;std::uint8_t liveTeam=0;
-            const auto client=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-            if(side!=0 && Read(client+39229640,pawn) && pawn && Read(pawn+999,liveTeam) && (liveTeam==2 || liveTeam==3))side=liveTeam;
+            const int side=request.team;
             GameInv::NewItem selected;selected.id=++nextId;selected.definition=definition;
             selected.paintKit=request.paintKit;selected.seed=std::clamp(request.seed,0,1000);selected.wear=std::clamp(request.wear,0.f,1.f);
             selected.statTrak=request.statTrak;selected.customName=request.name.substr(0,31);
@@ -450,10 +457,10 @@ void Tick() {
         if(auto own=localItems.find(event.id);own!=localItems.end()) {own->second.team=event.team;own->second.equip=true;}
     }
     if(!events.empty())Save();
-    ApplyOwnedWeapons();
+    if(applyWeapons)ApplyOwnedWeapons();
 }
-bool GuardedTick() {
-    __try {Tick();return true;}
+bool GuardedTick(bool applyWeapons) {
+    __try {Tick(applyWeapons);return true;}
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
 bool __fastcall Equip(void* api,const char* team,const char* id,const char* slot) {
@@ -467,9 +474,10 @@ bool __fastcall Equip(void* api,const char* team,const char* id,const char* slot
 void __fastcall Frame(void* instance,int stage) {
     original(instance,stage);
     // Menu-only sessions can skip render-end notifications. Match Lootline's
-    // frame-stage fallback for inventory requests; native model refresh stays on the game thread.
+    // frame-stage fallback for inventory requests. Finish application waits for
+    // post-data update (stage 7), matching the supplied skin backend.
     bool work=false;{std::lock_guard<std::mutex> lock(mutex);work=!pending.empty() || !equipEvents.empty();}
-    if((stage==6 || !inventoryLoaded || work || (stopping && !cleaned)) && !GuardedTick())
+    if((stage==7 || !inventoryLoaded || work || (stopping && !cleaned)) && !GuardedTick(stage==7))
         SetStatus("Skins: an engine pointer became unavailable; update skipped.");
 }
 }
@@ -485,7 +493,8 @@ void Queue(ItemRequest request) {
     if(!music && (!std::isfinite(request.wear) || request.paintKit<0 || request.paintKit>100000 ||
        (request.team!=2 && request.team!=3 && !((request.action==Action::Select || request.action==Action::Clear) && request.team==0)))) {status="Invalid finish, wear or team selection.";return;}
     if(request.action==Action::Select || request.action==Action::Clear)for(auto it=pending.begin();it!=pending.end();) {
-        if((it->action==Action::Select || it->action==Action::Clear) && it->weaponId==request.weaponId)it=pending.erase(it);else ++it;
+        if((it->action==Action::Select || it->action==Action::Clear) && it->team==request.team &&
+           SkinSelectionKey(Definition(it->weaponId))==SkinSelectionKey(Definition(request.weaponId)))it=pending.erase(it);else ++it;
     }
     if(pending.size()>=32){status="Please wait for the pending items to finish.";return;}
     pending.push_back(std::move(request));status="Queued for the game's inventory update.";
@@ -499,7 +508,9 @@ void Update() {
     requested=requested || night_mode::NeedsTick();
     if(!requested)return;
     const bool skinsSupported=Supported();
-    if(!skinsSupported && !night_mode::NeedsTick())return;
+    if(!skinsSupported && !night_mode::NeedsTick()) {
+        SetStatus("Skins: unsupported game build; no items applied.");return;
+    }
     const auto snapshot=runtime_offsets::Current();
     if(!skinsSupported && !snapshot)return;
     attempted=true;

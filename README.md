@@ -177,3 +177,5 @@ Source files and build entry points remain at the project root to preserve exist
 Double-click `Preview-Mac.command` to build and open the shared UI on macOS. See [Mac preview instructions](docs/MAC-PREVIEW.md).
 
 Basic aiming setup, supported controls and build requirements: [Aimbot](docs/AIMBOT.md).
+
+Additional ESP styles and source attribution: [Visual port](docs/VISUAL-PORT.md).

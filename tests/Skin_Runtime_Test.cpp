@@ -44,6 +44,12 @@ int main() {
     pending.clear();request.action=skin_runtime::Action::Select;
     for(int i=0;i<100;++i){request.seed=i;skin_runtime::Queue(request);}
     assert(pending.size()==1 && pending.front().seed==99);
+    pending.clear();
+    request.weaponId="weapon_knife_butterfly";skin_runtime::Queue(request);
+    request.weaponId="weapon_knife_karambit";skin_runtime::Queue(request);
+    assert(pending.size()==1 && pending.front().weaponId==request.weaponId);
+    request.team=3;skin_runtime::Queue(request);assert(pending.size()==2);
+    request.team=2;request.weaponId="weapon_ak47";
     pending.clear();request.paintKit=0;skin_runtime::Queue(request);
     assert(pending.size()==1);pending.clear();
     // Outside CS2, requesting an item must fail closed before any hook or cache write.
@@ -69,7 +75,7 @@ int main() {
     Write(reinterpret_cast<uintptr_t>(hudScene)+48,hud);Write(hud+1312,std::uint32_t(1));
     Write(item+442,std::uint16_t(515));Write(item+456,std::uint64_t(123));Write(item+468,std::uint32_t(123));
     Write(item+472,std::uint32_t(555));Write(weapon+6312,42);
-    GameInv::NewItem selected;selected.id=IdBase+1;selected.paintKit=418;selected.seed=17;selected.wear=.12f;
+    GameInv::NewItem selected;selected.id=IdBase+1;selected.definition=515;selected.paintKit=418;selected.seed=17;selected.wear=.12f;
     selected.statTrak=true;selected.statTrakKills=7;selected.customName="Test knife";
     liveSelections[{0,42}]=selected;buildSkin=BuildFixture;
     std::byte selectionMemory[256]{},entriesMemory[0x48*2]{};
@@ -88,6 +94,10 @@ int main() {
     const auto buffer=backups.at(weapon).customAttributes;
     assert(labelClears==1);
     ApplyOwnedWeapons();assert(rebuilt.size()==2 && labelClears==1);
+    // A failed material refresh must be retried even when all fields match.
+    backups.at(weapon).materialReady=false;
+    ApplyOwnedWeapons();assert(rebuilt.size()==4 && backups.at(weapon).materialReady);
+    rebuilt.resize(2);labelClears=1;
     // Engine invalidates the attribute list without changing the item ID: replay it automatically.
     Write(item+528,AttributeVector{});ApplyOwnedWeapons();
     assert(Read(item+528,attributes) && attributes.data==buffer && attributes.count==5);

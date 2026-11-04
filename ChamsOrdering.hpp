@@ -6,8 +6,8 @@
 
 namespace chams {
 struct PassMaterials {
-    std::array<uintptr_t,3> visible{}, hidden{};
-    static bool Contains(const std::array<uintptr_t,3>& items,uintptr_t value) {
+    std::array<uintptr_t,12> visible{}, hidden{};
+    static bool Contains(const std::array<uintptr_t,12>& items,uintptr_t value) {
         return value && std::find(items.begin(),items.end(),value)!=items.end();
     }
 };
