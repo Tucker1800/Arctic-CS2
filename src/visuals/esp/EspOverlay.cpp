@@ -95,6 +95,18 @@ namespace {
             *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
     }
 
+    // In-process reads go straight to the address; the guard page fault path is
+    // handled by __try. Leaf function with no C++ objects, so it is safe to use
+    // from any caller. Removes the process handle and the per-read syscall.
+    bool readRaw(uintptr_t address, void* out, size_t bytes) {
+        if (!address) return false;
+        __try {
+            std::memcpy(out, reinterpret_cast<const void*>(address), bytes);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    }
+
     int NamedBone(uintptr_t pawn,uintptr_t lookupAddress,const char* name) {
 #ifdef ARCTIC_MOCK_MEMORY
 #ifdef ARCTIC_MOCK_BONE_LOOKUP
@@ -105,9 +117,7 @@ namespace {
 #else
         constexpr unsigned char expected[]={0x40,0x53,0x48,0x83,0xec,0x20,0x48,0x8b,0x89,0x30,0x03,0x00,0x00,0x48,0x8b,0xda,0x48,0x8b,0x01,0xff,0x50,0x68,0x48,0x8b};
         unsigned char actual[sizeof(expected)]{};
-        SIZE_T bytes=0;
-        if(!ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<void*>(lookupAddress),actual,sizeof(actual),&bytes) ||
-           bytes!=sizeof(actual) || std::memcmp(actual,expected,sizeof(actual))) return -1;
+        if(!readRaw(lookupAddress,actual,sizeof(actual)) || std::memcmp(actual,expected,sizeof(actual))) return -1;
         using Lookup=int(__fastcall*)(void*,const char*);
         __try {const int index=reinterpret_cast<Lookup>(lookupAddress)(reinterpret_cast<void*>(pawn),name);return index>=0 && index<256?index:-1;}
         __except(GetExceptionCode()==EXCEPTION_ACCESS_VIOLATION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH) {return -1;}
@@ -143,6 +153,8 @@ namespace {
     int worldHighest=0, worldNamedWeapons=0;
     struct WorldWeapon { uintptr_t entity, node; std::string name; int kind = 0; };
 
+    // Pseudo-handle to ourselves: no OpenProcess, no handle-table entry. It is
+    // only used as an attached flag now that reads and writes are direct.
     HANDLE process = nullptr;
     HANDLE tintProcess = nullptr;
 
@@ -211,8 +223,9 @@ namespace {
         return std::filesystem::path(modulePath).parent_path()/L"collision"/(map+".obj");
     }
     std::filesystem::path InstalledMapPath(const std::string& map) {
-        wchar_t exe[32768]{};DWORD length=32768;
-        if(!process || !QueryFullProcessImageNameW(process,0,exe,&length))return {};
+        // GetModuleFileNameW on our own image: no handle required.
+        wchar_t exe[32768]{};DWORD length=GetModuleFileNameW(nullptr,exe,32768);
+        if(!length || length>=32768)return {};
         return std::filesystem::path(exe).parent_path().parent_path().parent_path()/L"csgo"/L"maps"/(map+".vpk");
     }
     void ResetCollision() {
@@ -294,8 +307,6 @@ namespace {
 
     base_ui::LiveEspSettings tintSettings{};
 
-    ULONGLONG tintRetryAt = 0;
-
     float predictionMs = 0.f, frameMs = 0.f, sampleMs = 0.f;
 
     ULONGLONG previousFrame = 0;
@@ -315,9 +326,7 @@ namespace {
     }
 
     template<class T> bool read(uintptr_t address, T& result) {
-        SIZE_T count = 0;
-        return address && process && ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address),
-            &result, sizeof(T), &count) && count == sizeof(T);
+        return address && process && readRaw(address, &result, sizeof(T));
     }
 
     uintptr_t module(DWORD pid, const wchar_t* name) {
@@ -350,8 +359,8 @@ namespace {
         if (now < retryAt) return false;
         retryAt = now + 3000;
 
-        process = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
-        if (!process) { status = "ESP: process access denied";return false; }
+        // Pseudo-handle: no OpenProcess, nothing in the handle table.
+        process = GetCurrentProcess();
         attachedPid = pid;
         SelectOffsets(snapshot);
         attachedOffsets = snapshot;
@@ -375,9 +384,9 @@ namespace {
     }
 
     bool designerName(uintptr_t entity, char(&name)[64]) {
-        uintptr_t identity = 0, address = 0; SIZE_T count = 0;
+        uintptr_t identity = 0, address = 0;
         if (!read(entity + kIdentity, identity) || !identity || !read(identity + kDesignerName, address) || !address ||
-            !ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), name, sizeof(name) - 1, &count) || !count) return false;
+            !readRaw(address, name, sizeof(name) - 1) || !name[0]) return false;
         name[sizeof(name) - 1] = 0; return true;
     }
 
@@ -452,7 +461,7 @@ namespace {
     int weaponCursor = 1;
 
     // Sweeps are budgeted like DrawLiveAreas: the highest entity index can reach
-    // 32767, and resolving all of it in one pass is ~160k ReadProcessMemory calls.
+    // 32767, and resolving all of it in one pass is ~160k reads.
     void updateWeapons() {
         uintptr_t list = 0;
         int highest = 0;
@@ -539,9 +548,7 @@ namespace {
             if (p.health <= 0 || p.health > 100 || (playerTeam != 2 && playerTeam != 3) ||
                 !std::isfinite(p.pos.x) || !std::isfinite(p.pos.y) || !std::isfinite(p.pos.z)) continue;
             p.team = playerTeam; p.node = node; p.pawn = pawn; p.controller = controller; p.pawnHandle = handle;
-            SIZE_T readBytes = 0;
-            if (!ReadProcessMemory(process, reinterpret_cast<LPCVOID>(controller + kPlayerName),
-                p.name, sizeof(p.name) - 1, &readBytes) || !readBytes) {
+            if (!readRaw(controller + kPlayerName, p.name, sizeof(p.name) - 1) || !p.name[0]) {
                 strncpy_s(p.name, sizeof(p.name), "Player", _TRUNCATE);
             }
             p.name[sizeof(p.name) - 1] = 0;
@@ -627,7 +634,7 @@ namespace {
                 const bool isFire=!strcmp(name,"inferno");if(isFire)++fireEntities;
                 const char* reason=nullptr;
                 auto effect=gr::ReadLiveEffect(entity,!strcmp(name,"inferno")?gr::EffectKind::Fire:gr::EffectKind::Smoke,attachedOffsets->fields,
-                    [&](uintptr_t address,void* out,size_t bytes){SIZE_T got=0;return ReadProcessMemory(process,reinterpret_cast<LPCVOID>(address),out,bytes,&got) && got==bytes;},&reason);
+                    [&](uintptr_t address,void* out,size_t bytes){return readRaw(address,out,bytes);},&reason);
                 if(!effect && reason) (isFire ? fireRejected : smokeRejected)=reason;
                 if(effect) {
                     AreaVisual visual;
@@ -743,9 +750,16 @@ namespace {
             max.x>=0 && max.y>=0 && min.x<=size.x && min.y<=size.y;
     }
 
+    // Direct in-process write. Game entity memory is already writable, so the
+    // VirtualProtect round trip that WriteProcessMemory performed is dropped.
+    // A read-only page now faults and returns false instead of succeeding.
     template<class T> bool writeTint(uintptr_t address, const T& value) {
-        SIZE_T count = 0;
-        return tintProcess && WriteProcessMemory(tintProcess, reinterpret_cast<LPVOID>(address), &value, sizeof(value), &count) && count == sizeof(value);
+        if (!address) return false;
+        __try {
+            std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(T));
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
 
     bool samePawn(uintptr_t pawn, const PawnIdentity& backup) {
@@ -762,7 +776,6 @@ namespace {
                 writeTint(item.first + kRenderColour, item.second.original);
         }
         tintBackups.clear(); tintStatus = "Model tint: off";
-        if (tintProcess) CloseHandle(tintProcess);
         tintProcess = nullptr; tintRetryAt = 0;
     }
 
@@ -770,14 +783,7 @@ namespace {
     // stateMutex, so the render thread is never blocked on a tint write pass.
     void updateTint(const base_ui::LiveEspSettings& settings, const std::vector<Player>& snapshot, int team) {
         if (!settings.experimentalTint) { if (tintProcess || !tintBackups.empty()) clearTint(); return; }
-
-        if (!tintProcess) {
-            const ULONGLONG now = GetTickCount64();
-            if (now < tintRetryAt) return;
-            tintRetryAt = now + 3000;
-            tintProcess = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, attachedPid);
-            if (!tintProcess) { tintStatus = "Model tint: write access denied";return; }
-        }
+        tintProcess = GetCurrentProcess();
 
         for (auto it = tintBackups.begin();it != tintBackups.end();) {
             const auto found = std::find_if(snapshot.begin(), snapshot.end(), [&](const Player& p) {
@@ -1494,9 +1500,7 @@ namespace esp_overlay {
                             !read(services + observerTarget, target) || target == 0xffffffffu ||
                             resolve(entityList, target) != local) continue;
                         char name[128]{};
-                        SIZE_T bytes = 0;
-                        if (ReadProcessMemory(process, reinterpret_cast<LPCVOID>(controller + kPlayerName),
-                            name, sizeof(name) - 1, &bytes) && bytes && name[0]) {
+                        if (readRaw(controller + kPlayerName, name, sizeof(name) - 1) && name[0]) {
                             ImGui::TextUnformatted(name);
                             ++spectators;
                         }
