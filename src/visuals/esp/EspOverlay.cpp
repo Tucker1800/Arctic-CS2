@@ -351,7 +351,7 @@ namespace {
             disconnect();retryAt = 0;
         }
         auto snapshot = runtime_offsets::Current();
-        if (snapshot && (!snapshot->espReady || !build_compatibility::SupportsRuntimeLayout(snapshot->build) || pid != GetCurrentProcessId() ||
+        if (snapshot && (!snapshot->espReady || pid != GetCurrentProcessId() ||
             snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
             snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
             snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) snapshot.reset();
@@ -370,7 +370,7 @@ namespace {
         if (!client || !engine || !read(engine + kBuildNumber, build)) {
             disconnect();status = "ESP: game modules unavailable";return false;
         }
-        if (build != build_compatibility::fixedLayoutBuild && !(build == build_compatibility::schemaLayoutBuild && snapshot && snapshot->build == build)) {
+        if (snapshot ? snapshot->build != build : build != build_compatibility::fixedLayoutBuild) {
             disconnect();status = "ESP: detected build " + std::to_string(build) + " is unsupported";return false;
         }
         status = "ESP: connected";aimPollAt = triggerPollAt = renderPollAt = 0;return true;
@@ -438,8 +438,8 @@ namespace {
         std::uint32_t owner = 0;
         if (!read(entity + kOwner, owner)) return false;
         if (!owner || owner == 0xffffffffu) return true;
-        if (!attachedOffsets || attachedOffsets->build != build_compatibility::schemaLayoutBuild) return false;
-        const auto offset = attachedOffsets->Field("CPlayer_WeaponServices::m_hMyWeapons");
+        if (!attachedOffsets || !attachedOffsets->schemaLayout) return false;
+        const auto offset = attachedOffsets->OptionalField("CPlayer_WeaponServices::m_hMyWeapons");
         const auto pawn = resolve(list, owner);
         uintptr_t services = 0, memory = 0;
         int count = 0, capacity = 0;
@@ -511,7 +511,7 @@ namespace {
             players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return;
         }
 
-        if (attachedOffsets && attachedOffsets->build == build_compatibility::schemaLayoutBuild) {
+        if (attachedOffsets && attachedOffsets->schemaLayout) {
             bool localPawnResolved = false;
             for (unsigned i = 1; i <= 64; ++i) {
                 const uintptr_t controller = resolve(list, i);
@@ -869,11 +869,11 @@ namespace esp_overlay {
         const ULONGLONG now=GetTickCount64();
         if(!attach(game,now)){aimGate.Reset(held);aimLocalPawn=0;aimStatus="Aimbot: "+status;return;}
         const auto offsets=attachedOffsets;
-        if(!offsets || !build_compatibility::SupportsRuntimeLayout(offsets->build) ||
+        if(!offsets || !offsets->espReady ||
             attachedPid!=GetCurrentProcessId()) {
             stop("Aimbot: resolved offsets for a supported build required");return;
         }
-        const bool useIndexedBones=offsets->build==build_compatibility::schemaLayoutBuild;
+        const bool useIndexedBones=offsets->schemaLayout;
         auto field=[&](const char* name){const auto it=offsets->fields.find(name);return it==offsets->fields.end()?uintptr_t(0):it->second;};
         const uintptr_t modelState=field("CSkeletonInstance::m_modelState");
         if(useIndexedBones && !modelState){stop("Aimbot: skeleton schema unresolved");return;}
@@ -1171,7 +1171,7 @@ namespace esp_overlay {
             stop("Triggerbot: invalid delay");return;
         }
         if(!attach(game,now) || !attachedOffsets ||
-            !build_compatibility::SupportsRuntimeLayout(attachedOffsets->build)) {
+            !attachedOffsets->espReady) {
             stop("Triggerbot: waiting for supported runtime offsets");return;
         }
         const auto offsets=attachedOffsets;
@@ -1484,9 +1484,9 @@ namespace esp_overlay {
             ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(43,97,157,178));
             ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(234,241,250,255));
             if (ImGui::Begin("Spectators", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
-                const auto observerPawn = attachedOffsets ? attachedOffsets->Field("CCSPlayerController::m_hObserverPawn") : 0;
-                const auto observerServices = attachedOffsets ? attachedOffsets->Field("C_BasePlayerPawn::m_pObserverServices") : 0;
-                const auto observerTarget = attachedOffsets ? attachedOffsets->Field("CPlayer_ObserverServices::m_hObserverTarget") : 0;
+                const auto observerPawn = attachedOffsets ? attachedOffsets->OptionalField("CCSPlayerController::m_hObserverPawn") : 0;
+                const auto observerServices = attachedOffsets ? attachedOffsets->OptionalField("C_BasePlayerPawn::m_pObserverServices") : 0;
+                const auto observerTarget = attachedOffsets ? attachedOffsets->OptionalField("CPlayer_ObserverServices::m_hObserverTarget") : 0;
                 uintptr_t local = 0;
                 int spectators = 0;
                 if (!observerPawn || !observerServices || !observerTarget) {
@@ -1669,7 +1669,7 @@ namespace esp_overlay {
 
             if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
             if(settings.skeleton && attachedPid == GetCurrentProcessId()) {
-                const bool useIndexedBones=attachedOffsets && attachedOffsets->build==build_compatibility::schemaLayoutBuild;
+                const bool useIndexedBones=attachedOffsets && attachedOffsets->schemaLayout;
                 uintptr_t boneArrayOffset=0x1c0;
                 if(useIndexedBones) {
                     const auto modelState=attachedOffsets->fields.find("CSkeletonInstance::m_modelState");
@@ -1720,13 +1720,13 @@ namespace esp_overlay {
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.
             if (settings.playerStatus && attachedOffsets) {
-                const auto scoped = attachedOffsets->Field("C_CSPlayerPawn::m_bIsScoped");
-                const auto defusing = attachedOffsets->Field("C_CSPlayerPawn::m_bIsDefusing");
+                const auto scoped = attachedOffsets->OptionalField("C_CSPlayerPawn::m_bIsScoped");
+                const auto defusing = attachedOffsets->OptionalField("C_CSPlayerPawn::m_bIsDefusing");
                 std::uint8_t flag = 0;
                 const char* text = nullptr;
                 if (defusing && read(p.pawn + defusing, flag) && flag == 1) text = "DEFUSING";
                 else if (scoped && read(p.pawn + scoped, flag) && flag == 1) text = "SCOPED";
-                const auto reload = attachedOffsets->Field("C_CSWeaponBase::m_bInReload");
+                const auto reload = attachedOffsets->OptionalField("C_CSWeaponBase::m_bInReload");
                 uintptr_t services = 0, activeWeapon = 0;
                 std::uint32_t active = 0;
                 if (read(p.pawn + kWeaponServices, services) && services &&

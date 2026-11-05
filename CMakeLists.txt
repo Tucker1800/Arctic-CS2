@@ -12,6 +12,7 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
+        resolver.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/generated/arctic.def"
         src/menu/VisualEnhancements.hpp
         src/visuals/chams/ChamsMaterials.hpp

@@ -17,10 +17,20 @@ under this directory on disk.
 
 Build compatibility lives in `memory/BuildCompatibility.hpp`. It records the
 supported layouts and their shared fallback offsets. `RuntimeOffsets` scans the
-loaded game and publishes the detected build with its resolved offsets. When a
-game update keeps a layout compatible, update its build entry there after
-verification. If a layout, signature, or native entry point changed, update
-that binding before enabling the new build.
+loaded game and publishes an immutable snapshot of the detected build and its
+resolved globals/schema fields. The worker checks once per second; successful
+scans are cached by module identity and revalidated every 30 seconds, while
+incomplete scans retry automatically.
+ESP and aiming consume the current snapshot and validate the entity layout.
+Missing optional fields disable only their dependent display items.
+
+This is runtime discovery, not an online signature updater. Signatures are
+embedded from `Runtime-Offsets.json`; changed signatures still require a new
+configuration and build. Movement input, camera hooks, native skins, and the
+Night Mode frame hook retain verified-build checks wherever they still use
+fixed addresses or native structures. Do not remove those checks merely because
+schema discovery succeeded. Resolver diagnostics are written to
+`%TEMP%/Arctic-offsets.txt` when resolution results change.
 
 ## Menu controls
 

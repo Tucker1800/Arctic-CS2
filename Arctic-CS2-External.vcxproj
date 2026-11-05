@@ -68,6 +68,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="resolver.cpp" />
     <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="src\movement\BunnyHop.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
@@ -107,6 +108,7 @@
     <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="resolver.h" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />
     <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp" />

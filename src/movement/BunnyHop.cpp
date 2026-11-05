@@ -38,7 +38,7 @@ bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
 }
 bool Supported(const runtime_offsets::Snapshot& offsets) {
     int build = 0;
-    return offsets.bhopReady && build_compatibility::SupportsRuntimeLayout(offsets.build) &&
+    return offsets.bhopReady && build_compatibility::SupportsMovementLayout(offsets.build) &&
         CurrentModules(offsets) &&
         Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == offsets.build;
 }
@@ -49,7 +49,7 @@ bool ReleaseOwned() {
         const auto address = ownedOffsets->client + build_compatibility::jumpButtonOffset;
         if (!Read(address, value)) return false;
         if ((value & jumpMask) == lastWritten) {
-            const std::uint32_t cleared = (value & ~jumpMask) | (ownedOffsets->build == build_compatibility::schemaLayoutBuild ? jumpReleased : 0);
+            const std::uint32_t cleared = (value & ~jumpMask) | (ownedOffsets->build == build_compatibility::movementFrameBuild ? jumpReleased : 0);
             if (!local_memory::Write(address, &cleared, sizeof(cleared))) return false;
         }
     }
@@ -115,7 +115,7 @@ void SetContext(HWND window, bool enabled, bool open) {
     if (!enabled || open || !window || stopping.load()) { Reset(); return; }
     const auto offsets = runtime_offsets::Current();
     if (!offsets) { Reset(); return; }
-    if (offsets->build != build_compatibility::schemaLayoutBuild) return;
+    if (offsets->build != build_compatibility::movementFrameBuild) return;
     // This build uses the reference's frame-based input path.
     if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
         !Supported(*offsets)) { Reset(); return; }
@@ -144,7 +144,7 @@ void Maintain() {
     if (!offsets || !Supported(*offsets)) {
         SetStatus("Bhop: waiting for supported movement offsets"); return;
     }
-    if (offsets->build == build_compatibility::schemaLayoutBuild) { SetStatus("Bhop: frame input ready | hold Space"); return; }
+    if (offsets->build == build_compatibility::movementFrameBuild) { SetStatus("Bhop: frame input ready | hold Space"); return; }
     const auto address = reinterpret_cast<void*>(offsets->client + offsets->Global("dwCreateMove"));
     if (installed) {
         SetStatus(address == hookAddress ? "Bhop: hook ready | hold Space" : "Bhop: CreateMove changed; restart required");

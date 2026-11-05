@@ -342,13 +342,15 @@ bool RunArcticInternal(HMODULE module) {
         GsiLifetime(){Gsi().Start();try {Gsi().ExportConfig();} catch(...) {}}
         ~GsiLifetime(){Gsi().Stop();}
     } gsiLifetime;
-    ULONGLONG nextOffsetScan=scannedAtStartup ? GetTickCount64()+30000 : 0;
+    ULONGLONG nextOffsetScan=scannedAtStartup ? GetTickCount64()+1000 : 0;
     while(!gArcticStopRequested.load()) {
         if(GetTickCount64()>=nextOffsetScan) {
             if(offsetModulesReady()) {
                 runtime_offsets::Refresh(offsets,offsetsBytes);
-                nextOffsetScan=GetTickCount64()+30000;
+                nextOffsetScan=GetTickCount64()+1000;
             } else {
+                // Let Refresh invalidate the published snapshot on module unload.
+                runtime_offsets::Refresh(offsets,offsetsBytes);
                 nextOffsetScan=GetTickCount64()+100;
             }
         }

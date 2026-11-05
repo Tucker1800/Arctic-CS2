@@ -363,5 +363,12 @@
     <ClInclude Include="src\skins\MusicKits.hpp">
       <Filter>Skins</Filter>
     </ClInclude>
+    <ClCompile Include="src\memory\LocalMemory.cpp" />
+    <ClCompile Include="resolver.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\resources\EmbeddedResource.h" />
+    <ClInclude Include="src\resources\resource.h" />
+    <ClInclude Include="resolver.h" />
   </ItemGroup>
 </Project>
