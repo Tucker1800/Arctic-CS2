@@ -35,6 +35,8 @@ std::string CollisionFileStamp(const std::filesystem::path& path) {
     return std::to_string(bytes)+":"+std::to_string(time.time_since_epoch().count());
 }
 namespace {
+constexpr size_t kTraversalStack = 256;
+
 std::string Sha256(const std::filesystem::path& path) {
     struct Hash {
         BCRYPT_ALG_HANDLE algorithm=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
@@ -116,7 +118,7 @@ std::shared_ptr<const CollisionMesh> LoadVerifiedMapObj(const std::filesystem::p
     try {
         if(!SafeMapName(map))throw std::runtime_error("map identity unavailable");
         if(!LocalGeometryPath(obj) || !LocalGeometryPath(installedVpk))
-            throw std::runtime_error("geometry requires absolute local drive paths");
+            throw std::runtime_error("geometry requires an absolute drive-letter path (no UNC or mapped drives)");
         const std::filesystem::path manifest=obj.wstring()+L".json";
         const auto beforeObj=CollisionFileStamp(obj),beforeSource=CollisionFileStamp(installedVpk),
             beforeManifest=CollisionFileStamp(manifest);
@@ -167,11 +169,19 @@ std::shared_ptr<const CollisionMesh> LoadVerifiedMapObj(const std::filesystem::p
             throw std::runtime_error("geometry changed during load");
         if(mesh && prepareCache && !cached) {
             if(!mesh->SaveCache(cache,expectedObj,error))return {};
-            j["cache_sha256"]=Sha256(cache);
+            // An empty digest here would poison the manifest and force a full
+            // rebuild on every subsequent load, so refuse to write it.
+            const std::string cacheDigest=Sha256(cache);
+            if(!digestValid(cacheDigest))throw std::runtime_error("cache hash failed");
+            j["cache_sha256"]=cacheDigest;
             const std::filesystem::path pending=manifest.wstring()+L".pending";
             {std::ofstream output(pending);output<<j.dump(2)<<'\n';output.flush();
                 if(!output)throw std::runtime_error("cache manifest write failed");}
-            input.close();std::filesystem::rename(pending,manifest);
+            input.close();
+            std::error_code renameEc;
+            std::filesystem::rename(pending,manifest,renameEc);
+            // A failed rename leaves the mesh and cache valid; only the manifest
+            // is stale, so keep the mesh instead of discarding the load.
         }
         if(mesh)error.clear();
         return mesh;
@@ -260,7 +270,6 @@ std::shared_ptr<const CollisionMesh> CollisionMesh::LoadObj(const std::filesyste
                 const float len=normal.length();
                 if(len<1.0e-4f)continue;
                 if(mesh->triangles_.size()>=kMaxTriangles) {error="OBJ triangle limit exceeded";return {};}
-                
                 mesh->triangles_.push_back({static_cast<uint32_t>(face[0]),static_cast<uint32_t>(face[i-1]),static_cast<uint32_t>(face[i]),normal*(1.0f/len)});
             }
         }
@@ -283,7 +292,9 @@ std::optional<TraceResult> CollisionMesh::TraceSphere(Vec3 start,Vec3 end,float 
         const float len=normal.length();
         if(f<0 || f>best || len<kEps)return;
         normal=normal*(1.0f/len);
-        if(delta.dot(normal)>=-kEps)return; // contacts moving away do not block
+        // Only genuine separation blocks. A sphere resting or sliding on a face
+        // has a near-zero dot product, which must still count as contact.
+        if(delta.dot(normal)>kEps)return;
         best=f;out.hit=true;out.normal=normal;
     };
     auto roots=[&](Vec3 p,Vec3 d,auto candidate) {
@@ -301,18 +312,21 @@ std::optional<TraceResult> CollisionMesh::TraceSphere(Vec3 start,Vec3 end,float 
             Cross(t.c-t.b,p-t.b).dot(t.normal)>=-0.0001f &&
             Cross(t.a-t.c,p-t.c).dot(t.normal)>=-0.0001f;
     };
-    std::array<int,64> stack{};int top=0;
+    std::array<int,kTraversalStack> stack{};int top=0;
     if(!nodes_.empty())stack[top++]=0;
     size_t tested=0;
+    bool truncated=false;
     while(top) {
         const Node& node=nodes_[stack[--top]];
         if(!SegmentBox(start,delta,node.low-pad,node.high+pad,best))continue;
         if(node.left>=0) {
-            if(top+2>static_cast<int>(stack.size()))return std::nullopt;
+            if(top+2>static_cast<int>(stack.size())) {truncated=true;break;}
             stack[top++]=node.left;stack[top++]=node.right;continue;
         }
         for(int i=node.begin;i<node.begin+node.count;++i) {
-            if(++tested>8192)return std::nullopt;
+            // Degrade to the nearest contact found so far instead of discarding
+            // the whole trace: a partial path beats no preview at all.
+            if(++tested>8192) {truncated=true;break;}
             const Triangle& index=triangles_[order_[i]];
             const Face t{vertices_[index.a],vertices_[index.b],vertices_[index.c],index.normal};
             const float distance=(start-t.a).dot(t.normal),speed=delta.dot(t.normal);
@@ -342,6 +356,7 @@ std::optional<TraceResult> CollisionMesh::TraceSphere(Vec3 start,Vec3 end,float 
                 roots(start-a,delta,[&](float f){accept(f,start+delta*f-a);});
             }
         }
+        if(truncated)break;
     }
     if(out.hit) {out.fraction=best;out.end_pos=start+delta*best;}
     return out;
@@ -359,7 +374,11 @@ bool CollisionMesh::SaveCache(const std::filesystem::path& path,const std::strin
         auto write=[&](const auto& v){file.write(reinterpret_cast<const char*>(v.data()),v.size()*sizeof(v[0]));};
         write(vertices_);write(triangles_);write(order_);write(nodes_);
         file.flush();if(!file)throw std::runtime_error("BVH cache write failed");
-        file.close();std::filesystem::rename(pending,path);return true;
+        file.close();
+        std::error_code ec;
+        std::filesystem::rename(pending,path,ec);
+        if(ec)throw std::runtime_error("BVH cache rename failed");
+        return true;
     } catch(const std::exception& e){error=e.what();return false;}
 }
 
@@ -417,15 +436,14 @@ std::optional<TraceResult> CollisionMesh::TraceRay(Vec3 start,Vec3 end) const {
     const Vec3 delta=end-start;
     if(delta.length_sq()<kEps*kEps)return out;
     float best=1.0f;
-    std::array<int,64> stack{};int top=0;
+    std::array<int,kTraversalStack> stack{};int top=0;
     stack[top++]=0;
     while(top) {
         const int id=stack[--top];
         const Node& n=nodes_[id];
         if(!SegmentBox(start,delta,n.low,n.high,best))continue;
         if(n.left>=0) {
-            // Median split tree height stays below 32 with 3M triangle limit.
-            if(top+2>static_cast<int>(stack.size()))return std::nullopt;
+            if(top+2>static_cast<int>(stack.size()))break;
             stack[top++]=n.left;stack[top++]=n.right;
         } else {
             for(int i=n.begin;i<n.begin+n.count;++i) {

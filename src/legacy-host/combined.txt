@@ -1,0 +1,693 @@
+=== Main.cpp ===
+// External window-tracking overlay. Experimental glow writes game memory
+// through a separate handle when enabled; the other ESP features read only.
+// Works best with CS2 set to borderless/windowed mode.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dcomp.h>
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include <atomic>
+#include <wincodec.h>
+#include <wrl/client.h>
+
+#include "imgui.h"
+#include "imgui_impl_win32.h"
+#include "imgui_impl_dx11.h"
+#include "src/menu/CArcticMenu.hpp"
+#include "src/legacy-host/Renderer.hpp"
+#include "src/visuals/esp/EspOverlay.hpp"
+#include "src/catalogue/Catalogue_Images_Dx11.h"
+#include "src/settings/AppConfig.hpp"
+#include "src/runtime/AppActions.hpp"
+#include "src/game-state/GsiServer.hpp"
+#include "src/legacy-host/WindowTracker.hpp"
+#include <shellapi.h>
+
+// Must have global linkage; declaring this inside an anonymous namespace causes LNK2019.
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+namespace {
+constexpr int kMenuHotkey = 1;
+constexpr int kScreenshotHotkey = 2;
+constexpr wchar_t kWindowClass[] = L"ArcticCS2InternalUiOverlay";
+using namespace Renderer;
+HWND gGame = nullptr;
+HWND gOverlay = nullptr;
+bool gMenuVisible = false; // Start click-through; press Insert to open.
+bool gScreenshotRequested = false;
+std::string gScreenshotMessage;
+ULONGLONG gScreenshotMessageUntil = 0;
+UINT gResizeWidth=0,gResizeHeight=0;
+
+// Cancel any mouse buttons held by the ImGui Win32 backend before the
+// overlay stops receiving input. Otherwise a press that began in the menu can
+// leave capture or button state behind when the menu is hidden or destroyed.
+void ReleaseOverlayInput() {
+    if (ImGui::GetCurrentContext() && gOverlay && ImGui::GetIO().BackendPlatformUserData) {
+        ImGui_ImplWin32_WndProcHandler(gOverlay, WM_LBUTTONUP, 0, 0);
+        ImGui_ImplWin32_WndProcHandler(gOverlay, WM_RBUTTONUP, 0, 0);
+        ImGui_ImplWin32_WndProcHandler(gOverlay, WM_MBUTTONUP, 0, 0);
+        ImGui_ImplWin32_WndProcHandler(gOverlay, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON1), 0);
+        ImGui_ImplWin32_WndProcHandler(gOverlay, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON2), 0);
+        ImGui::GetIO().AddFocusEvent(false);
+        ImGui::GetIO().MouseDrawCursor = false;
+    }
+    if (gOverlay && GetCapture() == gOverlay) ReleaseCapture();
+}
+
+// Switching the extended style affects mouse input to THIS overlay only.
+void ToggleMenu() {
+    if (gMenuVisible) ReleaseOverlayInput();
+    gMenuVisible = !gMenuVisible;
+    if (!gMenuVisible) SaveConfig();
+    LONG_PTR exStyle = GetWindowLongPtrW(gOverlay, GWL_EXSTYLE);
+    if (gMenuVisible) exStyle &= ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE);
+    else exStyle |= WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    SetWindowLongPtrW(gOverlay, GWL_EXSTYLE, exStyle);
+    SetWindowPos(gOverlay, HWND_TOPMOST, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+    if (ImGui::GetCurrentContext())
+        ImGui::GetIO().MouseDrawCursor = gMenuVisible;
+    if (gMenuVisible) {
+        // The game may have confined its cursor while it had focus.
+        ClipCursor(nullptr);
+        ShowWindow(gOverlay, SW_SHOW);
+        SetForegroundWindow(gOverlay);
+        SetFocus(gOverlay);
+    } else if (IsWindow(gGame)) {
+        SetForegroundWindow(gGame);
+    }
+}
+
+LRESULT CALLBACK OverlayProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+    // Explicitly accept client input when interactive. When hidden, keep the
+    // existing click-through behaviour. These precede ImGui message handling.
+    if (msg == WM_NCHITTEST) return gMenuVisible ? HTCLIENT : HTTRANSPARENT;
+    if (msg == WM_MOUSEACTIVATE && gMenuVisible) return MA_ACTIVATE;
+    if (gMenuVisible && ImGui::GetCurrentContext() &&
+        ImGui_ImplWin32_WndProcHandler(window, msg, wp, lp)) return TRUE;
+
+    switch (msg) {
+    case WM_SIZE:
+        if (wp != SIZE_MINIMIZED && LOWORD(lp) && HIWORD(lp)) {
+            gResizeWidth=LOWORD(lp); gResizeHeight=HIWORD(lp);
+        }
+        return 0;
+    case WM_ERASEBKGND:
+        return 1; // DirectComposition owns every pixel, including transparent corners.
+    case WM_DPICHANGED:
+        return 0; // Tracker uses physical client coordinates; next frame resizes.
+    case WM_APP + 1:
+        if (LOWORD(lp) == WM_RBUTTONUP) {
+            HMENU menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_STRING, 1, L"Exit Arctic");
+            SetForegroundWindow(window);
+            const DWORD pos = GetMessagePos();
+            const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY,
+                static_cast<short>(LOWORD(pos)), static_cast<short>(HIWORD(pos)), 0, window, nullptr);
+            DestroyMenu(menu);
+            if (command == 1) PostMessageW(window, WM_CLOSE, 0, 0);
+        }
+        return 0;
+    case WM_SYSCOMMAND:
+        if ((wp & 0xFFF0) == SC_KEYMENU) return 0;
+        break;
+    case WM_CLOSE:
+        ReleaseOverlayInput();
+        DestroyWindow(window);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(window, msg, wp, lp);
+}
+
+bool GameOrOverlayForeground() {
+    HWND active = GetAncestor(GetForegroundWindow(), GA_ROOT);
+    return active == gGame || active == gOverlay;
+}
+
+void TrackGameWindow() {
+    RECT bounds{};
+    bool shouldShow = GetGameClientBounds(gGame, bounds) && GameOrOverlayForeground();
+    if (!IsWindow(gGame) && gMenuVisible) {
+        bounds = {100,100,1200,860};
+        shouldShow = GetForegroundWindow() == gOverlay;
+    }
+    if (!shouldShow) {
+        ShowWindow(gOverlay, SW_HIDE);
+        return;
+    }
+    const RECT now = [&]() {
+        RECT r{}; GetWindowRect(gOverlay, &r); return r;
+    }();
+    if (now.left != bounds.left || now.top != bounds.top ||
+        now.right - now.left != bounds.right - bounds.left ||
+        now.bottom - now.top != bounds.bottom - bounds.top) {
+        SetWindowPos(gOverlay, HWND_TOPMOST, bounds.left, bounds.top,
+            bounds.right - bounds.left, bounds.bottom - bounds.top,
+            SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+    if (!IsWindowVisible(gOverlay)) ShowWindow(gOverlay, SW_SHOWNOACTIVATE);
+    if(gMenuVisible && GetForegroundWindow()==gGame) SetForegroundWindow(gOverlay);
+}
+} // namespace
+
+std::atomic<bool> gArcticStopRequested{false};
+int RunArcticOverlay(HINSTANCE instance) {
+    HANDLE singleton = CreateMutexW(nullptr, TRUE, L"Local\\ArcticCS2InternalSingleton");
+    if (!singleton || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (singleton) CloseHandle(singleton);
+        return 0;
+    }
+    struct CloseOnReturn { HANDLE h; ~CloseOnReturn() { CloseHandle(h); } } closeSingleton{singleton};
+    LoadConfig();
+    // The optional GSI service is not started.
+    gGame = LocateGame();
+    RECT bounds{100,100,1200,860};
+    GetGameClientBounds(gGame, bounds);
+
+    WNDCLASSEXW cls{};
+    cls.cbSize = sizeof(cls);
+    // A layered window cannot use CS_CLASSDC or CS_OWNDC.
+    cls.style = 0;
+    cls.lpfnWndProc = OverlayProc;
+    cls.hInstance = instance;
+    cls.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    cls.lpszClassName = kWindowClass;
+    if (!RegisterClassExW(&cls)) return 1;
+
+    gOverlay = CreateWindowExW(
+        WS_EX_NOREDIRECTIONBITMAP | WS_EX_LAYERED | WS_EX_TRANSPARENT |
+        WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+        kWindowClass, L"Arctic CS2", WS_POPUP,
+        bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+        nullptr, nullptr, instance, nullptr);
+    if (!gOverlay) { UnregisterClassW(kWindowClass, instance); return 1; }
+
+    // Layered windows can be made fully opaque with SetLayeredWindowAttributes. This is required for DirectComposition to work correctly, and it also prevents the window from being treated as a "ghost" window by the DWM.
+    if (!SetLayeredWindowAttributes(gOverlay, 0, 255, LWA_ALPHA)) {
+        DestroyWindow(gOverlay);
+        UnregisterClassW(kWindowClass, instance);
+        MessageBoxW(nullptr, L"Could not initialize the layered overlay window.",
+            L"Arctic External UI", MB_ICONERROR);
+        return 1;
+    }
+
+    // Initialize DirectComposition and Direct3D 11. If this fails, we clean up and show an error message.
+    if (!InitializeD3D(gOverlay)) {
+        ShutdownD3D();
+        DestroyWindow(gOverlay);
+        UnregisterClassW(kWindowClass, instance);
+        MessageBoxW(nullptr, L"DirectX 11 initialization failed.",
+            L"Arctic External UI", MB_ICONERROR);
+        return 1;
+    }
+
+    // Initialize ImGui context and configure it for keyboard navigation. We also set the ImGui ini filename to nullptr to prevent it from saving settings to disk.
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.IniFilename = nullptr;
+    wchar_t executablePath[32768]{};
+    const DWORD pathLength = GetModuleFileNameW(instance, executablePath, 32768);
+    if (!pathLength || pathLength >= 32768) {
+        ImGui::DestroyContext();
+        ShutdownD3D(); DestroyWindow(gOverlay); UnregisterClassW(kWindowClass,instance);
+        return 1;
+    }
+    const auto uiRoot = std::filesystem::path(executablePath).parent_path();
+    const auto uiRootUtf8 = uiRoot.u8string();
+    ImFont* regular = nullptr;
+    ImFont* bold = nullptr;
+    const auto loadFont = [&](const char* file, float size) -> ImFont* {
+        const auto path = uiRoot / "Fonts" / file;
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec) || ec) return nullptr;
+        return io.Fonts->AddFontFromFileTTF(path.u8string().c_str(), size);
+    };
+    regular = loadFont("Ubuntu-Regular.ttf", 18.f);
+    bold = loadFont("Ubuntu-Bold.ttf", 20.f);
+    if (!regular) regular = io.Fonts->AddFontDefault();
+    ConfigureArcticMenuFonts(regular, bold);
+    const bool win32Ready=ImGui_ImplWin32_Init(gOverlay);
+    const bool dxReady=win32Ready && ImGui_ImplDX11_Init(gDevice,gContext);
+    if(!dxReady) {
+        MessageBoxW(nullptr,L"ImGui backend initialization failed.",L"Arctic",MB_ICONERROR);
+        if(win32Ready) ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext(); ShutdownD3D(); DestroyWindow(gOverlay); UnregisterClassW(kWindowClass,instance); return 1;
+    }
+    if (!catalogue_images::InitializeDX11(gDevice, uiRootUtf8.c_str())) {
+        MessageBoxW(nullptr, L"Catalogue texture initialization failed.", L"Arctic", MB_ICONERROR);
+        ImGui_ImplDX11_Shutdown(); ImGui_ImplWin32_Shutdown();
+        ImGui::DestroyContext(); ShutdownD3D(); DestroyWindow(gOverlay); UnregisterClassW(kWindowClass,instance);
+        return 1;
+    }
+    const bool hotkeyRegistered = RegisterHotKey(gOverlay, kMenuHotkey, MOD_NOREPEAT, VK_INSERT) != FALSE;
+    const bool screenshotHotkeyRegistered =
+        RegisterHotKey(gOverlay, kScreenshotHotkey, MOD_NOREPEAT, VK_F9) != FALSE;
+    if (!hotkeyRegistered) {
+        MessageBoxW(gOverlay, L"Insert hotkey unavailable (another app may own it).",
+            L"Arctic External UI", MB_OK | MB_ICONWARNING);
+    }
+    ShowWindow(gOverlay, SW_SHOWNOACTIVATE);
+
+    // Add a system tray icon with a tooltip and a right-click menu. The tooltip shows the name of the overlay and the hotkey to open the menu. The right-click menu has an option to exit the overlay. We use NOTIFYICONDATAW to specify the icon, tooltip, and callback message. We also set the icon to the default application icon.
+    NOTIFYICONDATAW tray{}; tray.cbSize=sizeof(tray); tray.hWnd=gOverlay; tray.uID=1;
+    tray.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP; tray.uCallbackMessage=WM_APP+1;
+    tray.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
+    wcscpy_s(tray.szTip,L"Arctic CS2 - Insert: menu; right-click: exit");
+    Shell_NotifyIconW(NIM_ADD,&tray);
+    bool backendReady=true;
+    auto recoverDevice=[&]() {
+        if(backendReady) ImGui_ImplDX11_Shutdown();
+        catalogue_images::ShutdownDX11();
+        backendReady=false; ShutdownD3D();
+        if(!InitializeD3D(gOverlay)) return false;
+        backendReady=ImGui_ImplDX11_Init(gDevice,gContext);
+        return backendReady && catalogue_images::InitializeDX11(gDevice, uiRootUtf8.c_str());
+    };
+    bool running = true;
+    ULONGLONG nextDiscovery=0;
+    bool previousInsert=false;
+
+    while (running) {
+        MSG msg{};
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) { running = false; break; }
+            if (msg.message == WM_HOTKEY && msg.wParam == kMenuHotkey) {
+                if (GameOrOverlayForeground() || !IsWindow(gGame)) ToggleMenu();
+                continue;
+            }
+            if (msg.message == WM_HOTKEY && msg.wParam == kScreenshotHotkey) {
+                if (gMenuVisible) gScreenshotRequested = true;
+                continue;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (!running || ExitRequested() || gArcticStopRequested.load()) break;
+        const auto now=GetTickCount64();
+        if(now>=nextDiscovery) { gGame=LocateGame(); nextDiscovery=now+1000; }
+        if (!hotkeyRegistered) {
+            const bool pressed=(GetAsyncKeyState(VK_INSERT)&0x8000)!=0;
+            if(pressed && !previousInsert && (GameOrOverlayForeground() || !IsWindow(gGame))) ToggleMenu();
+            previousInsert=pressed;
+        }
+        TrackGameWindow();
+        if(gResizeWidth && gResizeHeight) {
+            gContext->OMSetRenderTargets(0,nullptr,nullptr);
+            ReleaseRenderTarget();
+            const HRESULT resized=gSwapChain->ResizeBuffers(0,gResizeWidth,gResizeHeight,DXGI_FORMAT_UNKNOWN,0);
+            gResizeWidth=gResizeHeight=0;
+            if(FAILED(resized) || !CreateRenderTarget()) {
+                if(!recoverDevice()) {running=false;continue;}
+            }
+        }
+        if (!IsWindowVisible(gOverlay) || !gRenderTarget) { Sleep(16); continue; }
+
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+        if (gMenuVisible) {
+            bool visible = true;
+            GetArcticMenu()->OnRenderMenu(&visible);
+            if (!visible) ToggleMenu(); // Update click-through and keyboard focus too.
+            if (visible) {
+                ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Always);
+                ImGui::SetNextWindowBgAlpha(0.94f);
+                ImGui::Begin("##LiveEspStatus", nullptr,
+                    ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                    ImGuiWindowFlags_NoSavedSettings);
+                ImGui::TextUnformatted(esp_overlay::Status());
+                ImGui::TextUnformatted(esp_overlay::Diagnostics());
+                ImGui::TextUnformatted(esp_overlay::TintStatus());
+                ImGui::Text("Frame: %.1f ms | last position change: %.1f ms",
+                    esp_overlay::FrameMs(), esp_overlay::SampleMs());
+                ImGui::SetNextItemWidth(180.f);
+                ImGui::SliderFloat("Prediction (ms)", esp_overlay::PredictionMs(), 0.f, 50.f, "%.0f");
+                ImGui::TextUnformatted("Live: players, radar, weapon and world labels");
+                ImGui::TextUnformatted("Other ESP controls: preview only");
+                ImGui::End();
+            }
+        }
+        if (gMenuVisible && GetTickCount64() < gScreenshotMessageUntil) {
+            ImGui::SetNextWindowPos(ImVec2(22, 22), ImGuiCond_Always);
+            ImGui::SetNextWindowBgAlpha(0.94f);
+            const ImGuiWindowFlags toastFlags = ImGuiWindowFlags_NoDecoration |
+                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing;
+            ImGui::Begin("##ArcticScreenshotToast", nullptr, toastFlags);
+            ImGui::TextUnformatted(gScreenshotMessage.c_str());
+            ImGui::End();
+        }
+
+        // Sample positions and camera after building the menu, as close to the render call as possible. This ensures that the overlay is always in sync with the game, even if the menu is open.
+        esp_overlay::Render(gGame);
+        ImGui::Render();
+
+        const float transparentBackground[] = {0.f, 0.f, 0.f, 0.f};
+        gContext->OMSetRenderTargets(1, &gRenderTarget, nullptr);
+        gContext->ClearRenderTargetView(gRenderTarget, transparentBackground);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        if (gScreenshotRequested && gMenuVisible) {
+            std::wstring screenshotPath;
+            const bool screenshotSaved = SaveMenuScreenshot(screenshotPath);
+            gScreenshotRequested = false;
+            gScreenshotMessage = screenshotSaved
+                ? "Screenshot saved in the Screenshots folder next to the EXE (F9)"
+                : "Screenshot failed. Check write permissions for the EXE folder.";
+            gScreenshotMessageUntil = GetTickCount64() + 4000;
+        }
+        const HRESULT present = gSwapChain->Present(1, 0);
+        if (FAILED(present) && !recoverDevice()) {
+            MessageBoxW(nullptr,L"Graphics device recovery failed. Restart Arctic.",L"Arctic",MB_ICONERROR);
+            running=false;
+        }
+    }
+    SaveConfig();
+    ReleaseOverlayInput();
+    esp_overlay::Shutdown();
+    catalogue_images::ShutdownDX11();
+    Shell_NotifyIconW(NIM_DELETE,&tray);
+    if (hotkeyRegistered) UnregisterHotKey(gOverlay, kMenuHotkey);
+    if (screenshotHotkeyRegistered) UnregisterHotKey(gOverlay, kScreenshotHotkey);
+    if(backendReady) ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
+    ShutdownD3D();
+    if (IsWindow(gOverlay)) DestroyWindow(gOverlay);
+    UnregisterClassW(kWindowClass, instance);
+    return 0;
+}
+
+
+
+=== Renderer.cpp ===
+// External window-tracking UI overlay. No CS2 SDK, process handles,
+// memory reads, hooks, injected code, or Windows service interaction.
+// Works best with CS2 set to borderless/windowed mode.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <dcomp.h>
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+#include <wincodec.h>
+#include <wrl/client.h>
+
+#include "imgui.h"
+#include "imgui_impl_win32.h"
+#include "imgui_impl_dx11.h"
+#include "src/menu/CArcticMenu.hpp"
+
+#include "src/legacy-host/Renderer.hpp"
+namespace Renderer {
+ID3D11Device* gDevice = nullptr;
+ID3D11DeviceContext* gContext = nullptr;
+IDXGISwapChain1* gSwapChain = nullptr;
+IDCompositionDevice* gCompositionDevice = nullptr;
+IDCompositionTarget* gCompositionTarget = nullptr;
+IDCompositionVisual* gCompositionVisual = nullptr;
+ID3D11RenderTargetView* gRenderTarget = nullptr;
+void ReleaseRenderTarget() {
+    if (gRenderTarget) { gRenderTarget->Release(); gRenderTarget = nullptr; }
+}
+
+bool CreateRenderTarget() {
+    if (!gSwapChain) return false;
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (FAILED(gSwapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer)))) return false;
+    const HRESULT hr = gDevice->CreateRenderTargetView(backBuffer, nullptr, &gRenderTarget);
+    backBuffer->Release();
+    return SUCCEEDED(hr);
+}
+
+void ShutdownD3D() {
+    ReleaseRenderTarget();
+    if (gContext) gContext->ClearState();
+    if (gCompositionVisual) {
+        gCompositionVisual->SetContent(nullptr);
+        gCompositionVisual->Release();
+        gCompositionVisual = nullptr;
+    }
+    if (gCompositionTarget) { gCompositionTarget->Release(); gCompositionTarget = nullptr; }
+    if (gCompositionDevice) {
+        gCompositionDevice->Commit();
+        gCompositionDevice->Release();
+        gCompositionDevice = nullptr;
+    }
+    if (gSwapChain) { gSwapChain->Release(); gSwapChain = nullptr; }
+    if (gContext) { gContext->Release(); gContext = nullptr; }
+    if (gDevice) { gDevice->Release(); gDevice = nullptr; }
+}
+
+// Real per-pixel-alpha composition: avoids the dark fringe from LWA_COLORKEY.
+// CS2 is NOT accessed; this simply renders this app's own transparent window.
+bool InitializeD3D(HWND overlay) {
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
+    D3D_FEATURE_LEVEL chosen{};
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE,
+        nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels,
+        ARRAYSIZE(levels), D3D11_SDK_VERSION, &gDevice, &chosen, &gContext)))
+        return false;
+
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IDXGIDevice> dxgiDevice;
+    ComPtr<IDXGIAdapter> adapter;
+    ComPtr<IDXGIFactory2> factory;
+    if (FAILED(gDevice->QueryInterface(IID_PPV_ARGS(dxgiDevice.GetAddressOf()))) ||
+        FAILED(dxgiDevice->GetAdapter(adapter.GetAddressOf())) ||
+        FAILED(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf()))))
+        return false;
+
+    // Limit frames queued by this device so the compositor is less likely to
+    // display an old overlay frame. Keep the default if DXGI cannot set it.
+    ComPtr<IDXGIDevice1> latencyDevice;
+    if (SUCCEEDED(dxgiDevice.As(&latencyDevice)))
+        latencyDevice->SetMaximumFrameLatency(1);
+
+    RECT client{};
+    if (!GetClientRect(overlay, &client)) return false;
+    const LONG width = client.right - client.left;
+    const LONG height = client.bottom - client.top;
+    if (width <= 0 || height <= 0) return false;
+
+    DXGI_SWAP_CHAIN_DESC1 desc{};
+    desc.Width = static_cast<UINT>(width);
+    desc.Height = static_cast<UINT>(height);
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.SampleDesc.Count = 1;
+    desc.Scaling = DXGI_SCALING_STRETCH;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    desc.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
+    if (FAILED(factory->CreateSwapChainForComposition(gDevice, &desc, nullptr, &gSwapChain)))
+        return false;
+
+    if (FAILED(DCompositionCreateDevice(dxgiDevice.Get(),
+        IID_PPV_ARGS(&gCompositionDevice))) ||
+        FAILED(gCompositionDevice->CreateTargetForHwnd(overlay, TRUE, &gCompositionTarget)) ||
+        FAILED(gCompositionDevice->CreateVisual(&gCompositionVisual)) ||
+        FAILED(gCompositionVisual->SetContent(gSwapChain)) ||
+        FAILED(gCompositionTarget->SetRoot(gCompositionVisual)) ||
+        FAILED(gCompositionDevice->Commit()))
+        return false;
+
+    return CreateRenderTarget();
+}
+
+// Save the UI's own DirectX 11 backbuffer to PNG. This works independently of
+// Steam screenshots, CS2, the desktop capture API, and the Windows compositor.
+// The premultiplied BGRA frame is composited onto a slate PNG background.
+bool SaveMenuScreenshot(std::wstring& savedPath) {
+    if (!gSwapChain || !gDevice || !gContext) return false;
+    using Microsoft::WRL::ComPtr;
+    ComPtr<ID3D11Texture2D> backBuffer;
+    if (FAILED(gSwapChain->GetBuffer(0, IID_PPV_ARGS(backBuffer.GetAddressOf()))))
+        return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    backBuffer->GetDesc(&desc);
+    if (!desc.Width || !desc.Height || desc.SampleDesc.Count != 1 ||
+        desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return false;
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(gDevice->CreateTexture2D(&desc, nullptr, staging.GetAddressOf())))
+        return false;
+    // Unbind the render target after ImGui finishes drawing this frame.
+    gContext->OMSetRenderTargets(0, nullptr, nullptr);
+    gContext->CopyResource(staging.Get(), backBuffer.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(gContext->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
+        return false;
+    // Crop exactly to the panel bounds, without the old 20px border.
+    ArcticMenuBounds bounds{};
+    int left = 0, top = 0;
+    UINT width = desc.Width, height = desc.Height;
+    if (GetArcticMenuBounds(bounds)) {
+        left = std::clamp(static_cast<int>(bounds.x), 0, static_cast<int>(desc.Width));
+        top = std::clamp(static_cast<int>(bounds.y), 0, static_cast<int>(desc.Height));
+        const int right = std::clamp(static_cast<int>(std::ceil(bounds.x + bounds.width)),
+            left, static_cast<int>(desc.Width));
+        const int bottom = std::clamp(static_cast<int>(std::ceil(bounds.y + bounds.height)),
+            top, static_cast<int>(desc.Height));
+        width = static_cast<UINT>(right - left);
+        height = static_cast<UINT>(bottom - top);
+    }
+    if (!width || !height) {
+        gContext->Unmap(staging.Get(), 0);
+        return false;
+    }
+    const size_t stride = static_cast<size_t>(width) * 3;
+    std::vector<BYTE> pixels(stride * height);
+    for (UINT y = 0; y < height; ++y) {
+        const auto* src = static_cast<const BYTE*>(mapped.pData) +
+            static_cast<size_t>(y + top) * mapped.RowPitch + static_cast<size_t>(left) * 4;
+        BYTE* dst = pixels.data() + static_cast<size_t>(y) * stride;
+        for (UINT x = 0; x < width; ++x) {
+            // DirectComposition uses premultiplied BGRA. Reconstruct the captured
+            // menu over a slate background rather than adding black pixels.
+            const BYTE b = src[x * 4], g = src[x * 4 + 1];
+            const BYTE r = src[x * 4 + 2], a = src[x * 4 + 3];
+            const int inverse = 255 - static_cast<int>(a);
+            dst[x * 3] = static_cast<BYTE>(std::min(255, int(b) + 27 * inverse / 255));
+            dst[x * 3 + 1] = static_cast<BYTE>(std::min(255, int(g) + 16 * inverse / 255));
+            dst[x * 3 + 2] = static_cast<BYTE>(std::min(255, int(r) + 12 * inverse / 255));
+        }
+    }
+    gContext->Unmap(staging.Get(), 0);
+
+    wchar_t exe[MAX_PATH]{};
+    HMODULE thisModule=nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(&SaveMenuScreenshot), &thisModule) ||
+        !GetModuleFileNameW(thisModule, exe, MAX_PATH)) return false;
+    const std::filesystem::path directory =
+        std::filesystem::path(exe).parent_path() / L"Screenshots";
+    std::error_code ec;
+    std::filesystem::create_directories(directory, ec);
+    if (ec) return false;
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    wchar_t name[100]{};
+    swprintf_s(name, L"Arctic-%04u%02u%02u-%02u%02u%02u-%03u.png",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+        now.wSecond, now.wMilliseconds);
+    const std::filesystem::path file = directory / name;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(init) && init != RPC_E_CHANGED_MODE) return false;
+    bool success = false;
+    do {
+        ComPtr<IWICImagingFactory> factory;
+        ComPtr<IWICStream> stream;
+        ComPtr<IWICBitmapEncoder> encoder;
+        ComPtr<IWICBitmapFrameEncode> frame;
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+            CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.GetAddressOf())))) break;
+        if (FAILED(factory->CreateStream(stream.GetAddressOf()))) break;
+        if (FAILED(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE))) break;
+        if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr,
+            encoder.GetAddressOf()))) break;
+        if (FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) break;
+        if (FAILED(encoder->CreateNewFrame(frame.GetAddressOf(), nullptr))) break;
+        if (FAILED(frame->Initialize(nullptr))) break;
+        if (FAILED(frame->SetSize(width, height))) break;
+        WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+        if (FAILED(frame->SetPixelFormat(&format)) ||
+            !IsEqualGUID(format, GUID_WICPixelFormat24bppBGR)) break;
+        if (FAILED(frame->WritePixels(height, static_cast<UINT>(stride),
+            static_cast<UINT>(pixels.size()), pixels.data()))) break;
+        if (FAILED(frame->Commit()) || FAILED(encoder->Commit())) break;
+        savedPath = file.wstring();
+        success = true;
+    } while (false);
+    if (SUCCEEDED(init)) CoUninitialize();
+    if (!success) std::filesystem::remove(file, ec);
+    return success;
+}
+
+}
+
+
+
+=== WindowTracker.cpp ===
+#include "src/legacy-host/WindowTracker.hpp"
+#include <string>
+#include <cwctype>
+bool TitleMatches(const std::wstring& title) {
+    std::wstring lower;
+    lower.reserve(title.size());
+    for (wchar_t ch : title) lower.push_back(static_cast<wchar_t>(std::towlower(ch)));
+    return lower.find(L"counter-strike 2") != std::wstring::npos;
+}
+
+BOOL CALLBACK FindGameWindow(HWND window, LPARAM data) {
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER)) return TRUE;
+    DWORD pid=0;
+    GetWindowThreadProcessId(window,&pid);
+    if(pid!=GetCurrentProcessId()) return TRUE;
+    wchar_t title[512]{};
+    GetWindowTextW(window, title, static_cast<int>(sizeof(title) / sizeof(title[0])));
+    wchar_t cls[128]{};
+    GetClassNameW(window, cls, 128);
+    if (TitleMatches(title) && std::wstring(cls) == L"SDL_app") {
+        *reinterpret_cast<HWND*>(data) = window;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+HWND LocateGame() {
+    HWND found = nullptr;
+    EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+
+bool GetGameClientBounds(HWND gGame, RECT& bounds) {
+    if (!IsWindow(gGame) || IsIconic(gGame) || !IsWindowVisible(gGame)) return false;
+    RECT client{};
+    if (!GetClientRect(gGame, &client)) return false;
+    POINT pos{0, 0};
+    if (!ClientToScreen(gGame, &pos)) return false;
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width <= 0 || height <= 0) return false;
+    bounds = {pos.x, pos.y, pos.x + width, pos.y + height};
+    return true;
+}
+
+
+
+
