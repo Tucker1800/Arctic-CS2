@@ -41,6 +41,7 @@ add_library(ArcticCS2Overlay SHARED
         src/game-state/GameState.cpp
         src/game-state/GsiServer.cpp
         src/game-state/GameStateHud.cpp
+        src/resources/OffsetsResource.rc
         ${IMGUI}/imgui.cpp
         ${IMGUI}/imgui_draw.cpp
         ${IMGUI}/imgui_tables.cpp
@@ -51,7 +52,8 @@ add_library(ArcticCS2Overlay SHARED
 set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)
 target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI})
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-
+set_source_files_properties(src/resources/OffsetsResource.rc PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Runtime-Offsets.json")
 if(MSVC)
  target_compile_options(ArcticCS2Overlay PRIVATE
          $<$<CONFIG:Release>:/Gy /Oi>
