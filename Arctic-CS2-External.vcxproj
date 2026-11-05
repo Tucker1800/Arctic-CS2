@@ -68,6 +68,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="src\movement\BunnyHop.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
     <ClCompile Include="src\visuals\chams\Chams.cpp" />

@@ -1,0 +1,3 @@
+LIBRARY
+EXPORTS
+    Dx11Refl   @1 NONAME

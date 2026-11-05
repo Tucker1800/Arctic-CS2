@@ -73,24 +73,27 @@ void Log(const char* fmt, ...) {
 #define Log(...) ((void)0)
 #endif
 
-// Scrub toolchain fingerprints. Export resolution keeps working: e_lfanew and
-// the NT/data directories are left intact, only MZ + stub + Rich are gone.
-void ScrubHeaders(HMODULE mod) {
+    void ScrubHeaders(HMODULE mod) {
+    if (!mod) return;
     auto* base = reinterpret_cast<unsigned char*>(mod);
     auto* dos  = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0x40) return;
-    const SIZE_T lfanew = SIZE_T(dos->e_lfanew);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    const SIZE_T lfanew = static_cast<SIZE_T>(dos->e_lfanew);
+    if (lfanew <= 0x40 || lfanew > 0x1000) return;
 
-    DWORD old;
-    if (!VirtualProtect(base, lfanew, PAGE_READWRITE, &old)) return;
+    // Cover the NT headers too; the timestamp write sits past lfanew.
+    const SIZE_T span = lfanew + sizeof(IMAGE_NT_HEADERS);
+    DWORD old = 0;
+    if (!VirtualProtect(base, span, PAGE_READWRITE, &old)) return;
 
     const WORD keep = *reinterpret_cast<WORD*>(base + 0x3C);
     SecureZeroMemory(base, 0x3C);
     *reinterpret_cast<WORD*>(base + 0x3C) = keep;
 
-    for (SIZE_T i = 0x40; i + 4 <= lfanew; ++i) {
+    for (SIZE_T i = 0x40; i + 8 <= lfanew; ++i) {
         if (*reinterpret_cast<const DWORD*>(base + i) == 0x68636952) { // 'Rich'
-            SecureZeroMemory(base + 0x40, i - 0x40);
+            // Includes the marker and its key, not just the DanS block.
+            SecureZeroMemory(base + 0x40, (i + 8) - 0x40);
             break;
         }
     }
@@ -98,7 +101,8 @@ void ScrubHeaders(HMODULE mod) {
     auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + lfanew);
     if (nt->Signature == IMAGE_NT_SIGNATURE) nt->FileHeader.TimeDateStamp = 0;
 
-    VirtualProtect(base, lfanew, old, &old);
+    DWORD ignored = 0;
+    VirtualProtect(base, span, old, &ignored);
 }
 
 // Allocate a jmp thunk so NtQueryInformationThread reports a heap address
