@@ -22,7 +22,7 @@ std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
         if(!get("C_SmokeGrenadeProjectile::m_bDidSmokeEffect",did) || did!=1 ||
            !get("C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",out.center) || !World(out.center))return {};
         get("C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",out.beginTick);
-        out.radius=144;out.duration=20; // approximate smoke footprint/lifetime reference
+        out.radius=144;out.duration=18; // approximate footprint; lifetime is ~18s
         return out;
     }
     // The visual post-effect flag is not proof that every replicated fire patch
@@ -42,7 +42,19 @@ std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
     if(out.burning.empty()) {if(reason)*reason="no burning patches";return {};}
     out.center=out.center*(1.0f/float(out.burning.size()));
     float width=0;
-    if(get("C_Inferno::m_maxFireHalfWidth",width) && std::isfinite(width) && width>=8 && width<=128)out.patchRadius=width;
+    if(get("C_Inferno::m_maxFireHalfWidth",width) && std::isfinite(width) && width>=8 && width<=128) {
+        out.patchRadius=width;
+    } else if(out.burning.size()>1) {
+        // Derive a patch half-width from the closest pair of burning points
+        // rather than leaving an unmeasured struct default to be trusted.
+        float nearest=std::numeric_limits<float>::max();
+        for(size_t i=0;i<out.burning.size();++i)
+            for(size_t j=i+1;j<out.burning.size();++j) {
+                const auto d=out.burning[i]-out.burning[j];
+                nearest=std::min(nearest,std::sqrt(d.length_sq()));
+            }
+        if(std::isfinite(nearest))out.patchRadius=std::clamp(nearest*0.5f,8.0f,128.0f);
+    }
     for(const auto& p:out.burning) {
         const float x=p.x-out.center.x,y=p.y-out.center.y;
         out.radius=std::max(out.radius,std::sqrt(x*x+y*y)+out.patchRadius);

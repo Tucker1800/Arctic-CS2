@@ -50,7 +50,9 @@ bool ShouldDetonate(GrenadeKind kind, Vec3 vel, int tick) {
         return (tick - 8) * kSimDt > 1.5f;
     case GrenadeKind::Molotov:
     case GrenadeKind::Incendiary:
-        return tick * kSimDt > 2.0f; // approximate failsafe; impact is the normal route
+        // Molotovs detonate on any impact, handled at the contact site; this is
+        // only reached if the hull never touches anything.
+        return tick * kSimDt > 4.0f;
     }
     return false;
 }
@@ -167,7 +169,9 @@ std::optional<TraceResult> TraceGrenadeHull(Vec3 start, Vec3 end,
                                         p2*kHullRadius, p2*-kHullRadius};
     for (const Vec3 offset : offsets) {
         auto t = collisions.ray(start + offset, end + offset);
-        if (!t || !ValidTrace(*t)) return std::nullopt;
+        // A grazing offset ray leaving the mesh must not discard the whole
+        // trace; three of four offsets still bound the hull.
+        if (!t || !ValidTrace(*t)) continue;
         if (t->hit && (!best.hit || t->fraction < best.fraction)) {
             best = *t;
         }
@@ -230,7 +234,8 @@ Trajectory Simulate(Vec3 start, Vec3 initial_velocity, GrenadeKind kind,
             movement=vel*remaining;
         }
         t.end_pos = pos;
-        if (hitThisTick) t.points.push_back(pos);
+        if (hitThisTick && (t.points.empty() || (t.points.back()-pos).length_sq() > 0.25f))
+            t.points.push_back(pos);
         if (impact_detonated || (ShouldDetonate(kind, vel, tick) &&
             ((kind!=GrenadeKind::Smoke && kind!=GrenadeKind::Decoy) || resting))) {
             t.reason = EndReason::Detonated;

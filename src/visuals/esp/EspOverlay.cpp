@@ -31,38 +31,30 @@
 #include <filesystem>
 #include <future>
 #include <memory>
+#include <map>
+#include <optional>
 
 namespace base_ui {
     int GetWeaponLabelMode();
     int GetWorldLabelMode(int kind); // weapons=0, bomb=3
     bool GrenadePredictionEnabled();
     ImU32 GrenadePredictionColour();
+    bool SpectatorListEnabled();
 }
 
 namespace {
     // Fixed offsets are reserved for the original build.
-
-
     uintptr_t kBuildNumber = build_compatibility::buildNumberOffset;
-
     uintptr_t kEntityList = build_compatibility::fixedEntityListOffset;
-
     uintptr_t kLocalPawn = build_compatibility::localPawnOffset;
-
     uintptr_t kViewMatrix = 39252432;
-
     uintptr_t kViewAngles = 39321608;
 
     uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
-
     uintptr_t kOrigin = 200, kDormant = 259;
-
     uintptr_t kPawnHandle = 2348, kPlayerName = 1788;
-
     constexpr uintptr_t kEntityStride = 112;
-
     uintptr_t kHighestEntityIndex = 8480, kIdentity = 16, kDesignerName = 32, kOwner = 1312;
-
 
     uintptr_t kRenderColour = 3232;
     // Optional collision data from the bundled schema; failed reads use type bounds.
@@ -162,7 +154,9 @@ namespace {
 
     uintptr_t entityList = 0;
 
-    ULONGLONG retryAt = 0, pollAt = 0;
+    // Independent deadlines: aim, trigger and the render refresh used to share
+    // one timer, so whichever ran first starved the others.
+    ULONGLONG retryAt = 0, aimPollAt = 0, triggerPollAt = 0, renderPollAt = 0;
 
     ULONGLONG worldPollAt = 0;
 
@@ -223,7 +217,6 @@ namespace {
     }
     void ResetCollision() {
         ++collisionGeneration;collisionMesh.reset();collisionStamp.clear();collisionAttempt.clear();collisionCheckAt=0;
-
     }
     void CheckCollisionMesh(ULONGLONG now) {
         try {
@@ -256,7 +249,6 @@ namespace {
             source.u8string()+"|"+gr::CollisionFileStamp(source);
         if(stamp!=collisionStamp) {
             collisionMesh.reset();collisionStamp=stamp;++collisionGeneration;
-
         } else if(collisionMesh)return;
         if(collisionLoading.valid() || collisionAttempt==stamp)return;
         collisionAttempt=stamp;
@@ -282,16 +274,17 @@ namespace {
 
     struct PawnIdentity { uintptr_t controller; std::uint32_t handle; };
 
-
     struct TintBackup { PawnIdentity identity{}; std::uint32_t original = 0, applied = 0; bool written = false; };
 
     std::unordered_map<uintptr_t, TintBackup> tintBackups;
 
-
     std::string tintStatus = "Model tint: off";
 
-
     std::mutex stateMutex;
+    // Guards tintBackups/tintProcess/tintStatus only. Held by the tint worker
+    // for the duration of a write pass, never by the render thread except in
+    // clearTint, so the render loop is not stalled behind tint writes.
+    std::mutex tintMutex;
 
     std::condition_variable tintWake;
 
@@ -311,16 +304,14 @@ namespace {
 
     void disconnect() {
         ClearAreas();
-        clearTint();
+        { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
         if (process) CloseHandle(process);
         process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();weapons.clear();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
+        aimPollAt = triggerPollAt = renderPollAt = 0;
         trajectoryStatus = "Trajectory: disconnected";
         lastLocalSampleAt = 0;
         localThrowVelocity = {};
-
-
-
     }
 
     template<class T> bool read(uintptr_t address, T& result) {
@@ -372,7 +363,7 @@ namespace {
         if (build != build_compatibility::fixedLayoutBuild && !(build == build_compatibility::schemaLayoutBuild && snapshot && snapshot->build == build)) {
             disconnect();status = "ESP: detected build " + std::to_string(build) + " is unsupported";return false;
         }
-        status = "ESP: connected";pollAt = 0;return true;
+        status = "ESP: connected";aimPollAt = triggerPollAt = renderPollAt = 0;return true;
     }
 
     uintptr_t resolve(uintptr_t list, unsigned index) {
@@ -458,16 +449,24 @@ namespace {
         return true;
     }
 
+    int weaponCursor = 1;
+
+    // Sweeps are budgeted like DrawLiveAreas: the highest entity index can reach
+    // 32767, and resolving all of it in one pass is ~160k ReadProcessMemory calls.
     void updateWeapons() {
-        worldHighest=worldNamedWeapons=0;
         uintptr_t list = 0;
         int highest = 0;
-        std::vector<WorldWeapon> next;
         if (!read(client + kEntityList, list) || !list || !read(list + kHighestEntityIndex, highest) || highest < 1 || highest>32767) {
-            weapons.clear(); return;
+            weapons.clear(); worldHighest = worldNamedWeapons = 0; weaponCursor = 1; return;
         }
-        worldHighest=highest;
-        for (int i = 1;i <= std::max(highest, 1024);++i) {
+        worldHighest = highest;
+        if (weaponCursor > highest) { weaponCursor = 1; weapons.clear(); worldNamedWeapons = 0; }
+
+        const auto started = std::chrono::steady_clock::now();
+        for (int scanned = 0; scanned < 512; ++scanned) {
+            const int i = weaponCursor;
+            if (i > highest) break;
+            ++weaponCursor;
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
             uintptr_t node = 0; char name[64]{};
             if (!entity || !designerName(entity, name)) continue;
@@ -478,9 +477,9 @@ namespace {
             if (!read(entity + kScene, node) || !node) continue;
             if (isWeapon && !IsUnownedWeapon(entity, list)) continue;
             const int kind = hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
-            next.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
+            weapons.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
+            if (std::chrono::steady_clock::now() - started > std::chrono::microseconds(400)) break;
         }
-        weapons = std::move(next);
     }
 
     void update() {
@@ -494,9 +493,13 @@ namespace {
             !read(client + kViewMatrix, view) || !read(local + kTeam, team) ||
             !read(local + kHealth, localHealth) || (team != 2 && team != 3) ||
             localHealth < 0 || localHealth>100) {
-            clearTint();players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
+            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
         }
-        for (float v : view) if (!std::isfinite(v)) { clearTint();players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return; }
+        for (float v : view) if (!std::isfinite(v)) {
+            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return;
+        }
 
         if (attachedOffsets && attachedOffsets->build == build_compatibility::schemaLayoutBuild) {
             bool localPawnResolved = false;
@@ -510,7 +513,7 @@ namespace {
                 }
             }
             if (!localPawnResolved) {
-                clearTint();
+                { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
                 players.clear();
                 localNode = entityList = 0;
                 status = "ESP: schema entity layout check pending";
@@ -750,6 +753,7 @@ namespace {
         return entityList && read(backup.controller + kPawnHandle, handle) && handle == backup.handle && resolve(entityList, handle) == pawn;
     }
 
+    // Requires tintMutex.
     void clearTint() {
         for (const auto& item : tintBackups) {
             std::uint32_t current = 0;
@@ -761,7 +765,10 @@ namespace {
         if (tintProcess) CloseHandle(tintProcess);
         tintProcess = nullptr; tintRetryAt = 0;
     }
-    void updateTint(const base_ui::LiveEspSettings& settings) {
+
+    // Requires tintMutex. `snapshot` and `team` are copies taken under
+    // stateMutex, so the render thread is never blocked on a tint write pass.
+    void updateTint(const base_ui::LiveEspSettings& settings, const std::vector<Player>& snapshot, int team) {
         if (!settings.experimentalTint) { if (tintProcess || !tintBackups.empty()) clearTint(); return; }
 
         if (!tintProcess) {
@@ -773,11 +780,11 @@ namespace {
         }
 
         for (auto it = tintBackups.begin();it != tintBackups.end();) {
-            const auto found = std::find_if(players.begin(), players.end(), [&](const Player& p) {
+            const auto found = std::find_if(snapshot.begin(), snapshot.end(), [&](const Player& p) {
                 return p.pawn == it->first && p.controller == it->second.identity.controller && p.pawnHandle == it->second.identity.handle &&
-                    (!settings.teamCheck || p.team != localTeam);
+                    (!settings.teamCheck || p.team != team);
                 });
-            if (!settings.experimentalTint || found == players.end() || !samePawn(it->first, it->second.identity)) {
+            if (!settings.experimentalTint || found == snapshot.end() || !samePawn(it->first, it->second.identity)) {
                 std::uint32_t current = 0;
                 if (it->second.written && samePawn(it->first, it->second.identity) && read(it->first + kRenderColour, current) && current == it->second.applied)
                     writeTint(it->first + kRenderColour, it->second.original);
@@ -787,8 +794,8 @@ namespace {
         }
 
         bool tintFailed = false;
-        if (settings.experimentalTint) for (const Player& p : players) {
-            if (settings.teamCheck && p.team == localTeam) continue;
+        if (settings.experimentalTint) for (const Player& p : snapshot) {
+            if (settings.teamCheck && p.team == team) continue;
             auto it = tintBackups.find(p.pawn);
             if (it == tintBackups.end()) {
                 TintBackup backup{};backup.identity.controller = p.controller;backup.identity.handle = p.pawnHandle;
@@ -807,19 +814,33 @@ namespace {
     }
 
     void runTintWorker() {
-        std::unique_lock<std::mutex> lock(stateMutex);
-        while (!tintWorkerStop) {
-            if ((tintSettings.experimentalTint) && process) updateTint(tintSettings);
-            tintWake.wait_for(lock, std::chrono::milliseconds((tintSettings.experimentalTint) ? 2 : 100), [] {return tintWorkerStop;});
+        while (true) {
+            std::vector<Player> snapshot;
+            int team = 0;
+            base_ui::LiveEspSettings settings;
+            bool enabled = false;
+            {
+                std::lock_guard<std::mutex> lock(stateMutex);
+                settings = tintSettings;
+                enabled = settings.experimentalTint && process != nullptr;
+                if (enabled) { snapshot = players; team = localTeam; }
+            }
+            if (enabled) {
+                std::lock_guard<std::mutex> tint(tintMutex);
+                updateTint(settings, snapshot, team);
+            }
+            std::unique_lock<std::mutex> lock(stateMutex);
+            tintWake.wait_for(lock, std::chrono::milliseconds(settings.experimentalTint ? 2 : 100),
+                [] {return tintWorkerStop;});
+            if (tintWorkerStop)break;
         }
     }
 }
 
 namespace esp_overlay {
-    const char* AimStatus() {
-        static std::string display;
-        display=aimPaused?"Paused | "+aimStatus:aimStatus;
-        return display.c_str();
+    std::string AimStatus() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return aimPaused?"Paused | "+aimStatus:aimStatus;
     }
 
     void UpdateAim(HWND game,bool inputBlocked) {
@@ -853,7 +874,7 @@ namespace esp_overlay {
         const uintptr_t immunityOffset=field("C_CSPlayerPawn::m_bGunGameImmunity");
         if(!lifeOffset || !immunityOffset){stop("Aimbot: life or immunity schema unresolved");return;}
         if(!kViewAngles || kViewAngles!=offsets->Global("dwViewAngles")){stop("Aimbot: view-angle binding unresolved");return;}
-        if(now>=pollAt){pollAt=now+20;update();}
+        if(now >= renderPollAt) { renderPollAt = now + 50;update(); }
         uintptr_t local=0,node=0,list=0;
         int health=0;std::uint8_t life=1,team=0;
         Vec3 origin{};
@@ -1103,7 +1124,10 @@ namespace esp_overlay {
     }
 #endif
 
-    const char* TriggerStatus() { return triggerStatus.c_str(); }
+    std::string TriggerStatus() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return triggerPaused?"Paused | "+triggerStatus:triggerStatus;
+    }
 
     // Release the click even if frame presentation pauses after a press.
     void MaintainTriggerInput() {
@@ -1162,7 +1186,7 @@ namespace esp_overlay {
         if(GetAsyncKeyState(VK_LBUTTON)&0x8000) {
             triggerGate.ClearTarget();triggerStatus="Triggerbot: manual fire";return;
         }
-        if(now>=pollAt){pollAt=now+20;update();}
+        if(now>=triggerPollAt){triggerPollAt=now+20;update();}
         uintptr_t list=0;
         int index=0;
         if(!entityList || !read(client+kEntityList,list) || list!=entityList ||
@@ -1216,25 +1240,25 @@ namespace esp_overlay {
 #endif
     }
 
-bool ChamsTargets(std::vector<ChamsTarget>& output) {
-    const auto settings=base_ui::GetLiveEspSettings();
-    std::lock_guard<std::mutex> lock(stateMutex);
-    output.clear();
-    if(!process || !settings.enabled || !entityList || !localNode ) return false;
-    Vec3 local{};
-    if(!read(localNode+kOrigin,local)) return false;
-    for(const auto& p:players) {
-        if(settings.teamCheck && p.team==localTeam) continue;
-        Vec3 pos{};
-        if(!read(p.node+kOrigin,pos)) continue;
-        const float dx=pos.x-local.x,dy=pos.y-local.y,dz=pos.z-local.z;
-        const float distance=std::sqrt(dx*dx+dy*dy+dz*dz)*0.0254f;
-        // Chams follows available player models, independently of the ESP label range.
-        if(!std::isfinite(distance)) continue;
-        output.push_back({p.pawn,p.controller,p.pawnHandle});
+    bool ChamsTargets(std::vector<ChamsTarget>& output) {
+        const auto settings=base_ui::GetLiveEspSettings();
+        std::lock_guard<std::mutex> lock(stateMutex);
+        output.clear();
+        if(!process || !settings.enabled || !entityList || !localNode) return false;
+        Vec3 local{};
+        if(!read(localNode+kOrigin,local)) return false;
+        for(const auto& p:players) {
+            if(settings.teamCheck && p.team==localTeam) continue;
+            Vec3 pos{};
+            if(!read(p.node+kOrigin,pos)) continue;
+            const float dx=pos.x-local.x,dy=pos.y-local.y,dz=pos.z-local.z;
+            const float distance=std::sqrt(dx*dx+dy*dy+dz*dz)*0.0254f;
+            // Chams follows available player models, independently of the ESP label range.
+            if(!std::isfinite(distance)) continue;
+            output.push_back({p.pawn,p.controller,p.pawnHandle});
+        }
+        return true;
     }
-    return true;
-}
 
     void Render(HWND game) {
         const ULONGLONG now = GetTickCount64();
@@ -1243,21 +1267,20 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         if (!settings.enabled) {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
-            clearTint();
+            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
             const auto aim=base_ui::GetLiveAimSettings();
             if(!aim.enabled && !aim.recoilVisual && !base_ui::GetLiveTriggerSettings().enabled){disconnect();retryAt=0;}
             status="ESP: disabled";trajectoryStatus="Trajectory: enable ESP first";return;
         }
-
 
         if (previousFrame && now >= previousFrame) frameMs = float(now - previousFrame);
         previousFrame = now;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
             if (!attach(game, now)) { tintSettings.experimentalTint = false;return; }
-            if (now >= pollAt) { pollAt = now + 50;update(); }
+            if (now >= renderPollAt) { renderPollAt = now + 50;update(); }
             tintSettings = settings;
-            if (!settings.experimentalTint && tintProcess) clearTint();
+            if (!settings.experimentalTint && tintProcess) { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
             if ((settings.experimentalTint) && !tintWorker.joinable()) {
                 tintWorkerStop = false;
                 tintWorker = std::thread(runTintWorker);
@@ -1269,6 +1292,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         if (settings.droppedWeapons || settings.hostages || settings.droppedBomb) {
             if (now >= worldPollAt) { worldPollAt = now + 250;updateWeapons(); }
         }
+        // Weapon ESP being off must not zero the shared refresh deadline, or
+        // update() runs every frame instead of at its 50ms cadence.
         else { weapons.clear();worldPollAt = 0;worldHighest=worldNamedWeapons=0; }
 
         // Refresh the camera each frame; player polling remains throttled.
@@ -1329,7 +1354,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         } else {
             localThrowVelocity = {};
             lastLocalSampleAt = 0;
-
         }
 
         const auto throwCamera=haveLocal && currentViewValid
@@ -1338,10 +1362,8 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         // Mesh loading occurs off-thread; the main render loop only polls status.
         // Local-floor fallback explicitly lacks map walls and obstacles.
         if (!base_ui::GrenadePredictionEnabled()) {
-
             trajectoryStatus = "Trajectory: disabled (ESP > Extra)";
         } else if (!haveLocal || (!haveViewAngles && !throwCamera) || !currentViewValid) {
-
             trajectoryStatus = "Trajectory: waiting for player position / view angles";
         } else if (const auto kind = equippedGrenade()) {
             namespace gr = arctic::grenades;
@@ -1427,7 +1449,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 (!collisionMesh
                   ? " | "+collisionError : "");
         } else {
-
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
@@ -1548,7 +1569,10 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                 const float yaw = viewAngles.y * 0.01745329252f, dx = position.x - localPosition.x, dy = position.y - localPosition.y;
                 const float forward = dx * std::cos(yaw) + dy * std::sin(yaw);
                 const float right = dx * std::sin(yaw) - dy * std::cos(yaw);
-                const float scale = (radarHalf - 6.f) / (std::max(settings.maxDistance, 1.f) / 0.0254f);
+                // An unlimited distance setting would collapse the radar to a
+                // one-metre scale, so fall back to a usable range.
+                const float radarRange = settings.maxDistance > 0.f ? settings.maxDistance : 40.f;
+                const float scale = (radarHalf - 6.f) / (radarRange / 0.0254f);
                 const float rx = right * scale, ry = -forward * scale;
                 if (std::abs(rx) <= radarHalf - 4.f && std::abs(ry) <= radarHalf - 4.f)
                     draw->AddCircleFilled(ImVec2(radarCenter.x + rx, radarCenter.y + ry), 3.f, settings.radarColour);
@@ -1590,7 +1614,6 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
             if (!project(top, size, head)) continue;
 
             const float height = feet.y - head.y;
-
 
             if (height<4 || height>size.y * 2)continue;
 
@@ -1784,7 +1807,7 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     centredOutlinedLabel(content, cursorX + width * 0.5f, textY, colour);
                     cursorX += width;
                     };
-                bool previous = false;
+                bool previousSegment = false;
                 if (hasWeapon) {
                     if (weaponMode == 2 && fontIcon) {
                         ImFont* iconFont = csgo_icons::font;
@@ -1798,15 +1821,15 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
                     else {
                         textSegment(weaponText.c_str(), weaponW, settings.playerWeaponColour);
                     }
-                    previous = true;
+                    previousSegment = true;
                 }
                 if (hasDistance) {
-                    if (previous) separator();
+                    if (previousSegment) separator();
                     textSegment(distanceText, distanceW, settings.distanceColour);
-                    previous = true;
+                    previousSegment = true;
                 }
                 if (hasKit) {
-                    if (previous) separator();
+                    if (previousSegment) separator();
                     textSegment("KIT", kitW, settings.kitColour);
                 }
             }
@@ -1826,13 +1849,26 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
         }
     }
 
-    const char* Status() { return status.c_str(); }
+    std::string Status() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return status;
+    }
 
-    const char* Diagnostics() { return diagnostics.c_str(); }
+    std::string Diagnostics() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return diagnostics;
+    }
 
-    const char* TrajectoryStatus() { static std::string combined;combined=trajectoryStatus+"\n"+areaStatus;return combined.c_str(); }
+    std::string TrajectoryStatus() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return trajectoryStatus + "\n" + areaStatus;
+    }
 
-    const char* TintStatus() { static std::string snapshot;std::lock_guard<std::mutex> lock(stateMutex);snapshot = tintStatus;return snapshot.c_str(); }
+    std::string TintStatus() {
+        // tintStatus is written by the worker under tintMutex, not stateMutex.
+        std::lock_guard<std::mutex> tint(tintMutex);
+        return tintStatus;
+    }
 
     float* PredictionMs() { return &predictionMs; }
 
@@ -1855,4 +1891,3 @@ bool ChamsTargets(std::vector<ChamsTarget>& output) {
           triggerGate.Reset();triggerLocalPawn=0;triggerStatus="Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
     }
 }
-
