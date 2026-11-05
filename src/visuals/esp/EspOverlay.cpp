@@ -130,6 +130,7 @@ namespace {
     bool aimPaused=false;
     aim_core::Gate triggerGate;
     std::string triggerStatus="Triggerbot: disabled";
+    bool triggerPaused=false;
     uintptr_t triggerLocalPawn=0;
     ULONGLONG triggerReleaseAt=0;
 #ifdef _WIN32
@@ -776,7 +777,7 @@ namespace {
                 writeTint(item.first + kRenderColour, item.second.original);
         }
         tintBackups.clear(); tintStatus = "Model tint: off";
-        tintProcess = nullptr; tintRetryAt = 0;
+        tintProcess = nullptr;
     }
 
     // Requires tintMutex. `snapshot` and `team` are copies taken under
@@ -1156,6 +1157,7 @@ namespace esp_overlay {
             triggerGate.Reset(held);triggerLocalPawn=0;triggerStatus=reason;
         };
         const bool paused=inputBlocked || GetForegroundWindow()!=game;
+        triggerPaused=settings.enabled && paused;
         const bool blocked=!settings.enabled || paused;
         if(triggerReleaseAt && (blocked || now>=triggerReleaseAt)) {
             if(!ReleaseTriggerInput()){stop("Triggerbot: fire release failed");return;}
@@ -1892,6 +1894,6 @@ namespace esp_overlay {
 #ifdef _WIN32
           ReleaseTriggerInput();
 #endif
-          triggerGate.Reset();triggerLocalPawn=0;triggerStatus="Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
+          triggerGate.Reset();triggerLocalPawn=0;triggerPaused=false;triggerStatus="Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2"; }
     }
 }

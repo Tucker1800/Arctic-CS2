@@ -143,7 +143,7 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     };
     auto regular=loadFont("Ubuntu-Regular.ttf",18.f);
     auto bold=loadFont("Ubuntu-Bold.ttf",20.f);
-    ConfigureArcticMenuFonts(regular?regular:io.Fonts->AddDefaultFont(),bold);
+    ConfigureArcticMenuFonts(regular?regular:io.Fonts->AddFontDefault(),bold);
     csgo_icons::LoadFromResource(moduleHandle);
     win32Ready=ImGui_ImplWin32_Init(window);
     dxReady=win32Ready && ImGui_ImplDX11_Init(device.Get(),context.Get());
