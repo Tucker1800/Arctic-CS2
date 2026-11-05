@@ -6,16 +6,20 @@
 #include <windows.h>
 #include <objbase.h>
 #include "src/game-state/GsiServer.hpp"
+#include "src/runtime/SessionTag.h"
 #include "src/settings/AppConfig.hpp"
 #include <fstream>
 #include <algorithm>
 #include <cctype>
 #include <limits>
+#include <iterator>
 namespace {
 struct Socket { SOCKET value=INVALID_SOCKET; ~Socket(){if(value!=INVALID_SOCKET) closesocket(value);} };
 std::string GetToken() {
     const auto dir=ConfigDirectory(); std::filesystem::create_directories(dir);
-    const auto file=dir/"gsi-token.txt";
+    wchar_t leaf[std::size(L"gsi00000000.tmp")];
+    SessionName(leaf,std::size(leaf),L"gsi",L".tmp");
+    const auto file=dir/leaf;
     std::ifstream input(file); std::string token; input>>token;
     if(token.size()==32 && token.find_first_not_of("0123456789abcdef")==std::string::npos) return token;
     GUID id{}; if(FAILED(CoCreateGuid(&id))) throw std::runtime_error("Token creation failed");
@@ -117,11 +121,31 @@ void GsiServer::Run(){
 bool GsiServer::ExportConfig(){
     try {
         if(token.empty()) throw std::runtime_error("GSI token unavailable");
-        auto file=ConfigDirectory()/"gamestate_integration_arctic.cfg";
-        std::ofstream out(file,std::ios::trunc);
-        out<<"\"Arctic CS2\"\n{\n \"uri\" \"http://127.0.0.1:3000/\"\n \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"1.0\"\n \"auth\" { \"token\" \""<<token<<"\" }\n \"data\"\n {\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
-        out.flush();if(!out) throw std::runtime_error("Export write failed");
-        std::lock_guard<std::mutex> guard(mutex);exportStatus="Saved in %LOCALAPPDATA%/ArcticCS2";return true;
+        wchar_t leaf[std::size(L"gamestate_integration_00000000.cfg")];
+        SessionName(leaf,std::size(leaf),L"gamestate_integration_",L".cfg");
+        const auto writeConfig=[&](const std::filesystem::path& file) {
+            std::ofstream out(file,std::ios::trunc);
+            if(!out) return false;
+            out<<"\"Arctic CS2\"\n{\n \"uri\" \"http://127.0.0.1:3000/\"\n \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"1.0\"\n \"auth\" { \"token\" \""<<token<<"\" }\n \"data\"\n {\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
+            out.close();
+            return static_cast<bool>(out);
+        };
+
+        wchar_t exe[32768]{};
+        const DWORD length=GetModuleFileNameW(nullptr,exe,32768);
+        bool savedInGame=false;
+        if(length && length<32768) {
+            const auto root=std::filesystem::path(exe).parent_path().parent_path().parent_path();
+            savedInGame=writeConfig(root/L"csgo"/L"cfg"/leaf);
+        }
+        if(!savedInGame) {
+            const auto dir=ConfigDirectory();
+            std::filesystem::create_directories(dir);
+            if(!writeConfig(dir/leaf)) throw std::runtime_error("Export write failed");
+        }
+        std::lock_guard<std::mutex> guard(mutex);
+        exportStatus=savedInGame ? "Saved in csgo/cfg" : "Saved in %LOCALAPPDATA%/ArcticCS2";
+        return true;
     }catch(const std::exception& e){std::lock_guard<std::mutex> guard(mutex);exportStatus=e.what();return false;}
 }
 std::string GsiServer::ExportStatus(){std::lock_guard<std::mutex> guard(mutex);return exportStatus;}

@@ -2,7 +2,7 @@
 #include "src/memory/BuildCompatibility.hpp"
 #include <atomic>
 #include <cstdint>
-#include <filesystem>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -20,6 +20,6 @@ struct Snapshot {
 inline std::shared_ptr<const Snapshot> published;
 inline std::shared_ptr<const Snapshot> Current() { return std::atomic_load(&published); }
 // Call only from the existing DLL worker, never DllMain or Present.
-void Refresh(const std::filesystem::path& config);
+void Refresh(const char* begin, std::size_t bytes);
 std::string Status();
 }

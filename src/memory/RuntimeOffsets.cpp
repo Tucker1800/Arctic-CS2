@@ -1,23 +1,12 @@
 #include <windows.h>
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/memory/RuntimeOffsetCore.hpp"
-#include "src/resources/CsgoFontResource.h"
+#include "src/memory/LocalMemory.hpp"
 #include "third_party/json.hpp"
 #include <algorithm>
-#include <fstream>
 #include <mutex>
 #include <stdexcept>
 #include <tuple>
-
-#include "src/resources/EmbeddedResource.h"
-#include "src/resources/resource.h"
-
-const void* raw = nullptr;
-std::size_t bytes = 0;
-if (!resources::Load(IDR_RUNTIME_OFFSETS, raw, bytes)) return {};   // or your failure path
-const auto* text = static_cast<const char*>(raw);
-const auto json = nlohmann::json::parse(text, text + bytes, nullptr, false);
-if (json.is_discarded()) return {};
 
 namespace runtime_offsets {
 namespace {
@@ -25,8 +14,7 @@ std::mutex statusMutex;
 std::string status = "Offsets: waiting for runtime scan (build-pinned fallback)";
 void SetStatus(std::string value) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(value); }
 bool Read(uintptr_t address, void* output, std::size_t size) {
-    SIZE_T copied = 0;
-    return address && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(address), output, size, &copied) && copied == size;
+    return local_memory::Read(address, output, size);
 }
 template<class T> bool Read(uintptr_t address, T& output) { return Read(address, &output, sizeof(output)); }
 struct Image {
@@ -173,49 +161,23 @@ core::Pattern Pattern(const nlohmann::json& row) {
 }
 std::string Status() { std::lock_guard<std::mutex> lock(statusMutex); return status; }
 
-std::string ReadEmbeddedOffsets() {
-    HMODULE module=nullptr;
-    static const int moduleAnchor=0;
-    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))
-        throw std::runtime_error("cannot locate embedded offsets module");
-    const HRSRC resource=FindResourceW(module,MAKEINTRESOURCEW(IDR_RUNTIME_OFFSETS),MAKEINTRESOURCEW(10));
-    const DWORD size=resource?SizeofResource(module,resource):0;
-    if(!size || size>65536)throw std::runtime_error("embedded offsets missing or invalid");
-    const HGLOBAL loaded=LoadResource(module,resource);
-    const auto bytes=loaded?static_cast<const char*>(LockResource(loaded)):nullptr;
-    if(!bytes)throw std::runtime_error("cannot read embedded offsets");
-    return std::string(bytes,size);
-}
-
-void Refresh(const std::filesystem::path& config) {
+void Refresh(const char* begin, std::size_t bytes) {
     // This function is serialized by its only caller, the DLL worker.
     static std::string cachedKey;
     try {
         Image client, engine, schema;
         if (!Header(L"client.dll", client) || !Header(L"engine2.dll", engine) || !Header(L"schemasystem.dll", schema))
             throw std::runtime_error("waiting for client/engine/schema modules");
-        const bool useSidecar=!config.empty() && std::filesystem::exists(config);
-        const auto stamp=useSidecar?"file:"+std::to_string(std::filesystem::last_write_time(config).time_since_epoch().count()):"embedded";
         const auto key = std::to_string(client.base) + ":" + std::to_string(client.timestamp) + ":" + std::to_string(client.size) + ":" +
             std::to_string(engine.base) + ":" + std::to_string(engine.timestamp) + ":" + std::to_string(engine.size) + ":" +
-            std::to_string(schema.base) + ":" + std::to_string(schema.timestamp) + ":" + std::to_string(schema.size) + ":" + stamp;
+            std::to_string(schema.base) + ":" + std::to_string(schema.timestamp) + ":" + std::to_string(schema.size);
         if (key == cachedKey && Current()) return;
-        // A changed module/config must never keep an old resolved snapshot alive.
+        // A changed module must never keep an old resolved snapshot alive.
         std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
         SetStatus("Offsets: scanning loaded modules and client schema");
-        std::string content;
-        if(useSidecar) {
-            const auto bytes=std::filesystem::file_size(config);
-            if(!bytes || bytes>65536)throw std::runtime_error("signature config must be 1..65536 bytes");
-            std::ifstream input(config,std::ios::binary);
-            content.resize(static_cast<std::size_t>(bytes));
-            if(!input.read(content.data(),static_cast<std::streamsize>(content.size())))
-                throw std::runtime_error("cannot read signature config");
-        } else {
-            content=ReadEmbeddedOffsets();
-        }
-        const auto data = nlohmann::json::parse(content);
+        if (!begin || !bytes || bytes > 65536) throw std::runtime_error("embedded offsets missing or invalid");
+        const auto data = nlohmann::json::parse(begin, begin + bytes, nullptr, false);
+        if (data.is_discarded()) throw std::runtime_error("invalid embedded offsets JSON");
         const auto& modules = data.at("modules");
         if (!modules.is_array() || modules.size() != 3) throw std::runtime_error("expected client/engine/schema config");
         Snapshot next;
@@ -293,7 +255,7 @@ void Refresh(const std::filesystem::path& config) {
             ", ESP " + (next.espReady ? "ready (build guard applies)" : "unresolved") +
             ", Bhop " + (next.bhopReady ? "ready" : "unresolved/build restricted") +
             ", Skin layout " + (next.skinLayoutReady ? "verified" : "unresolved/build restricted") +
-            (useSidecar ? " | JSON sidecar" : " | embedded JSON");
+            " | embedded JSON";
         const bool aimFieldsReady=Has(next.fields,{"C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity","C_BaseModelEntity::m_vecViewOffset","CSkeletonInstance::m_modelState"});
         const bool complete = next.miscReady && next.espReady &&
             (next.build != build_compatibility::schemaLayoutBuild || next.skinLayoutReady) && (next.bhopReady || !build_compatibility::SupportsRuntimeLayout(next.build)) &&

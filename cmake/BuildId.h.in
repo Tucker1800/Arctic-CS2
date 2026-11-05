@@ -1,0 +1,4 @@
+#pragma once
+
+#define ARCTIC_BUILD_TAG "@ARCTIC_TAG@"
+#define ARCTIC_EXPORT_NAME "@ARCTIC_EXPORT@"

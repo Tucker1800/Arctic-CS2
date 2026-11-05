@@ -4,12 +4,12 @@
 #include <cstdarg>
 #include <cstdio>
 #include <iterator>
+#include "src/runtime/SessionTag.h"
 
 // ---- build knobs ----------------------------------------------------------
 #define ARCTIC_LOGGING     0   // 1 = debug, 0 = silent release
 #define ARCTIC_SCRUB_PE    1   // scrub MZ/stub/Rich/timestamp after attach
 #define ARCTIC_LAUNDER_TID 1   // hide thread start address from the module
-#define ARCTIC_LOG_NAME    L"c0ffee71.tmp"  // rotate every build
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
@@ -56,8 +56,9 @@ void Log(const char* fmt, ...) {
     if (!resolved) {
         wchar_t dir[MAX_PATH];
         const DWORD dlen = GetTempPathW(MAX_PATH, dir);
-        if (!dlen || dlen >= MAX_PATH) return;
-        wsprintfW(path, L"%s%s", dir, ARCTIC_LOG_NAME);
+        if (!dlen || dlen > std::size(path) - std::size(L"cl00000000.tmp")) return;
+        std::wmemcpy(path, dir, dlen);
+        SessionName(path + dlen, std::size(path) - dlen, L"cl", L".tmp");
         resolved = true;
     }
 

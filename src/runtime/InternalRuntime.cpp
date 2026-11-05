@@ -4,6 +4,7 @@
 #include <dxgi.h>
 #include <wrl/client.h>
 #include <atomic>
+#include <cstdio>
 #include <filesystem>
 #include <mutex>
 #include "third_party/minhook/include/MinHook.h"
@@ -29,6 +30,8 @@
 #include "src/menu/Skin_Changer.h"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/runtime/ModuleQuiescence.hpp"
+#include "src/resources/EmbeddedResource.h"
+#include "src/resources/resource.h"
 #include <fstream>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND,UINT,WPARAM,LPARAM);
@@ -60,6 +63,7 @@ bool win32Ready=false, dxReady=false, texturesReady=false;
 bool windowCallbackRetained=false;
 bool lastInsert=false;
 bool lastScreenshot=false;
+bool stopBegun=false;
 std::string screenshotStatus;
 
 struct ContextScope {
@@ -73,14 +77,15 @@ LRESULT CALLBACK WindowProc(HWND window,UINT msg,WPARAM wp,LPARAM lp) {
     {
         std::lock_guard<std::recursive_mutex> lock(renderMutex);
         forward=oldWindowProc;
-        if(menu_input::HandleMessage(msg)) return 0;
+        // WM_INPUT must always reach DefWindowProc so raw-input registration is
+        // cleaned up, so the SDL menu layer is not allowed to swallow it.
+        if(msg!=WM_INPUT && menu_input::HandleMessage(msg)) return 0;
         if(ui && win32Ready && !gArcticStopRequested.load()) {
             ContextScope current(ui);
             ImGui_ImplWin32_WndProcHandler(window,msg,wp,lp);
             if(menuVisible) {
                 consume=(msg>=WM_MOUSEFIRST && msg<=WM_MOUSELAST) ||
                     (msg>=WM_KEYFIRST && msg<=WM_KEYLAST && wp!=VK_INSERT && wp!=VK_END);
-                // DefWindowProc performs required raw-input cleanup.
                 if(msg==WM_INPUT) return DefWindowProcW(window,msg,wp,lp);
             }
         }
@@ -138,7 +143,7 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     };
     auto regular=loadFont("Ubuntu-Regular.ttf",18.f);
     auto bold=loadFont("Ubuntu-Bold.ttf",20.f);
-    ConfigureArcticMenuFonts(regular?regular:io.Fonts->AddFontDefault(),bold);
+    ConfigureArcticMenuFonts(regular?regular:io.Fonts->AddDefaultFont(),bold);
     csgo_icons::LoadFromResource(moduleHandle);
     win32Ready=ImGui_ImplWin32_Init(window);
     dxReady=win32Ready && ImGui_ImplDX11_Init(device.Get(),context.Get());
@@ -192,10 +197,14 @@ void Draw(IDXGISwapChain* chain) {
     skin_changer::SyncLiveSelections();
     ImGui::Render();
     vertices=static_cast<unsigned>(ImGui::GetDrawData()->TotalVtxCount);
-    // ImGui backs up shaders and pipeline state, but not output attachments.
+    // ImGui backs up shaders and pipeline state, but neither output attachments
+    // nor the viewport, so both are preserved here.
     ID3D11RenderTargetView* oldTargets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
     ID3D11DepthStencilView* oldDepth=nullptr;
     context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,oldTargets,&oldDepth);
+    D3D11_VIEWPORT oldViewport{};
+    UINT viewportCount=1;
+    context->RSGetViewports(&viewportCount,&oldViewport);
     // The bundled ImGui backend clears these three shader stages but does not
     // restore them. Preserve them here as well as its normal pipeline backup.
     ComPtr<ID3D11HullShader> hs;ComPtr<ID3D11DomainShader> ds;ComPtr<ID3D11ComputeShader> cs;
@@ -213,6 +222,7 @@ void Draw(IDXGISwapChain* chain) {
     for(UINT i=0;i<hsCount;++i) if(hsInstances[i]) hsInstances[i]->Release();
     for(UINT i=0;i<dsCount;++i) if(dsInstances[i]) dsInstances[i]->Release();
     for(UINT i=0;i<csCount;++i) if(csInstances[i]) csInstances[i]->Release();
+    if(viewportCount) context->RSSetViewports(1,&oldViewport);
     context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT,oldTargets,oldDepth);
     for(auto item:oldTargets) if(item) item->Release();
     if(oldDepth) oldDepth->Release();
@@ -231,9 +241,11 @@ HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain,UINT sync,UINT flags) 
         std::lock_guard<std::recursive_mutex> lock(renderMutex);
         try {
             if(gArcticStopRequested.load()) {
-                menu_input::Request(gameWindow,false);
+                // Save once, then wait for the SDL input layer to release before
+                // tearing down ImGui and COM state on this thread.
+                if(!stopBegun) {stopBegun=true;SaveConfig();menu_input::Request(gameWindow,false);}
                 if(menu_input::Released()) {
-                    if(ui) {SaveConfig();Cleanup();}
+                    if(ui) Cleanup();
                     runtimeState=3;
                 }
             } else if(!(flags&DXGI_PRESENT_TEST)) {
@@ -262,7 +274,10 @@ HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain,UINT count,UINT width,U
     return originalResize(chain,count,width,height,format,flags);
 }
 bool FindMethods() {
-    WNDCLASSW cls{};cls.hInstance=moduleHandle;cls.lpfnWndProc=DefWindowProcW;cls.lpszClassName=L"ArcticDx11Probe";
+    // Derive the probe class from the module base so it differs per load.
+    wchar_t className[32]{};
+    swprintf_s(className,L"p%llx",static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(moduleHandle))&0xFFFFFF);
+    WNDCLASSW cls{};cls.hInstance=moduleHandle;cls.lpfnWndProc=DefWindowProcW;cls.lpszClassName=className;
     if(!RegisterClassW(&cls)) return false;
     HWND window=CreateWindowW(cls.lpszClassName,L"",WS_OVERLAPPEDWINDOW,0,0,32,32,nullptr,nullptr,moduleHandle,nullptr);
     DXGI_SWAP_CHAIN_DESC desc{};
@@ -282,28 +297,32 @@ bool FindMethods() {
 }
 }
 
-extern "C" __declspec(dllexport) unsigned ArcticRuntimeState(){return runtimeState.load();}
-extern "C" __declspec(dllexport) unsigned ArcticRenderedFrames(){return frames.load();}
-extern "C" __declspec(dllexport) unsigned ArcticDrawVertices(){return vertices.load();}
-extern "C" __declspec(dllexport) void ArcticSetMenuVisible(BOOL visible){requestedMenu=visible?1:0;}
+extern "C" __declspec(noinline) unsigned ArcticRuntimeState(){return runtimeState.load();}
+extern "C" __declspec(noinline) unsigned ArcticRenderedFrames(){return frames.load();}
+extern "C" __declspec(noinline) unsigned ArcticDrawVertices(){return vertices.load();}
+extern "C" __declspec(noinline) void ArcticSetMenuVisible(BOOL visible){requestedMenu=visible?1:0;}
+
+// Both module definitions bind ordinal 1 to this entry point.
+extern "C" __declspec(noinline) void Dx11Refl() {}
 
 // False allows DllMain's worker to release the loader reference and exit.
-// True conservatively retains the DLL if outstanding callbacks cannot be ruled out.
+// True conservatively retains the DLL if outstanding callbacks cannot be ruled
+// out; the module is pinned so the still-running worker is never unmapped.
 bool RunArcticInternal(HMODULE module) {
     moduleHandle=module;
     LoadConfig();
     misc_runtime::EnsureHitSoundFolder();
     if(gArcticStopRequested.load()) {runtimeState=3;return false;}
-    wchar_t dllPath[32768]{};
-    const DWORD pathLength=GetModuleFileNameW(module,dllPath,32768);
-    const auto offsetsConfig=pathLength && pathLength<32768
-        ? std::filesystem::path(dllPath).parent_path()/"Runtime-Offsets.json" : std::filesystem::path{};
+    const void* offsetsData=nullptr;
+    std::size_t offsetsBytes=0;
+    const bool offsetsLoaded=resources::Load(module,IDR_RUNTIME_OFFSETS,offsetsData,offsetsBytes);
+    const auto* offsets=offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
     const auto offsetModulesReady=[] {
         return GetModuleHandleW(L"client.dll") && GetModuleHandleW(L"engine2.dll") &&
             GetModuleHandleW(L"schemasystem.dll");
     };
     const bool scannedAtStartup=offsetModulesReady();
-    if(scannedAtStartup) runtime_offsets::Refresh(offsetsConfig);
+    if(scannedAtStartup) runtime_offsets::Refresh(offsets,offsetsBytes);
     if(!FindMethods() || MH_Initialize()!=MH_OK) {runtimeState=4;return false;}
     if(MH_CreateHook(presentAddress,reinterpret_cast<void*>(OnPresent),reinterpret_cast<void**>(&originalPresent))!=MH_OK ||
        MH_CreateHook(resizeAddress,reinterpret_cast<void*>(OnResize),reinterpret_cast<void**>(&originalResize))!=MH_OK) {
@@ -316,16 +335,18 @@ bool RunArcticInternal(HMODULE module) {
     }
     menu_input::Install();
     // Use the existing authenticated loopback GSI server for map identity.
+    // Start() only binds the listener; ExportConfig() writes the .cfg that makes
+    // the game send anything, without which every payload fails the token check.
     // Stop it on every worker exit, before the DLL can be unloaded.
     struct GsiLifetime {
-        GsiLifetime(){Gsi().Start();}
+        GsiLifetime(){Gsi().Start();try {Gsi().ExportConfig();} catch(...) {}}
         ~GsiLifetime(){Gsi().Stop();}
     } gsiLifetime;
     ULONGLONG nextOffsetScan=scannedAtStartup ? GetTickCount64()+30000 : 0;
     while(!gArcticStopRequested.load()) {
         if(GetTickCount64()>=nextOffsetScan) {
             if(offsetModulesReady()) {
-                runtime_offsets::Refresh(offsetsConfig);
+                runtime_offsets::Refresh(offsets,offsetsBytes);
                 nextOffsetScan=GetTickCount64()+30000;
             } else {
                 nextOffsetScan=GetTickCount64()+100;
@@ -360,5 +381,11 @@ bool RunArcticInternal(HMODULE module) {
         const auto folder=ConfigDirectory();std::filesystem::create_directories(folder);
         std::ofstream(folder/"internal-stop.txt") << "Arctic stopped but remains loaded: a hook/window handler or thread stack could not be cleared. Restart the host to remove it.\n";
     } catch(...) {}
-    return true;
+    // Raise the loader reference so the image cannot be unmapped while this
+    // thread is still alive, then block forever. Returning here would let
+    // DllMain's timeout expire and unload us mid-spin.
+    HMODULE pinned=nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        reinterpret_cast<LPCWSTR>(&RunArcticInternal),&pinned);
+    for(;;) Sleep(1000);
 }

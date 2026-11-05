@@ -1,3 +1,7 @@
 LIBRARY
 EXPORTS
-    Dx11Refl   @1 NONAME
+    Dx11Refl                @1 NONAME
+    ArcticRuntimeState      @2 NONAME
+    ArcticRenderedFrames    @3 NONAME
+    ArcticDrawVertices      @4 NONAME
+    ArcticSetMenuVisible    @5 NONAME

@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(Arctic_CS2_Internal LANGUAGES C CXX RC)
+set(ARCTIC_TAG "" CACHE STRING "Build tag; empty means random per configure")
+include(cmake/rotate.cmake)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -10,7 +12,7 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 set(IMGUI third_party/imgui)
 add_subdirectory(third_party/minhook)
 add_library(ArcticCS2Overlay SHARED
-        arctic.def
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/arctic.def"
         src/menu/VisualEnhancements.hpp
         src/visuals/chams/ChamsMaterials.hpp
         src/aim/AimCore.hpp
@@ -49,10 +51,12 @@ add_library(ArcticCS2Overlay SHARED
         ${IMGUI}/imgui_impl_win32.cpp
         ${IMGUI}/imgui_impl_dx11.cpp
 )
-set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME ArcticCS2Internal)
-target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI})
+set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME "Arctic${ARCTIC_TAG}")
+target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI}
+        "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 set_source_files_properties(src/resources/OffsetsResource.rc PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/src/resources"
         OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Runtime-Offsets.json")
 if(MSVC)
  target_compile_options(ArcticCS2Overlay PRIVATE
@@ -82,7 +86,3 @@ add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/games8th-reference/LICENSE"
         "$<TARGET_FILE_DIR:ArcticCS2Overlay>/GAMES8TH-REFERENCE-LICENSE.txt")
-add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/Runtime-Offsets.json"
-        "$<TARGET_FILE_DIR:ArcticCS2Overlay>/Runtime-Offsets.json")
