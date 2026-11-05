@@ -1,0 +1,3 @@
+#include "resource.h"
+
+IDR_RUNTIME_OFFSETS RCDATA "..\\..\\Runtime-Offsets.json"

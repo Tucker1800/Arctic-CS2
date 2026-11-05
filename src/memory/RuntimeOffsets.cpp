@@ -9,6 +9,16 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "src/resources/EmbeddedResource.h"
+#include "src/resources/resource.h"
+
+const void* raw = nullptr;
+std::size_t bytes = 0;
+if (!resources::Load(IDR_RUNTIME_OFFSETS, raw, bytes)) return {};   // or your failure path
+const auto* text = static_cast<const char*>(raw);
+const auto json = nlohmann::json::parse(text, text + bytes, nullptr, false);
+if (json.is_discarded()) return {};
+
 namespace runtime_offsets {
 namespace {
 std::mutex statusMutex;
