@@ -365,10 +365,17 @@
     </ClInclude>
     <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="resolver.cpp" />
+    <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />
     <ClInclude Include="resolver.h" />
+    <ClInclude Include="third_party\minhook\src\MinHook.h">
+      <Filter>Third Party\MinHook</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\resources\OffsetsResource.rc" />
   </ItemGroup>
 </Project>

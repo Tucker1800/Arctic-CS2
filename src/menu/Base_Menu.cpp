@@ -6,6 +6,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "src/visuals/esp/EspOverlay.hpp"
 #include <shlobj.h>
 #endif
 #include "src/menu/Base_Menu.h"
@@ -71,7 +72,7 @@ namespace {
             {5,"Entities","Other entities",""},{1,"Chams","Style","chams material flat glow metallic matte outlines"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
             {1,"Players & world","Box style","full corners rounded"},{1,"Players & world","Bar style","solid gradient segmented"},{1,"Players & world","Bar values","health armour numbers"},{1,"Extra","Snap line style","solid dashed"},{1,"Extra","Snap lines",""},{1,"Players & world","Weapon","text icons weapon label"},
-            {5,"World extras","Radar (2D)","radar"},{5,"World extras","Grenade prediction","trajectory"},
+            {5,"World extras","In-game radar","radar native map spotted"},{5,"World extras","Grenade prediction","trajectory"},
             {1,"Extra","Defuse kit",""},{5,"Dropped items","Dropped bomb","c4"},
             {3,"Features","Spectator list","spectators"},{5,"World extras","Max distance","range metres slider"},
             {5,"Environment","Night Mode","night dark post processing exposure"},
@@ -566,13 +567,6 @@ namespace {
             item("C4","c4",942,452,droppedBombLabelMode,
                  color(espPalette.details[3]));
         // Existing World extras still preview their current settings.
-        if(espDetails[0]) {
-            const ImVec2 centre(at.x+30*scale,at.y+30*scale);
-            draw->AddCircleFilled(centre,23*scale,IM_COL32(6,17,33,210));
-            draw->AddCircle(centre,23*scale,color(espPalette.details[0]));
-            draw->AddCircleFilled(ImVec2(centre.x+5*scale,centre.y-7*scale),
-                                 2*scale,color(espPalette.details[0]));
-        }
         if(espDetails[1])
             DrawTrajectoryPreview(draw,at,available,color(espPalette.details[1]),scale);
         draw->PopClipRect();
@@ -850,13 +844,13 @@ namespace {
                     draw->AddBezierCubic(q(-8,-5),q(-2,-2),q(2,-2),q(8,-5),colour,1.2f*scale);
                     draw->AddBezierCubic(q(-8,5),q(-2,2),q(2,2),q(8,5),colour,1.2f*scale);
                 } else if(index==2) {
-                    // Use a consistent knife icon independently of the weapon font.
-                    const ImVec2 blade[]={q(-3,2),q(5,-8),q(12,-11),q(9,-3),q(1,5)};
-                    draw->AddConvexPolyFilled(blade,5,colour);
-                    line(-5,0,3,8);
-                    line(-4,5,-10,11);
-                    line(-7,2,-13,8);
-                    line(-13,8,-10,11);
+                    const char knife[]={csgo_icons::Glyph("knife"),'\0'};
+                    if(csgo_icons::font) {
+                        const float size=24.f*scale;
+                        const ImVec2 extent=csgo_icons::font->CalcTextSizeA(size,10000.f,0.f,knife);
+                        draw->AddText(csgo_icons::font,size,
+                            ImVec2(centre.x-extent.x*.5f,centre.y-extent.y*.5f),colour,knife);
+                    }
                 } else if(index==3) {
                     for(int n=0;n<4;++n)draw->AddRect(q((n%2)*11-9,(n/2)*11-9),q((n%2)*11-2,(n/2)*11-2),colour,1.5f*scale,0,1.7f*scale);
                 } else {
@@ -1382,7 +1376,10 @@ namespace {
                 DrawEspPreview(ImGui::GetCursorScreenPos(),ImGui::GetContentRegionAvail());endCard();
                 beginCard("##worldExtras","World extras",474,418,364,202);
                 ImGui::BeginDisabled(!espEnabled);
-                check("radar","Radar (2D)",espDetails[0],&espPalette.details[0]);
+                check("radar","In-game radar",espDetails[0]);
+#ifdef _WIN32
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",esp_overlay::RadarStatus().c_str());
+#endif
                 check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
                 if(matches("Max distance")) {
                     ImGui::TextUnformatted("Max distance");char distance[24];

@@ -1,4 +1,5 @@
 #include "src/movement/BunnyHop.hpp"
+#include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHopTick.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -77,6 +78,7 @@ void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, 
 void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
     // Preserve the game's function and arguments exactly; only slot 0 is handled.
     original(self, slot, command);
+    if(runtime_diagnostics::Bypassed())return;
     if (slot != 0 || !command) return;
     ++calls;
     std::lock_guard<std::mutex> lock(stateMutex);
@@ -170,14 +172,14 @@ void Maintain() {
 bool Stop() {
     stopping = true; requested = false;
     const auto disabled = installed ? MH_DisableHook(hookAddress) : MH_OK;
-    const auto removed = (installed && hookAddress) ? MH_RemoveHook(hookAddress) : MH_OK;
     std::lock_guard<std::mutex> lock(stateMutex);
     const bool released = Reset();
-    installed = false; original = nullptr; hookAddress = nullptr;
+    // A disabled detour can still be in flight or about to call original.
+    // Keep its forwarding pointer and trampoline until the global drain and
+    // MH_Uninitialize, just like the other runtime hooks.
     // The host's WaitForModuleCallbacks precedes MH_Uninitialize, keeping the
     // trampoline alive until callbacks already inside this DLL have drained.
-    return released && (disabled == MH_OK || disabled == MH_ERROR_DISABLED) &&
-        (removed == MH_OK || removed == MH_ERROR_NOT_CREATED);
+    return released && (disabled == MH_OK || disabled == MH_ERROR_DISABLED);
 }
 std::string Status() {
     std::lock_guard<std::mutex> lock(statusMutex);

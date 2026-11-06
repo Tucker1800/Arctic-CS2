@@ -228,6 +228,8 @@ namespace runtime_offsets {
             wanted.insert("C_BaseEntity::m_lifeState");
             wanted.insert("C_BaseModelEntity::m_vecViewOffset");
             wanted.insert("CSkeletonInstance::m_modelState");
+            wanted.insert("CModelState::m_MeshGroupMask");
+            wanted.insert("C_BaseEntity::m_nSubclassID");
             wanted.insert("C_CSPlayerPawn::m_iIDEntIndex");
             wanted.insert("C_BaseEntity::m_vecAbsVelocity");
             wanted.insert("C_CSWeaponBase::m_fAccuracyPenalty");
@@ -235,6 +237,11 @@ namespace runtime_offsets {
             wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");
             wanted.insert("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
             wanted.insert("C_CSPlayerPawn::m_bGunGameImmunity");
+            // Optional native HUD radar bindings; they do not gate other ESP.
+            wanted.insert("C_CSPlayerPawn::m_entitySpottedState");
+            wanted.insert("C_CSPlayerPawnBase::m_entitySpottedState");
+            wanted.insert("CCSPlayerPawnBase::m_entitySpottedState");
+            wanted.insert("EntitySpottedState_t::m_bSpotted");
             wanted.insert(miscFields.begin(), miscFields.end());
             wanted.insert(bhopFields.begin(), bhopFields.end());
             wanted.insert(effectFields.begin(), effectFields.end());

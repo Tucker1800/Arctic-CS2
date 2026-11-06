@@ -23,7 +23,8 @@ bool Images(std::vector<Image>& images) {
         }
         images.push_back(std::move(image));
     } while(Module32NextW(snap,&e));
-    CloseHandle(snap);return !images.empty();
+    const bool complete = GetLastError() == ERROR_NO_MORE_FILES;
+    CloseHandle(snap);return complete && !images.empty();
 }
 // No symbol lookup, allocation, logging or locking while another thread is
 // suspended. Unwind from cached PE exception tables; unknown JIT code fails shut.
@@ -39,53 +40,67 @@ __declspec(noinline) bool Step(CONTEXT* context,uintptr_t image,RUNTIME_FUNCTION
         return true;
     } __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
-bool ThreadClear(HANDLE thread,const std::vector<Image>& images,uintptr_t begin,uintptr_t end) {
+bool ThreadClear(HANDLE thread,const std::vector<Image>& images,uintptr_t begin,uintptr_t end,ModuleDrainDiagnostic& diagnostic) {
     CONTEXT context{};context.ContextFlags=CONTEXT_FULL;
-    if(!GetThreadContext(thread,&context)) return false;
+    if(!GetThreadContext(thread,&context)) {diagnostic.reason="GetThreadContext failed";diagnostic.error=GetLastError();return false;}
     for(int depth=0;depth<256;++depth) {
+        diagnostic.depth=depth;diagnostic.instruction=context.Rip;diagnostic.stack=context.Rsp;
         if(!context.Rip) return true;
-        if(context.Rip>=begin && context.Rip<end) return false;
+        if(context.Rip>=begin && context.Rip<end) {diagnostic.reason="DLL frame remains";return false;}
         const Image* image=nullptr;
         for(const auto& item:images) if(context.Rip>=item.base && context.Rip<item.end) {image=&item;break;}
-        if(!image) return false;
+        if(!image) {diagnostic.reason="instruction outside cached module images";return false;}
         const auto rva=DWORD(context.Rip-image->base);
         const auto it=std::upper_bound(image->functions.begin(),image->functions.end(),rva,
             [](DWORD pc,const RUNTIME_FUNCTION& fn){return pc<fn.BeginAddress;});
         RUNTIME_FUNCTION entry{};RUNTIME_FUNCTION* function=nullptr;
         if(it!=image->functions.begin() && (it-1)->EndAddress>rva) {entry=*(it-1);function=&entry;}
         const DWORD64 before=context.Rsp;
-        if(!Step(&context,image->base,function) || context.Rsp<=before || context.Rsp-before>16*1024*1024) return false;
+        if(!Step(&context,image->base,function)) {diagnostic.reason="unwind memory fault";return false;}
+        if(context.Rsp<=before || context.Rsp-before>16*1024*1024) {diagnostic.reason="unwind stack did not progress within bounds";return false;}
     }
-    return false;
+    diagnostic.reason="unwind depth limit";return false;
 }
-bool ClearPass(HMODULE module) {
+bool ClearPass(HMODULE module,ModuleDrainDiagnostic& diagnostic) {
     std::vector<Image> images;
-    if(!Images(images)) return false;
+    if(!Images(images)) {diagnostic.reason="module snapshot or PE read failed";return false;}
     uintptr_t begin=reinterpret_cast<uintptr_t>(module),end=0;
     for(const auto& image:images) if(image.base==begin) {end=image.end;break;}
-    if(!end) return false;
+    if(!end) {diagnostic.reason="target DLL missing from module snapshot";return false;}
     HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
-    if(snap==INVALID_HANDLE_VALUE) return false;
+    if(snap==INVALID_HANDLE_VALUE) {diagnostic.reason="thread snapshot failed";diagnostic.error=GetLastError();return false;}
     THREADENTRY32 e{};e.dwSize=sizeof(e);bool clear=true;
     if(Thread32First(snap,&e)) do {
         if(e.th32OwnerProcessID!=GetCurrentProcessId() || e.th32ThreadID==GetCurrentThreadId()) continue;
+        diagnostic.threadId=e.th32ThreadID;
         HANDLE thread=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_LIMITED_INFORMATION,FALSE,e.th32ThreadID);
-        if(!thread) {if(GetLastError()!=ERROR_INVALID_PARAMETER) clear=false;continue;}
-        if(SuspendThread(thread)==DWORD(-1)) clear=false;
+        if(!thread) {const auto error=GetLastError();if(error==ERROR_INVALID_PARAMETER) continue;diagnostic.reason="OpenThread failed";diagnostic.error=error;clear=false;break;}
+        if(SuspendThread(thread)==DWORD(-1)) {diagnostic.reason="SuspendThread failed";diagnostic.error=GetLastError();clear=false;}
         else {
-            const bool empty=ThreadClear(thread,images,begin,end);
-            if(ResumeThread(thread)==DWORD(-1)) clear=false;
+            const bool empty=ThreadClear(thread,images,begin,end,diagnostic);
+            if(ResumeThread(thread)==DWORD(-1)) {diagnostic.reason="ResumeThread failed";diagnostic.error=GetLastError();clear=false;}
             if(!empty) clear=false;
         }
         CloseHandle(thread);
         if(!clear) break;
     } while(Thread32Next(snap,&e));
-    else clear=false;
+    else {diagnostic.reason="Thread32First failed";diagnostic.error=GetLastError();clear=false;}
+    // A partial enumeration is not evidence that every thread is clear.
+    if(clear && GetLastError()!=ERROR_NO_MORE_FILES) {diagnostic.reason="Thread32Next failed";diagnostic.error=GetLastError();clear=false;}
     CloseHandle(snap);return clear;
 }
 }
-bool WaitForModuleCallbacks(HMODULE module,DWORD timeoutMs) {
+bool WaitForModuleCallbacks(HMODULE module,DWORD timeoutMs,ModuleDrainDiagnostic* diagnostic) {
     const auto until=GetTickCount64()+timeoutMs;
-    do {if(ClearPass(module)) return true;Sleep(50);} while(GetTickCount64()<until);
+    DWORD attempts=0;
+    do {
+        ModuleDrainDiagnostic current;
+        current.attempts=++attempts;
+        const bool clear=ClearPass(module,current);
+        if(clear) {current.reason="all other thread stacks clear";current.threadId=0;current.instruction=current.stack=0;}
+        if(diagnostic)*diagnostic=current;
+        if(clear)return true;
+        Sleep(50);
+    } while(GetTickCount64()<until);
     return false;
 }

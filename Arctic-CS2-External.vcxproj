@@ -72,6 +72,7 @@
     <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="src\movement\BunnyHop.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
+    <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
     <ClCompile Include="src\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\skins\SkinRuntime.cpp" />
     <ClCompile Include="src\visuals\environment\NightMode.cpp" />
@@ -158,6 +159,7 @@
     <ClInclude Include="third_party\imgui\imstb_rectpack.h" />
     <ClInclude Include="third_party\imgui\imstb_textedit.h" />
     <ClInclude Include="third_party\imgui\imstb_truetype.h" />
+    <ClInclude Include="third_party\minhook\src\MinHook.h" />
   </ItemGroup>
   <ItemGroup>
     <ArcticAssets Include="assets\**\*;Fonts\**\*;catalogue\**\*;Licenses\**\*" />
@@ -183,7 +185,7 @@
     <ClInclude Include="src\skins\MusicKits.hpp" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="src\resources\OffsetsResource.rc" />
+    <ResourceCompile Include="src\resources\OffsetsResource.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyArcticAssets" AfterTargets="Build">

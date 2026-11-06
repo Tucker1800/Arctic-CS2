@@ -10,6 +10,12 @@ inline constexpr const char* StickerPlacement="40 84 F6 75 ? 8B 05 ? ? ? ? 48 8B
 inline constexpr const char* UseTool="48 85 D2 0F 84 ? ? ? ? 53 41 57 48 83 EC 28 49 8B D8 4C 8B F9 48 85 DB 0F 84";
 inline constexpr const char* FrameStageNotify="48 89 5C 24 ? 48 89 6C 24 ? 57 48 83 EC 40 48 8B F9 33 ED";
 inline constexpr const char* BuildModernSkin="48 85 C9 0F 84 ? ? ? ? 48 8B C4 48 89 50 10";
+inline constexpr const char* SetModel="40 53 48 83 EC ? 48 8B D9 4C 8B C2 48 8B 0D ? ? ? ? 48 8D 54 24 40";
+inline constexpr const char* UpdateSubclass="4C 8B DC 53 48 81 EC ? ? ? ? 48 8B 41";
+inline constexpr const char* SetMeshGroupMask="48 89 5C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8D 99 ? ? ? ? 48 8B 71";
+// Item-view paint-kit getter used by the installed material builder. Its return
+// is the CPaintKit pointer, avoiding an assumed CUtlMap layout/dereference count.
+inline constexpr const char* ItemPaintKit="48 89 5C 24 10 56 48 83 EC 20 48 8B 01 FF 50 18 48 8B 1D ? ? ? ? 8B F0";
 inline constexpr const char* FindHudElement="40 53 48 83 EC ? 48 8B 05 ? ? ? ? 48 8B D9 48 85 C0 74 ? 48 89 5C 24";
 inline constexpr const char* ClearHudWeapon="E8 ? ? ? ? 8B F8 C6 84 24";
 }

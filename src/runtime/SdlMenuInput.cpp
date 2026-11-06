@@ -1,4 +1,5 @@
 #include "src/runtime/SdlMenuInput.hpp"
+#include "src/runtime/DiagnosticMode.hpp"
 #include "third_party/minhook/include/MinHook.h"
 #include <atomic>
 
@@ -17,6 +18,7 @@ std::atomic<unsigned> state{0};
 void* controlledWindow=nullptr;
 bool gameWantsRelative=false;
 bool __cdecl Intercept(void* window,bool enabled) {
+    if(runtime_diagnostics::Bypassed())return original(window,enabled);
     if(owned.load() && window==controlledWindow) {
         gameWantsRelative=enabled;
         return original(window,false);

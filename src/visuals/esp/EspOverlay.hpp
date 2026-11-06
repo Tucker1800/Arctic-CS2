@@ -16,6 +16,7 @@ namespace esp_overlay {
     std::string Diagnostics();
     std::string TrajectoryStatus();
     std::string TintStatus();
+    std::string RadarStatus();
     // Writable: the menu edits and clamps the prediction window through this.
     float* PredictionMs();
     float FrameMs();

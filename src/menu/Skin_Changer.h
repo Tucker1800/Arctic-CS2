@@ -84,7 +84,11 @@ inline const char* FileName(int profile) {
 inline void SyncLiveSelections() {
     if(!skin_runtime::submit)return;
     static std::map<std::string,std::string> published;
-    const auto& selections=Get().perWeapon;const auto& db=cs2_catalogue::Get();
+    const auto& selections=Get().perWeapon;
+    // Get() synchronously loads/parses the catalogue on its first call. An
+    // empty profile has nothing to publish or clear; keep that I/O off Present.
+    if(selections.empty() && published.empty())return;
+    const auto& db=cs2_catalogue::Get();
     if(db.weapons.empty())return;
     for(auto it=published.begin();it!=published.end();) {
         if(selections.find(it->first)==selections.end()) {

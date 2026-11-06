@@ -4,6 +4,7 @@ set(ARCTIC_TAG "" CACHE STRING "Build tag; empty means random per configure")
 include(cmake/rotate.cmake)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(ARCTIC_DIAGNOSTIC_NO_GSI "Diagnostic build: omit GSI server startup and config export" OFF)
 
 # /MT: the image then carries no msvcp140 / ucrtbase imports at all.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -24,6 +25,7 @@ add_library(ArcticCS2Overlay SHARED
         src/resources/CsgoFontResource.rc
         src/movement/BunnyHop.cpp
         src/memory/RuntimeOffsets.cpp
+        src/visuals/esp/NativeRadar.cpp
         src/runtime/DllMain.cpp
         src/skins/SkinRuntime.cpp
         src/visuals/environment/NightMode.cpp
@@ -56,6 +58,9 @@ set_target_properties(ArcticCS2Overlay PROPERTIES OUTPUT_NAME "Arctic${ARCTIC_TA
 target_include_directories(ArcticCS2Overlay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${IMGUI}
         "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(ArcticCS2Overlay PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(ARCTIC_DIAGNOSTIC_NO_GSI)
+ target_compile_definitions(ArcticCS2Overlay PRIVATE ARCTIC_DIAGNOSTIC_NO_GSI)
+endif()
 set_source_files_properties(src/resources/OffsetsResource.rc PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/src/resources"
         OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Runtime-Offsets.json")

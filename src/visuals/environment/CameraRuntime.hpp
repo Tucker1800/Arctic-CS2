@@ -2,6 +2,7 @@
 #pragma once
 
 #include "src/memory/LocalMemory.hpp"
+#include "src/runtime/DiagnosticMode.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/lootline/ArcticLootlineAdapter.hpp"
 #include "third_party/minhook/include/MinHook.h"
@@ -37,6 +38,7 @@ bool Call(CameraCommand command) {
     __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
 void __fastcall OverrideView(void* self,void* setup) {
+    if(runtime_diagnostics::Bypassed()) {original(self,setup);return;}
     std::lock_guard<std::mutex> lock(callbackMutex);
     const auto offsets=runtime_offsets::Current();
     bool alive=false,scoped=true;

@@ -2,6 +2,8 @@
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/aim/AimCore.hpp"
+#include "src/aim/TriggerCore.hpp"
+#include "src/visuals/esp/NativeRadar.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/game-state/GsiServer.hpp"
@@ -1065,11 +1067,14 @@ namespace esp_overlay {
         if(settings.headOnly) {
             const auto modelState=field("CSkeletonInstance::m_modelState");
             uintptr_t bones=0;
-            if(!modelState || !read(targetNode+modelState+0x80,bones) || !bones ||
-                !read(bones+6*32,head) || !finite(head) ||
+            const auto boneArrayOffset=offsets.schemaLayout?modelState+0x80:uintptr_t(0x1c0);
+            const int headBone=offsets.schemaLayout?6:
+                NamedBone(target.pawn,client+build_compatibility::fixedBoneLookupOffset,"head");
+            if((offsets.schemaLayout && !modelState) || headBone<0 || headBone>255 ||
+                !read(targetNode+boneArrayOffset,bones) || !bones ||
+                !read(bones+headBone*32,head) || !finite(head) ||
                 std::hypot(head.x-targetOrigin.x,head.y-targetOrigin.y,head.z-targetOrigin.z)>100.f)
                 return TriggerCheck::Unavailable;
-            head.z+=2.f;
         } else {
             uintptr_t collision=0;
             if(!read(target.pawn+kCollision,collision) || !collision ||
@@ -1084,11 +1089,9 @@ namespace esp_overlay {
         const Vec3 forward{cp*cy,cp*sy,-sp},right{-sy,cy,0.f},up{sp*cy,sp*sy,cp};
         const auto hits=[&](Vec3 ray) {
             if(settings.headOnly) {
-                const Vec3 delta{head.x-eye.x,head.y-eye.y,head.z-eye.z};
-                const float along=delta.x*ray.x+delta.y*ray.y+delta.z*ray.z;
-                constexpr float radius=4.f;
-                return along>0.f && delta.x*delta.x+delta.y*delta.y+delta.z*delta.z-
-                    along*along/(ray.x*ray.x+ray.y*ray.y+ray.z*ray.z)<=radius*radius;
+                // Bone-centered approximation; do not offset it above the head.
+                return trigger_core::RayHitsSphere({eye.x,eye.y,eye.z},
+                    {ray.x,ray.y,ray.z},{head.x,head.y,head.z},4.f);
             }
             const float starts[]={eye.x-targetOrigin.x,eye.y-targetOrigin.y,eye.z-targetOrigin.z};
             const float directions[]={ray.x,ray.y,ray.z};
@@ -1117,17 +1120,10 @@ namespace esp_overlay {
         const auto weapon=resolve(list,handle);
         if(!weapon || !read(weapon+penaltyOffset,penalty) || !std::isfinite(penalty) || penalty<0.f || penalty>1.f)
             return TriggerCheck::Unavailable;
-        // This disk uses the live accuracy penalty as a spread proxy.
-        constexpr int samples=64;
-        const float spread=std::max(.002f,penalty);
-        int count=0;
-        for(int i=0;i<samples;++i) {
-            const float radius=spread*std::sqrt((i+.5f)/samples);
-            const float angle=2.39996323f*i;
-            const float x=radius*std::cos(angle),y=radius*std::sin(angle);
-            if(hits({forward.x+x*right.x+y*up.x,forward.y+x*right.y+y*up.y,forward.z+x*right.z+y*up.z}))++count;
-        }
-        return count*100.f>=settings.hitchance*samples?TriggerCheck::Ready:TriggerCheck::LowChance;
+        const float chance=trigger_core::EstimatedChance(penalty,[&](float x,float y) {
+            return hits({forward.x+x*right.x+y*up.x,forward.y+x*right.y+y*up.y,forward.z+x*right.z+y*up.z});
+        });
+        return chance>=settings.hitchance?TriggerCheck::Ready:TriggerCheck::LowChance;
     }
 #endif
 
@@ -1217,14 +1213,16 @@ namespace esp_overlay {
         if(!std::isfinite(settings.hitchance) || settings.hitchance<0.f || settings.hitchance>100.f) {
             stop("Triggerbot: invalid hit chance");return;
         }
+        // Reaction time belongs to the eligible target. A transient head/spread
+        // rejection must not restart it; the shot still has to pass right now.
+        const bool delayReady=triggerGate.Ready(handle,now,static_cast<int>(std::ceil(settings.delay)));
         const auto shot=CheckTriggerShot(*offsets,list,local,*player,settings);
         if(shot!=TriggerCheck::Ready) {
-            triggerGate.ClearTarget();
             triggerStatus=shot==TriggerCheck::NoHead?"Triggerbot: crosshair outside head":
                 shot==TriggerCheck::LowChance?"Triggerbot: below estimated hit chance":"Triggerbot: aim or accuracy data unavailable";
             return;
         }
-        if(!triggerGate.Ready(handle,now,static_cast<int>(std::ceil(settings.delay)))) {
+        if(!delayReady) {
             triggerStatus="Triggerbot: fire delay";return;
         }
         uintptr_t latestLocal=0;
@@ -1272,6 +1270,7 @@ namespace esp_overlay {
         const ULONGLONG now = GetTickCount64();
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
+        native_radar::Configure(settings.enabled && settings.radar);
         if (!settings.enabled) {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
@@ -1331,7 +1330,6 @@ namespace esp_overlay {
             std::isfinite(viewAngles.x) && std::isfinite(viewAngles.y) &&
             std::isfinite(viewAngles.z) && std::abs(viewAngles.x) <= 89.5f &&
             std::abs(viewAngles.y) <= 360.0f;
-        const bool showRadar = settings.radar && haveLocal && haveViewAngles;
 
         // Use live velocity when available; the position samples are a fallback.
         if (haveLocal) {
@@ -1462,17 +1460,6 @@ namespace esp_overlay {
 
         if(currentViewValid)DrawLiveAreas(draw,size,now);
         else ClearAreas();
-        const ImVec2 radarCenter(112.f, 112.f);
-
-        const float radarHalf = 90.f;
-
-        if (showRadar) {
-            draw->AddRectFilled(ImVec2(22.f, 22.f), ImVec2(202.f, 202.f), IM_COL32(5, 12, 25, 190), 5.f);
-            draw->AddRect(ImVec2(22.f, 22.f), ImVec2(202.f, 202.f), IM_COL32(130, 155, 190, 180), 5.f);
-            draw->AddLine(ImVec2(112.f, 26.f), ImVec2(112.f, 198.f), IM_COL32(130, 155, 190, 75));
-            draw->AddLine(ImVec2(26.f, 112.f), ImVec2(198.f, 112.f), IM_COL32(130, 155, 190, 75));
-            draw->AddCircleFilled(radarCenter, 3.f, IM_COL32(255, 255, 255, 255));
-        }
         if (base_ui::SpectatorListEnabled()) {
             ImGui::SetNextWindowPos(ImVec2(24, 220), ImGuiCond_FirstUseEver);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
@@ -1569,19 +1556,6 @@ namespace esp_overlay {
                 const float dx = position.x - localPosition.x, dy = position.y - localPosition.y, dz = position.z - localPosition.z;
                 distanceMetres = std::sqrt(dx * dx + dy * dy + dz * dz) * 0.0254f;
                 if (settings.maxDistance > 0.f && distanceMetres > settings.maxDistance) continue;
-            }
-
-            if (showRadar) {
-                const float yaw = viewAngles.y * 0.01745329252f, dx = position.x - localPosition.x, dy = position.y - localPosition.y;
-                const float forward = dx * std::cos(yaw) + dy * std::sin(yaw);
-                const float right = dx * std::sin(yaw) - dy * std::cos(yaw);
-                // An unlimited distance setting would collapse the radar to a
-                // one-metre scale, so fall back to a usable range.
-                const float radarRange = settings.maxDistance > 0.f ? settings.maxDistance : 40.f;
-                const float scale = (radarHalf - 6.f) / (radarRange / 0.0254f);
-                const float rx = right * scale, ry = -forward * scale;
-                if (std::abs(rx) <= radarHalf - 4.f && std::abs(ry) <= radarHalf - 4.f)
-                    draw->AddCircleFilled(ImVec2(radarCenter.x + rx, radarCenter.y + ry), 3.f, settings.radarColour);
             }
 
             auto& m = motion[p.node];
@@ -1875,6 +1849,10 @@ namespace esp_overlay {
         std::lock_guard<std::mutex> tint(tintMutex);
         return tintStatus;
     }
+    std::string RadarStatus() {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        return native_radar::Status();
+    }
 
     float* PredictionMs() { return &predictionMs; }
 
@@ -1883,6 +1861,7 @@ namespace esp_overlay {
     float SampleMs() { return sampleMs; }
 
     void Shutdown() {
+        native_radar::Configure(false);
         { std::lock_guard<std::mutex> lock(stateMutex);tintWorkerStop = true; }
         tintWake.notify_one();
         if (tintWorker.joinable()) tintWorker.join();

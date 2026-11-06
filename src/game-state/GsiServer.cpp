@@ -6,7 +6,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include "src/game-state/GsiServer.hpp"
-#include "src/runtime/SessionTag.h"
+#include "src/game-state/GsiConfig.hpp"
 #include "src/settings/AppConfig.hpp"
 #include <fstream>
 #include <algorithm>
@@ -17,9 +17,7 @@ namespace {
 struct Socket { SOCKET value=INVALID_SOCKET; ~Socket(){if(value!=INVALID_SOCKET) closesocket(value);} };
 std::string GetToken() {
     const auto dir=ConfigDirectory(); std::filesystem::create_directories(dir);
-    wchar_t leaf[std::size(L"gsi00000000.tmp")];
-    SessionName(leaf,std::size(leaf),L"gsi",L".tmp");
-    const auto file=dir/leaf;
+    const auto file=dir/gsi_config::TokenFilename;
     std::ifstream input(file); std::string token; input>>token;
     if(token.size()==32 && token.find_first_not_of("0123456789abcdef")==std::string::npos) return token;
     GUID id{}; if(FAILED(CoCreateGuid(&id))) throw std::runtime_error("Token creation failed");
@@ -75,10 +73,14 @@ GsiServer& Gsi(){static GsiServer server;return server;}
 GsiServer::~GsiServer(){Stop();}
 void GsiServer::Start(){
     if(worker.joinable()) return;
-    try {token=GetToken(); stopping=false; worker=std::thread(&GsiServer::Run,this);}
+    try {token=GetToken(); stopping=false; accepted=0;rejected=0;receiveFailed=0;worker=std::thread(&GsiServer::Run,this);}
     catch(const std::exception& e){std::lock_guard<std::mutex> guard(mutex);state.status=e.what();}
 }
 void GsiServer::Stop(){stopping=true;if(worker.joinable()) worker.join();}
+GsiDiagnostics GsiServer::Diagnostics() const {
+    return {accepted.load(std::memory_order_relaxed),rejected.load(std::memory_order_relaxed),
+        receiveFailed.load(std::memory_order_relaxed)};
+}
 GameState GsiServer::Snapshot(){
     std::lock_guard<std::mutex> guard(mutex); auto result=state;
     if(result.received!=std::chrono::steady_clock::time_point{} &&
@@ -110,8 +112,11 @@ void GsiServer::Run(){
                 DWORD ms=250;setsockopt(client.value,SOL_SOCKET,SO_RCVTIMEO,reinterpret_cast<const char*>(&ms),sizeof(ms));
                 setsockopt(client.value,SOL_SOCKET,SO_SNDTIMEO,reinterpret_cast<const char*>(&ms),sizeof(ms));
                 std::string body;GameState decoded;
-                bool ok=Receive(client.value,body,stopping) && DecodeGameState(body,token,decoded);
-                if(ok){std::lock_guard<std::mutex> guard(mutex);state=std::move(decoded);}
+                const bool received=Receive(client.value,body,stopping);
+                bool ok=received && DecodeGameState(body,token,decoded);
+                if(ok){++accepted;std::lock_guard<std::mutex> guard(mutex);state=std::move(decoded);}
+                else if(received) ++rejected;
+                else ++receiveFailed;
                 Reply(client.value,ok);
             }
         }
@@ -121,14 +126,17 @@ void GsiServer::Run(){
 bool GsiServer::ExportConfig(){
     try {
         if(token.empty()) throw std::runtime_error("GSI token unavailable");
-        wchar_t leaf[std::size(L"gamestate_integration_00000000.cfg")];
-        SessionName(leaf,std::size(leaf),L"gamestate_integration_",L".cfg");
         const auto writeConfig=[&](const std::filesystem::path& file) {
-            std::ofstream out(file,std::ios::trunc);
+            // Never overwrite another integration using our stable basename.
+            if(std::filesystem::exists(file) && !gsi_config::ArcticConfig(file)) return false;
+            auto temporary=file;temporary+=L".tmp";
+            std::ofstream out(temporary,std::ios::trunc);
             if(!out) return false;
-            out<<"\"Arctic CS2\"\n{\n \"uri\" \"http://127.0.0.1:3000/\"\n \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.1\"\n \"heartbeat\" \"1.0\"\n \"auth\" { \"token\" \""<<token<<"\" }\n \"data\"\n {\n  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
+            out<<gsi_config::Text(token);
             out.close();
-            return static_cast<bool>(out);
+            if(!out || !MoveFileExW(temporary.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) return false;
+            gsi_config::ArchiveLegacy(file.parent_path());
+            return true;
         };
 
         wchar_t exe[32768]{};
@@ -136,12 +144,12 @@ bool GsiServer::ExportConfig(){
         bool savedInGame=false;
         if(length && length<32768) {
             const auto root=std::filesystem::path(exe).parent_path().parent_path().parent_path();
-            savedInGame=writeConfig(root/L"csgo"/L"cfg"/leaf);
+            savedInGame=writeConfig(root/L"csgo"/L"cfg"/gsi_config::Filename);
         }
         if(!savedInGame) {
             const auto dir=ConfigDirectory();
             std::filesystem::create_directories(dir);
-            if(!writeConfig(dir/leaf)) throw std::runtime_error("Export write failed");
+            if(!writeConfig(dir/gsi_config::Filename)) throw std::runtime_error("Export write failed");
         }
         std::lock_guard<std::mutex> guard(mutex);
         exportStatus=savedInGame ? "Saved in csgo/cfg" : "Saved in %LOCALAPPDATA%/ArcticCS2";

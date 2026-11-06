@@ -5,11 +5,15 @@
 #include <vector>
 
 namespace chams {
+inline bool ShouldProcessSort(bool enabled,bool hidden,bool fresh,bool haveTargets,unsigned count) {
+    return enabled && hidden && fresh && haveTargets && count>=2 && count<=65536;
+}
 struct PassMaterials {
     std::array<uintptr_t,12> visible{}, hidden{};
     static bool Contains(const std::array<uintptr_t,12>& items,uintptr_t value) {
         return value && std::find(items.begin(),items.end(),value)!=items.end();
     }
+    bool HasHidden() const {return std::any_of(hidden.begin(),hidden.end(),[](uintptr_t value){return value!=0;});}
 };
 
 

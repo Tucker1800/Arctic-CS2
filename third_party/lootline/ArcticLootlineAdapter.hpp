@@ -1,12 +1,13 @@
 #pragma once
 #include "patterns.hpp"
 #include "../../src/memory/LocalMemory.hpp"
+#include "../../src/memory/PatternCache.hpp"
 #include <vector>
 #include <sstream>
 #include <cstdint>
 namespace M {
 // Unique matches only, restricted to committed PE executable sections.
-inline std::uint8_t* FindPattern(const char* module,const char* pattern) {
+inline std::uint8_t* ScanPattern(const char* module,const char* pattern) {
     auto base=reinterpret_cast<std::uint8_t*>(GetModuleHandleA(module));
     if(!base) return nullptr;
     IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
@@ -30,6 +31,19 @@ inline std::uint8_t* FindPattern(const char* module,const char* pattern) {
         }
     }
     return found;
+}
+inline std::uint8_t* FindPattern(const char* module,const char* pattern) {
+    if(!module || !pattern)return nullptr;
+    const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleA(module));
+    IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
+    if(!base || !local_memory::Read(base,&dos,sizeof(dos)) || dos.e_magic!=IMAGE_DOS_SIGNATURE ||
+        dos.e_lfanew<0 || dos.e_lfanew>4096 || !local_memory::Read(base+dos.e_lfanew,&nt,sizeof(nt)) ||
+        nt.Signature!=IMAGE_NT_SIGNATURE)return nullptr;
+    static pattern_cache::Cache cache;
+    const auto value=cache.Resolve(base,nt.FileHeader.TimeDateStamp,nt.OptionalHeader.SizeOfImage,pattern,[&] {
+        return reinterpret_cast<uintptr_t>(ScanPattern(module,pattern));
+    });
+    return reinterpret_cast<std::uint8_t*>(value);
 }
 }
 class CEconItemSystem {

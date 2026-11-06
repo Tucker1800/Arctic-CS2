@@ -1,0 +1,3 @@
+LIBRARY ArcticLoadOnly
+EXPORTS
+    Dx11Refl @1

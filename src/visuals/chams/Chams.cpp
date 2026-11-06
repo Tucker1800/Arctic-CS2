@@ -2,6 +2,8 @@
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #include "src/visuals/chams/ChamsPrimitives.hpp"
 #include "src/visuals/chams/ChamsOrdering.hpp"
+#include "src/runtime/DiagnosticMode.hpp"
+#include "src/runtime/Performance.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/menu/Base_Menu.h"
 #include "third_party/minhook/include/MinHook.h"
@@ -145,9 +147,16 @@ uintptr_t GetMaterial(int style,bool hidden) {
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count) {
     originalSort(system,view,entries,count);
-    if(!entries || count<2 || count>65536) return;
+    if(runtime_diagnostics::Bypassed() || !enabled.load(std::memory_order_acquire) || !entries) return;
     chams::PassMaterials known;
-    {std::lock_guard<std::mutex> lock(snapshotMutex);known=passMaterials;}
+    {
+        std::lock_guard<std::mutex> lock(snapshotMutex);
+        if(!chams::ShouldProcessSort(enabled.load(),settings.behindWalls,
+            GetTickCount64()-sampledAt<=250,!targets.empty(),count))return;
+        known=passMaterials;
+    }
+    if(!known.HasHidden())return;
+    runtime_perf::Scope sortTimer(runtime_perf::ChamsSort);
     // No thread-local objects: host worker threads outlive this DLL.
     try {
         std::vector<chams::Primitive> copy(count);
@@ -162,6 +171,7 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {
+    if(runtime_diagnostics::Bypassed())return original(desc,scene,view,output);
     if(!enabled.load(std::memory_order_acquire)) return original(desc,scene,view,output);
     std::uint32_t owner=0;
     if(!local_memory::Read(reinterpret_cast<uintptr_t>(scene)+0xc0,&owner,sizeof(owner))) return original(desc,scene,view,output);
