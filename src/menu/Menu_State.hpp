@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include "src/aim/AimCore.hpp"
+#include "src/aim/AimProfiles.hpp"
 
 namespace arctic_menu {
     // Five pages in the same order as the sidebar and icon switch.
@@ -37,35 +38,13 @@ namespace arctic_menu {
     inline ImVec4 chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
     inline ImVec4 chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
     // Persistent controls consumed by the guarded basic aiming runtime.
-    struct AimSettings {
-        bool enabled = false;
-        ImGuiKey key = ImGuiKey_MouseRight;
-        int mode = 0, hitboxes = 1;
-        float smoothness = 5.f, fov = 120.f;
-        int reactionDelay = 0;
-        bool players = false, enemiesOnly = false, team = false;
-        bool recoilVisual = false;
-        ImVec4 recoilVisualColour{1.f,202.f/255.f,90.f/255.f,1.f};
-        bool recoilControl = false;
-        bool targetLock = false;
-        float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
-        // Humanisation feel. Percent units are converted in ToHumanParams().
-        float overshoot = 22.f;        // % of angular error travelled past the target
-        float tremor = 0.30f;          // degrees of idle hand shake
-        float settle = 55.f;           // % corrective damping after a flick
-        float deadzone = 15.f;         // hundredths of a degree
-        float pitchLooseness = 18.f;   // % vertical lag
-        float maxTurnSpeed = 900.f;    // deg/sec ceiling
-        float reactionJitter = 50.f;   // % spread on the reaction delay
-    };
-    struct TriggerSettings {
-        bool enabled=false, headOnly=false;
-        ImGuiKey key=ImGuiKey_MouseX2;
-        int mode=0;
-        float delay=100.f, hitchance=50.f;
-    };
-    inline TriggerSettings triggerSettings;
-    inline AimSettings aimSettings;
+    using aim_profiles::AimSettings;
+    using aim_profiles::TriggerSettings;
+    inline aim_profiles::Store aimProfiles;
+    inline AimSettings& aimSettings=aimProfiles.global.aim;
+    inline TriggerSettings& triggerSettings=aimProfiles.global.trigger;
+    inline aim_profiles::Category activeAimCategory=aim_profiles::Category::Unknown;
+    inline int aimConfigScope=0,aimConfigCategory=0;
     inline bool capturingTriggerKey=false;
     inline int triggerCaptureFrame=0;
     inline bool capturingAimKey = false;

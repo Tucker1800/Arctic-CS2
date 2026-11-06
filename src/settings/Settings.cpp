@@ -7,6 +7,7 @@
 #include <shlobj.h>
 #endif
 #include "Settings.hpp"
+#include "src/aim/AimProfilesJson.hpp"
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
@@ -37,26 +38,7 @@ using namespace arctic_menu;
         visit("weaponLabelMode",weaponLabelMode);
         visit("chamsInView",chamsInView);
         visit("chamsBehindWalls",chamsBehindWalls);
-        visit("trigger.enabled",triggerSettings.enabled);
-        visit("trigger.key",triggerSettings.key);visit("trigger.mode",triggerSettings.mode);
-        visit("trigger.headOnly",triggerSettings.headOnly);
-        visit("trigger.delay",triggerSettings.delay);
-        visit("trigger.hitchance",triggerSettings.hitchance);
-        visit("aim.enabled",aimSettings.enabled);
-        visit("aim.key",aimSettings.key);
-        visit("aim.mode",aimSettings.mode);
-        visit("aim.hitboxes",aimSettings.hitboxes);
-        visit("aim.humanisation",aimSettings.humanisation);
-        visit("aim.recoilX",aimSettings.recoilX);visit("aim.recoilY",aimSettings.recoilY);
-        visit("aim.smoothness",aimSettings.smoothness);
-        visit("aim.fov",aimSettings.fov);
-        visit("aim.reactionDelay",aimSettings.reactionDelay);
-        visit("aim.players",aimSettings.players);
-        visit("aim.enemiesOnly",aimSettings.enemiesOnly);
-        visit("aim.team",aimSettings.team);
-        visit("aim.targetLock",aimSettings.targetLock);
-        visit("aim.recoilControl",aimSettings.recoilControl);
-        visit("aim.recoilVisual",aimSettings.recoilVisual);
+        aim_profiles::Visit(aimSettings,triggerSettings,visit);
         for(int i=0;i<4;++i)visit(std::string("espLeft.")+std::to_string(i),espLeft[i]);
         visit("espBoxFill",espBoxFill);
         for(int i=0;i<4;++i)visit(std::string("espRight.")+std::to_string(i),espRight[i]);
@@ -81,7 +63,6 @@ using namespace arctic_menu;
         visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
         visit("miscCameraFov",miscCameraFov);
         colour("colour.boxFill",espBoxFillColour);
-        colour("colour.recoilVisual",aimSettings.recoilVisualColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
         colour("colour.box3d",espPalette.box3d);
@@ -99,6 +80,7 @@ using namespace arctic_menu;
     ConfigJson CaptureConfig() {
         ConfigJson j={{"format","arctic-menu"},{"version",1},{"settings",ConfigJson::object()}};
         VisitConfig([&](const std::string& key,const auto& value){j["settings"][key]=value;});
+        j["aimCategories"]=aim_profiles::CaptureCategories(aimProfiles);
         const auto& skin=skin_changer::Get();
         j["skins"]={{"weapon",skin.weaponId},{"group",skin.group},{"selections",ConfigJson::object()}};
         for(const auto& entry:skin.perWeapon) {
@@ -157,10 +139,16 @@ using namespace arctic_menu;
                 const std::string key=std::string("colour.boxFill.")+channel;
                 if(!values.contains(key))values[key]=std::string(channel)=="a"?0.5f:0.f;
             }
+            // Old profiles store Global in the existing flat keys; only new movement fields need defaults.
+            for(const auto& key:{"aim.overshoot","aim.tremor","aim.settle","aim.deadzone","aim.pitchLooseness","aim.maxTurnSpeed","aim.reactionJitter"})
+                if(!values.contains(key))values[key]=aim_profiles::Capture(aim_profiles::Profile{}).at(key);
+            const auto globalAim=aim_profiles::Read(values);
+            const auto categories=j.contains("aimCategories")?aim_profiles::ReadCategories(j.at("aimCategories")):std::array<aim_profiles::Override,6>{};
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;
                 if(key=="miscUntrustedMode" && !values.contains(key))return;
+                if(key.rfind("aim.",0)==0 || key.rfind("trigger.",0)==0 || key.rfind("colour.recoilVisual.",0)==0)return;
                 const auto& v=values.at(key);
                 if constexpr(std::is_same_v<T,bool>) {if(!v.is_boolean())throw std::runtime_error("Expected toggle");}
                 else if constexpr(std::is_same_v<T,std::string>) {
@@ -206,6 +194,7 @@ using namespace arctic_menu;
                 using T=std::decay_t<decltype(value)>;
                 value=key=="miscUntrustedMode" && !values.contains(key)?T{}:values.at(key).get<T>();
             });
+            aimProfiles.global=globalAim;aimProfiles.categories=categories;ResetAimState();
             skin_changer::Get()=std::move(skin);capturingAimKey=false;capturingTriggerKey=false;profileSaved=true;return true;
         } catch(const std::exception& e) {configStatus=std::string("Config not loaded: ")+e.what();return false;}
     }

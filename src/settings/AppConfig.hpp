@@ -16,20 +16,20 @@ struct AppConfig
     bool capturingAimKey = false;
     int captureStartedFrame = -1;
     bool aimEnabled = false;
-    bool visibilityCheck = true;
+    bool visibilityCheck = false;
     bool targetTeam = false;
     bool ignoreFlash = false;
-    bool drawFov = true;
+    bool drawFov = false;
     int aimMode = 2;
     int targetBone = 0;
     float fov = 78.f;
     float smoothing = 5.5f;
 
     bool espEnabled = false;
-    bool playerBoxes = true;
+    bool playerBoxes = false;
     bool skeleton = false;
-    bool names = true;
-    bool health = true;
+    bool names = false;
+    bool health = false;
     bool distance = false;
     bool glow = false;
     bool visibleOnly = false;
@@ -39,9 +39,9 @@ struct AppConfig
     bool bunnyHop = false;
     bool autoStrafe = false;
     bool recoilCrosshair = false;
-    bool hitMarker = true;
+    bool hitMarker = false;
     bool spectatorList = false;
-    bool watermark = true;
+    bool watermark = false;
     bool noScope = false;
     bool soundIndicators = false;
 
@@ -54,7 +54,7 @@ struct AppConfig
 
     int accentChoice = 0;
     float opacity = 0.97f;
-    bool subtleGlow = true;
+    bool subtleGlow = false;
     bool compactLabels = false;
 };
 

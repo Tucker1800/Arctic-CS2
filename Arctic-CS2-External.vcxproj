@@ -98,6 +98,7 @@
     <ClCompile Include="src\game-state\GameStateHud.cpp" />
     <ClCompile Include="src\menu\CArcticMenu.cpp" />
     <ClCompile Include="src\menu\Base_Menu.cpp" />
+    <ClCompile Include="src\menu\AimProfileRuntime.cpp" />
     <ClCompile Include="src\settings\Settings.cpp" />
     <ClCompile Include="src\catalogue\Catalogue_Images.cpp" />
     <ClCompile Include="src\catalogue\Catalogue_Images_Dx11.cpp" />
@@ -112,6 +113,7 @@
     <ClInclude Include="resolver.h" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />
+    <ClInclude Include="src\runtime\XorStr.hpp" />
     <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp" />
     <ClInclude Include="src\visuals\chams\Chams.hpp" />
     <ClInclude Include="src\skins\SkinRuntime.hpp" />

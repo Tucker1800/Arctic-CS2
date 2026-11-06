@@ -4,6 +4,7 @@
 #include "src/visuals/esp/NativeRadar.hpp"
 #include "src/skins/SkinApplyCore.hpp"
 #include "src/runtime/Performance.hpp"
+#include "src/runtime/XorStr.hpp"
 #include "src/skins/MusicKits.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/settings/AppConfig.hpp"
@@ -21,6 +22,84 @@
 #include <cmath>
 
 namespace {
+    constexpr XorArr<11, 'a'> kClientDll{ "client.dll" };
+    constexpr XorArr<12, 'b'> kEngineDll{ "engine2.dll" };
+    constexpr XorArr<17, 'c'> kSchemaDll{ "schemasystem.dll" };
+    constexpr XorArr<10, 'd'> kTier0Dll{ "tier0.dll" };
+    constexpr XorArr<16, 'e'> kCreateInterface{ "CreateInterface" };
+    constexpr XorArr<17, 'f'> kClientV2{ "Source2Client002" };
+    constexpr XorArr<19, 'g'> kMemAlloc{ "MemAlloc_AllocFunc" };
+    constexpr XorArr<18, 'h'> kMemFree{ "MemAlloc_FreeFunc" };
+    constexpr XorArr<19, 'i'> kHudSelection{ "HudWeaponSelection" };
+    constexpr XorWArr<11, 'j'> kClientDllW{ L"client.dll" };
+    constexpr XorWArr<12, 'k'> kEngineDllW{ L"engine2.dll" };
+    constexpr XorWArr<17, 'l'> kSchemaDllW{ L"schemasystem.dll" };
+    constexpr XorWArr<10, 'm'> kTier0DllW{ L"tier0.dll" };
+
+    // Status corpus. One static buffer per constant, sized exactly; only one is
+    // live per expression.
+    constexpr XorArr<sizeof("Select a finish, then add it to your local inventory."), 'n'> kStIdle{ "Select a finish, then add it to your local inventory." };
+    constexpr XorArr<sizeof("Skins: "), 'o'> kStSkins{ "Skins: " };
+    constexpr XorArr<sizeof("Skins: created inventory item cannot be read back; finish not applied."), 'p'> kStUnreadable{ "Skins: created inventory item cannot be read back; finish not applied." };
+    constexpr XorArr<sizeof("Skins: item paint mismatch (requested kit "), 'q'> kStMismatch{ "Skins: item paint mismatch (requested kit " };
+    constexpr XorArr<sizeof(", inventory kit "), 'r'> kStInvKit{ ", inventory kit " };
+    constexpr XorArr<sizeof(", seed "), 's'> kStSeed{ ", seed " };
+    constexpr XorArr<sizeof(", wear "), 't'> kStWear{ ", wear " };
+    constexpr XorArr<sizeof("). Finish not applied."), 'u'> kStNotApplied{ "). Finish not applied." };
+    constexpr XorArr<sizeof("Local item created, but the inventory file could not be saved."), 'v'> kStSaveFail{ "Local item created, but the inventory file could not be saved." };
+    constexpr XorArr<sizeof("knife subclass field unresolved."), 'w'> kStSubclassField{ "knife subclass field unresolved." };
+    constexpr XorArr<sizeof("knife subclass update failed."), 'x'> kStSubclassFail{ "knife subclass update failed." };
+    constexpr XorArr<sizeof("paint-kit metadata unavailable or mismatched; finish reverted."), 'y'> kStPaintMeta{ "paint-kit metadata unavailable or mismatched; finish reverted." };
+    constexpr XorArr<sizeof("mesh schema or scene node unavailable; finish reverted."), 'z'> kStMeshSchema{ "mesh schema or scene node unavailable; finish reverted." };
+    constexpr XorArr<sizeof("knife model update failed; finish reverted."), 'A'> kStModelFail{ "knife model update failed; finish reverted." };
+    constexpr XorArr<sizeof("subclass or mesh update failed; finish reverted."), 'B'> kStMeshFail{ "subclass or mesh update failed; finish reverted." };
+    constexpr XorArr<sizeof("material builder failed; finish reverted."), 'C'> kStBuildFail{ "material builder failed; finish reverted." };
+    constexpr XorArr<sizeof("rebuilt mesh mask unavailable; finish reverted."), 'D'> kStMaskFail{ "rebuilt mesh mask unavailable; finish reverted." };
+    constexpr XorArr<sizeof("Skins: waiting to detach owned attributes before cleanup."), 'E'> kStDetachWait{ "Skins: waiting to detach owned attributes before cleanup." };
+    constexpr XorArr<sizeof("Skins: knife model path unavailable."), 'F'> kStKnifePath{ "Skins: knife model path unavailable." };
+    constexpr XorArr<sizeof("Skins: item identity changed; pending attribute cleanup."), 'G'> kStIdentity{ "Skins: item identity changed; pending attribute cleanup." };
+    constexpr XorArr<sizeof("Skins: mesh group refresh failed."), 'H'> kStMeshRefresh{ "Skins: mesh group refresh failed." };
+    constexpr XorArr<sizeof("Skins: a finish write failed; restoring original item before freeing attributes."), 'I'> kStWriteFail{ "Skins: a finish write failed; restoring original item before freeing attributes." };
+    constexpr XorArr<sizeof("Skins: finish, model and mesh group applied; verify appearance in game."), 'J'> kStApplied{ "Skins: finish, model and mesh group applied; verify appearance in game." };
+    constexpr XorArr<sizeof("Waiting for CS2's local inventory."), 'K'> kStInvWait{ "Waiting for CS2's local inventory." };
+    constexpr XorArr<sizeof("Music kit: unknown kit ID."), 'L'> kStKitUnknown{ "Music kit: unknown kit ID." };
+    constexpr XorArr<sizeof("Music kit removed from local inventory."), 'M'> kStKitRemoved{ "Music kit removed from local inventory." };
+    constexpr XorArr<sizeof("Music kit not found in local inventory."), 'N'> kStKitMissing{ "Music kit not found in local inventory." };
+    constexpr XorArr<sizeof("Music kit creation failed: "), 'O'> kStKitCreate{ "Music kit creation failed: " };
+    constexpr XorArr<sizeof("Music kit added, but automatic equipping failed. Try the main-menu loadout."), 'P'> kStKitEquipFail{ "Music kit added, but automatic equipping failed. Try the main-menu loadout." };
+    constexpr XorArr<sizeof("Music kit added and equipped locally."), 'Q'> kStKitEquipped{ "Music kit added and equipped locally." };
+    constexpr XorArr<sizeof("Music kit added to local inventory."), 'R'> kStKitAdded{ "Music kit added to local inventory." };
+    constexpr XorArr<sizeof("This catalogue item does not yet have a verified item definition."), 'S'> kStNoDefinition{ "This catalogue item does not yet have a verified item definition." };
+    constexpr XorArr<sizeof("Live finish override cleared."), 'T'> kStCleared{ "Live finish override cleared." };
+    constexpr XorArr<sizeof("Removed matching local inventory copies."), 'U'> kStRemoved{ "Removed matching local inventory copies." };
+    constexpr XorArr<sizeof("Finish could not be created: "), 'V'> kStSelectFail{ "Finish could not be created: " };
+    constexpr XorArr<sizeof("Live finish selected; matching finish and knife model queued."), 'W'> kStSelected{ "Live finish selected; matching finish and knife model queued." };
+    constexpr XorArr<sizeof("Item creation failed: "), 'X'> kStCreateFail{ "Item creation failed: " };
+    constexpr XorArr<sizeof("Item added. CS2 could not equip it in this loadout; try from the main menu."), 'Y'> kStEquipFail{ "Item added. CS2 could not equip it in this loadout; try from the main menu." };
+    constexpr XorArr<sizeof("Local item added and equipped."), 'Z'> kStEquipped{ "Local item added and equipped." };
+    constexpr XorArr<sizeof("Added to your local CS2 inventory."), '1'> kStAdded{ "Added to your local CS2 inventory." };
+    constexpr XorArr<sizeof("Invalid finish, wear or team selection."), '2'> kStInvalid{ "Invalid finish, wear or team selection." };
+    constexpr XorArr<sizeof("Please wait for the pending items to finish."), '3'> kStPending{ "Please wait for the pending items to finish." };
+    constexpr XorArr<sizeof("Queued for the game's inventory update."), '4'> kStQueued{ "Queued for the game's inventory update." };
+    constexpr XorArr<sizeof("Inventory unavailable: "), '5'> kStInvUnavailable{ "Inventory unavailable: " };
+    constexpr XorArr<sizeof("Skins: waiting for a matching item schema and runtime offsets."), '6'> kStSchemaWait{ "Skins: waiting for a matching item schema and runtime offsets." };
+    constexpr XorArr<sizeof("Skins: unsupported game build or runtime offsets still loading."), '7'> kStUnsupported{ "Skins: unsupported game build or runtime offsets still loading." };
+    constexpr XorArr<sizeof("Night Mode: unsupported frame-stage entry."), '8'> kStFrameEntry{ "Night Mode: unsupported frame-stage entry." };
+    constexpr XorArr<sizeof("Skins: game-thread hook could not be created."), '9'> kStHookCreate{ "Skins: game-thread hook could not be created." };
+    constexpr XorArr<sizeof("Skins: game-thread hook could not be enabled."), '0'> kStHookEnable{ "Skins: game-thread hook could not be enabled." };
+    constexpr XorArr<sizeof("Skins: Source2Client interface unavailable."), '!'> kStInterface{ "Skins: Source2Client interface unavailable." };
+    constexpr XorArr<sizeof("Skins: material rebuild signature did not match uniquely."), '@'> kStBuildSig{ "Skins: material rebuild signature did not match uniquely." };
+    constexpr XorArr<sizeof("Skins: model/subclass/mesh/paint-kit binding did not match uniquely."), '#'> kStBindings{ "Skins: model/subclass/mesh/paint-kit binding did not match uniquely." };
+    constexpr XorArr<sizeof("Skins: an engine pointer became unavailable; update skipped."), '$'> kStPointer{ "Skins: an engine pointer became unavailable; update skipped." };
+    constexpr XorArr<sizeof("Skins: material update failed at the game frame stage."), '%'> kStApplyFail{ "Skins: material update failed at the game frame stage." };
+
+    template <class A>
+    const char* Lit(const A& a) {
+        static char buffer[sizeof(a.d)];
+        Dec(a, buffer);
+        return buffer;
+    }
+
     using FrameFn = void(__fastcall*)(void*, int);
     using BuildFn = void(__fastcall*)(void*, void*, std::int64_t, int, char, char, void*);
     FrameFn original = nullptr;
@@ -49,12 +128,16 @@ namespace {
     ULONGLONG nextSetupAttempt = 0;
     int skinSetupAttempts = 0;
     constexpr int kMaxSkinSetupAttempts = 3;
+    ULONGLONG nextApplyAt = 0;
+    std::atomic<bool> applyRequested{ false };
+    constexpr ULONGLONG kApplyIntervalMs = 100;
+    bool inventoryWaitReported = false;
     std::mutex mutex;
     std::deque<skin_runtime::ItemRequest> pending;
     // [PERF] Counters let the frame hook test for work without taking `mutex`.
     std::atomic<std::size_t> pendingCount{ 0 };
     std::atomic<std::size_t> equipCount{ 0 };
-    std::string status = "Select a finish, then add it to your local inventory.";
+    std::string status = Lit(kStIdle);
     // [PERF] Change detection so the render thread can skip the lock and the copy.
     std::atomic<std::uint64_t> currentVersion{ 0 };
     std::atomic<std::uint64_t> statusVersion{ 0 };
@@ -77,10 +160,14 @@ namespace {
     bool EnsureTier0() {
         if (tier0.resolved)return tier0.alloc && tier0.free;
         tier0.resolved = true;
-        const auto module = GetModuleHandleW(L"tier0.dll");
+        wchar_t wide[10]; Dec(kTier0DllW, wide);
+        const auto module = GetModuleHandleW(wide);
         if (!module)return false;
-        tier0.alloc = reinterpret_cast<AllocFn>(GetProcAddress(module, "MemAlloc_AllocFunc"));
-        tier0.free = reinterpret_cast<FreeFn>(GetProcAddress(module, "MemAlloc_FreeFunc"));
+        char allocName[19], freeName[18];
+        Dec(kMemAlloc, allocName);
+        Dec(kMemFree, freeName);
+        tier0.alloc = reinterpret_cast<AllocFn>(GetProcAddress(module, allocName));
+        tier0.free = reinterpret_cast<FreeFn>(GetProcAddress(module, freeName));
         return tier0.alloc && tier0.free;
     }
     struct WeaponBackup {
@@ -142,14 +229,14 @@ namespace {
         if (requested.paintKit <= 0)return true;
         GameInv::ItemSnapshot seen;
         if (!GameInv::ReadItem(requested.id, seen)) {
-            SetStatus("Skins: created inventory item cannot be read back; finish not applied.");
+            SetStatus(Lit(kStUnreadable));
             return false;
         }
         if (seen.definition != requested.definition || seen.paintKit != requested.paintKit ||
             seen.seed != requested.seed || std::fabs(seen.wear - requested.wear) > 0.005f) {
-            SetStatus("Skins: item paint mismatch (requested kit " + std::to_string(requested.paintKit) +
-                ", inventory kit " + std::to_string(seen.paintKit) + ", seed " + std::to_string(seen.seed) +
-                ", wear " + std::to_string(seen.wear) + "). Finish not applied.");
+            SetStatus(std::string(Lit(kStMismatch)) + std::to_string(requested.paintKit) +
+                Lit(kStInvKit) + std::to_string(seen.paintKit) + Lit(kStSeed) + std::to_string(seen.seed) +
+                Lit(kStWear) + std::to_string(seen.wear) + Lit(kStNotApplied));
             return false;
         }
         return true;
@@ -170,7 +257,8 @@ namespace {
     bool RefreshHudLabel(uintptr_t weapon, uintptr_t list) {
         if (!findHud || !clearHud)return false;
         __try {
-            const auto element = findHud("HudWeaponSelection");
+            char hud[19]; Dec(kHudSelection, hud);
+            const auto element = findHud(hud);
             if (element < 0x98)return false;
             const auto selection = element - 0x98;int count = 0;uintptr_t entries = 0;
             if (!Read(selection + 0x50, count) || count < 1 || count>64 || !Read(selection + 0x58, entries) || !entries)return false;
@@ -204,12 +292,16 @@ namespace {
     // 0 = unresolved, 1 = unavailable, otherwise combined offset + 2.
     std::atomic<std::uint32_t> meshOffsetCache{ 0 };
     bool ResolveBindingsFresh(SkinBindings& out) {
-        const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-        const auto engine = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+        wchar_t wideClient[11], wideEngine[12], wideSchema[17];
+        Dec(kClientDllW, wideClient);
+        Dec(kEngineDllW, wideEngine);
+        Dec(kSchemaDllW, wideSchema);
+        const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(wideClient));
+        const auto engine = reinterpret_cast<uintptr_t>(GetModuleHandleW(wideEngine));
         if (!client || !engine)return false;
         const auto offsets = runtime_offsets::Current();
         const bool schema = offsets && offsets->skinLayoutReady && offsets->client == client && offsets->engine == engine &&
-            offsets->schema == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll"));
+            offsets->schema == reinterpret_cast<uintptr_t>(GetModuleHandleW(wideSchema));
         int build = 0;
         const auto buildOffset = schema ? offsets->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
         if (!Read(engine + buildOffset, build))return false;
@@ -303,18 +395,18 @@ namespace {
         if (current == mask)return true;
         return CallMesh(node, mask);
     }
-    bool AppearanceError(const char* reason) { SetStatus(std::string("Skins: ") + reason);return false; }
+    bool AppearanceError(const char* reason) { SetStatus(std::string(Lit(kStSkins)) + reason);return false; }
     bool EnsureKnifeSubclass(uintptr_t weapon, std::uint16_t definition, WeaponBackup& saved) {
         const auto snapshot = runtime_offsets::Current();
         const auto offset = snapshot ? snapshot->OptionalField("C_BaseEntity::m_nSubclassID") : 0;
         std::uint32_t current = 0;
         if (!offset || offset > 0x10000 || !Read(weapon + offset, current))
-            return AppearanceError("knife subclass field unresolved.");
+            return AppearanceError(Lit(kStSubclassField));
         if (!saved.subclassOffset) { saved.subclassOffset = offset;saved.originalSubclass = current; }
         saved.appliedSubclass = skin_core::SubclassToken(definition);
         if (current == saved.appliedSubclass)return true;
         if (!Write(weapon + offset, saved.appliedSubclass) || !CallSubclass(weapon))
-            return AppearanceError("knife subclass update failed.");
+            return AppearanceError(Lit(kStSubclassFail));
         saved.modeledDefinition = 0; // Rebind the model after the subclass changes.
         return true;
     }
@@ -324,14 +416,14 @@ namespace {
             const auto kit = CallPaintKit(item);
             int id = 0;std::uint8_t legacy = 0;
             if (!kit || !Read(kit, id) || id != chosen.paintKit || !Read(kit + 0xae, legacy) || legacy > 1)
-                return AppearanceError("paint-kit metadata unavailable or mismatched; finish reverted.");
+                return AppearanceError(Lit(kStPaintMeta));
             mask = 1 + legacy;
         }
         saved.appliedMesh = mask;
         uintptr_t node = 0;std::uint64_t originalMask = 0;
         for (const auto entity : { weapon,hud })if (entity) {
             if (!Read(entity + 816, node) || !node || !Read(MeshAddress(node), originalMask))
-                return AppearanceError("mesh schema or scene node unavailable; finish reverted.");
+                return AppearanceError(Lit(kStMeshSchema));
             if (!saved.meshMasks.count(node))saved.meshMasks[node] = originalMask;
         }
         if (skin_core::IsKnife(chosen.definition)) {
@@ -339,15 +431,15 @@ namespace {
             const auto model = skin_core::KnifeModel(chosen.definition);
             if (!model || (saved.modeledDefinition != chosen.definition && !CallSetModel(weapon, model)) ||
                 (hud && (saved.modeledHud != hud || saved.modeledDefinition != chosen.definition) && !CallSetModel(hud, model)))
-                return AppearanceError("knife model update failed; finish reverted.");
+                return AppearanceError(Lit(kStModelFail));
             saved.modeledDefinition = chosen.definition;saved.modeledHud = hud;
         }
         if (!CallSubclass(weapon) || !ApplyMesh(weapon, mask, saved) || (hud && !ApplyMesh(hud, mask, saved)))
-            return AppearanceError("subclass or mesh update failed; finish reverted.");
+            return AppearanceError(Lit(kStMeshFail));
         if (!CallBuild(item, weapon) || (hud && !CallBuild(item, hud)))
-            return AppearanceError("material builder failed; finish reverted.");
+            return AppearanceError(Lit(kStBuildFail));
         if (!ApplyMesh(weapon, mask, saved) || (hud && !ApplyMesh(hud, mask, saved)))
-            return AppearanceError("rebuilt mesh mask unavailable; finish reverted.");
+            return AppearanceError(Lit(kStMaskFail));
         return true;
     }
     void Save() {
@@ -361,7 +453,7 @@ namespace {
                     << d.quality << ' ' << d.rarity << ' ' << item.team << ' ' << item.equip << ' ' << d.musicKit << ' ' << std::quoted(d.customName) << '\n';
             }
         }
-        catch (...) { SetStatus("Local item created, but the inventory file could not be saved."); }
+        catch (...) { SetStatus(Lit(kStSaveFail)); }
     }
     void LoadSaved() {
         inventoryLoaded = true;
@@ -431,7 +523,7 @@ namespace {
     void CleanupGame() {
         for (auto it = backups.begin();it != backups.end();)
             if (RestoreWeapon(it->first, it->second))it = backups.erase(it);else ++it;
-        if (!backups.empty()) { SetStatus("Skins: waiting to detach owned attributes before cleanup.");return; }
+        if (!backups.empty()) { SetStatus(Lit(kStDetachWait));return; }
         for (const auto& [id, item] : localItems)GameInv::RemoveItem(id);
         for (const auto& entry : liveSelections)GameInv::RemoveItem(entry.second.id);
         localItems.clear();liveSelections.clear();cleaned = true;
@@ -500,7 +592,7 @@ namespace {
             if (auto live = liveSelections.find({ team,selectKey });live != liveSelections.end())chosen = &live->second;
             else if (auto live = liveSelections.find({ 0,selectKey });live != liveSelections.end())chosen = &live->second;
             else if (auto equipped = equippedByKey.find(selectKey);equipped != equippedByKey.end())chosen = equipped->second;
-            if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) { SetStatus("Skins: knife model path unavailable.");continue; }
+            if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) { SetStatus(Lit(kStKnifePath));continue; }
             if (chosen)if (const auto retry = materialRetries.find(weapon);retry != materialRetries.end() &&
                 retry->second.first == chosen->id && GetTickCount64() < retry->second.second)continue;
             if (!chosen) {
@@ -514,7 +606,7 @@ namespace {
             if (!Read(item + 456, id))continue;
             if (auto prior = backups.find(weapon);prior != backups.end() &&
                 (prior->second.item != item || prior->second.applied != id || prior->second.appliedDefinition != definition)) {
-                if (!RestoreWeapon(weapon, prior->second)) { SetStatus("Skins: item identity changed; pending attribute cleanup.");continue; }
+                if (!RestoreWeapon(weapon, prior->second)) { SetStatus(Lit(kStIdentity));continue; }
                 backups.erase(prior);
                 if (!Read(item + 442, definition) || !Read(item + 456, id))continue;
             }
@@ -528,7 +620,7 @@ namespace {
                     if (!ApplyMesh(weapon, prior->second.appliedMesh, prior->second) ||
                         (hud && !ApplyMesh(hud, prior->second.appliedMesh, prior->second))) {
                         prior->second.materialReady = false;prior->second.nextMaterialAttempt = GetTickCount64() + 1000;
-                        SetStatus("Skins: mesh group refresh failed.");continue;
+                        SetStatus(Lit(kStMeshRefresh));continue;
                     }
                     if (hud != prior->second.lastHud || (knife && prior->second.modeledDefinition != chosen->definition)) {
                         if (!hud || RefreshAppearance(item, weapon, hud, *chosen, prior->second)) {
@@ -575,7 +667,7 @@ namespace {
                 });
             if (!wrote) {
                 if (RestoreWeapon(weapon, saved))backups.erase(weapon);
-                SetStatus("Skins: a finish write failed; restoring original item before freeing attributes.");
+                SetStatus(Lit(kStWriteFail));
                 continue;
             }
             const auto hud = HudWeapon(pawn, weapon, list);
@@ -589,7 +681,7 @@ namespace {
             }
             else {
                 materialRetries.erase(weapon);
-                SetStatus("Skins: finish, model and mesh group applied; verify appearance in game.");
+                SetStatus(Lit(kStApplied));
             }
             RefreshHudLabel(weapon, list);
         }
@@ -606,13 +698,17 @@ namespace {
         // [PERF] Only capture when the menu actually asked for it.
         if (inspectRequested.exchange(false))CaptureCurrentItem();
         if (!inventoryInitialized.load())return;
-        if (!GameInv::InventoryReady()) { SetStatus("Waiting for CS2's local inventory.");return; }
+        if (!GameInv::InventoryReady()) {
+            if (!inventoryWaitReported) { inventoryWaitReported = true;SetStatus(Lit(kStInvWait)); }
+            return;
+        }
+        inventoryWaitReported = false;
         if (!inventoryLoaded)LoadSaved();
         std::deque<skin_runtime::ItemRequest> requests;
         { std::lock_guard<std::mutex> lock(mutex);requests.swap(pending);pendingCount.store(0, std::memory_order_relaxed); }
         for (const auto& request : requests) {
             if (request.action == skin_runtime::Action::MusicAdd || request.action == skin_runtime::Action::MusicRemove) {
-                if (!music_kits::Valid(request.musicKit)) { SetStatus("Music kit: unknown kit ID.");continue; }
+                if (!music_kits::Valid(request.musicKit)) { SetStatus(Lit(kStKitUnknown));continue; }
                 if (request.action == skin_runtime::Action::MusicRemove) {
                     int removed = 0;
                     for (auto it = localItems.begin();it != localItems.end();) {
@@ -623,7 +719,7 @@ namespace {
                         ++it;
                     }
                     if (removed)Save();
-                    SetStatus(removed ? "Music kit removed from local inventory." : "Music kit not found in local inventory.");
+                    SetStatus(removed ? Lit(kStKitRemoved) : Lit(kStKitMissing));
                     continue;
                 }
                 LocalItem kit;
@@ -634,39 +730,39 @@ namespace {
                 kit.data.statTrakType = 1; // MVP score counter for StatTrak music kits.
                 kit.data.rarity = 3;kit.team = 0;kit.equip = request.equip;
                 if (!CallCreate(&kit.data)) {
-                    SetStatus(std::string("Music kit creation failed: ") + GameInv::LastError());continue;
+                    SetStatus(std::string(Lit(kStKitCreate)) + GameInv::LastError());continue;
                 }
                 if (kit.equip) {
                     auto slot = GameInv::DefaultSlot(kit.data.id);
                     if (slot.empty())slot = "musickit";
                     if (!GameInv::LoadoutEquip("noteam", kit.data.id, slot.c_str())) {
                         kit.equip = false;
-                        SetStatus("Music kit added, but automatic equipping failed. Try the main-menu loadout.");
+                        SetStatus(Lit(kStKitEquipFail));
                     }
                     else {
                         for (auto& prior : localItems)
                             if (prior.second.data.definition == 1314)prior.second.equip = false;
-                        SetStatus("Music kit added and equipped locally.");
+                        SetStatus(Lit(kStKitEquipped));
                     }
                 }
-                else SetStatus("Music kit added to local inventory.");
+                else SetStatus(Lit(kStKitAdded));
                 localItems[kit.data.id] = std::move(kit);
                 Save();
                 continue;
             }
             const auto definition = Definition(request.weaponId);
-            if (!definition) { SetStatus("This catalogue item does not yet have a verified item definition.");continue; }
+            if (!definition) { SetStatus(Lit(kStNoDefinition));continue; }
             const auto knifeKey = SkinSelectionKey(definition);
             if (request.action == skin_runtime::Action::Clear) {
                 if (auto old = liveSelections.find({ request.team,knifeKey });old != liveSelections.end())GameInv::RemoveItem(old->second.id);
                 liveSelections.erase({ request.team,knifeKey });
-                SetStatus("Live finish override cleared.");continue;
+                SetStatus(Lit(kStCleared));continue;
             }
             if (request.action == skin_runtime::Action::Remove) {
                 for (auto it = localItems.begin();it != localItems.end();) {
                     if (it->second.data.definition == definition && it->second.data.paintKit == request.paintKit && GameInv::RemoveItem(it->first))it = localItems.erase(it);else ++it;
                 }
-                Save();SetStatus("Removed matching local inventory copies.");continue;
+                Save();SetStatus(Lit(kStRemoved));continue;
             }
             if (request.action == skin_runtime::Action::Select) {
                 const int side = request.team;
@@ -677,18 +773,18 @@ namespace {
                 selected.quality = request.statTrak ? 9 : (knifeKey == 42 ? 3 : 4);
                 // BuildModernSkin resolves item IDs through the local inventory.
                 // Previously these live IDs were invented but never registered.
-                if (!CallCreate(&selected)) { SetStatus(std::string("Finish could not be created: ") + GameInv::LastError());continue; }
+                if (!CallCreate(&selected)) { SetStatus(std::string(Lit(kStSelectFail)) + GameInv::LastError());continue; }
                 if (!VerifyCreatedFinish(selected)) { GameInv::RemoveItem(selected.id);continue; }
                 if (auto old = liveSelections.find({ side,knifeKey });old != liveSelections.end())GameInv::RemoveItem(old->second.id);
                 liveSelections[{side, knifeKey}] = std::move(selected);
-                SetStatus("Live finish selected; matching finish and knife model queued.");continue;
+                SetStatus(Lit(kStSelected));continue;
             }
             LocalItem item;do { item.data.id = ++nextId; } while (GameInv::HasItem(item.data.id));item.data.definition = definition;item.data.paintKit = request.paintKit;
             item.data.seed = std::clamp(request.seed, 0, 1000);item.data.wear = std::clamp(request.wear, 0.f, 1.f);
             item.data.statTrak = request.statTrak;item.data.quality = request.statTrak ? 9 : definition >= 500 ? 3 : 4;
             item.data.rarity = std::clamp(request.rarity, 1, 6);item.data.customName = request.name.substr(0, 31);
             item.team = request.team;item.equip = request.equip;
-            if (!CallCreate(&item.data)) { SetStatus(std::string("Item creation failed: ") + GameInv::LastError());continue; }
+            if (!CallCreate(&item.data)) { SetStatus(std::string(Lit(kStCreateFail)) + GameInv::LastError());continue; }
             if (!VerifyCreatedFinish(item.data)) { GameInv::RemoveItem(item.data.id);continue; }
             if (item.equip)for (auto& prior : localItems)if (prior.second.team == item.team && prior.second.data.definition == definition)prior.second.equip = false;
             localItems[item.data.id] = item;Save();
@@ -696,10 +792,10 @@ namespace {
                 const auto slot = GameInv::DefaultSlot(item.data.id);
                 if (slot.empty() || !GameInv::LoadoutEquip(item.team == 3 ? "ct" : "t", item.data.id, slot.c_str())) {
                     localItems[item.data.id].equip = false;Save();
-                    SetStatus("Item added. CS2 could not equip it in this loadout; try from the main menu.");continue;
+                    SetStatus(Lit(kStEquipFail));continue;
                 }
             }
-            SetStatus(item.equip ? "Local item added and equipped." : "Added to your local CS2 inventory.");
+            SetStatus(item.equip ? Lit(kStEquipped) : Lit(kStAdded));
         }
         std::deque<EquipEvent> events;
         { std::lock_guard<std::mutex> lock(mutex);events.swap(equipEvents);equipCount.store(0, std::memory_order_relaxed); }
@@ -720,7 +816,7 @@ namespace {
         const bool result = originalEquip(api, team, id, slot);
         if (result && team && id && slot) {
             const int side = std::strcmp(team, "ct") == 0 ? 3 : std::strcmp(team, "t") == 0 ? 2 : 0;
-            if (side) { std::lock_guard<std::mutex> lock(mutex);if (equipEvents.size() < 128) { equipEvents.push_back({ side,_strtoui64(id,nullptr,10),std::string(slot).substr(0,64) });equipCount.fetch_add(1, std::memory_order_relaxed); } }
+            if (side) { std::lock_guard<std::mutex> lock(mutex);if (equipEvents.size() < 128) { equipEvents.push_back({ side,_strtoui64(id,nullptr,10),std::string(slot).substr(0,64) });equipCount.fetch_add(1, std::memory_order_relaxed); }applyRequested.store(true, std::memory_order_relaxed); }
         }
         return result;
     }
@@ -730,16 +826,21 @@ namespace {
     }
     void __fastcall Frame(void* instance, int stage) {
         if (runtime_diagnostics::Bypassed() && !stopping) { original(instance, stage);return; }
+        const auto now = GetTickCount64();
         // [PERF] FrameStageNotify runs once per stage, several times per frame. Skin
-        // apply and radar each get a single stage instead of all of them, and the
-        // work test is atomic so the hot path never takes `mutex`.
-        bool skinFailed = false;
+        // apply is a verification pass, not a per-frame necessity: throttle it and
+        // force a run only when something actually changed.
+        bool apply = false;
         if (stage == 6 && !stopping && skinBindingsReady && inventoryLoaded &&
-            (!liveSelections.empty() || !localItems.empty() || !backups.empty()) &&
-            !runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}))
+            (!liveSelections.empty() || !localItems.empty() || !backups.empty())) {
+            apply = now >= nextApplyAt || applyRequested.exchange(false);
+            if (apply) nextApplyAt = now + kApplyIntervalMs;
+        }
+        bool skinFailed = false;
+        if (apply && !runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}))
             skinFailed = true;
         original(instance, stage);
-        if (skinFailed)SetStatus("Skins: material update failed at the game frame stage.");
+        if (skinFailed)SetStatus(Lit(kStApplyFail));
         // Native radar writes a networked flag; tick rate is enough, not frame rate.
         if (stage == 6 && !stopping)runtime_perf::Measure(runtime_perf::Radar, [] {native_radar::TickGameThread();});
         // Menu-only sessions can skip render-end notifications. Match Lootline's
@@ -747,7 +848,7 @@ namespace {
         const bool work = pendingCount.load(std::memory_order_relaxed) || equipCount.load(std::memory_order_relaxed);
         if ((stage == 7 || work || (stopping && !cleaned)) &&
             !runtime_perf::Measure(runtime_perf::InventoryTick, [] {return GuardedTick();}))
-            SetStatus("Skins: an engine pointer became unavailable; update skipped.");
+            SetStatus(Lit(kStPointer));
     }
     // One-time verification of the frame-stage entry. The verified RVA is used
     // directly and the pattern scan only cross-checks it once, so a failing
@@ -758,10 +859,11 @@ namespace {
         if (!snapshot)return false;
         if (snapshot->build != build_compatibility::schemaLayoutBuild)return false;
         const auto expected = snapshot->client + build_compatibility::schemaFrameStageOffset;
-        const auto scanned = M::FindPattern("client.dll", Patterns::FrameStageNotify);
+        char clientName[11]; Dec(kClientDll, clientName);
+        const auto scanned = M::FindPattern(clientName, Patterns::FrameStageNotify);
         frameAddressResolved = true;
         if (!scanned || reinterpret_cast<uintptr_t>(scanned) != expected) {
-            SetStatus("Night Mode: unsupported frame-stage entry.");
+            SetStatus(Lit(kStFrameEntry));
             return false;
         }
         frameAddress = scanned;
@@ -773,11 +875,11 @@ namespace {
         if (!frameAddress)return false;
         if (!original &&
             MH_CreateHook(frameAddress, reinterpret_cast<void*>(Frame), reinterpret_cast<void**>(&original)) != MH_OK) {
-            SetStatus("Skins: game-thread hook could not be created.");
+            SetStatus(Lit(kStHookCreate));
             return false;
         }
         if (MH_EnableHook(frameAddress) != MH_OK) {
-            SetStatus("Skins: game-thread hook could not be enabled.");
+            SetStatus(Lit(kStHookEnable));
             return false;
         }
         installed = true;
@@ -794,11 +896,11 @@ namespace skin_runtime {
         std::lock_guard<std::mutex> lock(mutex);
         const bool music = request.action == Action::MusicAdd || request.action == Action::MusicRemove;
         if (music && !music_kits::Valid(request.musicKit)) {
-            SetStatusLocked("Music kit: unknown kit ID.");return;
+            SetStatusLocked(Lit(kStKitUnknown));return;
         }
         if (!music && (!std::isfinite(request.wear) || request.paintKit < 0 || request.paintKit>100000 ||
             (request.team != 2 && request.team != 3 && !((request.action == Action::Select || request.action == Action::Clear) && request.team == 0)))) {
-            SetStatusLocked("Invalid finish, wear or team selection.");return;
+            SetStatusLocked(Lit(kStInvalid));return;
         }
         if (request.action == Action::Select || request.action == Action::Clear) {
             std::size_t erased = 0;
@@ -811,9 +913,10 @@ namespace skin_runtime {
             }
             if (erased)pendingCount.fetch_sub(erased, std::memory_order_relaxed);
         }
-        if (pending.size() >= 32) { SetStatusLocked("Please wait for the pending items to finish.");return; }
+        if (pending.size() >= 32) { SetStatusLocked(Lit(kStPending));return; }
         pending.push_back(std::move(request));pendingCount.fetch_add(1, std::memory_order_relaxed);
-        SetStatusLocked("Queued for the game's inventory update.");
+        applyRequested.store(true, std::memory_order_relaxed);
+        SetStatusLocked(Lit(kStQueued));
     }
     void Update() {
         if (stopping)return;
@@ -822,7 +925,7 @@ namespace skin_runtime {
             if (!inventoryInitialized.load() && now >= inventoryRetryAt) {
                 inventoryRetryAt = now + 3000;
                 if (GameInv::Initialize())inventoryInitialized = true;
-                else SetStatus(std::string("Inventory unavailable: ") + GameInv::LastError());
+                else SetStatus(std::string(Lit(kStInvUnavailable)) + GameInv::LastError());
             }
             return;
         }
@@ -845,9 +948,9 @@ namespace skin_runtime {
         if (!snapshot)return;
         if (!Supported()) {
             if (snapshot->build == build_compatibility::schemaLayoutBuild)
-                SetStatus("Skins: waiting for a matching item schema and runtime offsets.");
+                SetStatus(Lit(kStSchemaWait));
             else
-                SetStatus("Skins: unsupported game build or runtime offsets still loading.");
+                SetStatus(Lit(kStUnsupported));
             return;   // attempted stays clear so this retries
         }
         if (++skinSetupAttempts > kMaxSkinSetupAttempts) { attempted = true; return; }
@@ -858,22 +961,27 @@ namespace skin_runtime {
         if (!TryInstallFrameHook())return;
 
         using Factory = void* (__cdecl*)(const char*, int*);
-        const auto factory = reinterpret_cast<Factory>(GetProcAddress(GetModuleHandleW(L"client.dll"), "CreateInterface"));
-        I::Source2Client = factory ? static_cast<CSource2Client*>(factory("Source2Client002", nullptr)) : nullptr;
-        if (!I::Source2Client) { SetStatus("Skins: Source2Client interface unavailable.");return; }
-        buildSkin = reinterpret_cast<BuildFn>(M::FindPattern("client.dll", Patterns::BuildModernSkin));
-        setModel = reinterpret_cast<SetModelFn>(M::FindPattern("client.dll", Patterns::SetModel));
-        updateSubclass = reinterpret_cast<SubclassFn>(M::FindPattern("client.dll", Patterns::UpdateSubclass));
-        setMesh = reinterpret_cast<MeshFn>(M::FindPattern("client.dll", Patterns::SetMeshGroupMask));
-        itemPaintKit = reinterpret_cast<PaintKitFn>(M::FindPattern("client.dll", Patterns::ItemPaintKit));
-        findHud = reinterpret_cast<FindHudFn>(M::FindPattern("client.dll", Patterns::FindHudElement));
-        if (const auto call = M::FindPattern("client.dll", Patterns::ClearHudWeapon)) {
+        char clientName[11], procName[16], ifaceName[17];
+        Dec(kClientDll, clientName);
+        Dec(kCreateInterface, procName);
+        Dec(kClientV2, ifaceName);
+        wchar_t wideClient[11]; Dec(kClientDllW, wideClient);
+        const auto factory = reinterpret_cast<Factory>(GetProcAddress(GetModuleHandleW(wideClient), procName));
+        I::Source2Client = factory ? static_cast<CSource2Client*>(factory(ifaceName, nullptr)) : nullptr;
+        if (!I::Source2Client) { SetStatus(Lit(kStInterface));return; }
+        buildSkin = reinterpret_cast<BuildFn>(M::FindPattern(clientName, Patterns::BuildModernSkin));
+        setModel = reinterpret_cast<SetModelFn>(M::FindPattern(clientName, Patterns::SetModel));
+        updateSubclass = reinterpret_cast<SubclassFn>(M::FindPattern(clientName, Patterns::UpdateSubclass));
+        setMesh = reinterpret_cast<MeshFn>(M::FindPattern(clientName, Patterns::SetMeshGroupMask));
+        itemPaintKit = reinterpret_cast<PaintKitFn>(M::FindPattern(clientName, Patterns::ItemPaintKit));
+        findHud = reinterpret_cast<FindHudFn>(M::FindPattern(clientName, Patterns::FindHudElement));
+        if (const auto call = M::FindPattern(clientName, Patterns::ClearHudWeapon)) {
             std::int32_t displacement = 0;if (Read(reinterpret_cast<uintptr_t>(call) + 1, displacement))
                 clearHud = reinterpret_cast<ClearHudFn>(call + 5 + displacement);
         }
-        if (!buildSkin) { SetStatus("Skins: material rebuild signature did not match uniquely.");return; }
+        if (!buildSkin) { SetStatus(Lit(kStBuildSig));return; }
         if (!setModel || !updateSubclass || !setMesh || !itemPaintKit) {
-            SetStatus("Skins: model/subclass/mesh/paint-kit binding did not match uniquely.");return;
+            SetStatus(Lit(kStBindings));return;
         }
         attempted = true;
         equipAddress = GameInv::LoadoutEquipFunction();

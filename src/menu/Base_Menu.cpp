@@ -211,7 +211,7 @@ namespace {
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
         espEnabled = false;
-        aimSettings = AimSettings(); triggerSettings = TriggerSettings(); capturingAimKey = false;capturingTriggerKey=false;
+        aimProfiles=aim_profiles::Store{};aimConfigScope=aimConfigCategory=0; capturingAimKey = false;capturingTriggerKey=false;
         const bool leftDefault[4] = { false, false, false, false };
         const bool rightDefault[4] = { false, false, false, false };
         for (int i = 0; i < 4; ++i) {
@@ -668,18 +668,6 @@ namespace {
             miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume};
     }
 
-    LiveAimSettings GetLiveAimSettings() {
-        const auto& a = aimSettings;
-        return { a.enabled,a.key,a.mode,a.hitboxes,a.smoothness,a.fov,a.reactionDelay,
-            a.players,a.enemiesOnly,a.team,
-            a.recoilControl,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual,ImGui::ColorConvertFloat4ToU32(a.recoilVisualColour) };
-    }
-
-    LiveTriggerSettings GetLiveTriggerSettings() {
-        const auto& t=triggerSettings;
-        return {t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance};
-    }
-
     LiveChamsSettings GetLiveChamsSettings() {
         return { espEnabled ? chamsMode : 0,chamsInView,chamsBehindWalls,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),ImGui::ColorConvertFloat4ToU32(chamsOccluded),
@@ -760,7 +748,7 @@ namespace {
             bool pageEnabled=false;
             const char* feature="ESP";
             switch(activeTab) {
-                case 0: feature="Aimbot";pageEnabled=aimSettings.enabled;break;
+                case 0: feature="Aimbot";pageEnabled=aimProfiles.Effective(activeAimCategory).aim.enabled;break;
                 case 1: pageEnabled=espEnabled;break;
                 case 2:
                     feature="Skin Changer";
@@ -1080,7 +1068,89 @@ namespace {
                 }
                 endCard();
             } else if(activeTab==0) {
-                beginCard("##aimGeneral","Targeting",94,152,364,468);
+                const int previousScope=aimConfigScope,previousCategory=aimConfigCategory;
+                const ImVec2 scopeAt=p(194,140),scopeEnd=p(838,184);
+                draw->AddRectFilled(scopeAt,scopeEnd,ImGui::GetColorU32(arctic_theme::Surface(1.4f)),8*scale);
+                draw->AddRect(scopeAt,scopeEnd,ImGui::GetColorU32(arctic_theme::Border()),8*scale);
+                auto scopeCard=[&](int scope,float x,const char* title,const char* subtitle) {
+                    const ImVec2 at=p(x,141),end=p(x+207,183);
+                    ImGui::SetCursorScreenPos(at);
+                    if(ImGui::InvisibleButton(scope==0?"##aimGlobalCard":"##aimCategoryCard",ImVec2(207*scale,42*scale)))aimConfigScope=scope;
+                    const bool selected=aimConfigScope==scope;
+                    auto* storage=ImGui::GetStateStorage();
+                    const ImGuiID transitionId=ImGui::GetID(scope==0?"##aimGlobalTransition":"##aimCategoryTransition");
+                    const float target=selected?1.f:0.f;
+                    float progress=storage->GetFloat(transitionId,target);
+                    progress=arctic_ui::animationsEnabled?progress+(target-progress)*(1.f-std::exp(-std::max(0.f,ImGui::GetIO().DeltaTime)*18.f)):target;
+                    storage->SetFloat(transitionId,progress);
+                    const float highlight=std::max(progress,ImGui::IsItemHovered()?.25f:0.f);
+                    if(highlight>.001f) {
+                        auto bottom=arctic_theme::Surface();bottom.w=highlight;
+                        arctic_ui::GlassRect(draw,at,end,8*scale,
+                            arctic_theme::Tone(arctic_theme::Accent(),.34f,highlight),bottom);
+                        draw->AddRect(at,end,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.6f*highlight)),8*scale,0,scale);
+                    }
+                    const auto muted=arctic_theme::Muted(),active=arctic_theme::Text();
+                    const ImU32 ink=ImGui::GetColorU32(ImVec4(muted.x+(active.x-muted.x)*progress,
+                        muted.y+(active.y-muted.y)*progress,muted.z+(active.z-muted.z)*progress,1.f));
+                    const ImVec2 centre(at.x+24*scale,at.y+21*scale);
+                    if(scope==0) {
+                        draw->AddCircle(centre,9*scale,ink,24,1.2f*scale);
+                        draw->AddEllipse(centre,ImVec2(4*scale,9*scale),ink,0.f,24,scale);
+                        draw->AddLine(ImVec2(centre.x-8*scale,centre.y),ImVec2(centre.x+8*scale,centre.y),ink,scale);
+                        draw->AddLine(ImVec2(centre.x-7*scale,centre.y-4*scale),ImVec2(centre.x+7*scale,centre.y-4*scale),ink,scale);
+                        draw->AddLine(ImVec2(centre.x-7*scale,centre.y+4*scale),ImVec2(centre.x+7*scale,centre.y+4*scale),ink,scale);
+                    } else {
+                        for(int layer=0;layer<3;++layer) {
+                            const float y=centre.y-8*scale+layer*5*scale;
+                            const ImVec2 points[]={{centre.x-9*scale,y},{centre.x,y-4*scale},{centre.x+9*scale,y},{centre.x,y+4*scale}};
+                            draw->AddPolyline(points,4,ink,ImDrawFlags_Closed,1.2f*scale);
+                        }
+                    }
+                    draw->AddText(titleFont,13*scale,ImVec2(at.x+46*scale,at.y+6*scale),ThemeText(),title);
+                    draw->AddText(ImGui::GetFont(),9*scale,ImVec2(at.x+46*scale,at.y+24*scale),ThemeMuted(),subtitle);
+                };
+                scopeCard(0,195,"Global","Apply settings to all weapons");
+                scopeCard(1,403,"Category","Apply settings to a weapon category");
+                ImGui::PushFont(ImGui::GetFont(),13.f*scale);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(8*scale,5*scale));
+                if(aimConfigScope==1) {
+                    const float categoryWidth=190.f*scale,height=ImGui::GetFrameHeight();
+                    ImGui::SetCursorScreenPos(ImVec2(p(614,140).x+(224.f*scale-categoryWidth)*.5f,
+                        scopeAt.y+(44.f*scale-height)*.5f));
+                    const auto at=ImGui::GetCursorScreenPos();
+                    if(arctic_ui::DropdownButton("aimCategory",aim_profiles::Labels[aimConfigCategory],categoryWidth,scale))ImGui::OpenPopup("##aimCategories");
+                    if(arctic_ui::BeginDropdownPopup("##aimCategories",at,categoryWidth,height,scale)) {
+                        for(int i=0;i<6;++i)if(ImGui::Selectable(aim_profiles::Labels[i],aimConfigCategory==i))aimConfigCategory=i;
+                        arctic_ui::EndDropdownPopup();
+                    }
+                    ImGui::SetCursorScreenPos(p(200,190));
+                    bool enabled=aimProfiles.categories[aimConfigCategory].enabled;
+                    if(ImGui::Checkbox("Override Global settings##aimCategory",&enabled)) {
+                        aimProfiles.Enable(aimConfigCategory,enabled);profileSaved=false;
+                        capturingAimKey=capturingTriggerKey=false;editedColour=nullptr;
+                    }
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(!aimProfiles.categories[aimConfigCategory].initialized);
+                    if(ImGui::Button("Reset to Global")) {
+                        aimProfiles.Reset(aimConfigCategory);profileSaved=false;
+                        capturingAimKey=capturingTriggerKey=false;editedColour=nullptr;
+                    }
+                    ImGui::EndDisabled();ImGui::SameLine();
+                    ImGui::TextDisabled("%s",aimProfiles.categories[aimConfigCategory].enabled?"Using category override":"Inheriting Global");
+                }
+                if(previousScope!=aimConfigScope || previousCategory!=aimConfigCategory) {
+                    capturingAimKey=capturingTriggerKey=false;editedColour=nullptr;
+                }
+                ImGui::PopStyleVar();
+                ImGui::PopFont();
+                const bool inherited=aimConfigScope==1 && !aimProfiles.categories[aimConfigCategory].enabled;
+                auto& edit=aimConfigScope==1 && !inherited?aimProfiles.categories[aimConfigCategory].settings:aimProfiles.global;
+                auto& aimSettings=edit.aim;auto& triggerSettings=edit.trigger;
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,3*scale));
+                ImGui::BeginDisabled(inherited);
+                const float aimPanelY=aimConfigScope==1?220.f:196.f;
+                beginCard("##aimGeneral","Targeting",94,aimPanelY,364,590.f-aimPanelY);
                 check("aimEnabled","Enable Aimbot",aimSettings.enabled,nullptr,true);
                 if(!aimSettings.enabled)capturingAimKey=false;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -1221,8 +1291,10 @@ namespace {
                     reveal("Reaction Delay");
                 }
                 ImGui::EndDisabled();endCard();
-                beginCard("##triggerbot","Triggerbot",474,152,364,310);
+                beginCard("##triggerbot","Triggerbot",474,aimPanelY,364,454.f-aimPanelY);
                 check("triggerEnabled","Enable Triggerbot",triggerSettings.enabled,nullptr,true);
+                if(!triggerSettings.enabled)capturingTriggerKey=false;
+                ImGui::BeginDisabled(!triggerSettings.enabled);
                 if(matches("Trigger Key")) {
                     ImGui::AlignTextToFramePadding();ImGui::TextUnformatted("Trigger Key");
                     ImGui::SameLine(ImGui::GetWindowWidth()*.49f);
@@ -1246,13 +1318,16 @@ namespace {
                 aimSlider("##triggerDelay","Trigger Delay (ms)",triggerSettings.delay,0,500);
                 aimSlider("##triggerChance","Hit Chance (%)",triggerSettings.hitchance,0,100);
                 ImGui::TextDisabled("Hit chance is an estimate.");
+                ImGui::EndDisabled();
                 endCard();
-                beginCard("##aimFilters","Filters & Tweaks",474,476,364,114);
+                beginCard("##aimFilters","Filters & Tweaks",474,468,364,122);
                 ImGui::BeginDisabled(!aimSettings.enabled);
                 check("aimPlayers","Target Players",aimSettings.players);
                 check("aimEnemiesOnly","Target Enemies Only",aimSettings.enemiesOnly);
                 check("aimTeam","Target Team",aimSettings.team);
                 ImGui::EndDisabled();endCard();
+                ImGui::EndDisabled();
+                ImGui::PopStyleVar();
             } else if(activeTab==2) {
                 ImGui::SetCursorScreenPos(p(194,152));
                 ImGui::BeginChild("##skinsBody",ImVec2(644*scale,438*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
@@ -1505,7 +1580,7 @@ namespace {
                 arctic_settings::Render({scale,stopRequested,activeTab==searchRevealTab,searchRevealLabel,
                     beginCard,endCard,[&](const char* id,const char* label,bool& value){check(id,label,value);},section,reveal});
             }
-            if(editedColour!=&aimSettings.recoilVisualColour)drawLiveColourPicker();
+            if(editedColour!=&(aimConfigScope==1 && aimProfiles.categories[aimConfigCategory].enabled?aimProfiles.categories[aimConfigCategory].settings.aim:aimSettings).recoilVisualColour)drawLiveColourPicker();
             ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }

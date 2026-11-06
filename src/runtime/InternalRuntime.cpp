@@ -31,6 +31,7 @@
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/runtime/ModuleQuiescence.hpp"
 #include "src/runtime/Performance.hpp"
+#include "src/runtime/XorStr.hpp"
 #include "src/resources/EmbeddedResource.h"
 #include "src/resources/resource.h"
 #include <fstream>
@@ -40,6 +41,30 @@ bool SaveInternalScreenshot(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*
 std::atomic<bool> gArcticStopRequested{ false };
 namespace {
     using Microsoft::WRL::ComPtr;
+
+    constexpr XorWArr<sizeof(L"client.dll") / sizeof(wchar_t), L'a'> kClientDllW{ L"client.dll" };
+    constexpr XorWArr<sizeof(L"engine2.dll") / sizeof(wchar_t), L'b'> kEngineDllW{ L"engine2.dll" };
+    constexpr XorWArr<sizeof(L"schemasystem.dll") / sizeof(wchar_t), L'c'> kSchemaDllW{ L"schemasystem.dll" };
+    constexpr XorWArr<sizeof(L"Arctic-performance.txt") / sizeof(wchar_t), L'd'> kPerfFile{ L"Arctic-performance.txt" };
+    constexpr XorWArr<sizeof(L"internal-stop.txt") / sizeof(wchar_t), L'e'> kStopFile{ L"internal-stop.txt" };
+    constexpr XorWArr<sizeof(L"p%llx") / sizeof(wchar_t), L'f'> kClassFormat{ L"p%llx" };
+    constexpr XorArr<sizeof("Fonts"), 'g'> kFontsDir{ "Fonts" };
+    constexpr XorArr<sizeof("Ubuntu-Regular.ttf"), 'h'> kFontRegular{ "Ubuntu-Regular.ttf" };
+    constexpr XorArr<sizeof("Ubuntu-Bold.ttf"), 'i'> kFontBold{ "Ubuntu-Bold.ttf" };
+
+    template <class A>
+    const char* Lit(const A& a) {
+        static char buffer[sizeof(a.d)];
+        Dec(a, buffer);
+        return buffer;
+    }
+    template <class A>
+    const wchar_t* LitW(const A& a) {
+        static wchar_t buffer[sizeof(a.d) / sizeof(wchar_t)];
+        Dec(a, buffer);
+        return buffer;
+    }
+
     using Present = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
     using Resize = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
     Present originalPresent = nullptr;
@@ -148,12 +173,12 @@ namespace {
         // Resolve catalogue files before menu configuration can read saved selections.
         catalogue_images::SetAssetRoot(root.u8string().c_str());
         auto loadFont = [&](const char* name, float size)->ImFont* {
-            auto font = root / "Fonts" / name;
+            auto font = root / Lit(kFontsDir) / name;
             std::error_code error;
             return std::filesystem::exists(font, error) && !error ? io.Fonts->AddFontFromFileTTF(font.u8string().c_str(), size) : nullptr;
             };
-        auto regular = loadFont("Ubuntu-Regular.ttf", 18.f);
-        auto bold = loadFont("Ubuntu-Bold.ttf", 20.f);
+        auto regular = loadFont(Lit(kFontRegular), 18.f);
+        auto bold = loadFont(Lit(kFontBold), 20.f);
         ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
         csgo_icons::LoadFromResource(moduleHandle);
         win32Ready = ImGui_ImplWin32_Init(window);
@@ -167,7 +192,9 @@ namespace {
         runtimeState = 2;
         return true;
     }
-    void Draw(IDXGISwapChain* chain) {
+    // `focused` is computed once per Present by the caller; re-deriving it here
+    // cost two more foreground-window syscalls every frame.
+    void Draw(IDXGISwapChain* chain, bool focused) {
         runtime_perf::Scope frameTimer(runtime_perf::Draw);
         if (!target) {
             ComPtr<ID3D11Texture2D> buffer;
@@ -177,7 +204,6 @@ namespace {
         ContextScope current(ui);
         const int show = requestedMenu.exchange(-1);
         if (show >= 0) menuVisible = show != 0;
-        const bool focused = HasGameFocus();
         if (focused)++runtime_perf::foregroundFrames;else ++runtime_perf::backgroundFrames;
         const bool insert = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
         if (focused && insert && !lastInsert) { menuVisible = !menuVisible;if (!menuVisible) SaveConfig(); }
@@ -283,10 +309,17 @@ namespace {
                     if (focused)++runtime_perf::foregroundFrames;else ++runtime_perf::backgroundFrames;
                 }
                 else if (!(flags & DXGI_PRESENT_TEST)) {
-                    DXGI_SWAP_CHAIN_DESC desc{};
-                    if (SUCCEEDED(chain->GetDesc(&desc)) && desc.OutputWindow &&
-                        ((activeChain == chain) || (!activeChain && desc.OutputWindow == LocateGame()))) {
-                        if (ui || Initialize(chain, desc.OutputWindow)) Draw(chain);
+                    // The swapchain description is only needed until the chain is
+                    // identified; GetDesc is a COM call, so it leaves the steady path.
+                    if (activeChain == chain) {
+                        if (ui || Initialize(chain, gameWindow)) Draw(chain, focused);
+                    }
+                    else if (!activeChain) {
+                        DXGI_SWAP_CHAIN_DESC desc{};
+                        if (SUCCEEDED(chain->GetDesc(&desc)) && desc.OutputWindow &&
+                            desc.OutputWindow == LocateGame()) {
+                            if (ui || Initialize(chain, desc.OutputWindow)) Draw(chain, focused);
+                        }
                     }
                 }
             }
@@ -311,7 +344,7 @@ namespace {
     bool FindMethods() {
         // Derive the probe class from the module base so it differs per load.
         wchar_t className[32]{};
-        swprintf_s(className, L"p%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(moduleHandle)) & 0xFFFFFF);
+        swprintf_s(className, LitW(kClassFormat), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(moduleHandle)) & 0xFFFFFF);
         WNDCLASSW cls{};cls.hInstance = moduleHandle;cls.lpfnWndProc = DefWindowProcW;cls.lpszClassName = className;
         if (!RegisterClassW(&cls)) return false;
         HWND window = CreateWindowW(cls.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 32, 32, nullptr, nullptr, moduleHandle, nullptr);
@@ -353,8 +386,8 @@ bool RunArcticInternal(HMODULE module) {
     const bool offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes);
     const auto* offsets = offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
     const auto offsetModulesReady = [] {
-        return GetModuleHandleW(L"client.dll") && GetModuleHandleW(L"engine2.dll") &&
-            GetModuleHandleW(L"schemasystem.dll");
+        return GetModuleHandleW(LitW(kClientDllW)) && GetModuleHandleW(LitW(kEngineDllW)) &&
+            GetModuleHandleW(LitW(kSchemaDllW));
         };
     const bool scannedAtStartup = offsetModulesReady();
     if (scannedAtStartup) runtime_offsets::Refresh(offsets, offsetsBytes);
@@ -376,7 +409,8 @@ bool RunArcticInternal(HMODULE module) {
     struct GsiLifetime {
         GsiLifetime() {
 #ifndef ARCTIC_DIAGNOSTIC_NO_GSI
-            Gsi().Start();try { Gsi().ExportConfig(); } catch (...) {}
+            Gsi().Start();try { Gsi().ExportConfig(); }
+            catch (...) {}
 #endif
         }
         ~GsiLifetime() { Gsi().Stop(); }
@@ -404,7 +438,7 @@ bool RunArcticInternal(HMODULE module) {
         if (GetTickCount64() >= nextPerformanceReport) {
             nextPerformanceReport = GetTickCount64() + 5000;
             wchar_t temp[MAX_PATH]{};
-            if (GetTempPathW(MAX_PATH, temp))runtime_perf::Report(std::filesystem::path(temp) / L"Arctic-performance.txt");
+            if (GetTempPathW(MAX_PATH, temp))runtime_perf::Report(std::filesystem::path(temp) / LitW(kPerfFile));
         }
         Sleep(20);
     }
@@ -453,7 +487,7 @@ bool RunArcticInternal(HMODULE module) {
         // Prevent a previous failed run's diagnostic from looking current.
         try {
             std::error_code error;
-            std::filesystem::remove(ConfigDirectory() / "internal-stop.txt", error);
+            std::filesystem::remove(ConfigDirectory() / LitW(kStopFile), error);
         }
         catch (...) {}
         return false;
@@ -462,7 +496,7 @@ bool RunArcticInternal(HMODULE module) {
     runtimeState = 5;
     try {
         const auto folder = ConfigDirectory();std::filesystem::create_directories(folder);
-        std::ofstream report(folder / "internal-stop.txt", std::ios::trunc);
+        std::ofstream report(folder / LitW(kStopFile), std::ios::trunc);
         report << "Arctic stopped but remains loaded: shutdown safety check failed.\n"
             << "Restart the host to remove the pinned DLL.\n"
             << "Present hook disabled: " << presentRemoved << " (MH_STATUS=" << int(presentStatus) << ")\n"
@@ -478,7 +512,7 @@ bool RunArcticInternal(HMODULE module) {
             << "Callback drain: " << (cleanupReady ? (callbacksDrained ? "success" : "FAILED") : "skipped (earlier cleanup failed)") << "\n"
             << "Drain reason: " << drainDiagnostic.reason << " thread=" << drainDiagnostic.threadId
             << " error=" << drainDiagnostic.error << " depth=" << drainDiagnostic.depth
-            << " RIP=0x" << std::hex << drainDiagnostic.instruction << " RSP=0x" << drainDiagnostic.stack << std::dec
+            << " RIP=0x" << std::hex << drainDiagnostic.instruction << " RSP=0x" << std::hex << drainDiagnostic.stack << std::dec
             << " attempts=" << drainDiagnostic.attempts << "\n"
             << "MinHook uninitialize: " << (uninitializeAttempted ? (uninitializeStatus == MH_OK ? "success" : "FAILED") : "skipped")
             << " (MH_STATUS=" << (uninitializeAttempted ? int(uninitializeStatus) : -1) << ")\n";

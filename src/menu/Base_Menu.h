@@ -19,6 +19,9 @@ struct LiveAimSettings {
     ImU32 recoilVisualColour=IM_COL32(255,202,90,255);
 };
 LiveAimSettings GetLiveAimSettings();
+void SetAimWeaponCategory(const char* weapon);
+bool HasAimConfigurations();
+int AimConfigurationSource();
 struct LiveTriggerSettings {
     bool enabled;
     ImGuiKey key;

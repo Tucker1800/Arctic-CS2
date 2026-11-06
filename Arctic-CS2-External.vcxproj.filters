@@ -147,6 +147,9 @@
     <ClCompile Include="src\menu\Base_Menu.cpp">
       <Filter>Menu</Filter>
     </ClCompile>
+    <ClCompile Include="src\menu\AimProfileRuntime.cpp">
+      <Filter>Menu</Filter>
+    </ClCompile>
     <ClCompile Include="src\settings\Settings.cpp">
       <Filter>Settings</Filter>
     </ClCompile>
@@ -373,6 +376,9 @@
     <ClInclude Include="resolver.h" />
     <ClInclude Include="third_party\minhook\src\MinHook.h">
       <Filter>Third Party\MinHook</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime\XorStr.hpp">
+      <Filter>Runtime</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

@@ -1,6 +1,7 @@
 #include "src/visuals/esp/NativeRadar.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/memory/LocalMemory.hpp"
+#include "src/runtime/XorStr.hpp"
 #include <atomic>
 #include <mutex>
 #include <memory>
@@ -12,6 +13,22 @@
 
 namespace native_radar {
     namespace {
+
+        constexpr XorArr<sizeof("client.dll"), 'a'> kClientDll{ "client.dll" };
+        constexpr XorArr<sizeof("engine2.dll"), 'b'> kEngineDll{ "engine2.dll" };
+        constexpr XorArr<sizeof("dwBuildNumber"), 'c'> kBuildNumber{ "dwBuildNumber" };
+        constexpr XorArr<sizeof("EntitySpottedState_t::m_bSpotted"), 'd'> kSpotted{ "EntitySpottedState_t::m_bSpotted" };
+        constexpr XorArr<sizeof("C_CSPlayerPawn::m_entitySpottedState"), 'e'> kSpottedStateA{ "C_CSPlayerPawn::m_entitySpottedState" };
+        constexpr XorArr<sizeof("C_CSPlayerPawnBase::m_entitySpottedState"), 'f'> kSpottedStateB{ "C_CSPlayerPawnBase::m_entitySpottedState" };
+        constexpr XorArr<sizeof("CCSPlayerPawnBase::m_entitySpottedState"), 'g'> kSpottedStateC{ "CCSPlayerPawnBase::m_entitySpottedState" };
+        constexpr XorArr<sizeof("CCSPlayerController::m_hPlayerPawn"), 'h'> kPawnHandle{ "CCSPlayerController::m_hPlayerPawn" };
+        constexpr XorArr<sizeof("C_BaseEntity::m_iHealth"), 'i'> kHealth{ "C_BaseEntity::m_iHealth" };
+        constexpr XorArr<sizeof("C_BaseEntity::m_iTeamNum"), 'j'> kTeam{ "C_BaseEntity::m_iTeamNum" };
+        constexpr XorArr<sizeof("C_BaseEntity::m_pGameSceneNode"), 'k'> kSceneNode{ "C_BaseEntity::m_pGameSceneNode" };
+        constexpr XorArr<sizeof("C_GameSceneNode::m_bDormant"), 'l'> kDormantA{ "C_GameSceneNode::m_bDormant" };
+        constexpr XorArr<sizeof("CGameSceneNode::m_bDormant"), 'm'> kDormantB{ "CGameSceneNode::m_bDormant" };
+        constexpr XorArr<sizeof("dwLocalPlayerPawn"), 'n'> kLocalPawn{ "dwLocalPlayerPawn" };
+        constexpr XorArr<sizeof("dwEntityList"), 'o'> kEntityList{ "dwEntityList" };
 
         template <class Reader>
         uintptr_t ResolveHandle(uintptr_t list, std::uint32_t handle, std::size_t stride, Reader&& reader) {
@@ -100,14 +117,17 @@ namespace native_radar {
         }
 
         // Detect the live chunk stride by finding the controller that owns the local pawn.
+        // Indices stay below 512, so the chunk base is constant and hoisted.
         template <class Reader>
         std::size_t FindStride(uintptr_t list, uintptr_t local, uintptr_t pawnHandle, Reader&& reader) {
             static constexpr std::size_t candidates[] = { 0x70, 0x78, 0x68, 0x80 };
 
+            uintptr_t chunk = 0;
+            if (!reader(list + 0x10, chunk) || !chunk) return 0;
+
             for (const auto stride : candidates) {
                 for (int i = 1; i <= kMaxControllers; ++i) {
-                    uintptr_t chunk = 0, controller = 0;
-                    if (!reader(list + 0x8 * (i >> 9) + 0x10, chunk) || !chunk) continue;
+                    uintptr_t controller = 0;
                     if (!reader(chunk + stride * (i & 0x1FF), controller) || !controller) continue;
 
                     std::uint32_t handle = 0;
@@ -145,8 +165,11 @@ namespace native_radar {
 
             if (now >= nextModuleCheck) {
                 nextModuleCheck = now + kModuleCheckMs;
-                cachedClient = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
-                cachedEngine = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+                char clientName[sizeof(kClientDll.d)], engineName[sizeof(kEngineDll.d)];
+                Dec(kClientDll, clientName);
+                Dec(kEngineDll, engineName);
+                cachedClient = reinterpret_cast<uintptr_t>(GetModuleHandleA(clientName));
+                cachedEngine = reinterpret_cast<uintptr_t>(GetModuleHandleA(engineName));
             }
             if (!cachedClient || !cachedEngine) return false;
 
@@ -154,7 +177,8 @@ namespace native_radar {
             if (!snapshot || snapshot->client != cachedClient || snapshot->engine != cachedEngine)
                 return false;
 
-            const auto buildIt = snapshot->globals.find("dwBuildNumber");
+            char buildName[sizeof(kBuildNumber.d)]; Dec(kBuildNumber, buildName);
+            const auto buildIt = snapshot->globals.find(buildName);
             if (buildIt == snapshot->globals.end()) return false;
 
             int build = 0;
@@ -165,31 +189,47 @@ namespace native_radar {
 
             resolved = {};
 
-            const auto spotted = snapshot->fields.find("EntitySpottedState_t::m_bSpotted");
+            char spottedName[sizeof(kSpotted.d)]; Dec(kSpotted, spottedName);
+            const auto spotted = snapshot->fields.find(spottedName);
             if (spotted == snapshot->fields.end()) return false;
 
+            char baseA[sizeof(kSpottedStateA.d)], baseB[sizeof(kSpottedStateB.d)], baseC[sizeof(kSpottedStateC.d)];
+            Dec(kSpottedStateA, baseA);
+            Dec(kSpottedStateB, baseB);
+            Dec(kSpottedStateC, baseC);
+
             uintptr_t base = 0;
-            for (const char* name : { "C_CSPlayerPawn::m_entitySpottedState",
-                                      "C_CSPlayerPawnBase::m_entitySpottedState",
-                                      "CCSPlayerPawnBase::m_entitySpottedState" }) {
+            for (const char* name : { baseA, baseB, baseC }) {
                 if ((base = snapshot->OptionalField(name))) break;
             }
             if (!base) return false;
 
+            char handleName[sizeof(kPawnHandle.d)], healthName[sizeof(kHealth.d)], teamName[sizeof(kTeam.d)];
+            char sceneName[sizeof(kSceneNode.d)], dormantA[sizeof(kDormantA.d)], dormantB[sizeof(kDormantB.d)];
+            Dec(kPawnHandle, handleName);
+            Dec(kHealth, healthName);
+            Dec(kTeam, teamName);
+            Dec(kSceneNode, sceneName);
+            Dec(kDormantA, dormantA);
+            Dec(kDormantB, dormantB);
+
             const auto need = [&](const char* name) { return snapshot->OptionalField(name); };
-            resolved.pawnHandle = need("CCSPlayerController::m_hPlayerPawn");
-            resolved.health = need("C_BaseEntity::m_iHealth");
-            resolved.team = need("C_BaseEntity::m_iTeamNum");
-            resolved.scene = need("C_BaseEntity::m_pGameSceneNode");
-            resolved.dormant = need("C_GameSceneNode::m_bDormant");
-            if (!resolved.dormant) resolved.dormant = need("CGameSceneNode::m_bDormant");
+            resolved.pawnHandle = need(handleName);
+            resolved.health = need(healthName);
+            resolved.team = need(teamName);
+            resolved.scene = need(sceneName);
+            resolved.dormant = need(dormantA);
+            if (!resolved.dormant) resolved.dormant = need(dormantB);
             if (!resolved.pawnHandle || !resolved.health || !resolved.team ||
                 !resolved.scene || !resolved.dormant)
                 return false;
 
             resolved.spotted = base + spotted->second;
-            const auto pawn = snapshot->globals.find("dwLocalPlayerPawn");
-            const auto list = snapshot->globals.find("dwEntityList");
+            char pawnName[sizeof(kLocalPawn.d)], listName[sizeof(kEntityList.d)];
+            Dec(kLocalPawn, pawnName);
+            Dec(kEntityList, listName);
+            const auto pawn = snapshot->globals.find(pawnName);
+            const auto list = snapshot->globals.find(listName);
             if (pawn == snapshot->globals.end() || list == snapshot->globals.end()) return false;
             resolved.localPawnGlobal = pawn->second;
             resolved.entityListGlobal = list->second;
@@ -218,10 +258,11 @@ namespace native_radar {
             sample.stride = resolved.stride;
             if (!sample.stride || (localTeam != 2 && localTeam != 3)) return sample;
 
-            for (int i = 1; i <= kMaxControllers && targetCount < kMaxTargets; i++) {
-                uintptr_t chunk = 0;
-                if (!read(list + 0x8 * (i >> 9) + 0x10, chunk) || !chunk) continue;
+            // Indices stay below 512, so the chunk base is constant across the loop.
+            uintptr_t chunk = 0;
+            if (!read(list + 0x10, chunk) || !chunk) return sample;
 
+            for (int i = 1; i <= kMaxControllers && targetCount < kMaxTargets; i++) {
                 uintptr_t controller = 0;
                 if (!read(chunk + resolved.stride * (i & 0x1FF), controller) || !controller) continue;
                 sample.controllers++;

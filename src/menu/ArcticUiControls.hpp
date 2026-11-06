@@ -92,13 +92,15 @@ inline bool BeginDropdownPopup(const char* id,ImVec2 at,float width,float height
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,10*scale);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize,scale);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(8*scale,8*scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
     ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.03f,.065f,.12f,1));
     ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered,ImVec4(.13f,.25f,.43f,1));
     if(ImGui::BeginPopup(id,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar))return true;
-    ImGui::PopStyleColor(3);ImGui::PopStyleVar(3);return false;
+    ImGui::PopStyleColor(3);ImGui::PopStyleVar(5);return false;
 }
-inline void EndDropdownPopup(){ImGui::EndPopup();ImGui::PopStyleColor(3);ImGui::PopStyleVar(3);}
+inline void EndDropdownPopup(){ImGui::EndPopup();ImGui::PopStyleColor(3);ImGui::PopStyleVar(5);}
 inline void BeginSliderStyle(float scale) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 6.f * scale));
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 14.f * scale);

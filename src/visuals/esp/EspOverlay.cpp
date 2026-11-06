@@ -1266,7 +1266,39 @@ namespace esp_overlay {
         return true;
     }
 
+    void RefreshAimWeapon() {
+        // Resolve from the current snapshot even if Global and ESP are disabled;
+        // an enabled category override must be able to activate on a weapon switch.
+        const auto offsets=base_ui::HasAimConfigurations()?runtime_offsets::Current():std::shared_ptr<const runtime_offsets::Snapshot>{};
+        uintptr_t pawn=0,services=0,list=0,chunk=0,weapon=0,identity=0,nameAddress=0;
+        std::uint32_t handle=0;char name[64]{};
+        auto field=[&](const char* key){return offsets?offsets->OptionalField(key):uintptr_t(0);};
+        const auto serviceField=field("C_BasePlayerPawn::m_pWeaponServices"),activeField=field("CPlayer_WeaponServices::m_hActiveWeapon");
+        const auto identityField=field("CEntityInstance::m_pEntity"),nameField=field("CEntityIdentity::m_designerName");
+        bool resolved=offsets && offsets->client && serviceField && activeField && identityField && nameField &&
+            offsets->Global("dwLocalPlayerPawn") && offsets->Global("dwEntityList") &&
+            read(offsets->client+offsets->Global("dwLocalPlayerPawn"),pawn) && pawn &&
+            read(pawn+serviceField,services) && services && read(services+activeField,handle) && handle && handle!=0xffffffffu &&
+            read(offsets->client+offsets->Global("dwEntityList"),list) && list &&
+            read(list+16+8*((handle&0x7fff)>>9),chunk) && chunk &&
+            read(chunk+kEntityStride*(handle&511),weapon) && weapon &&
+            read(weapon+identityField,identity) && identity && read(identity+nameField,nameAddress) && nameAddress &&
+            readRaw(nameAddress,name,sizeof(name)-1);
+        base_ui::SetAimWeaponCategory(resolved?name:"");
+        static uintptr_t previousWeapon=0;
+        static std::uint32_t previousHandle=0;
+        static int previousSource=0;
+        const int source=base_ui::AimConfigurationSource();
+        if(previousWeapon!=(resolved?weapon:0) || previousHandle!=(resolved?handle:0) || previousSource!=source) {
+            std::lock_guard<std::mutex> lock(stateMutex);
+            aimGate.Reset(false);triggerGate.Reset(false);aimLocalPawn=triggerLocalPawn=0;
+            ReleaseTriggerInput();
+            previousWeapon=resolved?weapon:0;previousHandle=resolved?handle:0;previousSource=source;
+        }
+    }
+
     void Render(HWND game) {
+        RefreshAimWeapon();
         const ULONGLONG now = GetTickCount64();
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
@@ -1275,8 +1307,7 @@ namespace esp_overlay {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
-            const auto aim=base_ui::GetLiveAimSettings();
-            if(!aim.enabled && !aim.recoilVisual && !base_ui::GetLiveTriggerSettings().enabled){disconnect();retryAt=0;}
+            if(!base_ui::HasAimConfigurations()){disconnect();retryAt=0;}
             status="ESP: disabled";trajectoryStatus="Trajectory: enable ESP first";return;
         }
 
