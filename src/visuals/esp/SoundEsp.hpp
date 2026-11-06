@@ -12,5 +12,7 @@ bool NeedsTick();
 void TickGameThread();
 bool Stop();
 const char* Status();
+struct Diagnostics {unsigned long long received,decoded,markers;};
+Diagnostics Counters();
 Buffer Snapshot(std::uint64_t now,Settings& settings);
 }

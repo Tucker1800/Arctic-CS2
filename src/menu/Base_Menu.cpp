@@ -1397,7 +1397,11 @@ namespace {
                 ImGui::BeginDisabled(!espEnabled);
                 const ImVec2 soundAt=ImGui::GetCursorScreenPos();
                 check("soundEsp","Sound ESP",soundEspEnabled);
-                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",sound_esp::Status());
+                if(ImGui::IsItemHovered()) {
+                    const auto counts=sound_esp::Counters();
+                    ImGui::SetTooltip("%s\nEvents received: %llu\nEvents decoded: %llu\nRings created: %llu",
+                        sound_esp::Status(),counts.received,counts.decoded,counts.markers);
+                }
                 const ImVec2 afterSound=ImGui::GetCursorScreenPos();
                 if(arctic_ui::MoreButton("##soundEspOptions",ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-76*scale,soundAt.y),scale))ImGui::OpenPopup("##soundEspSettings");
                 ImGui::SetNextWindowSize(ImVec2(290*scale,0),ImGuiCond_Appearing);

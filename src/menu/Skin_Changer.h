@@ -340,6 +340,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(db.weapons.empty()){text(16,20,"Catalogue is not installed",muted);ImGui::PopID();return;}
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(9*scale,7*scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
     const char* groups[]={"Weapons","Knives","Gloves","Other","Music Kits"};
     at(0,0,126);
     const ImVec2 categoryAt=ImGui::GetCursorScreenPos();const float fieldHeight=ImGui::GetFrameHeight();
@@ -412,7 +413,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             ImGui::TextDisabled("%s",status.c_str());
             ImGui::PopTextWrapPos();
         }
-        ImGui::PopStyleVar(2);ImGui::PopID();return;
+        ImGui::PopStyleVar(3);ImGui::PopID();return;
     }
     auto weapons=WeaponChoices(db,st.group,"","");
     const cs2_catalogue::Weapon* weapon=nullptr;
@@ -426,7 +427,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(arctic_ui::DropdownButton("##weapon",weapon?weapon->name.c_str():"Select weapon",230*scale,scale))ImGui::OpenPopup("##weapons");
     if(arctic_ui::BeginDropdownPopup("##weapons",weaponAt,230*scale,fieldHeight,scale)) {
         ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##weaponSearch","Search weapons...",st.weaponSearch,sizeof(st.weaponSearch));
-        if(ImGui::BeginChild("##weaponChoices",ImVec2(0,230*scale),0,ImGuiWindowFlags_NoScrollbar))
+        if(ImGui::BeginChild("##weaponChoices",ImVec2(0,230*scale),ImGuiChildFlags_AlwaysUseWindowPadding,ImGuiWindowFlags_NoScrollbar))
             for(int idx:weapons){const auto& w=db.weapons[idx];if(!cs2_catalogue::ContainsInsensitive(w.name,st.weaponSearch))continue;
                 if(ImGui::Selectable(w.name.c_str(),st.weaponId==w.id)){
                     st.weaponId=w.id;weapon=&w;st.skinSearch[0]=0;st.scrollSkin=true;
@@ -532,7 +533,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(!chosen->skinId.empty())for(const auto& finish:db.skins)if(finish.id==chosen->skinId){request.paintKit=std::atoi(finish.paintIndex.c_str());break;}
         skin_runtime::submit(std::move(request));
     }
-    ImGui::PopStyleVar(2);ImGui::PopID();
+    ImGui::PopStyleVar(3);ImGui::PopID();
 }
 
 } // namespace skin_changer

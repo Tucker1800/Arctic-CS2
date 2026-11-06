@@ -571,8 +571,7 @@ namespace {
         currentItem = std::move(result);
         currentVersion.fetch_add(1, std::memory_order_relaxed);
     }
-    // One apply target: a weapon entity plus its item view, or the pawn plus its
-    // glove item view. Gloves hang off the pawn instead of m_hMyWeapons.
+    // Only weapon entities may enter the fallback/material-builder path.
     struct ApplyTarget { uintptr_t entity = 0;uintptr_t item = 0;std::uint16_t definition = 0;bool knife = false; };
     void ApplyOwnedWeapons(int stage = 0) {
         SkinBindings bindings;
@@ -610,21 +609,6 @@ namespace {
             if (!Read(target.item + 442, target.definition))continue;
             target.knife = skin_core::IsKnife(target.definition);
             targets.push_back(target);
-        }
-        // Gloves hang off the pawn's own item view instead of a weapon entity, so
-        // they never appear in m_hMyWeapons. They are built against the pawn model.
-        {
-            const auto snapshot = runtime_offsets::Current();
-            const auto gloveOffset = snapshot ? snapshot->OptionalField("C_CSPlayerPawn::m_EconGloves") : 0;
-            ApplyTarget target;target.entity = pawn;target.item = pawn + gloveOffset;
-            std::uint8_t initialized = 0;
-            if (gloveOffset && gloveOffset <= 0x10000 && Read(target.item + 488, initialized) && initialized &&
-                Read(target.item + 442, target.definition) && skin_core::IsGlove(target.definition))
-                targets.push_back(target);
-            else if (!gloveOffset) {
-                for (const auto& entry : liveSelections)
-                    if (skin_core::IsGlove(entry.second.definition)) { SetStatus(Lit(kStGloveField));break; }
-            }
         }
         for (const auto& target : targets) {
             const auto weapon = target.entity;
@@ -812,6 +796,9 @@ namespace {
                 Save();SetStatus(Lit(kStRemoved));continue;
             }
             if (request.action == skin_runtime::Action::Select) {
+                if (skin_core::IsGlove(definition)) {
+                    SetStatus("Gloves: in-match appearance needs a dedicated pawn update path; weapon fallback writes are blocked.");continue;
+                }
                 const int side = request.team;
                 GameInv::NewItem selected;do { selected.id = ++nextId; } while (GameInv::HasItem(selected.id));
                 selected.definition = definition;
@@ -892,10 +879,9 @@ namespace {
                 if (apply) nextApplyGun = now + kApplyIntervalMs;
             }
         }
-        bool skinFailed = false;
-        if (apply && !runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}))
-            skinFailed = true;
-        original(instance, stage);
+        const bool skinFailed = !skin_core::DispatchFrame(stage, apply,
+            [&] { original(instance, stage); },
+            [&] { return runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}); });
         if (skinFailed)SetStatus(Lit(kStApplyFail));
         // Native radar writes a networked flag; tick rate is enough, not frame rate.
         if (stage == 6 && !stopping)runtime_perf::Measure(runtime_perf::Radar, [] {native_radar::TickGameThread();});

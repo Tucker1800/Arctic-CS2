@@ -41,6 +41,7 @@ uintptr_t clientBase=0;
 ULONGLONG nextAttempt=0;
 std::atomic<bool> stopping{false},registered{false},wanted{false};
 std::atomic<const char*> status{"Sound ESP: off"};
+std::atomic<unsigned long long> receivedEvents{0},decodedEvents{0},createdMarkers{0};
 std::mutex lifecycleMutex,queueMutex;
 Settings options;
 Buffer sounds;
@@ -69,9 +70,11 @@ bool Decode(void* event,uintptr_t& pawn,int& radius) {
 }
 void Listener::FireGameEvent(void* event) {
     if(stopping||!wanted||runtime_diagnostics::Bypassed())return;
+    receivedEvents.fetch_add(1,std::memory_order_relaxed);
     try {
         uintptr_t pawn=0;int radius=0;
         if(!Decode(event,pawn,radius))return;
+        decodedEvents.fetch_add(1,std::memory_order_relaxed);
         const auto offsets=runtime_offsets::Current();
         if(!offsets||offsets->client!=clientBase)return;
         const auto scene=offsets->OptionalField("C_BaseEntity::m_pGameSceneNode");
@@ -94,6 +97,7 @@ void Listener::FireGameEvent(void* event) {
         const bool enemy=Enemy(localTeam,playerTeam,options.teammatesEnemies);
         if((enemy&&!options.enemies)||(!enemy&&!options.friendly))return;
         sounds.Add({position,GetTickCount64(),enemy});
+        createdMarkers.fetch_add(1,std::memory_order_relaxed);
     }catch(...) {status="Sound ESP: event skipped";}
 }
 }
@@ -145,6 +149,10 @@ bool Stop() {
     return !registered;
 }
 const char* Status(){return status.load();}
+Diagnostics Counters() {
+    return {receivedEvents.load(std::memory_order_relaxed),decodedEvents.load(std::memory_order_relaxed),
+        createdMarkers.load(std::memory_order_relaxed)};
+}
 Buffer Snapshot(std::uint64_t now,Settings& settings) {
     std::lock_guard<std::mutex> lock(queueMutex);
     settings=options;

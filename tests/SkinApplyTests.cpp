@@ -12,6 +12,25 @@ int main() {
     assert(SelectionKey(7)==7);
     assert(StageMatches(6,false) && !StageMatches(6,true));
     assert(StageMatches(7,true) && !StageMatches(7,false));
+    // The host overwrites a knife model during its render-end callback.
+    int model = 0, originalCalls = 0, finishCalls = 0;
+    auto host = [&] {model = 1;++originalCalls;};
+    auto finishModel = [&] {model = 2;++finishCalls;return true;};
+    assert(DispatchFrame(KnifeStage,true,host,finishModel));
+    assert(model==2 && originalCalls==1 && finishCalls==1);
+    // Gun materials must already be available when the host renders them.
+    model=0;originalCalls=0;finishCalls=0;
+    assert(DispatchFrame(GunStage,true,[&] {assert(model==2);++originalCalls;},finishModel));
+    assert(originalCalls==1 && finishCalls==1);
+    originalCalls=0;finishCalls=0;
+    assert(DispatchFrame(KnifeStage,false,host,finishModel));
+    assert(originalCalls==1 && finishCalls==0);
+    originalCalls=0;
+    assert(!DispatchFrame(GunStage,true,host,[] {return false;}));
+    assert(originalCalls==1);
+    originalCalls=0;
+    assert(!DispatchFrame(KnifeStage,true,host,[] {return false;}));
+    assert(originalCalls==1);
     assert(KnifeModel(507) && std::strstr(KnifeModel(507),"knife_karambit"));
     assert(!KnifeModel(999));
     assert(SubclassToken(42)==0x1193f9e4u);

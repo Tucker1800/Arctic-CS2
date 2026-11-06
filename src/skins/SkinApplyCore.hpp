@@ -19,6 +19,14 @@ namespace skin_core {
     inline int StageFor(bool knife) { return knife ? KnifeStage : GunStage; }
     // Stage 0 means "every stage", used by callers that already own a safe context.
     inline bool StageMatches(int stage, bool knife) { return !stage || stage == StageFor(knife); }
+    template<class Original, class Apply>
+    bool DispatchFrame(int stage, bool apply, Original original, Apply finish) {
+        bool succeeded = true;
+        if (apply && stage == GunStage)succeeded = finish();
+        original();
+        if (apply && stage == KnifeStage)succeeded = finish();
+        return succeeded;
+    }
     // CUtlStringToken for the decimal item definition (MurmurHash2, Valve seed).
     inline std::uint32_t SubclassToken(std::uint16_t definition) {
         char text[6]{};
