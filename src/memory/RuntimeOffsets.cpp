@@ -293,6 +293,7 @@ namespace runtime_offsets {
             wanted.insert(bhopFields.begin(), bhopFields.end());
             wanted.insert(effectFields.begin(), effectFields.end());
             wanted.insert(exposureFields.begin(), exposureFields.end());
+            wanted.insert("C_CSPlayerPawn::m_EconGloves");
             for (const auto& field : skinLayout) wanted.insert(field.first);
             // Only walk the schema for names not already found, so each retry is
             // cheaper than the last instead of repeating the whole lookup.
@@ -349,6 +350,8 @@ namespace runtime_offsets {
             message += " | k " + std::to_string(clientHeader.base) + "," + std::to_string(clientHeader.timestamp) + "," + std::to_string(clientHeader.size) +
                 " e " + std::to_string(engineHeader.timestamp) + "," + std::to_string(engineHeader.size) +
                 " s " + std::to_string(schemaHeader.timestamp) + "," + std::to_string(schemaHeader.size);
+            message += " | same " + std::to_string(sameModules ? 1 : 0) +
+                " ck " + std::to_string(cachedKey.size()) + " pk " + std::to_string(publishedKey.size());
             const auto previous = Current();
             // Keep snapshot identity stable when a retry found the same values.
             const bool changed = !previous || previous->build != next.build || previous->client != next.client ||

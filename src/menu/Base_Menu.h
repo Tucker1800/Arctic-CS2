@@ -3,6 +3,7 @@ struct ImFont;
 #include "imgui.h"
 #include <string>
 #include "src/aim/AimCore.hpp"
+#include "src/visuals/esp/SoundEsp.hpp"
 
 namespace base_ui {
 struct LiveAimSettings {
@@ -38,8 +39,10 @@ struct LiveMiscSettings {
     float cameraFov=90.f;
     std::string hitSoundFile="hit.wav";
     float hitSoundVolume=100.f;
+    bool autoAccept=false;
 };
 LiveMiscSettings GetLiveMiscSettings();
+sound_esp::Settings GetLiveSoundSettings();
 // Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
 struct LiveEspSettings {
     bool enabled, box2d, name, health, teamCheck, box3d;

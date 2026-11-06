@@ -1,4 +1,5 @@
 #include "src/menu/VisualEnhancements.hpp"
+#include "src/misc/AutoAccept.hpp"
 #include <bitset>
 #include "src/misc/HitSounds.hpp"
 #ifdef _WIN32
@@ -67,7 +68,7 @@ namespace {
             {1,"Players & world","Box","2d 3d player boxes"},{1,"Players & world","Box fill","tint opacity colour color"},
             {1,"Players & world","Player name","names"},
             {1,"Players & world","Health bar","hp"},{1,"Players & world","Skeleton","bones"},
-            {1,"Extra","Distance label","range metres"},
+            {1,"Extra","Sound ESP","sounds footsteps enemy friendly rings"},{1,"Extra","Distance label","range metres"},
             {5,"Dropped items","Dropped weapons","weapons text icons"},{5,"Entities","Hostages",""},
             {5,"Entities","Other entities",""},{1,"Chams","Style","chams material flat glow metallic matte outlines"},
             {1,"Chams","Visible","chams in view colour"},{1,"Chams","Behind walls","chams occluded colour"},
@@ -211,6 +212,9 @@ namespace {
         chamsVisibleGlow=chamsHiddenGlow=ImVec4(.25f,.85f,1.f,1.f);
         chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
         espEnabled = false;
+        soundEspEnabled=soundEspEnemies=soundEspFriendly=soundEspTeammatesEnemies=false;
+        soundEspEnemyColour=ImVec4(1.f,55.f/255.f,55.f/255.f,100.f/255.f);
+        soundEspFriendlyColour=ImVec4(55.f/255.f,155.f/255.f,1.f,100.f/255.f);
         aimProfiles=aim_profiles::Store{};aimConfigScope=aimConfigCategory=0; capturingAimKey = false;capturingTriggerKey=false;
         const bool leftDefault[4] = { false, false, false, false };
         const bool rightDefault[4] = { false, false, false, false };
@@ -663,9 +667,14 @@ namespace {
             espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues };
     }
 
+    sound_esp::Settings GetLiveSoundSettings() {
+        return {espEnabled&&soundEspEnabled,soundEspEnemies,soundEspFriendly,soundEspTeammatesEnemies,
+            ImGui::ColorConvertFloat4ToU32(soundEspEnemyColour),ImGui::ColorConvertFloat4ToU32(soundEspFriendlyColour)};
+    }
+
     LiveMiscSettings GetLiveMiscSettings() {
         return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
-            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume};
+            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7]};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -950,7 +959,9 @@ namespace {
             };
             auto endCard=[&]() {ImGui::EndChild();ImGui::PopStyleColor(2);ImGui::PopStyleVar(2);};
             auto section=[&](const char* title){ImGui::Spacing();ImGui::TextColored(arctic_theme::Accent(),"%s",title);ImGui::Separator();};
+            bool colourPickerDrawn=false;
             auto drawLiveColourPicker=[&]() {
+                colourPickerDrawn=true;
                 if(openColourPicker) {
                     ImGui::OpenPopup("##LiveColourPicker");
                     openColourPicker=false;
@@ -1384,6 +1395,23 @@ namespace {
                     }},
                     {"##espExtra","Extra",1, [&] {
                 ImGui::BeginDisabled(!espEnabled);
+                const ImVec2 soundAt=ImGui::GetCursorScreenPos();
+                check("soundEsp","Sound ESP",soundEspEnabled);
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",sound_esp::Status());
+                const ImVec2 afterSound=ImGui::GetCursorScreenPos();
+                if(arctic_ui::MoreButton("##soundEspOptions",ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-76*scale,soundAt.y),scale))ImGui::OpenPopup("##soundEspSettings");
+                ImGui::SetNextWindowSize(ImVec2(290*scale,0),ImGuiCond_Appearing);
+                if(ImGui::BeginPopup("##soundEspSettings")) {
+                    ImGui::TextUnformatted("Sound ESP");
+                    ImGui::BeginDisabled(!soundEspEnabled);
+                    check("enemySounds","Enemy sounds",soundEspEnemies,&soundEspEnemyColour,true);
+                    check("friendlySounds","Friendly sounds",soundEspFriendly,&soundEspFriendlyColour,true);
+                    check("soundTeams","Treat teammates as enemies",soundEspTeammatesEnemies,nullptr,true);
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip("Enable for modes where teammates are enemies. This overrides the sound team filter only.");
+                    if(editedColour==&soundEspEnemyColour||editedColour==&soundEspFriendlyColour)drawLiveColourPicker();
+                    ImGui::EndDisabled();ImGui::EndPopup();
+                }
+                ImGui::SetCursorScreenPos(afterSound);
                 check("distance","Distance label",espExtras[3],&espPalette.distance);
                 check("snap","Snap lines",espExtras[0],&espPalette.snap);
                 const char* snapStyles[]={"Solid","Dashed"};
@@ -1494,6 +1522,7 @@ namespace {
                 beginCard("##miscFeatures","Features",474,152,364,468);
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 for(int i=2;i<8;++i){if(i==4)continue;ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
+                    if(i==7 && ImGui::IsItemHovered())ImGui::SetTooltip("%s",auto_accept::Status());
                     ImGui::PopID();}
                 ImGui::PushID(4);check("feature",miscFeatureLabels[4],miscFeatures[4]);ImGui::PopID();
                 if(matches("Hit sound options")) {
@@ -1580,7 +1609,7 @@ namespace {
                 arctic_settings::Render({scale,stopRequested,activeTab==searchRevealTab,searchRevealLabel,
                     beginCard,endCard,[&](const char* id,const char* label,bool& value){check(id,label,value);},section,reveal});
             }
-            if(editedColour!=&(aimConfigScope==1 && aimProfiles.categories[aimConfigCategory].enabled?aimProfiles.categories[aimConfigCategory].settings.aim:aimSettings).recoilVisualColour)drawLiveColourPicker();
+            if(!colourPickerDrawn)drawLiveColourPicker();
             ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }

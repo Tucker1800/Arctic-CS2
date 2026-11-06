@@ -69,6 +69,16 @@ int main() {
         Check(arctic_settings::ApplyConfig(legacy),arctic_settings::configStatus.c_str());
         Check(aimSettings.hitboxes==4 && aimSettings.fov==24,"Legacy values migrate to Global");
         for(const auto& category:aimProfiles.categories)Check(!category.enabled,"Legacy load clears stale overrides");
+        soundEspEnabled=soundEspEnemies=true;soundEspFriendly=false;soundEspEnemyColour.x=.3f;
+        const auto withSounds=arctic_settings::CaptureConfig();
+        soundEspEnabled=soundEspEnemies=false;soundEspEnemyColour.x=1.f;
+        Check(arctic_settings::ApplyConfig(withSounds),"Sound ESP config load");
+        Check(soundEspEnabled&&soundEspEnemies&&!soundEspFriendly&&soundEspEnemyColour.x==.3f,"Sound ESP toggles and colours persist");
+        auto oldSoundConfig=withSounds;
+        for(const char* key:{"sound.enabled","sound.enemies","sound.friendly","sound.teammatesEnemies"})oldSoundConfig["settings"].erase(key);
+        for(const char* prefix:{"colour.soundEnemy.","colour.soundFriendly."})for(const char* channel:{"r","g","b","a"})oldSoundConfig["settings"].erase(std::string(prefix)+channel);
+        Check(arctic_settings::ApplyConfig(oldSoundConfig),"Legacy config without Sound ESP");
+        Check(!soundEspEnabled&&!soundEspEnemies&&!soundEspFriendly,"Legacy Sound ESP defaults off");
         std::puts("PASS: inheritance, independent overrides, reset, Global edits, resolution, persistence, legacy migration and atomic rejection");
         return 0;
     }catch(const std::exception& e){std::fprintf(stderr,"FAIL: %s\n",e.what());return 1;}

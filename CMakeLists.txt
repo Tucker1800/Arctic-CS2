@@ -24,8 +24,10 @@ add_library(ArcticCS2Overlay SHARED
         src/grenades/grenade_imgui.cpp
         src/resources/CsgoFontResource.rc
         src/movement/BunnyHop.cpp
+        src/misc/AutoAccept.cpp
         src/memory/RuntimeOffsets.cpp
         src/visuals/esp/NativeRadar.cpp
+        src/visuals/esp/SoundEsp.cpp
         src/runtime/DllMain.cpp
         src/skins/SkinRuntime.cpp
         src/visuals/environment/NightMode.cpp

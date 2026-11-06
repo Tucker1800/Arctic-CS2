@@ -9,6 +9,7 @@ namespace skin_runtime {
         float wear = 0;
         bool statTrak = false;
         std::string name;
+
     };
 
     // Cached snapshot of the locally held item.
@@ -21,6 +22,10 @@ namespace skin_runtime {
     // first and only call Current() when it moved, to avoid a lock and a string
     // copy per frame.
     std::uint64_t CurrentVersion();
+
+    std::uint64_t CurrentVersion();
+    std::uint32_t ApplyExamined();
+    std::uint32_t ApplyChosen();
 
     // Schedules one capture of the held weapon on the game thread. Idempotent and
     // cheap; call it on menu open, on a weapon change, and after a finish applies.

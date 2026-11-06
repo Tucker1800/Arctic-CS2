@@ -1,3 +1,5 @@
+#include "src/visuals/esp/SoundEsp.hpp"
+#include "src/misc/AutoAccept.hpp"
 #include "src/menu/Watermark.h"
 #include <windows.h>
 #include <d3d11.h>
@@ -217,7 +219,9 @@ namespace {
         if (menuVisible) {
             runtime_perf::Measure(runtime_perf::Menu, [&] {GetArcticMenu()->OnRenderMenu(&menuVisible);});
         }
+        sound_esp::Configure(base_ui::GetLiveSoundSettings());
         const auto misc = base_ui::GetLiveMiscSettings();
+        auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
         const bool active = focused && !gArcticStopRequested.load();
         bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused);
         camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && misc.thirdPerson);
@@ -430,6 +434,7 @@ bool RunArcticInternal(HMODULE module) {
                     nextOffsetScan = GetTickCount64() + 100;
                 }
             }
+            auto_accept::Maintain();
             bunny_hop::Maintain();
             camera_runtime::Maintain();
             runtime_perf::Measure(runtime_perf::WorkerSetup, [] {skin_runtime::Update();});
@@ -442,6 +447,8 @@ bool RunArcticInternal(HMODULE module) {
         }
         Sleep(20);
     }
+    const bool soundRemoved = sound_esp::Stop();
+    const bool autoAcceptRemoved = auto_accept::Stop();
     const bool bhopRemoved = bunny_hop::Stop();
     const bool cameraRemoved = camera_runtime::Stop();
     // Cleanup must run on the render thread that owns the ImGui and COM state.
@@ -469,7 +476,7 @@ bool RunArcticInternal(HMODULE module) {
     runtimeState = 3;
 
     const bool cleanupReady = presentRemoved && resizeRemoved && mouseRemoved &&
-        chamsRemoved && skinsRemoved && bhopRemoved && cameraRemoved && !windowCallbackRetained;
+        chamsRemoved && skinsRemoved && bhopRemoved && cameraRemoved && autoAcceptRemoved && soundRemoved && !windowCallbackRetained;
     // Keep the original safety order: do not try to uninitialize MinHook
     // while any installed hook or DLL callback may still be executing.
     bool callbacksDrained = false;
@@ -506,6 +513,8 @@ bool RunArcticInternal(HMODULE module) {
             << "Chams hooks stopped: " << chamsRemoved << "\n"
             << "Bunny hop stopped: " << bhopRemoved << "\n"
             << "Camera runtime stopped: " << cameraRemoved << "\n"
+            << "Sound ESP listener removed: " << soundRemoved << "\n"
+            << "Auto-accept hook disabled: " << autoAcceptRemoved << "\n"
             << "Window callback retained: " << windowCallbackRetained << "\n"
             << "GSI worker joined: 1\n"
             << "Shutdown worker (excluded from drain): " << GetCurrentThreadId() << "\n"

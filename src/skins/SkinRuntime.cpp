@@ -1,3 +1,4 @@
+#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/visuals/environment/NightMode.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -20,6 +21,7 @@
 #include <iomanip>
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace {
     constexpr XorArr<11, 'a'> kClientDll{ "client.dll" };
@@ -92,6 +94,7 @@ namespace {
     constexpr XorArr<sizeof("Skins: model/subclass/mesh/paint-kit binding did not match uniquely."), '#'> kStBindings{ "Skins: model/subclass/mesh/paint-kit binding did not match uniquely." };
     constexpr XorArr<sizeof("Skins: an engine pointer became unavailable; update skipped."), '$'> kStPointer{ "Skins: an engine pointer became unavailable; update skipped." };
     constexpr XorArr<sizeof("Skins: material update failed at the game frame stage."), '%'> kStApplyFail{ "Skins: material update failed at the game frame stage." };
+    constexpr XorArr<sizeof("Skins: glove item view field unresolved."), '&'> kStGloveField{ "Skins: glove item view field unresolved." };
 
     template <class A>
     const char* Lit(const A& a) {
@@ -128,9 +131,14 @@ namespace {
     ULONGLONG nextSetupAttempt = 0;
     int skinSetupAttempts = 0;
     constexpr int kMaxSkinSetupAttempts = 3;
-    ULONGLONG nextApplyAt = 0;
+    // Guns apply before the original callback rebuilds the render model; knives
+    // have to apply after it. Each stage keeps its own throttle so both run.
+    ULONGLONG nextApplyGun = 0, nextApplyKnife = 0;
     std::atomic<bool> applyRequested{ false };
     constexpr ULONGLONG kApplyIntervalMs = 100;
+    // Diagnostics: how far the last apply pass reached. Examined counts weapons the
+    // loop actually looked at, chosen counts those that resolved a selection.
+    std::atomic<std::uint32_t> applyExamined{ 0 }, applyChosen{ 0 };
     bool inventoryWaitReported = false;
     std::mutex mutex;
     std::deque<skin_runtime::ItemRequest> pending;
@@ -442,6 +450,14 @@ namespace {
             return AppearanceError(Lit(kStMaskFail));
         return true;
     }
+    // Gloves and music kits are not loadout slots CS2 will infer, so the slot is
+    // named explicitly when the default lookup comes back empty.
+    std::string EquipSlot(std::uint64_t id, std::uint16_t definition) {
+        auto slot = GameInv::DefaultSlot(id);
+        if (slot.empty() && definition == 1314)slot = "musickit";
+        if (slot.empty() && skin_core::IsGlove(definition))slot = "clothing";
+        return slot;
+    }
     void Save() {
         try {
             std::filesystem::create_directories(ConfigDirectory());
@@ -477,8 +493,7 @@ namespace {
                 if (!VerifyCreatedFinish(d)) { GameInv::RemoveItem(d.id);continue; }
                 localItems[d.id] = item;
                 if (item.equip) {
-                    auto slot = GameInv::DefaultSlot(d.id);
-                    if (d.definition == 1314 && slot.empty())slot = "musickit";
+                    const auto slot = EquipSlot(d.id, d.definition);
                     if (slot.empty() || !GameInv::LoadoutEquip(d.definition == 1314 ? "noteam" : item.team == 3 ? "ct" : "t",
                         d.id, slot.c_str()))localItems[d.id].equip = false;
                 }
@@ -556,7 +571,9 @@ namespace {
         currentItem = std::move(result);
         currentVersion.fetch_add(1, std::memory_order_relaxed);
     }
-    // Stage zero applies all items for callers that already own a safe update context.
+    // One apply target: a weapon entity plus its item view, or the pawn plus its
+    // glove item view. Gloves hang off the pawn instead of m_hMyWeapons.
+    struct ApplyTarget { uintptr_t entity = 0;uintptr_t item = 0;std::uint16_t definition = 0;bool knife = false; };
     void ApplyOwnedWeapons(int stage = 0) {
         SkinBindings bindings;
         if (!buildSkin || !ResolveBindings(bindings))return;
@@ -564,6 +581,8 @@ namespace {
         std::uint8_t team = 0;
         if (!Read(bindings.client + bindings.pawn, pawn) || !pawn || !Read(pawn + 999, team) || (team != 2 && team != 3) ||
             !Read(bindings.client + bindings.list, list) || !list || !Read(pawn + 4848, services) || !services)return;
+        applyExamined.store(0, std::memory_order_relaxed);
+        applyChosen.store(0, std::memory_order_relaxed);
         // [PERF] Build the equipped-item lookup once instead of rescanning the whole
         // local inventory for every owned weapon. Later ids win, matching the
         // previous in-order overwrite.
@@ -571,27 +590,55 @@ namespace {
         for (const auto& entry : localItems)
             if (entry.second.equip && entry.second.team == team)
                 equippedByKey[SkinSelectionKey(entry.second.data.definition)] = &entry.second.data;
+        std::vector<ApplyTarget> targets;
+        targets.reserve(66);
         std::uint32_t handles[65]{};
-        int count = 0;
+        int handleCount = 0;
         std::uint32_t active = 0;
-        if (Read(services + 96, active) && active && active != 0xffffffffu)handles[count++] = active;
+        if (Read(services + 96, active) && active && active != 0xffffffffu)handles[handleCount++] = active;
         int ownedCount = 0;uintptr_t data = 0;
         if (Read(services + 72, ownedCount) && ownedCount > 0 && ownedCount <= 64 && Read(services + 80, data) && data) {
             for (int i = 0;i < ownedCount;++i) {
                 std::uint32_t handle = 0;
-                if (Read(data + 4 * i, handle) && handle && handle != 0xffffffffu && handle != active)handles[count++] = handle;
+                if (Read(data + 4 * i, handle) && handle && handle != 0xffffffffu && handle != active)handles[handleCount++] = handle;
             }
         }
-        for (int i = 0;i < count;++i) {
-            const uintptr_t weapon = Resolve(list, handles[i]), item = weapon + 4752 + 80;
-            std::uint16_t definition = 0;if (!weapon || !Read(item + 442, definition))continue;
-            const bool knife = skin_core::IsKnife(definition);
+        for (int i = 0;i < handleCount;++i) {
+            const uintptr_t weapon = Resolve(list, handles[i]);
+            if (!weapon)continue;
+            ApplyTarget target;target.entity = weapon;target.item = weapon + 4752 + 80;
+            if (!Read(target.item + 442, target.definition))continue;
+            target.knife = skin_core::IsKnife(target.definition);
+            targets.push_back(target);
+        }
+        // Gloves hang off the pawn's own item view instead of a weapon entity, so
+        // they never appear in m_hMyWeapons. They are built against the pawn model.
+        {
+            const auto snapshot = runtime_offsets::Current();
+            const auto gloveOffset = snapshot ? snapshot->OptionalField("C_CSPlayerPawn::m_EconGloves") : 0;
+            ApplyTarget target;target.entity = pawn;target.item = pawn + gloveOffset;
+            std::uint8_t initialized = 0;
+            if (gloveOffset && gloveOffset <= 0x10000 && Read(target.item + 488, initialized) && initialized &&
+                Read(target.item + 442, target.definition) && skin_core::IsGlove(target.definition))
+                targets.push_back(target);
+            else if (!gloveOffset) {
+                for (const auto& entry : liveSelections)
+                    if (skin_core::IsGlove(entry.second.definition)) { SetStatus(Lit(kStGloveField));break; }
+            }
+        }
+        for (const auto& target : targets) {
+            const auto weapon = target.entity;
+            const auto item = target.item;
+            auto definition = target.definition;
+            const bool knife = target.knife;
+            applyExamined.fetch_add(1, std::memory_order_relaxed);
             if (!skin_core::StageMatches(stage, knife))continue;
             const auto selectKey = knife ? std::uint16_t(42) : definition;
             const GameInv::NewItem* chosen = nullptr;
             if (auto live = liveSelections.find({ team,selectKey });live != liveSelections.end())chosen = &live->second;
             else if (auto live = liveSelections.find({ 0,selectKey });live != liveSelections.end())chosen = &live->second;
             else if (auto equipped = equippedByKey.find(selectKey);equipped != equippedByKey.end())chosen = equipped->second;
+            if (chosen)applyChosen.fetch_add(1, std::memory_order_relaxed);
             if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) { SetStatus(Lit(kStKnifePath));continue; }
             if (chosen)if (const auto retry = materialRetries.find(weapon);retry != materialRetries.end() &&
                 retry->second.first == chosen->id && GetTickCount64() < retry->second.second)continue;
@@ -770,7 +817,7 @@ namespace {
                 selected.definition = definition;
                 selected.paintKit = request.paintKit;selected.seed = std::clamp(request.seed, 0, 1000);selected.wear = std::clamp(request.wear, 0.f, 1.f);
                 selected.statTrak = request.statTrak;selected.customName = request.name.substr(0, 31);
-                selected.quality = request.statTrak ? 9 : (knifeKey == 42 ? 3 : 4);
+                selected.quality = request.statTrak ? 9 : (knifeKey == 42 || skin_core::IsGlove(definition) ? 3 : 4);
                 // BuildModernSkin resolves item IDs through the local inventory.
                 // Previously these live IDs were invented but never registered.
                 if (!CallCreate(&selected)) { SetStatus(std::string(Lit(kStSelectFail)) + GameInv::LastError());continue; }
@@ -789,7 +836,7 @@ namespace {
             if (item.equip)for (auto& prior : localItems)if (prior.second.team == item.team && prior.second.data.definition == definition)prior.second.equip = false;
             localItems[item.data.id] = item;Save();
             if (item.equip) {
-                const auto slot = GameInv::DefaultSlot(item.data.id);
+                const auto slot = EquipSlot(item.data.id, definition);
                 if (slot.empty() || !GameInv::LoadoutEquip(item.team == 3 ? "ct" : "t", item.data.id, slot.c_str())) {
                     localItems[item.data.id].equip = false;Save();
                     SetStatus(Lit(kStEquipFail));continue;
@@ -825,16 +872,25 @@ namespace {
         __except (local_memory::Filter(GetExceptionCode())) { return false; }
     }
     void __fastcall Frame(void* instance, int stage) {
+        sound_esp::TickGameThread();
         if (runtime_diagnostics::Bypassed() && !stopping) { original(instance, stage);return; }
         const auto now = GetTickCount64();
         // [PERF] FrameStageNotify runs once per stage, several times per frame. Skin
         // apply is a verification pass, not a per-frame necessity: throttle it and
-        // force a run only when something actually changed.
+        // force a run only when something actually changed. Guns run before the
+        // original callback rebuilds the render model, knives after it.
         bool apply = false;
-        if (stage == 6 && !stopping && skinBindingsReady && inventoryLoaded &&
+        if ((stage == skin_core::GunStage || stage == skin_core::KnifeStage) && !stopping &&
+            skinBindingsReady && inventoryLoaded &&
             (!liveSelections.empty() || !localItems.empty() || !backups.empty())) {
-            apply = now >= nextApplyAt || applyRequested.exchange(false);
-            if (apply) nextApplyAt = now + kApplyIntervalMs;
+            if (stage == skin_core::KnifeStage) {
+                apply = now >= nextApplyKnife || applyRequested.exchange(false);
+                if (apply) nextApplyKnife = now + kApplyIntervalMs;
+            }
+            else {
+                apply = now >= nextApplyGun || applyRequested.load(std::memory_order_relaxed);
+                if (apply) nextApplyGun = now + kApplyIntervalMs;
+            }
         }
         bool skinFailed = false;
         if (apply && !runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}))
@@ -890,6 +946,8 @@ namespace {
 namespace skin_runtime {
     CurrentItem Current() { std::lock_guard<std::mutex> lock(mutex);return currentItem; }
     std::uint64_t CurrentVersion() { return currentVersion.load(std::memory_order_relaxed); }
+    std::uint32_t ApplyExamined() { return applyExamined.load(std::memory_order_relaxed); }
+    std::uint32_t ApplyChosen() { return applyChosen.load(std::memory_order_relaxed); }
     void RequestInspect() { inspectRequested.store(true, std::memory_order_relaxed); }
     std::uint16_t DefinitionIndex(const std::string& id) { return Definition(id); }
     void Queue(ItemRequest request) {
@@ -933,8 +991,8 @@ namespace skin_runtime {
         nextSetupAttempt = now + 1000;
         const bool frameExtras = night_mode::NeedsTick() || native_radar::Enabled();
 
-        // Radar and Night Mode need the callback without any skin selection.
-        if (frameExtras && !installed && !stopping && ResolveFrameAddress())
+        // Radar, Night Mode and sound ESP need the callback without any skin selection.
+        if ((frameExtras || sound_esp::NeedsTick()) && !installed && !stopping && ResolveFrameAddress())
             TryInstallFrameHook();
 
         if (attempted || skinBindingsReady.load())return;

@@ -29,6 +29,8 @@ using namespace arctic_menu;
 
     template<class Visitor> void VisitConfig(Visitor visit) {
         visit("espEnabled",espEnabled);
+        visit("sound.enabled",soundEspEnabled);visit("sound.enemies",soundEspEnemies);
+        visit("sound.friendly",soundEspFriendly);visit("sound.teammatesEnemies",soundEspTeammatesEnemies);
         visit("espRange",espRange);
         visit("espBoxStyle",espBoxStyle);visit("espBarStyle",espBarStyle);
         visit("espSnapStyle",espSnapStyle);visit("espBarValues",espBarValues);
@@ -54,6 +56,7 @@ using namespace arctic_menu;
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
         };
         colour("colour.box",espPalette.box);
+        colour("colour.soundEnemy",soundEspEnemyColour);colour("colour.soundFriendly",soundEspFriendlyColour);
         visit("espPlayerStatus",espPlayerStatus);
         visit("espArmorBar",espArmorBar);
         colour("colour.playerStatus",espPlayerStatusColour);
@@ -144,6 +147,14 @@ using namespace arctic_menu;
                 if(!values.contains(key))values[key]=aim_profiles::Capture(aim_profiles::Profile{}).at(key);
             const auto globalAim=aim_profiles::Read(values);
             const auto categories=j.contains("aimCategories")?aim_profiles::ReadCategories(j.at("aimCategories")):std::array<aim_profiles::Override,6>{};
+            for(const char* key:{"sound.enabled","sound.enemies","sound.friendly","sound.teammatesEnemies"})if(!values.contains(key))values[key]=false;
+            const ImVec4 enemyDefault(1.f,55.f/255.f,55.f/255.f,100.f/255.f),friendlyDefault(55.f/255.f,155.f/255.f,1.f,100.f/255.f);
+            for(int i=0;i<4;++i) {
+                const std::string channel(1,"rgba"[i]);
+                const auto enemyKey="colour.soundEnemy."+channel,friendlyKey="colour.soundFriendly."+channel;
+                if(!values.contains(enemyKey))values[enemyKey]=(&enemyDefault.x)[i];
+                if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
+            }
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;

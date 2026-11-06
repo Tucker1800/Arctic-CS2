@@ -66,6 +66,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\misc\AutoAccept.cpp">
+      <Filter>Misc</Filter>
+    </ClCompile>
     <ClCompile Include="src\movement\BunnyHop.cpp">
       <Filter>Movement</Filter>
     </ClCompile>

@@ -1,3 +1,4 @@
+#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
@@ -1297,6 +1298,31 @@ namespace esp_overlay {
         }
     }
 
+    void DrawSoundMarkers(ImDrawList* draw,ImVec2 size,ULONGLONG now) {
+        sound_esp::Settings settings;
+        const auto markers=sound_esp::Snapshot(now,settings);
+        for(unsigned i=0;i<markers.count;++i) {
+            const auto& marker=markers.entries[i];
+            if((marker.enemy&&!settings.enemies)||(!marker.enemy&&!settings.friendly))continue;
+            const float age=float(now-marker.time)*.001f;
+            const float radius=sound_esp::Radius(age),opacity=sound_esp::Opacity(age);
+            ImU32 colour=marker.enemy?settings.enemyColour:settings.friendlyColour;
+            const unsigned alpha=unsigned(float((colour>>IM_COL32_A_SHIFT)&255)*opacity);
+            colour=(colour&~IM_COL32_A_MASK)|(alpha<<IM_COL32_A_SHIFT);
+            if(!alpha)continue;
+            ImVec2 points[32][2];bool valid=true;
+            for(int segment=0;segment<=31;++segment) {
+                const float angle=6.28318530718f*segment/31.f;
+                const Vec3 lower{marker.origin.x+std::cos(angle)*radius,marker.origin.y+std::sin(angle)*radius,marker.origin.z-1.f};
+                const Vec3 upper{lower.x,lower.y,marker.origin.z+1.f};
+                if(!project(lower,size,points[segment][0])||!project(upper,size,points[segment][1])){valid=false;break;}
+            }
+            if(!valid)continue;
+            for(int segment=1;segment<=31;++segment)
+                draw->AddQuadFilled(points[segment-1][0],points[segment-1][1],points[segment][1],points[segment][0],colour);
+        }
+    }
+
     void Render(HWND game) {
         RefreshAimWeapon();
         const ULONGLONG now = GetTickCount64();
@@ -1352,6 +1378,7 @@ namespace esp_overlay {
             std::isfinite(localPosition.x) && std::isfinite(localPosition.y) && std::isfinite(localPosition.z);
 
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        if(currentViewValid&&haveLocal)DrawSoundMarkers(draw,size,now);
 
         int projected = 0;
 

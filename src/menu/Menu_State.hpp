@@ -27,6 +27,9 @@ namespace arctic_menu {
     inline float espRange = 50.f;
     inline int espBoxStyle=0,espBarStyle=0,espSnapStyle=0;
     inline bool espBarValues=false;
+    inline bool soundEspEnabled=false,soundEspEnemies=false,soundEspFriendly=false,soundEspTeammatesEnemies=false;
+    inline ImVec4 soundEspEnemyColour{1.f,55.f/255.f,55.f/255.f,100.f/255.f};
+    inline ImVec4 soundEspFriendlyColour{55.f/255.f,155.f/255.f,1.f,100.f/255.f};
     // Visual environment effect, disabled by default. Lower exposure is darker.
     inline bool nightModeEnabled = false;
     inline float nightExposure = 0.18f;
