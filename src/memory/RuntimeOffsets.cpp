@@ -167,17 +167,37 @@ namespace runtime_offsets {
         // This function is serialized by its only caller, the DLL worker.
         static std::string cachedKey;
         static std::string publishedKey;
+        // Copied executable regions are expensive (tens of MB per module) and only
+        // change when a module reloads, so they outlive a single call.
+        static std::string sectionsKey;
+        static Image cachedClient, cachedEngine, cachedSchema;
+        // Resolved globals and schema fields depend only on module bytes, so they are
+        // keyed the same way. A retry after an incomplete pass reuses them and only
+        // looks up the field names still missing.
+        static std::string globalsKey;
+        static std::map<std::string, uintptr_t> cachedGlobals;
+        static std::map<std::string, uintptr_t> cachedFields;
+        static uintptr_t cachedSchemaRoot = 0;
+        static std::string reportedKey;
         static std::chrono::steady_clock::time_point nextAttempt{};
         static std::chrono::steady_clock::time_point nextValidation{};
+        static std::chrono::milliseconds retryDelay{ 1000 };
         if (std::chrono::steady_clock::now() < nextAttempt) return;
         try {
-            Image client, engine, schema;
-            if (!Header(L"client.dll", client) || !Header(L"engine2.dll", engine) || !Header(L"schemasystem.dll", schema))
+            Image clientHeader, engineHeader, schemaHeader;
+            if (!Header(L"client.dll", clientHeader) || !Header(L"engine2.dll", engineHeader) || !Header(L"schemasystem.dll", schemaHeader))
                 throw std::runtime_error("waiting for client/engine/schema modules");
-            const auto key = std::to_string(client.base) + ":" + std::to_string(client.timestamp) + ":" + std::to_string(client.size) + ":" +
-                std::to_string(engine.base) + ":" + std::to_string(engine.timestamp) + ":" + std::to_string(engine.size) + ":" +
-                std::to_string(schema.base) + ":" + std::to_string(schema.timestamp) + ":" + std::to_string(schema.size);
-            if (key == cachedKey && Current() && std::chrono::steady_clock::now() < nextValidation) return;
+            // Compare module identity as scalars so the common path costs a
+            // handful of integer compares instead of nine string allocations.
+            const bool sameModules =
+                clientHeader.base == cachedClient.base && clientHeader.timestamp == cachedClient.timestamp && clientHeader.size == cachedClient.size &&
+                engineHeader.base == cachedEngine.base && engineHeader.timestamp == cachedEngine.timestamp && engineHeader.size == cachedEngine.size &&
+                schemaHeader.base == cachedSchema.base && schemaHeader.timestamp == cachedSchema.timestamp && schemaHeader.size == cachedSchema.size;
+            if (sameModules && !cachedKey.empty() && Current() && std::chrono::steady_clock::now() < nextValidation) return;
+            const std::string key = sameModules ? cachedKey :
+                std::to_string(clientHeader.base) + ":" + std::to_string(clientHeader.timestamp) + ":" + std::to_string(clientHeader.size) + ":" +
+                std::to_string(engineHeader.base) + ":" + std::to_string(engineHeader.timestamp) + ":" + std::to_string(engineHeader.size) + ":" +
+                std::to_string(schemaHeader.base) + ":" + std::to_string(schemaHeader.timestamp) + ":" + std::to_string(schemaHeader.size);
             // A changed module must never keep an old resolved snapshot alive.
             if (key != publishedKey)
                 std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
@@ -187,32 +207,59 @@ namespace runtime_offsets {
             if (data.is_discarded()) throw std::runtime_error("invalid embedded offsets JSON");
             const auto& modules = data.at("modules");
             if (!modules.is_array() || modules.size() != 3) throw std::runtime_error("expected client/engine/schema config");
-            Snapshot next;
-            next.client = client.base; next.engine = engine.base; next.schema = schema.base;
-            std::set<std::string> seenModules;
-            uintptr_t schemaRoot = 0;
-            for (const auto& module : modules) {
-                const auto name = module.at("name").get<std::string>();
-                Image* image = name == "client.dll" ? &client : name == "engine2.dll" ? &engine : name == "schemasystem.dll" ? &schema : nullptr;
-                if (!image || !seenModules.insert(name).second) throw std::runtime_error("invalid or duplicate module name");
-                const auto& rows = module.at("patterns");
-                if (!rows.is_array() || rows.empty() || rows.size() > 32 || !Sections(*image)) throw std::runtime_error("invalid module patterns or unreadable code");
-                for (const auto& row : rows) {
-                    const auto p = Pattern(row);
-                    const auto value = core::Resolve(image->sections, image->size, p);
-                    if (!value) continue;
-                    if (!next.globals.emplace(p.name, *value).second) throw std::runtime_error("duplicate offset name");
-                    if (name == "schemasystem.dll" && p.name == "dwSchemaSystem") schemaRoot = image->base + *value;
-                    if (!p.subSignature.empty()) {
-                        const auto match = core::Unique(image->sections, p.subSignature);
-                        if (!match) continue;
-                        const auto immediate = core::Immediate(*match, p.subOffset, 4);
-                        if (immediate && *immediate < image->size - *value &&
-                            !next.globals.emplace(p.subName, *value + *immediate).second)
-                            throw std::runtime_error("duplicate sub-offset name");
+            // Re-copy code only when the module set actually changed. A retry that
+            // did not reach completeness still reuses these buffers.
+            if (key != sectionsKey) {
+                cachedClient = std::move(clientHeader);
+                cachedEngine = std::move(engineHeader);
+                cachedSchema = std::move(schemaHeader);
+                sectionsKey.clear();
+                if (!Sections(cachedClient) || !Sections(cachedEngine) || !Sections(cachedSchema))
+                    throw std::runtime_error("unreadable executable code in client/engine/schema");
+                sectionsKey = key;
+            }
+            Image& client = cachedClient;
+            Image& engine = cachedEngine;
+            Image& schema = cachedSchema;
+            // Pattern scanning is the expensive half of a pass. The module bytes it
+            // reads cannot change while the key holds, so scan once per key and
+            // reuse the result for every retry in between.
+            if (key != globalsKey) {
+                globalsKey.clear();
+                cachedGlobals.clear();
+                cachedFields.clear();
+                cachedSchemaRoot = 0;
+                std::set<std::string> seenModules;
+                uintptr_t schemaRoot = 0;
+                for (const auto& module : modules) {
+                    const auto name = module.at("name").get<std::string>();
+                    Image* image = name == "client.dll" ? &client : name == "engine2.dll" ? &engine : name == "schemasystem.dll" ? &schema : nullptr;
+                    if (!image || !seenModules.insert(name).second) throw std::runtime_error("invalid or duplicate module name");
+                    const auto& rows = module.at("patterns");
+                    if (!rows.is_array() || rows.empty() || rows.size() > 32) throw std::runtime_error("invalid module patterns");
+                    for (const auto& row : rows) {
+                        const auto p = Pattern(row);
+                        const auto value = core::Resolve(image->sections, image->size, p);
+                        if (!value) continue;
+                        if (!cachedGlobals.emplace(p.name, *value).second) throw std::runtime_error("duplicate offset name");
+                        if (name == "schemasystem.dll" && p.name == "dwSchemaSystem") schemaRoot = image->base + *value;
+                        if (!p.subSignature.empty()) {
+                            const auto match = core::Unique(image->sections, p.subSignature);
+                            if (!match) continue;
+                            const auto immediate = core::Immediate(*match, p.subOffset, 4);
+                            if (immediate && *immediate < image->size - *value &&
+                                !cachedGlobals.emplace(p.subName, *value + *immediate).second)
+                                throw std::runtime_error("duplicate sub-offset name");
+                        }
                     }
                 }
+                cachedSchemaRoot = schemaRoot;
+                globalsKey = key;
             }
+            Snapshot next;
+            next.client = client.base; next.engine = engine.base; next.schema = schema.base;
+            next.globals = cachedGlobals;
+            const uintptr_t schemaRoot = cachedSchemaRoot;
             if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
                 next.build < 10000 || next.build > 1000000) throw std::runtime_error("build signature missing or invalid");
             auto wanted = espFields;
@@ -247,7 +294,17 @@ namespace runtime_offsets {
             wanted.insert(effectFields.begin(), effectFields.end());
             wanted.insert(exposureFields.begin(), exposureFields.end());
             for (const auto& field : skinLayout) wanted.insert(field.first);
-            if (schemaRoot) next.fields = core::Schemas(static_cast<bool(*)(uintptr_t, void*, std::size_t)>(Read), schemaRoot, wanted);
+            // Only walk the schema for names not already found, so each retry is
+            // cheaper than the last instead of repeating the whole lookup.
+            if (schemaRoot) {
+                std::set<std::string> missing;
+                for (const auto& name : wanted) if (!cachedFields.count(name)) missing.insert(name);
+                if (!missing.empty()) {
+                    for (const auto& found : core::Schemas(static_cast<bool(*)(uintptr_t, void*, std::size_t)>(Read), schemaRoot, missing))
+                        cachedFields.emplace(found.first, found.second);
+                }
+            }
+            next.fields = cachedFields;
             // Only the verified fixed build may use fixed bone/native layouts.
             // A missing signature alone cannot establish a native calling convention.
             next.schemaLayout = next.build != build_compatibility::fixedLayoutBuild;
@@ -285,47 +342,62 @@ namespace runtime_offsets {
             const bool aimFieldsReady = Has(next.fields, { "C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity","C_BaseModelEntity::m_vecViewOffset","CSkeletonInstance::m_modelState","C_CSPlayerPawn::m_iIDEntIndex" });
             const bool complete = next.miscReady && next.espReady && aimFieldsReady &&
                 (!build_compatibility::SupportsMovementLayout(next.build) || next.bhopReady);
-            resolver::Reset();
-            for (const auto& module : modules) {
-                for (const auto& row : module.at("patterns")) {
-                    const auto name = row.at("name").get<std::string>();
-                    resolver::Bind(name.c_str(), next.globals.count(name), false);
-                    const auto sub = row.value("sub_name", std::string{});
-                    if (!sub.empty()) resolver::Bind(sub.c_str(), next.globals.count(sub), false);
-                }
-            }
-            for (const auto& name : wanted)
-                resolver::Bind(name.c_str(), next.fields.count(name), espFields.count(name) || miscFields.count(name));
-            for (const auto& name : next.skinMismatch)
-                resolver::Bind(("Skin layout mismatch: " + name).c_str(), 0, false);
-            resolver::Bind("Misc", next.miscReady, true);
-            resolver::Bind("ESP", next.espReady, true);
-            resolver::Bind("Aim fields", aimFieldsReady, true);
-            resolver::Bind("Bhop (fixed input address requires verified build)", next.bhopReady, false);
-            resolver::Bind("Skin native layout", next.skinLayoutReady, false);
-            resolver::Report(reinterpret_cast<HMODULE>(next.client), next.build);
-            if (!next.miscReady && !next.espReady && !next.bhopReady)
-                throw std::runtime_error("required signatures or schema fields unresolved");
+            message += " | complete " + std::to_string(complete ? 1 : 0) +
+                " retry " + std::to_string(retryDelay.count()) + "ms" +
+                " keymatch " + std::to_string(key == cachedKey ? 1 : 0) +
+                " current " + std::to_string(Current() ? 1 : 0);
+            message += " | k " + std::to_string(clientHeader.base) + "," + std::to_string(clientHeader.timestamp) + "," + std::to_string(clientHeader.size) +
+                " e " + std::to_string(engineHeader.timestamp) + "," + std::to_string(engineHeader.size) +
+                " s " + std::to_string(schemaHeader.timestamp) + "," + std::to_string(schemaHeader.size);
             const auto previous = Current();
             // Keep snapshot identity stable when a retry found the same values.
-            if (!previous || previous->build != next.build || previous->client != next.client ||
+            const bool changed = !previous || previous->build != next.build || previous->client != next.client ||
                 previous->engine != next.engine || previous->schema != next.schema ||
                 previous->globals != next.globals || previous->fields != next.fields ||
                 previous->miscReady != next.miscReady || previous->espReady != next.espReady ||
                 previous->bhopReady != next.bhopReady || previous->skinLayoutReady != next.skinLayoutReady ||
-                previous->schemaLayout != next.schemaLayout)
+                previous->schemaLayout != next.schemaLayout;
+            if (changed)
                 std::atomic_store(&published, std::make_shared<const Snapshot>(std::move(next)));
             publishedKey = key;
+            // The resolver report is only rebuilt when the outcome actually moved.
+            // A repeated identical retry would otherwise rewrite it every second.
+            if (changed || reportedKey != key) {
+                resolver::Reset();
+                for (const auto& module : modules) {
+                    for (const auto& row : module.at("patterns")) {
+                        const auto name = row.at("name").get<std::string>();
+                        resolver::Bind(name.c_str(), next.globals.count(name), false);
+                        const auto sub = row.value("sub_name", std::string{});
+                        if (!sub.empty()) resolver::Bind(sub.c_str(), next.globals.count(sub), false);
+                    }
+                }
+                for (const auto& name : wanted)
+                    resolver::Bind(name.c_str(), next.fields.count(name), espFields.count(name) || miscFields.count(name));
+                for (const auto& name : next.skinMismatch)
+                    resolver::Bind(("Skin layout mismatch: " + name).c_str(), 0, false);
+                resolver::Bind("Misc", next.miscReady, true);
+                resolver::Bind("ESP", next.espReady, true);
+                resolver::Bind("Aim fields", aimFieldsReady, true);
+                resolver::Bind("Bhop (fixed input address requires verified build)", next.bhopReady, false);
+                resolver::Bind("Skin native layout", next.skinLayoutReady, false);
+                resolver::Report(reinterpret_cast<HMODULE>(next.client), next.build);
+                reportedKey = key;
+            }
+            if (!next.miscReady && !next.espReady && !next.bhopReady)
+                throw std::runtime_error("required signatures or schema fields unresolved");
             if (complete) {
                 cachedKey = key;
                 nextAttempt = {};
                 nextValidation = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+                retryDelay = std::chrono::milliseconds{ 1000 };
             }
             else {
-                // Partially resolved: publish it, but do not re-copy every
-                // executable section on the next frame while schemas settle.
+                // Partially resolved: retries are cheap now, but a condition that
+                // never clears should not cost a pass every second forever.
                 cachedKey.clear();
-                nextAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                nextAttempt = std::chrono::steady_clock::now() + retryDelay;
+                retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{ 8000 });
             }
             SetStatus(std::move(message));
         }
@@ -334,8 +406,11 @@ namespace runtime_offsets {
             resolver::Bind(error.what(), 0, true);
             resolver::Report(nullptr);
             std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
+            reportedKey.clear();
             cachedKey.clear();
-            nextAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+            retryDelay = std::max(retryDelay, std::chrono::milliseconds{ 3000 });
+            nextAttempt = std::chrono::steady_clock::now() + retryDelay;
+            retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{ 8000 });
             SetStatus(std::string("Offsets: ") + error.what());
         }
     }

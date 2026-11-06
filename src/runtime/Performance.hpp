@@ -7,6 +7,7 @@
 #include <utility>
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/game-state/GsiServer.hpp"
+#include "src/memory/RuntimeOffsets.hpp"
 
 namespace runtime_perf {
 enum Stage {Menu,Misc,Esp,Trigger,Aim,Chams,SkinSync,Draw,Radar,SkinApply,InventoryTick,
@@ -51,6 +52,7 @@ inline void Report(const std::filesystem::path& path) {
     const auto gsi=Gsi().Diagnostics();
     out<<"GSI cumulative: accepted="<<gsi.accepted<<" rejected="<<gsi.rejected<<" receive_failed="<<gsi.receiveFailed<<"\n";
     out<<"Focus: foreground="<<foregroundFrames.exchange(0)<<" background="<<backgroundFrames.exchange(0)
+        << "Offsets: " << runtime_offsets::Status() << "\n"
         <<" Present sync="<<presentSync.load()<<" flags="<<presentFlags.load()<<"\n";
     for(unsigned i=0;i<Count;++i) {
         auto& c=counters[i];const auto n=c.samples.exchange(0),total=c.total.exchange(0),max=c.maximum.exchange(0);
