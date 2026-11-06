@@ -1417,8 +1417,10 @@ namespace {
                 ImGui::PopStyleColor();ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscFeatures","Features",474,152,364,468);
-                for(int i=2;i<8;++i){ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
+                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
+                for(int i=2;i<8;++i){if(i==4)continue;ImGui::PushID(i);check("feature",miscFeatureLabels[i],miscFeatures[i]);
                     ImGui::PopID();}
+                ImGui::PushID(4);check("feature",miscFeatureLabels[4],miscFeatures[4]);ImGui::PopID();
                 if(matches("Hit sound options")) {
                     static std::vector<std::string> sounds;
                     static double nextSoundRefresh=0;
@@ -1456,7 +1458,6 @@ namespace {
                     if(arctic_ui::SliderFloat("##hitSoundVolume",&miscHitSoundVolume,0,100,scale))profileSaved=false;
                     reveal("Hit sound options");
                 }
-                check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
                 check("showFps","FPS on watermark",miscShowFps);
                 if(matches("Camera options")) {
                     const auto at=ImGui::GetCursorScreenPos();
