@@ -12,21 +12,32 @@ inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float s
     const float radius=style==2?std::min({6.f*scale,(b.x-a.x)*.2f,(b.y-a.y)*.2f}):0.f;
     if(fill&IM_COL32_A_MASK)draw->AddRectFilled(a,b,fill,radius);
     const ImU32 outline=IM_COL32(0,0,0,220);
-    if(style==0 || style==2){
+    if(style==2){
         draw->AddRect(a,b,outline,radius,0,3.f*scale);
         draw->AddRect(a,b,color,radius,0,1.15f*scale);
         return;
     }
+    if(style==0){
+        // Separate one-pixel outer and inner borders keep the coloured stroke
+        // crisp, including the straight edges of the full 2D box.
+        draw->AddRect({a.x-scale,a.y-scale},{b.x+scale,b.y+scale},outline,0.f,0,scale);
+        const ImVec2 innerA{a.x+scale,a.y+scale},innerB{b.x-scale,b.y-scale};
+        if(RectValid(innerA,innerB))draw->AddRect(innerA,innerB,outline,0.f,0,scale);
+        draw->AddRect(a,b,color,0.f,0,scale);
+        return;
+    }
     const float length=std::min(b.x-a.x,b.y-a.y)*.18f;
-    for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy){
+    // Outline all corners before drawing colour so neighbouring strokes cannot
+    // cover the coloured line on small boxes. A 3px backing around a 1px line
+    // leaves a thin black border on both sides, matching the 3D box edges.
+    for(int pass=0;pass<2;++pass)for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy){
         const ImVec2 corner(ix?b.x:a.x,iy?b.y:a.y);
         const ImVec2 points[]={
             {corner.x+(ix?-length:length),corner.y},
             corner,
             {corner.x,corner.y+(iy?-length:length)}
         };
-        draw->AddPolyline(points,3,outline,3.f*scale);
-        draw->AddPolyline(points,3,color,1.15f*scale);
+        draw->AddPolyline(points,3,pass==0?outline:color,(pass==0?3.f:1.f)*scale);
     }
 }
 inline void Bar(ImDrawList* draw,ImVec2 a,ImVec2 b,float ratio,bool vertical,ImU32 color,int style,float scale=1.f){

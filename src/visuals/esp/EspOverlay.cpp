@@ -1642,7 +1642,9 @@ namespace esp_overlay {
             }
 
             if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
-            if(settings.skeleton && attachedPid == GetCurrentProcessId()) {
+            if(settings.skeleton && attachedPid == GetCurrentProcessId() &&
+                (!attachedOffsets || !attachedOffsets->schemaLayout ||
+                    attachedOffsets->build==build_compatibility::schemaLayoutBuild)) {
                 const bool useIndexedBones=attachedOffsets && attachedOffsets->schemaLayout;
                 uintptr_t boneArrayOffset=0x1c0;
                 if(useIndexedBones) {
@@ -1658,15 +1660,18 @@ namespace esp_overlay {
                     constexpr int links[][2]={{6,5},{5,4},{4,2},{2,0},
                         {5,8},{8,9},{9,10},{5,13},{13,14},{14,15},
                         {0,22},{22,23},{23,24},{0,25},{25,26},{26,27}};
-                    struct Joint {int slot;const char* name;};
-                    constexpr Joint joints[]={{0,"pelvis"},{2,"spine_0"},{4,"spine_2"},{5,"neck_0"},{6,"head"},
-                        {8,"arm_upper_L"},{9,"arm_lower_L"},{10,"hand_L"},
-                        {13,"arm_upper_R"},{14,"arm_lower_R"},{15,"hand_R"},
-                        {22,"leg_upper_L"},{23,"leg_lower_L"},{24,"ankle_L"},
-                        {25,"leg_upper_R"},{26,"leg_lower_R"},{27,"ankle_R"}};
+                    // Logical link slots are not engine bone indices. Verified
+                    // against live build 14196 poses: bone 0 is the ground root,
+                    // pelvis is 1, and the legs occupy 17..22 (not 22..27).
+                    struct Joint {int slot;int schemaIndex;const char* name;};
+                    constexpr Joint joints[]={{0,1,"pelvis"},{2,2,"spine_0"},{4,4,"spine_2"},{5,6,"neck_0"},{6,7,"head"},
+                        {8,9,"arm_upper_L"},{9,10,"arm_lower_L"},{10,11,"hand_L"},
+                        {13,13,"arm_upper_R"},{14,14,"arm_lower_R"},{15,15,"hand_R"},
+                        {22,17,"leg_upper_L"},{23,18,"leg_lower_L"},{24,19,"ankle_L"},
+                        {25,20,"leg_upper_R"},{26,21,"leg_lower_R"},{27,22,"ankle_R"}};
                     int indices[28];std::fill(std::begin(indices),std::end(indices),-1);
                     for(const auto& joint:joints)
-                        indices[joint.slot]=useIndexedBones?joint.slot:
+                        indices[joint.slot]=useIndexedBones?joint.schemaIndex:
                             NamedBone(p.pawn,client+build_compatibility::fixedBoneLookupOffset,joint.name);
                     Vec3 points[28]{};bool valid[28]{};
                     for(int i=0;i<28;++i) {
@@ -1708,7 +1713,12 @@ namespace esp_overlay {
                     activeWeapon = resolve(entityList, active);
                     if (!text && activeWeapon && reload && read(activeWeapon + reload, flag) && flag == 1) text = "RELOADING";
                 }
-                if (text) draw->AddText(labelFont, 10.f * labelScale, ImVec2(b.x + 4.f * labelScale, a.y), settings.playerStatusColour, text);
+                if (text) {
+                    const float statusSize=10.f*labelScale;
+                    const float statusWidth=labelFont->CalcTextSizeA(statusSize,FLT_MAX,0,text).x;
+                    esp_style::OutlinedLabel(draw,labelFont,statusSize,text,
+                        b.x+4.f*labelScale+statusWidth*.5f,a.y,settings.playerStatusColour,labelScale);
+                }
             }
             float stripAnchorY = feet.y;
             if (settings.armorBar && attachedOffsets) {

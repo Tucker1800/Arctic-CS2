@@ -421,8 +421,12 @@ namespace {
             if(espArmorBar && espLeft[0]) {
                 visual_enhancements::Armor(draw,a,b,75,ink(espArmorColour),espBarStyle,espBarValues,scale);
             }
-            if(espPlayerStatus)
-                draw->AddText(font,10.f*scale,ImVec2(b.x+4.f*scale,a.y),ink(espPlayerStatusColour),"SCOPED");
+            if(espPlayerStatus) {
+                const float statusSize=10.f*scale;
+                const float statusWidth=font->CalcTextSizeA(statusSize,FLT_MAX,0,"SCOPED").x;
+                esp_style::OutlinedLabel(draw,font,statusSize,"SCOPED",
+                    b.x+4.f*scale+statusWidth*.5f,a.y,ink(espPlayerStatusColour),scale);
+            }
             if(espExtras[1]) {
                 const ImU32 color=ink(espPalette.skeleton);
                 const float bw=b.x-a.x;
