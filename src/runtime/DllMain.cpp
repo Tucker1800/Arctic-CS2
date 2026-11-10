@@ -207,9 +207,9 @@ namespace {
     // every LoadLibrary call are complete, and after the PIN — the pin resolves
     // by base address through these same lists. DllBase and SizeOfImage stay
     // intact so RtlPcToFileHeader can still find our .pdata when unwinding.
-    void UnlinkSelf(HMODULE self) {
+    bool UnlinkSelf(HMODULE self) {
         const auto peb = *reinterpret_cast<PebLdr**>(__readgsqword(0x60) + 0x18);
-        if (!peb) return;
+        if (!peb) return false;
         const auto head = &peb->InLoadOrderModuleList;
         for (auto e = head->Flink; e != head; e = e->Flink) {
             auto* mod = reinterpret_cast<LdrEntry*>(
@@ -222,8 +222,9 @@ namespace {
             mod->InMemoryOrderLinks.Flink->Blink = mod->InMemoryOrderLinks.Blink;
             mod->InInitializationOrderLinks.Blink->Flink = mod->InInitializationOrderLinks.Flink;
             mod->InInitializationOrderLinks.Flink->Blink = mod->InInitializationOrderLinks.Blink;
-            return;
+            return true;
         }
+        return false;
     }
 #endif
 
@@ -250,18 +251,37 @@ namespace {
             // RunArcticInternal has already uninitialized MinHook, or exited
             // before installing hooks. Do not repeat hook teardown in DllMain.
             gHooksRemoved = true;
-            // The drain excludes this worker. Release the loader reference and
-            // terminate atomically, never returning into the unmapped image.
-            FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
+            // FreeLibraryAndExitThread only unmaps when the loader can find the
+            // module by base. A manual-mapped module is not in the base-address
+            // index, so FreeLibrary returns FALSE and nothing is released; the
+            // thread must still never return into the image, hence ExitThread
+            // (which lives in kernel32, so it survives an unmap either way).
+            if (FreeLibrary(static_cast<HMODULE>(module))) {
+                Log("released via FreeLibrary\r\n");
+            }
+            else {
+                Log("release skipped (not in loader index)\r\n");
+            }
+            ExitThread(0);
         }
         // Failed initialization/SEH must not leave active callbacks unloadable.
+        // Pin resolves by address through the load list, so it must precede the
+        // unlink. If the pin fails the entry stays linked, which is the safer
+        // state: RtlPcToFileHeader keeps working for unwind and lookups.
         HMODULE pinned = nullptr;
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-            reinterpret_cast<LPCWSTR>(&OverlayThread), &pinned);
+        const bool pinOk = GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            reinterpret_cast<LPCWSTR>(&OverlayThread), &pinned) != FALSE;
+        Log("pin %s\r\n", pinOk ? "ok" : "FAILED");
 #if ARCTIC_SCRUB_PE
-        __try { UnlinkSelf(static_cast<HMODULE>(module)); }
-        __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
-            Log("unlink fault 0x%08lX\r\n", code);
+        if (pinOk) {
+            __try {
+                if (!UnlinkSelf(static_cast<HMODULE>(module)))
+                    Log("unlink: entry not found\r\n");
+            }
+            __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+                Log("unlink fault 0x%08lX\r\n", code);
+            }
         }
 #endif
         for (;;) Sleep(1000);
@@ -269,8 +289,8 @@ namespace {
 
 } // namespace
 
-// Called by the runtime teardown on the overlay thread, immediately before
-// FreeLibraryAndExitThread. Idempotent; DETACH also calls it as a backstop.
+// Called by the runtime teardown on the overlay thread, immediately before the
+// thread exits. Idempotent; DETACH also calls it as a backstop.
 void ArcticRemoveHooks() {
     if (gHooksRemoved) return;
     gHooksRemoved = true;
@@ -298,12 +318,20 @@ void ArcticRemoveHooks() {
 
 BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
-        DisableThreadLibraryCalls(module);       // no further callbacks
-        if (!IsHostProcess()) return FALSE;      // unload on foreign hosts
+        // Manual-mapped images are not resolvable by handle, so this commonly
+        // fails there. It only suppresses per-thread callbacks, and once the
+        // entry is unlinked the loader stops walking us anyway: not fatal.
+        const BOOL callsOff = DisableThreadLibraryCalls(module);
+        Log("attach: DisableThreadLibraryCalls=%d\r\n", callsOff);
+        if (!IsHostProcess()) {
+            Log("attach: foreign host, unloading\r\n");
+            return FALSE;                        // unload on foreign hosts
+        }
         gArcticStopRequested.store(false, std::memory_order_relaxed);
         gHooksRemoved = false;
 
         gThread = CreateThread(nullptr, 0, OverlayThread, module, 0, nullptr);
+        Log("attach: thread=%p\r\n", gThread);
         return gThread != nullptr;
     }
 

@@ -227,17 +227,8 @@ namespace {
 
 std::atomic<bool> gArcticStopRequested{ false };
 int RunArcticOverlay(HINSTANCE instance) {
-    gArcticOverlayStage = kStageEnter;
-    HANDLE singleton = CreateMutexW(nullptr, TRUE, L"Local\\ArcticCS2InternalSingleton");
-    if (!singleton || GetLastError() == ERROR_ALREADY_EXISTS) {
-        if (singleton) CloseHandle(singleton);
-        return 0;
-    }
-    struct CloseOnReturn { HANDLE h; ~CloseOnReturn() { CloseHandle(h); } } closeSingleton{ singleton };
-    LoadConfig();
-
-    // Context FIRST: nothing below may run against a contextless ImGui, and the
-    // window procedure is reachable as soon as CreateWindowExW is called.
+    // Context FIRST: the mutex path, LoadConfig and everything they reach can
+    // call into ImGui, and this thread's TLS slot is a foreign zeroed block.
     gArcticOverlayStage = kStageContext;
     IMGUI_CHECKVERSION();
     gImCtx = ImGui::CreateContext();
@@ -246,6 +237,17 @@ int RunArcticOverlay(HINSTANCE instance) {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;
+
+    gArcticOverlayStage = kStageEnter;
+    HANDLE singleton = CreateMutexW(nullptr, TRUE, L"Local\\ArcticCS2InternalSingleton");
+    if (!singleton || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (singleton) CloseHandle(singleton);
+        ImGui::SetCurrentContext(nullptr);
+        ImGui::DestroyContext(); gImCtx = nullptr;
+        return 0;
+    }
+    struct CloseOnReturn { HANDLE h; ~CloseOnReturn() { CloseHandle(h); } } closeSingleton{ singleton };
+    LoadConfig();
 
     // The optional GSI service is not started.
     gGame = LocateGame();
