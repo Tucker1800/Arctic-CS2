@@ -251,18 +251,18 @@ namespace {
             // RunArcticInternal has already uninitialized MinHook, or exited
             // before installing hooks. Do not repeat hook teardown in DllMain.
             gHooksRemoved = true;
-            // FreeLibraryAndExitThread only unmaps when the loader can find the
-            // module by base. A manual-mapped module is not in the base-address
-            // index, so FreeLibrary returns FALSE and nothing is released; the
-            // thread must still never return into the image, hence ExitThread
-            // (which lives in kernel32, so it survives an unmap either way).
-            if (FreeLibrary(static_cast<HMODULE>(module))) {
-                Log("released via FreeLibrary\r\n");
+            HMODULE loaded = nullptr;
+            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    reinterpret_cast<LPCWSTR>(&OverlayThread), &loaded) &&
+                loaded == static_cast<HMODULE>(module)) {
+                // Transfer control out of the DLL before releasing its last reference.
+                Log("releasing Windows-loaded module\r\n");
+                FreeLibraryAndExitThread(loaded, 0);
             }
-            else {
-                Log("release skipped (not in loader index)\r\n");
-            }
-            ExitThread(0);
+            // For a manually mapped image, leave release to the mapper.
+            Log("worker stopped; manual mapping retained\r\n");
+            return 0;
         }
         // Failed initialization/SEH must not leave active callbacks unloadable.
         // Pin resolves by address through the load list, so it must precede the
