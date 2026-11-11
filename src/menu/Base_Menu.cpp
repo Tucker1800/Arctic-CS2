@@ -1344,7 +1344,7 @@ namespace {
                 ImGui::BeginChild("##skinsBody",ImVec2(644*scale,438*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
                 const float skinScale=scale*644.f/827.f;
                 const ImVec2 at=ImGui::GetCursorScreenPos();
-                skin_changer::Render(ImGui::GetWindowDrawList(),ImVec2(at.x-253*skinScale,at.y-174*skinScale),skinScale,activeProfile,&profileSaved,1.f);
+                skin_changer::Render(ImGui::GetWindowDrawList(),at,skinScale,&profileSaved);
                 ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {

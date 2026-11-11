@@ -1,5 +1,6 @@
 #pragma once
 #include "src/menu/ArcticUiControls.hpp"
+#include "src/settings/Settings.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/skins/MusicKits.hpp"
 // Arctic CS2 catalogue gallery with queued local inventory/loadout actions.
@@ -290,8 +291,7 @@ inline BaseArtwork FindBaseArtwork(const cs2_catalogue::Data& db,const cs2_catal
 
 // Weapon studio above a full-width, scrollable finish collection.
 inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
-                   int profile, bool* profileSaved, float verticalRatio = 1.f) {
-    (void)profile;
+                   bool* profileSaved) {
     ImGui::PushID("ArcticIntegratedGallery");
     auto& db=cs2_catalogue::Get();auto& st=Get();
     const auto held=skin_runtime::Current();
@@ -326,7 +326,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     }
     const ImU32 white=IM_COL32(241,246,255,255),muted=IM_COL32(150,179,204,255);
     const ImU32 panel=IM_COL32(9,19,32,255),border=IM_COL32(37,57,82,255);
-    auto P=[&](float x,float y){return ImVec2(origin.x+(253+x)*scale,origin.y+(174+y)*scale*verticalRatio);};
+    auto P=[&](float x,float y){return ImVec2(origin.x+x*scale,origin.y+y*scale);};
     auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
     bool liveChanged=false;
     auto changed=[&](){liveChanged=true;st.observedOnly.erase(st.weaponId);if(profileSaved)*profileSaved=false;};
@@ -446,41 +446,153 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
            finish.paintIndex.end(),[](unsigned char c){return c>='0'&&c<='9';}))continue;
         if(chosen->skinId==finish.id)skin=&finish;
         if(cs2_catalogue::ContainsInsensitive(finish.name,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.phase,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.paintIndex,st.skinSearch))finishes.push_back(idx);}}
-    draw->AddRectFilled(P(0,48),P(827,292),panel,10*scale);draw->AddRect(P(0,48),P(827,292),border,10*scale);
-    const BaseArtwork base=weapon?FindBaseArtwork(db,*weapon):BaseArtwork{};
-    const std::string title=skin?ShortName(skin->name):(base.paintedReference?"Select a glove finish":"Vanilla");
-    const ImVec2 titleSize=ImGui::CalcTextSize(title.c_str());text(260-titleSize.x/(2*scale),64,title,white);
-    draw->AddLine(P(225,86),P(295,86),skin?RarityColor(skin->rarityColor):border,2*scale);
-    const char* conditions[]={"Factory New","Minimal Wear","Field-Tested","Well-Worn","Battle-Scarred"};
-    int condition=chosen?(chosen->wear<.07f?0:chosen->wear<.15f?1:chosen->wear<.38f?2:chosen->wear<.45f?3:4):0;
-    const std::string subtitle=skin && skin->hasWearRange?conditions[condition]:base.paintedReference?"Model preview (painted reference)":weapon?weapon->name:"";
-    const auto subSize=ImGui::CalcTextSize(subtitle.c_str());text(260-subSize.x/(2*scale),96,subtitle,muted);
-    if(weapon){bool loaded=skin && image(skin->image,P(260,195),465*scale,156*scale,draw);
-        if(!loaded)loaded=image(base.image,P(260,195),465*scale,156*scale,draw);
-        if(!loaded)text(180,190,base.image.empty()?"No artwork available":"Loading weapon image...",muted);}
-    if(held.valid) {
-        std::string heldName="Definition "+std::to_string(held.definition);
-        for(const auto& w:db.weapons)if(skin_runtime::DefinitionIndex(w.id)==held.definition && GroupFor(w)<=1) {
-            heldName=w.name;break;
-        }
-        text(16,274,"Equipped: "+heldName,muted);
+    constexpr float galleryRight = 474.f;
+    constexpr float detailLeft = 486.f;
+    constexpr float panelTop = 48.f;
+    constexpr float panelBottom = 506.f;
+    constexpr float detailPad = 16.f;
+    constexpr float controlLeft = detailLeft + detailPad;
+    constexpr float controlRight = 827.f - detailPad;
+    constexpr float controlWidth = controlRight - controlLeft;
+    const ImU32 accent = IM_COL32(0, 195, 250, 255);
+    for (const auto& bounds : { ImVec2(0, galleryRight), ImVec2(detailLeft, 827) }) {
+        draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, panelBottom), panel, 10 * scale);
+        draw->AddRect(P(bounds.x, panelTop), P(bounds.y, panelBottom), border, 10 * scale);
     }
-    if(chosen){
-        text(540,64,"Float / Wear",muted);char number[32];std::snprintf(number,sizeof(number),"%.4f",chosen->wear);
-        const float low=skin?skin->minFloat:0,high=skin?skin->maxFloat:1;
+
+    const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
+    ImGui::SetCursorScreenPos(P(12, panelTop + 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 9 * scale);
+    if (ImGui::BeginChild("##finishGallery", ImVec2((galleryRight - 24) * scale, 434 * scale),
+            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+        constexpr int columns = 3;
+        const float gap = 8 * scale;
+        const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * gap) / columns;
+        const float cardHeight = 133 * scale;
+        int tile = 0;
+        const auto card = [&](const std::string& id, const std::string& label,
+                const std::string& url, ImU32 rarity, bool active) {
+            const int column = tile % columns, row = tile / columns;
+            ++tile;
+            ImGui::PushID(id.c_str());
+            ImGui::SetCursorPos(ImVec2(column * (cardWidth + gap), row * (cardHeight + gap)));
+            const bool clicked = ImGui::InvisibleButton("##finish", ImVec2(cardWidth, cardHeight),
+                ImGuiButtonFlags_EnableNav);
+            if (ImGui::IsItemVisible()) {
+                const ImVec2 top = ImGui::GetItemRectMin(), bottom = ImGui::GetItemRectMax();
+                auto* gallery = ImGui::GetWindowDrawList();
+                const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+                gallery->AddRectFilled(top, bottom,
+                    active || hovered ? IM_COL32(19, 37, 58, 255) : panel, 7 * scale);
+                gallery->AddRect(top, bottom, active ? accent : border, 7 * scale, 0,
+                    active ? 1.5f * scale : scale);
+                image(url, ImVec2((top.x + bottom.x) * .5f, top.y + 53 * scale),
+                    cardWidth - 14 * scale, 92 * scale, gallery);
+                gallery->PushClipRect(top, ImVec2(bottom.x - 6 * scale, bottom.y), true);
+                gallery->AddText(ImVec2(top.x + 8 * scale, top.y + 105 * scale), white, label.c_str());
+                gallery->PopClipRect();
+                gallery->AddLine(ImVec2(top.x + 5 * scale, bottom.y - 3 * scale),
+                    ImVec2(bottom.x - 5 * scale, bottom.y - 3 * scale), rarity, 2 * scale);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+                    ImGui::SetTooltip("%s", label.c_str());
+            }
+            if (active && st.scrollSkin) {
+                ImGui::SetScrollHereY(.5f);
+                st.scrollSkin = false;
+            }
+            ImGui::PopID();
+            return clicked;
+        };
+        if (weapon && !st.skinSearch[0] && card("vanilla",
+                base.paintedReference ? "Model preview" : "Vanilla", base.image, border,
+                chosen->skinId.empty())) {
+            *chosen = Selection();
+            skin = nullptr;
+            changed();
+        }
+        for (int index : finishes) {
+            const auto& finish = db.skins[index];
+            if (!card(finish.id, ShortName(finish.name), finish.image, RarityColor(finish.rarityColor),
+                    chosen->skinId == finish.id)) continue;
+            chosen->skinId = finish.id;
+            chosen->wear = finish.hasWearRange ? finish.minFloat : .07f;
+            chosen->statTrak = false;
+            skin = &finish;
+            changed();
+        }
+        if (tile == 0) ImGui::TextDisabled("No matching finishes.");
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+
+    const std::string title = skin ? ShortName(skin->name) :
+        base.paintedReference ? "Select a glove finish" : "Vanilla";
+    const char* conditions[] = { "Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred" };
+    const int condition = chosen ? (chosen->wear < .07f ? 0 : chosen->wear < .15f ? 1 :
+        chosen->wear < .38f ? 2 : chosen->wear < .45f ? 3 : 4) : 0;
+    const std::string subtitle = skin && skin->hasWearRange ? conditions[condition] :
+        base.paintedReference ? "Model preview (painted reference)" : weapon ? weapon->name : "";
+    draw->PushClipRect(P(controlLeft, 61), P(controlRight, 113), true);
+    text(controlLeft, 62, title, white);
+    const float underlineWidth = (std::min)(controlWidth, ImGui::CalcTextSize(title.c_str()).x / scale);
+    draw->AddLine(P(controlLeft, 84), P(controlLeft + underlineWidth, 84),
+        skin ? RarityColor(skin->rarityColor) : border, 2 * scale);
+    text(controlLeft, 91, subtitle, muted);
+    draw->PopClipRect();
+
+    const float previewCenter = (controlLeft + controlRight) * .5f;
+    const ImU32 previewLight = IM_COL32(22, 44, 68, 255);
+    draw->AddRectFilledMultiColor(P(controlLeft, 115), P(controlRight, 182), panel, panel, previewLight, previewLight);
+    draw->AddRectFilledMultiColor(P(controlLeft, 182), P(controlRight, 253), previewLight, previewLight, panel, panel);
+    if (weapon) {
+        const float previewY = held.valid ? 173.f : 184.f;
+        const float previewHeight = held.valid ? 112.f : 135.f;
+        bool loaded = skin && image(skin->image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
+        if (!loaded) loaded = image(base.image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
+        if (!loaded) text(controlLeft + 12, 175,
+            base.image.empty() ? "No artwork available" : "Loading weapon image...", muted);
+    }
+    if (held.valid) {
+        std::string heldName = "Definition " + std::to_string(held.definition);
+        for (const auto& item : db.weapons) {
+            if (GroupFor(item) > 1 || skin_runtime::DefinitionIndex(item.id) != held.definition) continue;
+            heldName = item.name;
+            break;
+        }
+        draw->PushClipRect(P(controlLeft, 232), P(controlRight, 254), true);
+        text(controlLeft, 233, "Equipped: " + heldName, muted);
+        draw->PopClipRect();
+    }
+
+    if (chosen) {
+        char number[32];
+        const float low = skin ? skin->minFloat : 0, high = skin ? skin->maxFloat : 1;
+        text(controlLeft, 260, "Wear", muted);
+        std::snprintf(number, sizeof(number), "%.4f", chosen->wear);
         ImGui::BeginDisabled(!skin || !skin->hasWearRange);
-        if(arctic_ui::SliderValue("wearValue",number,P(810,64),scale,white,&chosen->wear,low,high))changed();
-        at(540,83,270);
-        if(arctic_ui::SliderFloat("##wear",&chosen->wear,low,high,scale))changed();ImGui::EndDisabled();
-        text(540,120,"Pattern Seed",muted);std::snprintf(number,sizeof(number),"%d",chosen->seed);if(arctic_ui::SliderValue("seedValue",number,P(810,120),scale,white,&chosen->seed,0,1000))changed();
-        at(540,139,270);if(arctic_ui::SliderInt("##seed",&chosen->seed,0,1000,scale))changed();
-        text(540,178,"StatTrak",white);ImGui::BeginDisabled(!skin || !skin->statTrak);
-        if(arctic_ui::Toggle("##statTrak",P(774,174),&chosen->statTrak,scale))changed();ImGui::EndDisabled();
-        text(540,210,"Name Tag",muted);at(626,203,184);
-        if(ImGui::InputTextWithHint("##nameTag","Name this weapon",chosen->nameTag,sizeof(chosen->nameTag)))changed();
-        at(540,247,270);ImGui::BeginDisabled(!weapon);
-        if(ImGui::Button("Inventory...",ImVec2(270*scale,28*scale)))ImGui::OpenPopup("##inventoryActions");
+        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, 260), scale, white, &chosen->wear, low, high)) changed();
+        at(controlLeft, 281, controlWidth);
+        if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale)) changed();
         ImGui::EndDisabled();
+
+        text(controlLeft, 318, "Pattern seed", muted);
+        std::snprintf(number, sizeof(number), "%d", chosen->seed);
+        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 318), scale, white, &chosen->seed, 0, 1000)) changed();
+        at(controlLeft, 339, controlWidth);
+        if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale)) changed();
+
+        text(controlLeft, 378, "StatTrak", white);
+        ImGui::BeginDisabled(!skin || !skin->statTrak);
+        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, 374), &chosen->statTrak, scale)) changed();
+        ImGui::EndDisabled();
+        text(controlLeft, 419, "Name tag", muted);
+        at(controlLeft + 88, 411, controlWidth - 88);
+        if (ImGui::InputTextWithHint("##nameTag", "Name this weapon", chosen->nameTag, sizeof(chosen->nameTag))) changed();
+
+        constexpr float buttonWidth = (controlWidth - 9) * .5f;
+        at(controlLeft, 458, buttonWidth);
+        if (ImGui::Button("Inventory...", ImVec2(buttonWidth * scale, 32 * scale)))
+            ImGui::OpenPopup("##inventoryActions");
         if(ImGui::BeginPopup("##inventoryActions")) {
             static int equipTeam=2;
             ImGui::RadioButton("T",&equipTeam,2);ImGui::SameLine();ImGui::RadioButton("CT",&equipTeam,3);
@@ -502,30 +614,26 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             if(skin_runtime::statusProvider){ImGui::Separator();ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+280*scale);ImGui::TextUnformatted(skin_runtime::statusProvider().c_str());ImGui::PopTextWrapPos();}
             ImGui::EndPopup();
         }
+        const auto config = arctic_settings::SafeConfigName(arctic_settings::selectedConfig);
+        at(controlRight - buttonWidth, 458, buttonWidth);
+        ImGui::BeginDisabled(config.empty());
+        if (ImGui::Button("Save config", ImVec2(buttonWidth * scale, 32 * scale))) {
+            const bool saved = arctic_settings::WriteConfigFile(
+                arctic_settings::ConfigDirectory() / (config + ".json"), arctic_settings::CaptureConfig());
+            if (profileSaved) *profileSaved = saved;
+            if (saved) arctic_settings::configStatus = "Config saved.";
+            ImGui::OpenPopup("##skinConfigStatus");
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (config.empty()) ImGui::SetTooltip("Select a saved config to overwrite.");
+            else ImGui::SetTooltip("Save current settings to %s.", config.c_str());
+        }
+        if (ImGui::BeginPopup("##skinConfigStatus")) {
+            ImGui::TextUnformatted(arctic_settings::configStatus.c_str());
+            ImGui::EndPopup();
+        }
     }
-    ImGui::SetCursorScreenPos(P(0,306));
-    if(ImGui::BeginChild("##finishGallery",ImVec2(827*scale,200*scale),0,ImGuiWindowFlags_NoBackground|ImGuiWindowFlags_NoScrollbar)) {
-        const float gap=10*scale,cw=(ImGui::GetContentRegionAvail().x-4*gap)/5,ch=94*scale;
-        int tile=0;
-        auto card=[&](const std::string& id,const std::string& label,const std::string& url,ImU32 rarity,bool active){
-            const int col=tile%5,row=tile/5;++tile;ImGui::PushID(id.c_str());
-            ImGui::SetCursorPos(ImVec2(col*(cw+gap),row*(ch+gap)));
-            const bool clicked=ImGui::InvisibleButton("##finish",ImVec2(cw,ch));
-            const ImVec2 a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();auto* d=ImGui::GetWindowDrawList();
-            d->AddRectFilled(a,b,active?IM_COL32(24,42,69,255):panel,7*scale);
-            d->AddRect(a,b,active?IM_COL32(86,126,189,255):border,7*scale);
-            if(ImGui::IsItemVisible())image(url,ImVec2((a.x+b.x)*.5f,a.y+35*scale),cw-12*scale,60*scale,d);
-            d->PushClipRect(a,b,true);d->AddText(ImVec2(a.x+8*scale,a.y+72*scale),white,label.c_str());d->PopClipRect();
-            d->AddLine(ImVec2(a.x+5*scale,b.y-2*scale),ImVec2(b.x-5*scale,b.y-2*scale),rarity,2*scale);
-            if(active && st.scrollSkin){ImGui::SetScrollHereY(.5f);st.scrollSkin=false;}
-            ImGui::PopID();return clicked;
-        };
-        if(weapon && !st.skinSearch[0] && card("vanilla",base.paintedReference?"Model preview":"Vanilla",base.image,border,chosen->skinId.empty())){*chosen=Selection();changed();}
-        for(int idx:finishes){const auto& finish=db.skins[idx];if(card(finish.id,ShortName(finish.name),finish.image,RarityColor(finish.rarityColor),chosen && chosen->skinId==finish.id)){
-            chosen->skinId=finish.id;chosen->wear=finish.hasWearRange?finish.minFloat:.07f;chosen->statTrak=false;changed();}}
-        if(tile==0)ImGui::TextDisabled("No matching finishes.");
-        ImGui::SetCursorPos(ImVec2(0,((tile+4)/5)*(ch+gap)));ImGui::Dummy(ImVec2(1,1));
-    }ImGui::EndChild();
     if(liveChanged && weapon && chosen && skin_runtime::submit) {
         skin_runtime::ItemRequest request;request.action=chosen->skinId.empty()?skin_runtime::Action::Clear:skin_runtime::Action::Select;request.team=0;
         request.weaponId=weapon->id;request.skinId=chosen->skinId;request.seed=chosen->seed;
