@@ -10,7 +10,7 @@ struct AppConfig
     bool focusSearch = false;
     char searchText[96]{};
     int previewTeam = 0;
-    bool animations = true;
+    bool animations = false;
     ImVec4 customAccent = ImVec4(.43f, .57f, 1.f, 1.f);
     std::string aimKeyLabel = "Mouse 2 (Right)";
     bool capturingAimKey = false;

@@ -231,7 +231,6 @@ namespace {
         miscUntrustedMode=false;miscHitSoundFile="hit.wav";miscHitSoundVolume=100.f;miscFovEnabled=false;miscThirdPerson=false;miscCameraFov=90.f;
         for(bool& enabled:miscFeatures)enabled=false;
         for(bool& enabled:miscLogEvents)enabled=false;
-        settingsLeft[0]=true;
         espRange = 50.f;
         nightModeEnabled = false;nightExposure = 0.18f;
         skin_changer::Reset();
@@ -1341,11 +1340,11 @@ namespace {
                 ImGui::PopStyleVar();
             } else if(activeTab==2) {
                 ImGui::SetCursorScreenPos(p(194,152));
-                ImGui::BeginChild("##skinsBody",ImVec2(644*scale,438*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
+                ImGui::BeginChild("##skinsBody",ImVec2(644*scale,445*scale),0,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoBackground);
                 const float skinScale=scale*644.f/827.f;
                 const ImVec2 at=ImGui::GetCursorScreenPos();
                 skin_changer::Render(ImGui::GetWindowDrawList(),at,skinScale,&profileSaved);
-                ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+506*skinScale));ImGui::Dummy(ImVec2(1,1));
+                ImGui::SetCursorScreenPos(ImVec2(at.x,at.y+566*skinScale));ImGui::Dummy(ImVec2(1,1));
                 ImGui::EndChild();
             } else if(activeTab==1) {
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,8*scale));
@@ -1371,17 +1370,23 @@ namespace {
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
                 ImGui::Spacing();check("team","Team check",espExtras[4]);
-                int boxMode=espLeft[3]?2:(espLeft[0]?1:0);
-                const char* boxes[]={"Off","2D","3D"};
-                select("box","Box",boxes,3,boxMode,espLeft[3]?&espPalette.box3d:&espPalette.box);
-                espLeft[0]=boxMode==1;espLeft[3]=boxMode==2;
-                const char* boxStyles[]={"Full","Corners","Rounded"};
-                ImGui::BeginDisabled(boxMode!=1);
-                select("boxStyle","Box style",boxStyles,3,espBoxStyle,nullptr,false);
-                ImGui::EndDisabled();
-                ImGui::BeginDisabled(boxMode==0);
-                check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
-                ImGui::EndDisabled();
+                bool boxEnabled = espLeft[0] || espLeft[3];
+                check("box", "Box", boxEnabled);
+                if (boxEnabled) {
+                    int boxType = espLeft[3] ? 1 : 0;
+                    const char* boxTypes[] = { "2D", "3D" };
+                    select("boxType", "Box type", boxTypes, 2, boxType,
+                        boxType == 1 ? &espPalette.box3d : &espPalette.box);
+                    espLeft[0] = boxType == 0;
+                    espLeft[3] = boxType == 1;
+                    if (boxType == 0) {
+                        const char* boxStyles[] = { "Full", "Corners", "Rounded" };
+                        select("boxStyle", "Box style", boxStyles, 3, espBoxStyle, nullptr, false);
+                    }
+                    check("boxFill", "Box fill", espBoxFill, &espBoxFillColour);
+                } else {
+                    espLeft[0] = espLeft[3] = false;
+                }
                 check("name","Player name",espLeft[1],&espPalette.name);
                 check("health","Health bar",espLeft[2],&espPalette.health);
                 check("armorBar","Armor bar",espArmorBar,&espArmorColour);

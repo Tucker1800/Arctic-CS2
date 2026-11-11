@@ -120,7 +120,7 @@ namespace arctic_menu {
 
     inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
     inline bool miscUntrustedMode = false;
-    inline bool settingsLeft[4] = { true, false, false, false };
+    inline bool settingsLeft[4] = {};
     inline bool settingsRight[4] = { false, false, false, false };
 
 

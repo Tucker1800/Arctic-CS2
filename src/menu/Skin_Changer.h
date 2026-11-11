@@ -449,7 +449,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     constexpr float galleryRight = 474.f;
     constexpr float detailLeft = 486.f;
     constexpr float panelTop = 48.f;
-    constexpr float panelBottom = 506.f;
+    constexpr float panelBottom = 566.f;
     constexpr float detailPad = 16.f;
     constexpr float controlLeft = detailLeft + detailPad;
     constexpr float controlRight = 827.f - detailPad;
@@ -462,9 +462,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
 
     const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
     ImGui::SetCursorScreenPos(P(12, panelTop + 12));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 9 * scale);
-    if (ImGui::BeginChild("##finishGallery", ImVec2((galleryRight - 24) * scale, 434 * scale),
-            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
+    if (ImGui::BeginChild("##finishGallery", ImVec2((galleryRight - 24) * scale, (panelBottom - panelTop - 24) * scale),
+            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar)) {
         constexpr int columns = 3;
         const float gap = 8 * scale;
         const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * gap) / columns;
@@ -523,7 +522,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if (tile == 0) ImGui::TextDisabled("No matching finishes.");
     }
     ImGui::EndChild();
-    ImGui::PopStyleVar();
 
     const std::string title = skin ? ShortName(skin->name) :
         base.paintedReference ? "Select a glove finish" : "Vanilla";
@@ -541,15 +539,24 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     draw->PopClipRect();
 
     const float previewCenter = (controlLeft + controlRight) * .5f;
-    const ImU32 previewLight = IM_COL32(22, 44, 68, 255);
-    draw->AddRectFilledMultiColor(P(controlLeft, 115), P(controlRight, 182), panel, panel, previewLight, previewLight);
-    draw->AddRectFilledMultiColor(P(controlLeft, 182), P(controlRight, 253), previewLight, previewLight, panel, panel);
+    const auto feather = [&](float y, float rx, float ry, int r, int g, int b, float opacity) {
+        constexpr int layers = 16;
+        for (int layer = layers; layer > 0; --layer) {
+            const float radius = static_cast<float>(layer) / layers;
+            const int alpha = static_cast<int>(opacity * (1.f - radius) / layers * 255.f);
+            if (alpha > 0)
+                draw->AddEllipseFilled(P(previewCenter, y), ImVec2(rx * radius * scale, ry * radius * scale),
+                    IM_COL32(r, g, b, alpha), 0.f, 40);
+        }
+    };
+    feather(212, controlWidth * .5f, 96, 28, 68, 100, 1.25f);
+    feather(279, controlWidth * .44f, 23, 0, 0, 0, 2.f);
     if (weapon) {
-        const float previewY = held.valid ? 173.f : 184.f;
-        const float previewHeight = held.valid ? 112.f : 135.f;
+        const float previewY = held.valid ? 197.f : 207.f;
+        const float previewHeight = held.valid ? 155.f : 178.f;
         bool loaded = skin && image(skin->image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
         if (!loaded) loaded = image(base.image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
-        if (!loaded) text(controlLeft + 12, 175,
+        if (!loaded) text(controlLeft + 12, 199,
             base.image.empty() ? "No artwork available" : "Loading weapon image...", muted);
     }
     if (held.valid) {
@@ -559,38 +566,38 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             heldName = item.name;
             break;
         }
-        draw->PushClipRect(P(controlLeft, 232), P(controlRight, 254), true);
-        text(controlLeft, 233, "Equipped: " + heldName, muted);
+        draw->PushClipRect(P(controlLeft, 292), P(controlRight, 314), true);
+        text(controlLeft, 293, "Equipped: " + heldName, muted);
         draw->PopClipRect();
     }
 
     if (chosen) {
         char number[32];
         const float low = skin ? skin->minFloat : 0, high = skin ? skin->maxFloat : 1;
-        text(controlLeft, 260, "Wear", muted);
+        text(controlLeft, 320, "Wear", muted);
         std::snprintf(number, sizeof(number), "%.4f", chosen->wear);
         ImGui::BeginDisabled(!skin || !skin->hasWearRange);
-        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, 260), scale, white, &chosen->wear, low, high)) changed();
-        at(controlLeft, 281, controlWidth);
+        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, 320), scale, white, &chosen->wear, low, high)) changed();
+        at(controlLeft, 341, controlWidth);
         if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale)) changed();
         ImGui::EndDisabled();
 
-        text(controlLeft, 318, "Pattern seed", muted);
+        text(controlLeft, 438, "Pattern seed", muted);
         std::snprintf(number, sizeof(number), "%d", chosen->seed);
-        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 318), scale, white, &chosen->seed, 0, 1000)) changed();
-        at(controlLeft, 339, controlWidth);
+        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 438), scale, white, &chosen->seed, 0, 1000)) changed();
+        at(controlLeft, 399, controlWidth);
         if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale)) changed();
 
-        text(controlLeft, 378, "StatTrak", white);
+        text(controlLeft, 438, "StatTrak", white);
         ImGui::BeginDisabled(!skin || !skin->statTrak);
-        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, 374), &chosen->statTrak, scale)) changed();
+        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, 434), &chosen->statTrak, scale)) changed();
         ImGui::EndDisabled();
-        text(controlLeft, 419, "Name tag", muted);
-        at(controlLeft + 88, 411, controlWidth - 88);
+        text(controlLeft, 479, "Name tag", muted);
+        at(controlLeft + 88, 471, controlWidth - 88);
         if (ImGui::InputTextWithHint("##nameTag", "Name this weapon", chosen->nameTag, sizeof(chosen->nameTag))) changed();
 
         constexpr float buttonWidth = (controlWidth - 9) * .5f;
-        at(controlLeft, 458, buttonWidth);
+        at(controlLeft, 518, buttonWidth);
         if (ImGui::Button("Inventory...", ImVec2(buttonWidth * scale, 32 * scale)))
             ImGui::OpenPopup("##inventoryActions");
         if(ImGui::BeginPopup("##inventoryActions")) {
@@ -615,7 +622,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             ImGui::EndPopup();
         }
         const auto config = arctic_settings::SafeConfigName(arctic_settings::selectedConfig);
-        at(controlRight - buttonWidth, 458, buttonWidth);
+        at(controlRight - buttonWidth, 518, buttonWidth);
         ImGui::BeginDisabled(config.empty());
         if (ImGui::Button("Save config", ImVec2(buttonWidth * scale, 32 * scale))) {
             const bool saved = arctic_settings::WriteConfigFile(
