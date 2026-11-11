@@ -293,7 +293,16 @@ using namespace arctic_menu;
     void InitializeConfigs() {
         if(configsInitialized)return;configsInitialized=true;MigrateConfigs();RefreshConfigs();
         try {std::ifstream in(ConfigDirectory()/"default.txt");std::string name;std::getline(in,name);
-            if(!SafeConfigName(name).empty() && ReadConfigFile(ConfigDirectory()/(name+".json"))){selectedConfig=name;configStatus="Default config loaded.";}
+            if (!SafeConfigName(name).empty() && ReadConfigFile(ConfigDirectory() / (name + ".json"))) {
+                // Box and Chams require an explicit choice each session.
+                const bool adjusted = espLeft[0] || espLeft[3] || chamsMode != 0;
+                espLeft[0] = false;
+                espLeft[3] = false;
+                chamsMode = 0;
+                if (adjusted) profileSaved = false;
+                selectedConfig = name;
+                configStatus = "Default config loaded. Box and Chams start off.";
+            }
         }catch(const std::exception&){configStatus="Default config could not be loaded.";}
     }
 
@@ -371,8 +380,9 @@ void Render(const PanelContext& context) {
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
                 beginCard("##visualCard","Interface & session",474,152,364,468);
                 section("INTERFACE");
-                const char* options[]={"Enable animations","Compact mode","Debug layout","Extra borders"};
-                for(int i=0;i<4;++i){ImGui::PushID(i);check("interface",options[i],settingsLeft[i]);ImGui::PopID();}
+                ImGui::PushID(0);
+                check("interface","Enable animations",settingsLeft[0]);
+                ImGui::PopID();
                 section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
                 if(ImGui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
                 reveal("Unload");endCard();

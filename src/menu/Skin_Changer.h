@@ -357,7 +357,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(st.group==4) {
         // Music kits are inventory items, not weapon models or paint finishes.
         // No audio is played by this menu; the game uses the equipped kit.
-        if(!st.selectedMusicKit)st.selectedMusicKit=music_kits::Catalogue[0].id;
         at(138,0,689);
         ImGui::InputTextWithHint("##musicSearch","Search music kits by artist or title...",st.musicSearch,sizeof(st.musicSearch));
         draw->AddRectFilled(P(0,48),P(827,510),panel,10*scale);
@@ -385,9 +384,12 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             ImGui::TextUnformatted(selectedKit->name);
             ImGui::PopTextWrapPos();
         }
-        text(496,226,"Music kit index: "+std::to_string(st.selectedMusicKit),muted);
+        text(496,226,selectedKit ? "Music kit index: "+std::to_string(st.selectedMusicKit) :
+            "No kit selected",muted);
         ImGui::SetCursorScreenPos(P(496,261));
+        ImGui::BeginDisabled(!selectedKit);
         ImGui::Checkbox("StatTrak (MVPs)",&st.musicStatTrak);
+        ImGui::EndDisabled();
         auto submitMusic=[&](skin_runtime::Action action,bool equip) {
             if(!skin_runtime::submit || !selectedKit)return;
             skin_runtime::ItemRequest request;
