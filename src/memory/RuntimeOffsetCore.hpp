@@ -40,17 +40,33 @@ struct Match { const Section* section; std::size_t position; };
 inline std::optional<Match> Unique(const std::vector<Section>& sections, const std::string& signature) {
     const auto pattern = Parse(signature);
     if (!pattern) return {};
+    const std::size_t length = pattern->size();
+    // Candidates are located with memchr on the first concrete byte instead of
+    // stepping every position. At 128 MB of code across three modules that is the
+    // difference between one pass finishing and one pass never finishing.
+    std::size_t anchor = 0;
+    while (anchor < length && (*pattern)[anchor] < 0) ++anchor;
+    if (anchor == length) return {};
+    const auto needle = static_cast<unsigned char>((*pattern)[anchor]);
+
     std::optional<Match> match;
     for (const auto& section : sections) {
-        if (section.bytes.size() < pattern->size()) continue;
-        for (std::size_t i = 0; i <= section.bytes.size() - pattern->size(); ++i) {
+        if (section.bytes.size() < length) continue;
+        const auto last = section.bytes.size() - length;
+        const std::uint8_t* const base = section.bytes.data();
+        for (std::size_t i = 0; i <= last; ) {
+            const void* const hit = std::memchr(base + i + anchor, needle, last - i + 1);
+            if (!hit) break;
+            const auto at = static_cast<std::size_t>(
+                static_cast<const std::uint8_t*>(hit) - base) - anchor;
             bool equal = true;
-            for (std::size_t j = 0; j < pattern->size(); ++j)
-                if ((*pattern)[j] >= 0 && section.bytes[i+j] != (*pattern)[j]) { equal = false; break; }
+            for (std::size_t j = 0; j < length; ++j)
+                if ((*pattern)[j] >= 0 && base[at + j] != (*pattern)[j]) { equal = false; break; }
             if (equal) {
                 if (match) return {}; // Ambiguous signatures are never accepted.
-                match = Match{&section, i};
+                match = Match{ &section, at };
             }
+            i = at + 1;
         }
     }
     return match;

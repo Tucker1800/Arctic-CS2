@@ -166,6 +166,7 @@ namespace runtime_offsets {
     void Refresh(const char* begin, std::size_t bytes) {
         // This function is serialized by its only caller, the DLL worker.
         static std::string cachedKey;
+        static bool completeForKey = false;
         static std::string publishedKey;
         // Copied executable regions are expensive (tens of MB per module) and only
         // change when a module reloads, so they outlive a single call.
@@ -193,8 +194,9 @@ namespace runtime_offsets {
                 clientHeader.base == cachedClient.base && clientHeader.timestamp == cachedClient.timestamp && clientHeader.size == cachedClient.size &&
                 engineHeader.base == cachedEngine.base && engineHeader.timestamp == cachedEngine.timestamp && engineHeader.size == cachedEngine.size &&
                 schemaHeader.base == cachedSchema.base && schemaHeader.timestamp == cachedSchema.timestamp && schemaHeader.size == cachedSchema.size;
-            if (sameModules && !cachedKey.empty() && Current() && std::chrono::steady_clock::now() < nextValidation) return;
-            const std::string key = sameModules ? cachedKey :
+            if (sameModules && !cachedKey.empty() && completeForKey && Current() &&
+                std::chrono::steady_clock::now() < nextValidation) return;
+            const std::string key = (sameModules && !cachedKey.empty()) ? cachedKey :
                 std::to_string(clientHeader.base) + ":" + std::to_string(clientHeader.timestamp) + ":" + std::to_string(clientHeader.size) + ":" +
                 std::to_string(engineHeader.base) + ":" + std::to_string(engineHeader.timestamp) + ":" + std::to_string(engineHeader.size) + ":" +
                 std::to_string(schemaHeader.base) + ":" + std::to_string(schemaHeader.timestamp) + ":" + std::to_string(schemaHeader.size);

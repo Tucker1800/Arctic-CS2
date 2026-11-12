@@ -1,4 +1,5 @@
 #pragma once
+#include "src/menu/EspLayout.hpp"
 #include "EspVisualStyle.hpp"
 #include <cstdio>
 
@@ -82,6 +83,21 @@ inline void Armor(ImDrawList* draw,ImVec2 a,ImVec2 b,int armor,ImU32 color,int s
         esp_style::OutlinedLabel(draw,font,size,text,b.x+5*scale+width*.5f,b.y,color,scale);
     }
 }
+inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge,
+    int value, ImU32 colour, int style, bool number, float scale) {
+    Bar(draw,rect.min,rect.max,value/100.f,esp_layout::Vertical(edge),colour,style,scale);
+    if(!number)return;
+    char text[12];
+    std::snprintf(text,sizeof(text),"%d",std::clamp(value,0,100));
+    auto* font=ImGui::GetFont();
+    const float size=10.f*scale;
+    const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
+    const bool vertical=esp_layout::Vertical(edge);
+    const float x=vertical ? (rect.min.x+rect.max.x)*.5f : rect.max.x+measured.x*.5f+4.f*scale;
+    const float y=vertical ? rect.min.y-size-3.f*scale : (rect.min.y+rect.max.y-measured.y)*.5f;
+    esp_style::OutlinedLabel(draw,font,size,text,x,y,colour,scale);
+}
+
 inline void Line(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float thickness=1.5f,float scale=1.f){
     if(!draw || !std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(scale)||scale<=0)return;
     if(style==0){draw->AddLine(a,b,color,thickness*scale);return;}

@@ -1860,7 +1860,6 @@ namespace esp_overlay {
 
             const ImVec2 b(head.x + half, feet.y);
 
-            const float boxCenterX = (a.x + b.x) * 0.5f;
 
             // 2D box draw
             const ImU32 accent = settings.boxColour;
@@ -1873,6 +1872,7 @@ namespace esp_overlay {
             const float labelScale = std::clamp((b.y - a.y) / 100.f, 0.65f, 1.25f);
             const float labelSize = 12.f * labelScale;
 
+            esp_layout::Rect layoutBox{a,b};
             if (settings.box3d) {
                 ImVec2 corners[8]; bool valid[8];
                 for (int i = 0;i < 8;++i) {
@@ -1880,6 +1880,19 @@ namespace esp_overlay {
                                       position.y + (i & 2 ? 16.f : -16.f),
                                       position.z + (i & 4 ? 72.f : 0.f) };
                     valid[i] = project(corner, size, corners[i]);
+                }
+                if (!settings.box2d && std::all_of(std::begin(valid),std::end(valid),[](bool v){return v;})) {
+                    esp_layout::Rect projectedBox{corners[0],corners[0]};
+                    for (const auto& corner:corners) {
+                        projectedBox.min.x=std::min(projectedBox.min.x,corner.x);
+                        projectedBox.min.y=std::min(projectedBox.min.y,corner.y);
+                        projectedBox.max.x=std::max(projectedBox.max.x,corner.x);
+                        projectedBox.max.y=std::max(projectedBox.max.y,corner.y);
+                    }
+                    const float width=projectedBox.max.x-projectedBox.min.x;
+                    const float projectedHeight=projectedBox.max.y-projectedBox.min.y;
+                    if(width>1.f && width<=size.x*2.f && projectedHeight>1.f && projectedHeight<=size.y*2.f)
+                        layoutBox=projectedBox;
                 }
                 if(settings.boxFill)esp_style::FillBox3D(draw,corners,valid,settings.boxFillColour);
                 static constexpr int edges[][2] = { { 0,1 },{ 0,2 },{ 1,3 },{ 2,3 },
@@ -1890,12 +1903,21 @@ namespace esp_overlay {
                 }
             }
 
-            if(settings.health) {
-                const auto& layout=settings.layout[esp_layout::Health];
-                const float x=layout.x*height,y=layout.y*height;
-                visual_enhancements::Health(draw,{a.x+x,a.y+y},{b.x+x,a.y+y+height*layout.scale},
-                    p.health,settings.healthColour,settings.barStyle,settings.barValues,layout.scale);
+            int armor=0;
+            if(settings.armorBar && attachedOffsets) {
+                const auto offset=attachedOffsets->OptionalField("C_CSPlayerPawn::m_ArmorValue");
+                if(!offset || !read(p.pawn+offset,armor) || armor<0 || armor>100)armor=0;
             }
+            const auto bars=esp_layout::PlaceBars(layoutBox,settings.layout,settings.health,armor>0,1.f);
+            if(settings.health)
+                visual_enhancements::LayoutBar(draw,bars.bounds[esp_layout::Health],bars.edges[esp_layout::Health],
+                    p.health,settings.healthColour,settings.barStyle,settings.barValues,settings.layout[esp_layout::Health].scale);
+            if(armor>0)
+                visual_enhancements::LayoutBar(draw,bars.bounds[esp_layout::Armor],bars.edges[esp_layout::Armor],
+                    armor,settings.armorColour,settings.barStyle,settings.barValues,settings.layout[esp_layout::Armor].scale);
+            const float layoutHeight=layoutBox.max.y-layoutBox.min.y;
+            const float layoutCenterX=(layoutBox.min.x+layoutBox.max.x)*.5f;
+            std::optional<esp_layout::Rect> nameBounds;
             bool headCircleDrawn=false;
             if((settings.skeleton || settings.headCircle) && attachedPid == GetCurrentProcessId() &&
                 (!attachedOffsets || !attachedOffsets->schemaLayout ||
@@ -1966,8 +1988,16 @@ namespace esp_overlay {
             }
             if(settings.name) {
                 const auto& layout=settings.layout[esp_layout::Name];
-                esp_style::NameTag(draw,labelFont,labelSize*layout.scale,UppercaseLabel(p.name).c_str(),
-                    boxCenterX+layout.x*height,a.y+3.f*labelScale+layout.y*height,settings.nameColour,layout.scale);
+                const auto name=UppercaseLabel(p.name);
+                const float textSize=labelSize*layout.scale;
+                const float x=layoutCenterX+layout.x*layoutHeight;
+                const float top=layoutBox.min.y+3.f*labelScale+layout.y*layoutHeight;
+                const float width=labelFont->CalcTextSizeA(textSize,FLT_MAX,0,name.c_str()).x+14.f*layout.scale;
+                nameBounds=esp_layout::PlaceLabel(layoutBox,bars,layout,
+                    {{x-width*.5f,top-textSize-14.f*layout.scale},{x+width*.5f,top-7.f*layout.scale}},1.f);
+                const auto rect=*nameBounds;
+                esp_style::NameTag(draw,labelFont,textSize,name.c_str(),(rect.min.x+rect.max.x)*.5f,
+                    rect.max.y+7.f*layout.scale,settings.nameColour,layout.scale);
             }
 
             // A single compact information strip below the player.
@@ -1992,20 +2022,6 @@ namespace esp_overlay {
                     const float statusWidth=labelFont->CalcTextSizeA(statusSize,FLT_MAX,0,text).x;
                     esp_style::OutlinedLabel(draw,labelFont,statusSize,text,
                         b.x+4.f*labelScale+statusWidth*.5f,a.y,settings.playerStatusColour,labelScale);
-                }
-            }
-            float stripAnchorY = feet.y;
-            if (settings.armorBar && attachedOffsets) {
-                const auto armorField=attachedOffsets->fields.find("C_CSPlayerPawn::m_ArmorValue");
-                const uintptr_t armorOffset=armorField==attachedOffsets->fields.end()?0:armorField->second;
-                int armor = 0;
-                if (settings.box2d && armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
-                    const auto& layout=settings.layout[esp_layout::Armor];
-                    const float x=boxCenterX+layout.x*height,y=layout.y*height;
-                    const float halfWidth=(b.x-a.x)*layout.scale*.5f;
-                    visual_enhancements::Armor(draw,{x-halfWidth,a.y+y},{x+halfWidth,b.y+y},
-                        armor,settings.armorColour,settings.barStyle,settings.barValues,layout.scale);
-                    stripAnchorY = b.y + 7.f;
                 }
             }
             std::string weaponText;
@@ -2058,10 +2074,13 @@ namespace esp_overlay {
                 const float kitW = hasKit ? measureDetail("KIT").x : 0.f;
                 const float totalW = weaponW + distanceW + kitW +
                     (segmentCount - 1) * (2.f * gap + separatorW) + 2.f * padX;
-                const float topY = std::floor(stripAnchorY + 5.f + layout.y*height);
-                const float leftX = std::floor(boxCenterX + layout.x*height - totalW * 0.5f);
-                const ImVec2 stripMin(leftX, topY);
-                const ImVec2 stripMax(leftX + totalW, topY + stripHeight);
+                const float initialX=layoutCenterX+layout.x*layoutHeight-totalW*.5f;
+                const float initialY=layoutBox.max.y+5.f+layout.y*layoutHeight;
+                const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,
+                    {{initialX,initialY},{initialX+totalW,initialY+stripHeight}},1.f,
+                    nameBounds ? &*nameBounds : nullptr);
+                const auto stripMin=tag.min,stripMax=tag.max;
+                const float leftX=stripMin.x,topY=stripMin.y;
                 draw->AddRectFilled(stripMin, stripMax, IM_COL32(6, 16, 37, 225), 4.f);
                 draw->AddRect(stripMin, stripMax, IM_COL32(66, 101, 194, 185), 4.f);
 

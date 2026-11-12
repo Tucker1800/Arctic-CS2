@@ -1,15 +1,108 @@
 #pragma once
+#include "imgui.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace esp_layout {
 enum Element { Name, Health, Armor, Details, Count };
+enum Edge { Top, Right, Bottom, Left, EdgeCount };
 inline constexpr std::array<const char*, Count> keys{"name","health","armor","details"};
 
 struct Placement {
     float x = 0.f;
     float y = 0.f;
     float scale = 1.f;
+    int edge = -1;
 };
 
 using Layout = std::array<Placement, Count>;
+struct Rect { ImVec2 min{}, max{}; };
+
+inline bool Vertical(Edge edge) { return edge==Left || edge==Right; }
+
+inline Edge NearestEdge(Rect box, ImVec2 point) {
+    const float x=std::clamp(point.x,box.min.x,box.max.x);
+    const float y=std::clamp(point.y,box.min.y,box.max.y);
+    const float distances[]{
+        std::hypot(point.x-x,point.y-box.min.y),
+        std::hypot(point.x-box.max.x,point.y-y),
+        std::hypot(point.x-x,point.y-box.max.y),
+        std::hypot(point.x-box.min.x,point.y-y)
+    };
+    return static_cast<Edge>(std::min_element(distances,distances+EdgeCount)-distances);
+}
+
+inline Edge BarEdge(const Placement& placement, Element element) {
+    if(placement.edge>=0 && placement.edge<EdgeCount)return static_cast<Edge>(placement.edge);
+    if(element==Health)return placement.x>.15f ? Right : Left;
+    return placement.y<-.2f ? Top : Bottom;
+}
+
+struct Bars {
+    std::array<float,EdgeCount> inset{};
+    std::array<Rect,Count> bounds{};
+    std::array<Edge,Count> edges{};
+};
+
+inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float distance, float alignment) {
+    const float x=box.min.x+(box.max.x-box.min.x)*(.5f+alignment);
+    const float y=box.min.y+(box.max.y-box.min.y)*(.5f+alignment);
+    switch(edge) {
+    case Top: return {{x-width*.5f,box.min.y-distance-height},{x+width*.5f,box.min.y-distance}};
+    case Right: return {{box.max.x+distance,y-height*.5f},{box.max.x+distance+width,y+height*.5f}};
+    case Bottom: return {{x-width*.5f,box.max.y+distance},{x+width*.5f,box.max.y+distance+height}};
+    default: return {{box.min.x-distance-width,y-height*.5f},{box.min.x-distance,y+height*.5f}};
+    }
+}
+
+inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale) {
+    Bars bars;
+    for (Element element:{Health,Armor}) {
+        if ((element==Health && !health) || (element==Armor && !armor))continue;
+        const auto& placement=layout[element];
+        const Edge edge=BarEdge(placement,element);
+        const float thickness=3.f*scale*placement.scale;
+        const float length=(Vertical(edge) ? box.max.y-box.min.y : box.max.x-box.min.x)*placement.scale;
+        const float distance=3.f*scale+bars.inset[edge]+scale*placement.scale;
+        bars.edges[element]=edge;
+        bars.bounds[element]=AlongEdge(box,edge,Vertical(edge)?thickness:length,
+            Vertical(edge)?length:thickness,distance,0.f);
+        bars.inset[edge]=distance+thickness+scale*placement.scale;
+    }
+    return bars;
+}
+
+inline Rect PlaceLabel(Rect box, const Bars& bars, const Placement& placement,
+    Rect initial, float scale, const Rect* previous=nullptr) {
+    const ImVec2 center((initial.min.x+initial.max.x)*.5f,(initial.min.y+initial.max.y)*.5f);
+    const bool snapped=placement.edge>=0 && placement.edge<EdgeCount;
+    const Edge edge=snapped ? static_cast<Edge>(placement.edge) : NearestEdge(box,center);
+    const float gap=5.f*scale;
+    if (snapped) {
+        initial=AlongEdge(box,edge,initial.max.x-initial.min.x,initial.max.y-initial.min.y,
+            bars.inset[edge]+gap,Vertical(edge)?placement.y:placement.x);
+    }
+
+    const auto shiftOut=[&](Rect obstacle) {
+        const bool overlap=initial.min.x<obstacle.max.x+gap && initial.max.x>obstacle.min.x-gap &&
+            initial.min.y<obstacle.max.y+gap && initial.max.y>obstacle.min.y-gap;
+        if(!overlap)return;
+        ImVec2 shift{};
+        switch(edge) {
+        case Top: shift.y=obstacle.min.y-gap-initial.max.y;break;
+        case Right: shift.x=obstacle.max.x+gap-initial.min.x;break;
+        case Bottom: shift.y=obstacle.max.y+gap-initial.min.y;break;
+        case Left: shift.x=obstacle.min.x-gap-initial.max.x;break;
+        }
+        initial.min.x+=shift.x; initial.min.y+=shift.y;
+        initial.max.x+=shift.x; initial.max.y+=shift.y;
+    };
+    for (Element element:{Health,Armor}) {
+        const Rect bar=bars.bounds[element];
+        if(bar.max.x>bar.min.x && bar.max.y>bar.min.y)shiftOut(bar);
+    }
+    if(previous)shiftOut(*previous);
+    return initial;
+}
 }

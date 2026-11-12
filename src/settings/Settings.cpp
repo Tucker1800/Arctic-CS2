@@ -68,6 +68,7 @@ using namespace arctic_menu;
             visit(prefix+"x",espLayout[i].x);
             visit(prefix+"y",espLayout[i].y);
             visit(prefix+"scale",espLayout[i].scale);
+            visit(prefix+"edge",espLayout[i].edge);
         }
         visit("shots.tracers",espShotEffects.tracers);
         visit("shots.cubes",espShotEffects.cubes);
@@ -126,6 +127,7 @@ using namespace arctic_menu;
                 if(!values.contains(prefix+"x"))values[prefix+"x"]=0.f;
                 if(!values.contains(prefix+"y"))values[prefix+"y"]=0.f;
                 if(!values.contains(prefix+"scale"))values[prefix+"scale"]=1.f;
+                if(!values.contains(prefix+"edge"))values[prefix+"edge"]=-1;
             }
             if(!values.contains("aim.hitboxes")) {
                 const auto& bone=values.at("aim.bone");
@@ -234,7 +236,7 @@ using namespace arctic_menu;
                     else if(key=="shots.markerGap"){high=12;}
                     else if(key=="shots.markerThickness"){low=.5;high=6;}
                     else if(key=="shots.markerDuration"){low=.1f;high=3;}
-                    else if(key.rfind("espLayout.",0)==0){if(key.size()>=6 && key.compare(key.size()-6,6,".scale")==0){low=.5;high=2;}else{low=-.75;high=.75;}} else if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
+                    else if(key.rfind("espLayout.",0)==0){if(key.size()>=6 && key.compare(key.size()-6,6,".scale")==0){low=.5;high=2;}else if(key.size()>=5 && key.compare(key.size()-5,5,".edge")==0){low=-1;high=3;}else{low=-2;high=2;}} else if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
                     else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="miscHitSoundVolume")high=100;
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
