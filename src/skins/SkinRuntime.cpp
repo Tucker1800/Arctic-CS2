@@ -722,8 +722,6 @@ namespace {
             night_mode::RestoreGameThread(); // Restore exposure before game-thread hook stops.
             CleanupGame();return;
         }
-        // Post-processing is independent of weapon inventory and ESP enablement.
-        night_mode::TickGameThread();
         if (!skinBindingsReady.load() || !Supported())return;
         // Held-weapon detection must work even while the local inventory is loading.
         // [PERF] Only capture when the menu actually asked for it.
@@ -879,6 +877,8 @@ namespace {
                 if (apply) nextApplyGun = now + kApplyIntervalMs;
             }
         }
+        // Apply exposure before the render-start stage consumes it.
+        if (stage == 6 && !stopping && night_mode::NeedsTick()) night_mode::TickGameThread();
         const bool skinFailed = !skin_core::DispatchFrame(stage, apply,
             [&] { original(instance, stage); },
             [&] { return runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}); });

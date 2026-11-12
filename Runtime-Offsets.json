@@ -46,6 +46,13 @@
           "rip": true
         },
         {
+          "name": "dwButtonList",
+          "sig": "48 8B 15 ? ? ? ? 48 85 D2 74 ? 48 8B 02 48 85 C0",
+          "offset": 3,
+          "size": 7,
+          "rip": true
+        },
+        {
           "name": "dwCreateMove",
           "sig": "48 8B C4 4C 89 40 ?? 48 89 48 ?? 55 53 41 54",
           "offset": 0,

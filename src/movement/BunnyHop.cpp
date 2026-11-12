@@ -66,14 +66,18 @@ bool Supported(const runtime_offsets::Snapshot& offsets) {
         CurrentModules(offsets) &&
         Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == offsets.build;
 }
+uintptr_t JumpAddress(const runtime_offsets::Snapshot& offsets) {
+    return offsets.client+(offsets.build==build_compatibility::updatedFrameStageBuild
+        ? offsets.Global("dwJumpButton") : build_compatibility::jumpButtonOffset);
+}
 // Only undo a value we still own, on the same supported client module.
 bool ReleaseOwned() {
     if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
         std::uint32_t value = 0;
-        const auto address = ownedOffsets->client + build_compatibility::jumpButtonOffset;
+        const auto address = JumpAddress(*ownedOffsets);
         if (!Read(address, value)) return false;
         if ((value & jumpMask) == lastWritten) {
-            const std::uint32_t cleared = (value & ~jumpMask) | (ownedOffsets->build == build_compatibility::movementFrameBuild ? jumpReleased : 0);
+            const std::uint32_t cleared = (value & ~jumpMask) | (build_compatibility::UsesFrameMovement(ownedOffsets->build) ? jumpReleased : 0);
             if (!local_memory::Write(address, &cleared, sizeof(cleared))) return false;
         }
     }
@@ -83,7 +87,7 @@ bool ReleaseOwned() {
 bool Reset() { const bool released = ReleaseOwned(); gate.Reset(); sampledOffsets.reset(); return released; }
 
 void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, Action action) {
-    const auto address = offsets->client + build_compatibility::jumpButtonOffset;
+    const auto address = JumpAddress(*offsets);
     std::uint32_t current = 0;
     if (!Read(address, current)) { Reset(); return; }
     // Read-modify-write so movement, attack and duck bits are preserved. The
@@ -265,7 +269,7 @@ void SetContext(HWND window, bool enabled, bool open, bool airStrafe) {
     if (!enabled || open || !window || stopping.load()) { Reset(); return; }
     const auto offsets = runtime_offsets::Current();
     if (!offsets) { Reset(); return; }
-    if (offsets->build != build_compatibility::movementFrameBuild) return;
+    if (!build_compatibility::UsesFrameMovement(offsets->build)) return;
     // This build uses the reference's frame-based input path.
     if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
         !Supported(*offsets)) { Reset(); return; }
@@ -295,7 +299,7 @@ void Maintain() {
     if (!offsets || !Supported(*offsets)) {
         SetStatus("Bhop: waiting for supported movement offsets"); return;
     }
-    if (offsets->build == build_compatibility::movementFrameBuild) { SetStatus("Bhop: frame input ready | hold Space"); return; }
+    if (build_compatibility::UsesFrameMovement(offsets->build)) { SetStatus("Bhop: frame input ready | hold Space"); return; }
     const auto address = reinterpret_cast<void*>(offsets->client + offsets->Global("dwCreateMove"));
     if (installed) {
         SetStatus(address == hookAddress ? "Bhop: hook ready | hold Space" : "Bhop: CreateMove changed; restart required");

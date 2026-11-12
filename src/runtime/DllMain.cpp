@@ -213,8 +213,8 @@ namespace {
         // the image. 25 ms keeps detach under a frame and lets the thread exit on its
         // own instead of being unmapped from under.
         while (!gArcticStopRequested.load(std::memory_order_acquire))
-            Sleep(25);
-        Log("overlay loop exited\r\n");
+            Sleep(300);
+        Log("overlay start pid=%lu\r\n", GetCurrentProcessId());
         return 0;
     }
 

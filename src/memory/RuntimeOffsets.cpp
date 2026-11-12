@@ -328,7 +328,26 @@ namespace runtime_offsets {
             // Schema layout uses frame input. The fixed layout uses CreateMove.
             // Count checks, not Global(): at() throws and would hide the real
             // reason behind a map::at message.
-            const bool jumpDataReady = client.size >= build_compatibility::jumpButtonOffset + sizeof(std::uint32_t) &&
+            if (next.build == build_compatibility::updatedFrameStageBuild && next.globals.count("dwButtonList")) {
+                // KeyButton layout from a2x/cs2-dumper's source2/client/input.rs.
+                uintptr_t node=0;
+                Read(client.base+next.Global("dwButtonList"),node);
+                for (unsigned i=0; i<128 && node>=client.base && node-client.base+0x90<=client.size; ++i) {
+                    uintptr_t name=0, following=0;
+                    char text[6]{};
+                    if(!Read(node+8,name) || !Read(node+0x88,following))break;
+                    if(name && Read(name,text,sizeof(text)) && std::memcmp(text,"jump",5)==0) {
+                        next.globals.emplace("dwJumpButton",node-client.base+0x30);
+                        break;
+                    }
+                    if(following==node)break;
+                    node=following;
+                }
+            }
+            const bool jumpAddressReady=next.build==build_compatibility::updatedFrameStageBuild
+                ? next.globals.count("dwJumpButton")!=0
+                : client.size>=build_compatibility::jumpButtonOffset+sizeof(std::uint32_t);
+            const bool jumpDataReady = jumpAddressReady &&
                 next.globals.count("dwLocalPlayerPawn") && Has(next.fields, bhopFields);
             next.bhopReady = jumpDataReady && build_compatibility::SupportsMovementLayout(next.build) &&
                 (next.schemaLayout || Has(next.globals,

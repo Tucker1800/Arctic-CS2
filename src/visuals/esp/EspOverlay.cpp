@@ -1433,14 +1433,21 @@ namespace esp_overlay {
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
         const bool showSpectators = base_ui::SpectatorListEnabled();
-        native_radar::Configure(settings.enabled && settings.radar);
+        const bool showScoreboard=base_ui::WeaponScoreboardEnabled() && game &&
+            GetForegroundWindow()==game && (GetAsyncKeyState(VK_TAB)&0x8000);
+        native_radar::Configure(settings.radar);
         if (!settings.enabled) {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
-            if (showSpectators) {
-                attach(game, now);
-                DrawSpectators();
+            if (showSpectators || showScoreboard) {
+                const bool attached=attach(game,now);
+                if (showScoreboard && attached && now>=renderPollAt) {
+                    renderPollAt=now+50;
+                    update();
+                }
+                if (showSpectators) DrawSpectators();
+                if (showScoreboard && attached) DrawWeaponScoreboard();
             } else if (!base_ui::HasAimConfigurations()) {
                 disconnect();
                 retryAt = 0;
@@ -1630,7 +1637,7 @@ namespace esp_overlay {
         if(currentViewValid)DrawLiveAreas(draw,size,now);
         else ClearAreas();
         if (showSpectators) DrawSpectators();
-        if (base_ui::WeaponScoreboardEnabled() && GetForegroundWindow()==game) DrawWeaponScoreboard();
+        if (showScoreboard) DrawWeaponScoreboard();
         int worldTags=0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {
             std::uint8_t dormant = 0; Vec3 pos{};

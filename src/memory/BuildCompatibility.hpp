@@ -29,8 +29,11 @@ namespace build_compatibility {
     constexpr bool SupportsRuntimeLayout(int build) {
         return build == fixedLayoutBuild || build == schemaLayoutBuild;
     }
+    constexpr bool UsesFrameMovement(int build) {
+        return build == movementFrameBuild || build == updatedFrameStageBuild;
+    }
     constexpr bool SupportsMovementLayout(int build) {
-        return build == fixedLayoutBuild || build == movementFrameBuild;
+        return build == fixedLayoutBuild || UsesFrameMovement(build);
     }
     constexpr bool SupportsLegacySkins(int build) {
         return build == legacySkinBuild || build == fixedLayoutBuild;
