@@ -51,6 +51,10 @@ using namespace arctic_menu;
         for(int i=0;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
         for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
+        auto& menuColour = arctic_theme::MenuColour();
+        visit("menuColour.r",menuColour.x);
+        visit("menuColour.g",menuColour.y);
+        visit("menuColour.b",menuColour.z);
         for(int i=0;i<4;++i)visit(std::string("settingsRight.")+std::to_string(i),settingsRight[i]);
         auto colour=[&](const std::string& name,ImVec4& c) {
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
@@ -182,6 +186,10 @@ using namespace arctic_menu;
                 if(!values.contains(enemyKey))values[enemyKey]=(&enemyDefault.x)[i];
                 if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
             }
+            const auto defaultMenuColour = arctic_theme::Rgb(0xE91E63);
+            if (!values.contains("menuColour.r")) values["menuColour.r"] = defaultMenuColour.x;
+            if (!values.contains("menuColour.g")) values["menuColour.g"] = defaultMenuColour.y;
+            if (!values.contains("menuColour.b")) values["menuColour.b"] = defaultMenuColour.z;
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;
@@ -352,7 +360,7 @@ void Render(const PanelContext& context) {
                         const bool hovered=ImGui::IsMouseHoveringRect(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight));
                         auto* rowDraw=ImGui::GetWindowDrawList();
                         if(selected || hovered)rowDraw->AddRectFilled(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight),
-                            selected?IM_COL32(27,46,78,255):IM_COL32(17,31,51,255),7*scale);
+                            ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(),.25f) : arctic_theme::Button()),7*scale);
                         if(ImGui::InvisibleButton("Select config",ImVec2(rowWidth-28*scale,rowHeight),ImGuiButtonFlags_EnableNav)) {
                             selectedConfig=name;std::snprintf(configName,sizeof(configName),"%s",name.c_str());
                         }
@@ -360,12 +368,12 @@ void Render(const PanelContext& context) {
                         rowDraw->PushClipRect(rowAt,ImVec2(rowAt.x+rowWidth-28*scale,rowAt.y+rowHeight),true);
                         rowDraw->AddText(ImVec2(rowAt.x+(rowWidth-textSize.x)*.5f,rowAt.y+(rowHeight-textSize.y)*.5f),ImGui::GetColorU32(ImGuiCol_Text),name.c_str());
                         rowDraw->PopClipRect();
-                        if(ImGui::IsItemFocused())rowDraw->AddRect(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight),IM_COL32(96,140,200,180),7*scale);
+                        if(ImGui::IsItemFocused())rowDraw->AddRect(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight),ImGui::GetColorU32(arctic_theme::HoverAccent()),7*scale);
                         if(selected) {
                             ImGui::SameLine(0,4*scale);
                             const ImVec2 at=ImGui::GetCursorScreenPos();
                             if(ImGui::InvisibleButton("Delete config",ImVec2(24*scale,rowHeight),ImGuiButtonFlags_EnableNav))deleteName=name;
-                            const ImU32 ink=ImGui::GetColorU32(ImGui::IsItemHovered()?ImVec4(1,.4f,.45f,1):ImVec4(.59f,.70f,.82f,1));
+                            const ImU32 ink=ImGui::GetColorU32(ImGui::IsItemHovered()?ImVec4(1,.4f,.45f,1):arctic_theme::Muted());
                             auto point=[&](float x,float y){return ImVec2(at.x+x*scale,at.y+(y+2)*scale);};
                             auto* icon=ImGui::GetWindowDrawList();
                             if(ImGui::IsItemHovered() || ImGui::IsItemFocused())icon->AddRectFilled(at,point(24,24),IM_COL32(118,44,59,55),5*scale);
@@ -380,23 +388,23 @@ void Render(const PanelContext& context) {
                     if(!deleteName.empty())DeleteConfig(deleteName);
                 }ImGui::EndChild();
                 ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##configName","Config name",configName,sizeof(configName));
-                if(ImGui::Button("Save",ImVec2(158*scale,28*scale))) {
+                if(arctic_ui::Button("Save",ImVec2(158*scale,28*scale))) {
                     const auto name=SafeConfigName(configName);
                     if(name.empty())configStatus="Use letters, numbers, spaces, - or _.";
                     else if(WriteConfigFile(ConfigDirectory()/(name+".json"),CaptureConfig())){selectedConfig=name;RefreshConfigs();configStatus="Config saved.";}
                 }
                 ImGui::SameLine();ImGui::BeginDisabled(selectedConfig.empty());
-                if(ImGui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
+                if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
-                if(ImGui::Button("Set Default",ImVec2(-1,28*scale))) {
+                if(arctic_ui::Button("Set Default",ImVec2(-1,28*scale))) {
                     if(WriteConfigFile(ConfigDirectory()/(selectedConfig+".json"),CaptureConfig())) {
                         std::ofstream out(ConfigDirectory()/"default.txt",std::ios::trunc);out<<selectedConfig;out.close();
                         configStatus=out?"Current settings saved as startup default.":"Could not set default.";
                     }
                 }ImGui::EndDisabled();
-                if(ImGui::Button("Export to Clipboard",ImVec2(-1,28*scale))) {ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());configStatus="Current settings copied as JSON.";}
-                if(ImGui::Button("Import from Clipboard",ImVec2(-1,28*scale))) {
+                if(arctic_ui::Button("Export to Clipboard",ImVec2(-1,28*scale))) {ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());configStatus="Current settings copied as JSON.";}
+                if(arctic_ui::Button("Import from Clipboard",ImVec2(-1,28*scale))) {
                     const char* clipboard=ImGui::GetClipboardText();
                     try {
                         if(!clipboard || std::strlen(clipboard)>1024*1024)throw std::runtime_error("Invalid clipboard size");
@@ -410,8 +418,35 @@ void Render(const PanelContext& context) {
                 ImGui::PushID(0);
                 check("interface","Enable animations",settingsLeft[0]);
                 ImGui::PopID();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted("Modify menu colour");
+                const float swatchSize = ImGui::GetFrameHeight();
+                const float swatchX = ImGui::GetWindowContentRegionMax().x - swatchSize;
+                ImGui::SameLine(swatchX);
+                if (ImGui::InvisibleButton("Modify menu colour##swatch", ImVec2(swatchSize,swatchSize), ImGuiButtonFlags_EnableNav))
+                    ImGui::OpenPopup("##menuColourPicker");
+                const auto swatch = ImGui::GetItemRectMin();
+                const ImVec2 centre(swatch.x + swatchSize * .5f,swatch.y + swatchSize * .5f);
+                auto* swatchDraw = ImGui::GetWindowDrawList();
+                swatchDraw->AddCircleFilled(centre,swatchSize * .33f,ImGui::GetColorU32(arctic_theme::Accent()));
+                swatchDraw->AddCircle(centre,swatchSize * .33f,ImGui::GetColorU32(
+                    ImGui::IsItemHovered() || ImGui::IsItemFocused() ? arctic_theme::Text() : arctic_theme::Border()));
+                reveal("Modify menu colour");
+                if (ImGui::BeginPopup("##menuColourPicker")) {
+                    auto& colour = arctic_theme::MenuColour();
+                    float channels[] = {colour.x,colour.y,colour.z};
+                    if (ImGui::ColorPicker3("##accent",channels,ImGuiColorEditFlags_NoSidePreview)) {
+                        colour = ImVec4(channels[0],channels[1],channels[2],1.f);
+                        profileSaved = false;
+                    }
+                    if (arctic_ui::Button("Reset colour")) {
+                        colour = arctic_theme::Rgb(0xE91E63);
+                        profileSaved = false;
+                    }
+                    ImGui::EndPopup();
+                }
                 section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
-                if(ImGui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
+                if(arctic_ui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
                 reveal("Unload");endCard();
 }
 }

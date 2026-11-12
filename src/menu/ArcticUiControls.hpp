@@ -22,6 +22,14 @@ inline void GlassRect(ImDrawList* draw,ImVec2 min,ImVec2 max,float radius,ImVec4
             top.z+(bottom.z-top.z)*t,top.w+(bottom.w-top.w)*t));
     }
 }
+inline void SelectionGlow(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale, float intensity = 1.f) {
+    const ImU32 colour = ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, .045f * intensity));
+    for (int ring = 5; ring > 0; --ring) {
+        const float pad = float(ring) * .6f;
+        draw->AddRect(ImVec2(min.x - pad * scale, min.y - pad * scale),
+            ImVec2(max.x + pad * scale, max.y + pad * scale), colour, (8.f + pad) * scale, 0, 2.f * scale);
+    }
+}
 inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, ImU32 left, ImU32 right) {
     const int first = draw->VtxBuffer.Size;
     draw->AddRectFilled(min, max, left, rounding);
@@ -32,7 +40,9 @@ inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
         ImU32 colour = 0;
         for (int shift : { IM_COL32_R_SHIFT, IM_COL32_G_SHIFT, IM_COL32_B_SHIFT, IM_COL32_A_SHIFT }) {
             const int a = (left >> shift) & 255, b = (right >> shift) & 255;
-            colour |= ImU32(a + (b - a) * t) << shift;
+            const float coverage = shift == IM_COL32_A_SHIFT && (left & IM_COL32_A_MASK)
+                ? float(vertex.col >> IM_COL32_A_SHIFT) / float(left >> IM_COL32_A_SHIFT) : 1.f;
+            colour |= ImU32((a + (b - a) * t) * coverage + .5f) << shift;
         }
         vertex.col = colour;
     }
@@ -49,7 +59,7 @@ inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     ImVec4 left=*value?arctic_theme::Tone(arctic_theme::Toggle(),.75f):arctic_theme::Surface(2.f);
     ImVec4 right=*value?arctic_theme::Toggle():arctic_theme::Surface(3.f);
     if(hovered){left.x+=.035f;left.y+=.035f;left.z+=.035f;right.x+=.035f;right.y+=.035f;right.z+=.035f;}
-    GradientRect(draw,min,max,9*scale,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
+    GradientRect(draw,min,max,(max.y-min.y)*.5f,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
     draw->AddRect(min,max,ImGui::GetColorU32(arctic_theme::Border()),9*scale,0,scale);
     auto* storage=ImGui::GetStateStorage();
     const ImGuiID animationId=ImGui::GetID(id)^0x7139u;
@@ -59,8 +69,8 @@ inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     storage->SetFloat(animationId,progress);
     const ImVec2 knob(min.x+(9+18*progress)*scale,min.y+9*scale);
     draw->AddCircleFilled(ImVec2(knob.x,knob.y+scale),6.5f*scale,ImGui::GetColorU32(IM_COL32(0,0,0,80)));
-    draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(*value?ImVec4(.96f,.98f,1,1):ImVec4(.57f,.65f,.77f,1)),24);
-    if(ImGui::IsItemFocused())draw->AddRect(ImVec2(min.x-2*scale,min.y-2*scale),ImVec2(max.x+2*scale,max.y+2*scale),ImGui::GetColorU32(IM_COL32(96,165,255,220)),11*scale,0,scale);
+    draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(*value?arctic_theme::Text():arctic_theme::Muted()),24);
+    if(ImGui::IsItemFocused())draw->AddRect(ImVec2(min.x-2*scale,min.y-2*scale),ImVec2(max.x+2*scale,max.y+2*scale),ImGui::GetColorU32(arctic_theme::HoverAccent()),11*scale,0,scale);
     return changed;
 }
 inline bool MoreButton(const char* id,ImVec2 position,float scale) {
@@ -71,14 +81,33 @@ inline bool MoreButton(const char* id,ImVec2 position,float scale) {
     for(int i=0;i<3;++i)draw->AddCircleFilled(ImVec2(position.x+(4+5*i)*scale,position.y+9*scale),1.4f*scale,colour,12);
     return pressed;
 }
+inline bool Button(const char* label, ImVec2 size = {}) {
+    auto* draw = ImGui::GetWindowDrawList();
+    const int first = draw->VtxBuffer.Size;
+    const bool pressed = ImGui::Button(label, size);
+    const auto min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    const ImGuiCol states[] = {ImGuiCol_Button, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive};
+    const ImU32 fills[] = {ImGui::GetColorU32(states[0]), ImGui::GetColorU32(states[1]), ImGui::GetColorU32(states[2])};
+    // Preserve the native button's text, border and keyboard focus rendering.
+    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+        auto& vertex = draw->VtxBuffer[i];
+        const ImU32 rgb = vertex.col & ~IM_COL32_A_MASK;
+        if (rgb != (fills[0] & ~IM_COL32_A_MASK) && rgb != (fills[1] & ~IM_COL32_A_MASK) &&
+            rgb != (fills[2] & ~IM_COL32_A_MASK)) continue;
+        auto colour = ImGui::ColorConvertU32ToFloat4(vertex.col);
+        const float t = std::clamp((vertex.pos.y - min.y) / std::max(1.f,max.y - min.y),0.f,1.f);
+        vertex.col = ImGui::ColorConvertFloat4ToU32(arctic_theme::Tone(colour,1.13f - .17f * t,colour.w));
+    }
+    return pressed;
+}
 inline bool DropdownButton(const char* id,const char* label,float width,float scale) {
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign,ImVec2(.5f,.5f));
     ImGui::PushStyleColor(ImGuiCol_Button,arctic_theme::Button());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::Tone(arctic_theme::Button(),1.5f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(arctic_theme::Button(),2.f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::Tone(arctic_theme::Button(),1.2f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(arctic_theme::Button(),1.4f));
     const std::string text=std::string(label)+"###"+id;
-    const bool pressed=ImGui::Button(text.c_str(),ImVec2(width,ImGui::GetFrameHeight()));
+    const bool pressed=Button(text.c_str(),ImVec2(width,ImGui::GetFrameHeight()));
     const ImVec2 min=ImGui::GetItemRectMin(),max=ImGui::GetItemRectMax();
     const ImVec2 caret(max.x-12*scale,(min.y+max.y)*.5f);
     const ImU32 ink=ImGui::GetColorU32(arctic_theme::Muted());
@@ -94,9 +123,9 @@ inline bool BeginDropdownPopup(const char* id,ImVec2 at,float width,float height
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,ImVec2(8*scale,8*scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg,ImVec4(.03f,.065f,.12f,1));
-    ImGui::PushStyleColor(ImGuiCol_Border,ImVec4(.18f,.30f,.47f,.85f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,ImVec4(.13f,.25f,.43f,1));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Panel());
+    ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered,arctic_theme::Translucent(arctic_theme::Accent(),.30f));
     if(ImGui::BeginPopup(id,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollbar))return true;
     ImGui::PopStyleColor(3);ImGui::PopStyleVar(5);return false;
 }
@@ -123,12 +152,11 @@ inline void EndSliderStyle(float progress, float scale) {
         ImGui::GetColorU32(arctic_theme::Surface(3.f)), 2.f * scale);
     if (progress > 0.f)
         GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale),
-            2.f * scale, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.85f)), ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.2f)));
-    if (hovered || active)
-        draw->AddCircleFilled(ImVec2(x, y), 10.f * scale, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,.14f)));
+            2.f * scale, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.85f)), ImGui::GetColorU32(arctic_theme::Accent()));
+
     draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
     draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(IM_COL32(242, 246, 255, 255)));
-    draw->AddCircle(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(arctic_theme::Accent()), 0, scale);
+    draw->AddCircle(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(hovered || active ? arctic_theme::HoverAccent() : arctic_theme::Accent()), 0, scale);
 }
 
 inline bool SliderFloat(const char* id, float* value, float min, float max, float scale) {

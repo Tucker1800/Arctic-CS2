@@ -324,8 +324,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             st.scrollSkin=true;
         }
     }
-    const ImU32 white=IM_COL32(241,246,255,255),muted=IM_COL32(150,179,204,255);
-    const ImU32 panel=IM_COL32(9,19,32,255),border=IM_COL32(37,57,82,255);
+    const ImU32 white=ImGui::GetColorU32(arctic_theme::Text()),muted=ImGui::GetColorU32(arctic_theme::Muted());
+    const ImU32 panel=ImGui::GetColorU32(arctic_theme::Panel()),border=ImGui::GetColorU32(arctic_theme::Border());
     auto P=[&](float x,float y){return ImVec2(origin.x+x*scale,origin.y+y*scale);};
     auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
     bool liveChanged=false;
@@ -399,13 +399,13 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         };
         ImGui::BeginDisabled(!skin_runtime::submit || !selectedKit);
         at(496,308,316);
-        if(ImGui::Button("Add and equip",ImVec2(316*scale,33*scale)))
+        if(arctic_ui::Button("Add and equip",ImVec2(316*scale,33*scale)))
             submitMusic(skin_runtime::Action::MusicAdd,true);
         at(496,349,316);
-        if(ImGui::Button("Add to inventory only",ImVec2(316*scale,30*scale)))
+        if(arctic_ui::Button("Add to inventory only",ImVec2(316*scale,30*scale)))
             submitMusic(skin_runtime::Action::MusicAdd,false);
         at(496,387,316);
-        if(ImGui::Button("Remove local copies",ImVec2(316*scale,30*scale)))
+        if(arctic_ui::Button("Remove local copies",ImVec2(316*scale,30*scale)))
             submitMusic(skin_runtime::Action::MusicRemove,false);
         ImGui::EndDisabled();
         if(skin_runtime::statusProvider) {
@@ -456,7 +456,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     constexpr float controlLeft = detailLeft + detailPad;
     constexpr float controlRight = 827.f - detailPad;
     constexpr float controlWidth = controlRight - controlLeft;
-    const ImU32 accent = IM_COL32(0, 195, 250, 255);
+    const ImU32 accent = ImGui::GetColorU32(arctic_theme::Accent());
     for (const auto& bounds : { ImVec2(0, galleryRight), ImVec2(detailLeft, 827) }) {
         draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, panelBottom), panel, 10 * scale);
         draw->AddRect(P(bounds.x, panelTop), P(bounds.y, panelBottom), border, 10 * scale);
@@ -484,7 +484,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 auto* gallery = ImGui::GetWindowDrawList();
                 const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
                 gallery->AddRectFilled(top, bottom,
-                    active || hovered ? IM_COL32(19, 37, 58, 255) : panel, 7 * scale);
+                    active || hovered ? ImGui::GetColorU32(arctic_theme::Button()) : panel, 7 * scale);
                 gallery->AddRect(top, bottom, active ? accent : border, 7 * scale, 0,
                     active ? 1.5f * scale : scale);
                 image(url, ImVec2((top.x + bottom.x) * .5f, top.y + 53 * scale),
@@ -600,7 +600,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
 
         constexpr float buttonWidth = (controlWidth - 9) * .5f;
         at(controlLeft, 518, buttonWidth);
-        if (ImGui::Button("Inventory...", ImVec2(buttonWidth * scale, 32 * scale)))
+        if (arctic_ui::Button("Inventory...", ImVec2(buttonWidth * scale, 32 * scale)))
             ImGui::OpenPopup("##inventoryActions");
         if(ImGui::BeginPopup("##inventoryActions")) {
             static int equipTeam=2;
@@ -626,7 +626,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         const auto config = arctic_settings::SafeConfigName(arctic_settings::selectedConfig);
         at(controlRight - buttonWidth, 518, buttonWidth);
         ImGui::BeginDisabled(config.empty());
-        if (ImGui::Button("Save config", ImVec2(buttonWidth * scale, 32 * scale))) {
+        if (arctic_ui::Button("Save config", ImVec2(buttonWidth * scale, 32 * scale))) {
             const bool saved = arctic_settings::WriteConfigFile(
                 arctic_settings::ConfigDirectory() / (config + ".json"), arctic_settings::CaptureConfig());
             if (profileSaved) *profileSaved = saved;
