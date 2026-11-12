@@ -899,8 +899,8 @@ namespace {
         if (frameAddressResolved)return frameAddress != nullptr;
         const auto snapshot = runtime_offsets::Current();
         if (!snapshot)return false;
-        if (snapshot->build != build_compatibility::schemaLayoutBuild)return false;
-        const auto expected = snapshot->client + build_compatibility::schemaFrameStageOffset;
+        const auto offset = build_compatibility::FrameStageOffset(snapshot->build); if (!offset) return false;
+        const auto expected = snapshot->client + offset;
         char clientName[11]; Dec(kClientDll, clientName);
         const auto scanned = M::FindPattern(clientName, Patterns::FrameStageNotify);
         frameAddressResolved = true;

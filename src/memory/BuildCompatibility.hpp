@@ -6,6 +6,7 @@ namespace build_compatibility {
     inline constexpr int legacySkinBuild = 14193;
     inline constexpr int fixedLayoutBuild = 14194;
     inline constexpr int schemaLayoutBuild = 14196;
+    inline constexpr int updatedFrameStageBuild = 14197;
     // Movement still uses a fixed button address verified only on the older build.
     inline constexpr int movementFrameBuild = 14195;
 
@@ -34,8 +35,13 @@ namespace build_compatibility {
     constexpr bool SupportsLegacySkins(int build) {
         return build == legacySkinBuild || build == fixedLayoutBuild;
     }
+    constexpr uintptr_t FrameStageOffset(int build) {
+        if (build == schemaLayoutBuild) return schemaFrameStageOffset;
+        if (build == updatedFrameStageBuild) return 0xb628b0;
+        return 0;
+    }
     constexpr bool SupportsNightMode(int build) {
-        return SupportsLegacySkins(build) || build == schemaLayoutBuild;
+        return SupportsLegacySkins(build) || FrameStageOffset(build) != 0;
     }
     constexpr uintptr_t LegacySkinEntityList(int build) {
         return build == fixedLayoutBuild ? fixedEntityListOffset : legacyEntityListOffset;

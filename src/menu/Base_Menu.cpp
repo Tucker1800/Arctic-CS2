@@ -9,6 +9,7 @@
 #include <windows.h>
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/misc/MiscRuntime.hpp"
+#include "src/movement/BunnyHop.hpp"
 #include <shlobj.h>
 #endif
 #include "src/menu/Base_Menu.h"
@@ -1646,6 +1647,9 @@ ImGui::EndDisabled();
                 ImGui::BeginDisabled(!miscUntrustedMode);
                 for (int i = 0;i < IM_ARRAYSIZE(miscMovement);++i) {
                     ImGui::PushID(i);check("movement", miscMovementLabels[i], miscMovement[i]);
+#ifdef _WIN32
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",bunny_hop::Status().c_str());
+#endif
                     ImGui::PopID();
                 }
                 ImGui::EndDisabled();

@@ -20,6 +20,7 @@ bool installed = false; // Only the DLL worker installs/disables this hook.
 std::atomic<bool> requested{false}, menuOpen{true}, stopping{false};
 std::atomic<HWND> gameWindow{nullptr};
 std::atomic<bool> airStrafeRequested{false};
+std::atomic<unsigned long long> strafeWrites{0};
 using CurrentCreateMove = void(__fastcall*)(uintptr_t, unsigned, bool);
 using GatherMovement = void(__fastcall*)(uintptr_t, unsigned);
 CurrentCreateMove originalCurrentMove = nullptr;
@@ -162,6 +163,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
 
     frame->applied = *plan.analog;
     frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
+    if (frame->written) ++strafeWrites;
 }
 
 void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
@@ -334,6 +336,6 @@ bool Stop() {
 }
 std::string Status() {
     std::lock_guard<std::mutex> lock(statusMutex);
-    return status + " | calls " + std::to_string(calls.load()) + " | jump presses " + std::to_string(presses.load());
+    return status + " | calls " + std::to_string(calls.load()) + " | jump presses " + std::to_string(presses.load()) + " | air strafe writes " + std::to_string(strafeWrites.load());
 }
 }

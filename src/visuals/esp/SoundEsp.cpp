@@ -125,7 +125,7 @@ void TickGameThread() {
     if(registered)return;
     const auto now=GetTickCount64();if(now<nextAttempt)return;nextAttempt=now+1000;
     const auto offsets=runtime_offsets::Current();
-    if(!offsets||offsets->build!=build_compatibility::schemaLayoutBuild) {
+    if(!offsets||!build_compatibility::FrameStageOffset(offsets->build)) {
         status="Sound ESP: unsupported event ABI/build";return;
     }
     const auto client=GetModuleHandleW(L"client.dll");
