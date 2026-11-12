@@ -106,7 +106,7 @@ inline void Maintain() {
     const uintptr_t overrideRva=updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
     const uintptr_t thirdRva=updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
     const uintptr_t firstRva=updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
-    cameraInputSlot=updated ? 0x254f4c0 : build_compatibility::cameraInputSlot;
+    cameraInputSlot=updated ? 0x222e170 : build_compatibility::cameraInputSlot;
     const auto target=M::FindPattern("client.dll",
         "4C 8B DC 49 89 4B 08 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 41 0F 29 73 A8 48 8B F1");
     constexpr unsigned char fovFieldRef[]={0x4c,0x8d,0xa3,0x98,0x04,0,0};
@@ -116,13 +116,14 @@ inline void Maintain() {
     }
     constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
     constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
-    const auto referencesCameraInput=[&](uintptr_t rva) {
+    const uintptr_t commandSlot=updated ? 0x254f4c0 : cameraInputSlot;
+    const auto referencesCommandSlot=[&](uintptr_t rva) {
         std::int32_t displacement=0;
         return Read(boundClient+rva+7,displacement) &&
-            static_cast<std::intptr_t>(rva+11)+displacement==static_cast<std::intptr_t>(cameraInputSlot);
+            static_cast<std::intptr_t>(rva+11)+displacement==static_cast<std::intptr_t>(commandSlot);
     };
     if(Matches(boundClient+thirdRva,thirdEntry) && Matches(boundClient+firstRva,firstEntry) &&
-       referencesCameraInput(thirdRva) && referencesCameraInput(firstRva)) {
+       referencesCommandSlot(thirdRva) && referencesCommandSlot(firstRva)) {
         enterThird=reinterpret_cast<CameraCommand>(boundClient+thirdRva);
         enterFirst=reinterpret_cast<CameraCommand>(boundClient+firstRva);
     }

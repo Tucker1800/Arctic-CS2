@@ -191,7 +191,15 @@ inline bool EdgeMode(int mode,bool jump,float speed,float vz) {
 inline void Pulse(Plan& out,std::uint64_t button,bool pressed,float when) { Add(out,{when,button,pressed}); }
 inline void JumpStrafe(const Input& in, std::uint64_t pressed, bool fullyDirectional, Plan& out) {
     const float speed = Speed(in.velocity);
-    const float ideal = std::clamp(static_cast<float>(std::atan2(15.f, speed) * Deg), 0.f, 45.f);
+    // Velocity's wish-speed correction uses the remaining acceleration
+    // headroom. Use one command interval for the native analog adapter.
+    float wish = 15.f;
+    if (Positive(in.maxSpeed) && in.maxSpeed<=1000.f && Positive(in.airMaxWishspeed) &&
+        Nonnegative(in.airAccelerate) && Positive(in.surfaceFriction)) {
+        const float halfAccel=.5f*in.airAccelerate*in.maxSpeed*in.interval*in.surfaceFriction;
+        wish=std::max(halfAccel,in.airMaxWishspeed-halfAccel);
+    }
+    const float ideal = std::clamp(static_cast<float>(std::atan2(wish, speed) * Deg), 0.f, 45.f);
     // The source's smoothing formula gives twice the ideal angle at 50%.
     const float correction = 2.f * ideal;
     const float velocityYaw = static_cast<float>(std::atan2(in.velocity.y, in.velocity.x) * Deg);

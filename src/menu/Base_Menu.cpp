@@ -204,10 +204,10 @@ namespace {
         espPalette = EspPalette();
         espBoxStyle = espBarStyle = espSnapStyle = 0;espBarValues = false;
         espLayout = {};
-        espShotEffects = {};
         espHeadCircle = false; espHeadCircleSize = 1.f;
         espHeadCircleColour = ImVec4(1.f, 1.f, 1.f, 1.f);
         miscShowWatermark = true;
+        miscWeaponScoreboard = false;
         espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode = droppedBombLabelMode = 0;
@@ -740,6 +740,7 @@ namespace base_ui {
 
     // ESP > Extra > Grenade prediction. No lineup manager.
     bool SpectatorListEnabled() { return espDetails[4]; }
+    bool WeaponScoreboardEnabled() { return miscWeaponScoreboard; }
     bool GrenadePredictionEnabled() { return espEnabled && espDetails[1]; }
     ImU32 GrenadePredictionColour() {
         return ImGui::ColorConvertFloat4ToU32(espPalette.details[1]);
@@ -760,7 +761,7 @@ namespace base_ui {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize,espLayout,espShotEffects };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize,espLayout };
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
@@ -1516,39 +1517,6 @@ ImGui::EndDisabled();
     } },
     { "##espExtra","Extra",1, [&] {
 ImGui::BeginDisabled(!espEnabled);
-if (matches("Shot effects")) {
-    if (ImGui::Button("Shot effects",ImVec2(-1,0))) ImGui::OpenPopup("##shotEffects");
-    if (ImGui::BeginPopup("##shotEffects")) {
-        auto& effects = espShotEffects;
-        auto slider = [&](const char* label,float& value,float low,float high,const char* format) {
-            if (ImGui::SliderFloat(label,&value,low,high,format))profileSaved = false;
-        };
-        if (ImGui::Checkbox("Bullet tracers",&effects.tracers))profileSaved = false;
-        if (effects.tracers) {
-            if (ImGui::ColorEdit4("Tracer color",&effects.tracerColour.x,ImGuiColorEditFlags_NoInputs))profileSaved = false;
-            slider("Tracer thickness",effects.thickness,.5f,10.f,"%.1f px");
-            slider("Fade duration",effects.duration,.1f,10.f,"%.1f s");
-        }
-        if (ImGui::Checkbox("Impact cubes",&effects.cubes))profileSaved = false;
-        if (effects.cubes) {
-            slider("Cube size",effects.cubeSize,.5f,8.f,"%.1f u");
-            slider("Cube opacity",effects.cubeOpacity,0.f,1.f,"%.2f");
-            slider("Distance fade",effects.cubeFadeDistance,5.f,150.f,"%.0f m");
-            if (!effects.tracers)slider("Fade duration",effects.duration,.1f,10.f,"%.1f s");
-        }
-        if (ImGui::Checkbox("World hitmarkers",&effects.hitmarkers))profileSaved = false;
-        if (effects.hitmarkers) {
-            if (ImGui::ColorEdit4("Hitmarker color",&effects.hitColour.x,ImGuiColorEditFlags_NoInputs))profileSaved = false;
-            slider("Marker size",effects.markerSize,2.f,24.f,"%.1f px");
-            slider("Marker gap",effects.markerGap,0.f,12.f,"%.1f px");
-            slider("Marker thickness",effects.markerThickness,.5f,6.f,"%.1f px");
-            slider("Marker duration",effects.markerDuration,.1f,3.f,"%.1f s");
-        }
-        if (effects.tracers || effects.cubes || effects.hitmarkers)
-            if (ImGui::SliderInt("Count limit",&effects.limit,1,100))profileSaved = false;
-        ImGui::EndPopup();
-    }
-}
 const ImVec2 soundAt = ImGui::GetCursorScreenPos();
 check("soundEsp","Sound ESP",soundEspEnabled);
 if (ImGui::IsItemHovered()) {
@@ -1754,6 +1722,7 @@ ImGui::EndDisabled();
                     if (arctic_ui::SliderFloat("##hitSoundVolume", &miscHitSoundVolume, 0, 100, scale))profileSaved = false;
                     reveal("Hit sound options");
                 }
+                check("weaponScoreboard", "Weapon scoreboard", miscWeaponScoreboard);
                 check("showWatermark", "Show watermark", miscShowWatermark);
                 ImGui::BeginDisabled(!miscShowWatermark);
                 check("showFps", "FPS on watermark", miscShowFps);
@@ -1844,9 +1813,6 @@ ImGui::EndDisabled();
                     ImVec2(header.x + ImGui::GetWindowWidth(), header.y + ImGui::GetFrameHeight()),
                     IM_COL32(52, 75, 106, 210));
                 previewDraw->PopClipRect();
-                if (ImGui::SmallButton("Reset layout")) { espLayout = {};profileSaved = false; }
-                ImGui::SameLine();
-                ImGui::TextDisabled("Drag to snap to box edges; scroll to resize");
                 const ImVec2 available = ImGui::GetContentRegionAvail();
                 if (available.x > 0 && available.y > 0) {
                     ImGui::PushFont(ImGui::GetIO().FontDefault, 13.f * scale);

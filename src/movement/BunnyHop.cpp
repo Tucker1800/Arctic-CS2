@@ -138,6 +138,17 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     sample.viewYaw = view.y;
     sample.forward = frame->original.x;
     sample.left = frame->original.y;
+    // The server convars are not exposed by this adapter. Use stock air
+    // settings when the native movement service supplies a valid max speed.
+    const auto movementOffset=offsets->OptionalField("C_BasePlayerPawn::m_pMovementServices");
+    const auto speedOffset=offsets->OptionalField("CPlayer_MovementServices::m_flMaxspeed");
+    uintptr_t services=0;
+    if(movementOffset && speedOffset && Read(pawn+movementOffset,services) && services &&
+       Read(services+speedOffset,sample.maxSpeed)) {
+        sample.airAccelerate=12.f;
+        sample.airMaxWishspeed=30.f;
+        sample.surfaceFriction=1.f;
+    }
     sample.buttons = movement_policy::Jump;
     if (sample.forward > 0.f) sample.buttons |= movement_policy::Forward;
     if (sample.forward < 0.f) sample.buttons |= movement_policy::Back;

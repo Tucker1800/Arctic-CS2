@@ -281,6 +281,8 @@ namespace runtime_offsets {
             wanted.insert("C_BaseEntity::m_nSubclassID");
             wanted.insert("C_CSPlayerPawn::m_iIDEntIndex");
             wanted.insert("C_BaseEntity::m_vecAbsVelocity");
+            wanted.insert("C_BasePlayerPawn::m_pMovementServices");
+            wanted.insert("CPlayer_MovementServices::m_flMaxspeed");
             wanted.insert("C_CSWeaponBase::m_fAccuracyPenalty");
             wanted.insert("C_CSPlayerPawn::m_iShotsFired");
             wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");
