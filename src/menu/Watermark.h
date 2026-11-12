@@ -1,5 +1,5 @@
 #pragma once
-#include "imgui.h"
+#include "MenuTheme.hpp"
 #include <cstdio>
 
 namespace base_ui {
@@ -10,11 +10,11 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
     draw->AddRectFilled(ImVec2(topLeft.x + 2.f, topLeft.y + 4.f),
                         ImVec2(bottomRight.x + 2.f, bottomRight.y + 4.f),
                         IM_COL32(0, 0, 0, 65), 8.f);
-    draw->AddRectFilled(topLeft, bottomRight, IM_COL32(8, 20, 35, 240), 8.f);
-    draw->AddRect(topLeft, bottomRight, IM_COL32(43, 97, 157, 178), 8.f);
+    draw->AddRectFilled(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Translucent(arctic_theme::Surface(), .97f)), 8.f);
+    draw->AddRect(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Border()), 8.f);
     draw->AddRectFilled(ImVec2(topLeft.x + 9.f, topLeft.y + 10.f),
                         ImVec2(topLeft.x + 12.f, bottomRight.y - 10.f),
-                        IM_COL32(19, 97, 214, 255), 1.5f);
+                        ImGui::ColorConvertFloat4ToU32(arctic_theme::Accent()), 1.5f);
 }
 
 // Screen-space branding, independent of menu visibility and game state.
@@ -34,6 +34,6 @@ inline void RenderWatermark(bool showFps) {
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     DrawWatermarkPanel(draw, topLeft, width, height);
     draw->AddText(ImVec2(topLeft.x + 23.f, topLeft.y + 11.f),
-                  IM_COL32(234, 241, 250, 255), text);
+                  ImGui::ColorConvertFloat4ToU32(arctic_theme::Text()), text);
 }
 }

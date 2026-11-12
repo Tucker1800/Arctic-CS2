@@ -1383,8 +1383,9 @@ namespace esp_overlay {
         base_ui::DrawWatermarkPanel(panelDraw,panel,width,height);
         panelDraw->PushClipRect(panel,ImVec2(panel.x+width-10.f,panel.y+height),true);
         float y=panel.y+11.f;
+        const ImU32 textColor = ImGui::ColorConvertFloat4ToU32(arctic_theme::Text());
         for (const auto& row:rows) {
-            panelDraw->AddText(ImVec2(panel.x+23.f,y),IM_COL32(234,241,250,255),row.c_str());
+            panelDraw->AddText(ImVec2(panel.x+23.f,y),textColor,row.c_str());
             y+=lineHeight;
         }
         panelDraw->PopClipRect();
