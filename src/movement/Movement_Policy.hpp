@@ -189,6 +189,31 @@ inline bool EdgeMode(int mode,bool jump,float speed,float vz) {
     return mode<2||(mode==2&&!jump)||(mode==3&&speed>15)||(mode==4&&speed>25&&vz<-100);
 }
 inline void Pulse(Plan& out,std::uint64_t button,bool pressed,float when) { Add(out,{when,button,pressed}); }
+inline void JumpStrafe(const Input& in, std::uint64_t pressed, bool fullyDirectional, Plan& out) {
+    const float speed = Speed(in.velocity);
+    const float ideal = std::clamp(static_cast<float>(std::atan2(15.f, speed) * Deg), 0.f, 45.f);
+    // The source's smoothing formula gives twice the ideal angle at 50%.
+    const float correction = 2.f * ideal;
+    const float velocityYaw = static_cast<float>(std::atan2(in.velocity.y, in.velocity.x) * Deg);
+    float targetYaw = Yaw(double(in.viewYaw) + (fullyDirectional ? Offset(pressed) : 0.f));
+    const float delta = Yaw(double(targetYaw) - velocityYaw);
+    float side;
+    if (speed > 80.f && (std::abs(delta) > 170.f || delta > correction)) {
+        targetYaw = velocityYaw + correction;
+        side = -1.f;
+    } else if (speed <= 80.f || delta >= -correction) {
+        side = in.commandNumber % 2 == 0 ? -1.f : 1.f;
+        targetYaw += side * ideal;
+    } else {
+        targetYaw = velocityYaw - correction;
+        side = 1.f;
+    }
+
+    const double rotation = (double(in.viewYaw) - targetYaw) * Rad;
+    out.analog = Vec2{static_cast<float>(-std::sin(rotation) * side),
+                      static_cast<float>(-std::cos(rotation) * side)};
+    Directions(out, *out.analog);
+}
 inline void AirPath(const Input& in,std::uint64_t pressed,bool fullyDirectional,Plan& out) {
     if(!AirValid(in))return;
     auto velocity=in.velocity;
@@ -403,7 +428,12 @@ Plan Build(const Input& in,const Options& options,DirectionState& directions,Nat
                 out.angles=Vec3{in.viewPitch,in.viewYaw,0};
             }
         }
-        if(options.airStrafe&&!out.testStraferHandled)AirPath(in,pressed,options.fullyDirectional,out);
+        if (options.airStrafe && !out.testStraferHandled) {
+            if (!in.quantizeMovement && (in.buttons & Jump) && !(in.buttons & Sprint))
+                JumpStrafe(in, pressed, options.fullyDirectional, out);
+            else
+                AirPath(in, pressed, options.fullyDirectional, out);
+        }
     }
     return out;
 }

@@ -51,7 +51,7 @@ uintptr_t activeVisible=0,activeHidden=0,activeVisibleBase=0,activeHiddenBase=0;
 ULONGLONG retryAfter=0;
 
 // Validates that the module at the given base address has the expected timestamp and image size. Returns the base address if valid, or 0 if invalid. This is used to ensure that we are hooking into the correct version of the game modules.
-uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWORD alternateTimestamp) {
+uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWORD alternateTimestamp=0) {
     const auto base=reinterpret_cast<uintptr_t>(GetModuleHandleW(name));
     IMAGE_DOS_HEADER dos{};IMAGE_NT_HEADERS64 nt{};
     if(!local_memory::Read(base,&dos,sizeof(dos)) || dos.e_magic!=IMAGE_DOS_SIGNATURE || dos.e_lfanew<0 || dos.e_lfanew>4096 ||
@@ -69,10 +69,14 @@ bool Executable(uintptr_t p) {
 
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
-    // Exact inspected module identities, not guessed offsets on arbitrary builds.
-    const auto scene=CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
-    const auto material=CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
-    const auto tier=CheckedModule(L"tier0.dll",0x6ada3248,0x401000,0x6ae91cdb);
+    // Keep the scene and material bindings paired with the matching tier0 build.
+    const auto updatedScene=CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
+    const bool updated=updatedScene!=0;
+    const auto scene=updated ? updatedScene : CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
+    const auto material=updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
+        : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
+    const auto tier=updated ? CheckedModule(L"tier0.dll",0x6af4a3e4,0x401000)
+        : CheckedModule(L"tier0.dll",0x6ada3248,0x401000,0x6ae91cdb);
     if(!scene || !material || !tier) {status="Chams: unsupported scene/material modules";return false;}
     uintptr_t entry=0;
     if(!local_memory::Read(scene+0x5e5c90+0x20,&entry,sizeof(entry)) || entry!=scene+0x7d7c0) {
@@ -86,9 +90,9 @@ bool ResolveFunctions() {
     }
     sortAddress=reinterpret_cast<void*>(scene+0xed4c0);
     hookAddress=reinterpret_cast<void*>(entry);
-    setType=reinterpret_cast<SetType>(tier+0x214f70);
-    destroyKv=reinterpret_cast<DestroyKv>(tier+0x21b760);
-    createMaterial=reinterpret_cast<CreateMaterial>(material+0x3ade0);
+    setType=reinterpret_cast<SetType>(tier+(updated ? 0x2150b0 : 0x214f70));
+    destroyKv=reinterpret_cast<DestroyKv>(tier+(updated ? 0x21b8a0 : 0x21b760));
+    createMaterial=reinterpret_cast<CreateMaterial>(material+(updated ? 0x3af00 : 0x3ade0));
     loadKv=reinterpret_cast<LoadKv>(GetProcAddress(reinterpret_cast<HMODULE>(tier),"?LoadKV3@@YA_NPEAVKeyValues3@@PEAVCUtlString@@PEBDAEBUKV3ID_t@@2I@Z"));
     const bool valid=Executable(entry) && Executable(reinterpret_cast<uintptr_t>(setType)) &&
         Executable(reinterpret_cast<uintptr_t>(destroyKv)) && Executable(reinterpret_cast<uintptr_t>(createMaterial)) && loadKv;

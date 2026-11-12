@@ -377,22 +377,42 @@ namespace {
         ImFont* font=ImGui::GetFont();const float size=12*scale;
 
         if(espEnabled && espRange>=12.f) {
-            if(chamsMode && mask && chamsInView) {
-                if(chamsMode==3)for(int ring=4;ring>0;--ring) {
-                    ImVec4 glow=chamsVisibleGlow;glow.w*=.08f;
-                    const ImU32 color=ink(glow);
-                    for(const ImVec2 offset:{ImVec2(-ring*scale,0),ImVec2(ring*scale,0),
-                                             ImVec2(0,-ring*scale),ImVec2(0,ring*scale)})
-                        quad(mask,color,offset.x,offset.y);
+            auto chamsLayer=[&](ImVec4 colour, ImVec4 glow, bool hidden) {
+                if (chamsMode==3 || chamsMode==8) {
+                    const int rings=chamsMode==3 ? 4 : 1;
+                    ImVec4 rim=chamsMode==3 ? glow : colour;
+                    rim.w*=chamsMode==3 ? .12f : .75f;
+                    for (int ring=rings; ring>0; --ring) {
+                        const float radius=ring*scale;
+                        quad(mask,ink(rim),-radius,0);
+                        quad(mask,ink(rim), radius,0);
+                        quad(mask,ink(rim),0,-radius);
+                        quad(mask,ink(rim),0, radius);
+                    }
+                    // Cover the inner part of the offset masks so the rim follows the silhouette.
+                    if (hidden) quad(mask,IM_COL32(16,30,52,255));
+                    else quad(character,IM_COL32_WHITE);
+                    if (chamsMode==8) return;
                 }
-                quad(mask,ink(chamsVisible));
-            }
+                if (chamsMode==1 || chamsMode==3) {
+                    quad(mask,ink(colour));
+                } else {
+                    ImVec4 wash=colour;
+                    wash.w*=chamsMode==5 ? .32f : .58f;
+                    quad(mask,ink(wash));
+                    ImVec4 shaded=colour;
+                    shaded.w*=chamsMode==5 ? .85f : .45f;
+                    quad(character,ink(shaded));
+                }
+            };
+            if(chamsMode && mask && chamsInView)
+                chamsLayer(chamsVisible,chamsVisibleGlow,false);
             if(chamsMode && mask && chamsBehindWalls) {
                 const ImVec2 wallMin(cx,a.y+bodyHeight*.33f),wallMax(b.x+7*scale,b.y);
-                draw->AddRectFilled(wallMin,wallMax,IM_COL32(16,30,52,210),3*scale);
+                draw->AddRectFilled(wallMin,wallMax,IM_COL32(16,30,52,255),3*scale);
                 draw->AddRect(wallMin,wallMax,IM_COL32(67,89,126,180),3*scale);
                 draw->PushClipRect(wallMin,wallMax,true);
-                quad(mask,ink(chamsOccluded));
+                chamsLayer(chamsOccluded,chamsHiddenGlow,true);
                 draw->PopClipRect();
             }
             if(espLeft[0] || espLeft[3]) {
@@ -1510,23 +1530,13 @@ namespace {
                 ImGui::PopStyleVar();
             } else if(activeTab==3) {
                 beginCard("##miscMovement","Movement",94,152,364,468);
-                const bool untrustedColour=miscUntrustedMode;
-                if(untrustedColour) {
-                    ImGui::PushStyleColor(ImGuiCol_Button,ImVec4(.65f,.10f,.14f,1));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4(.80f,.15f,.20f,1));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonActive,ImVec4(.90f,.18f,.23f,1));
-                }
-                if(ImGui::Button("Untrusted Mode",ImVec2(-1,28*scale))) {
-                    miscUntrustedMode=!miscUntrustedMode;profileSaved=false;
-                }
-                if(untrustedColour)ImGui::PopStyleColor(3);
+                check("unsafeFeatures","Enable unsafe features",miscUntrustedMode,nullptr,true);
                 ImGui::Spacing();
                 ImGui::BeginDisabled(!miscUntrustedMode);
-                ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(.96f,.43f,.47f,1));
                 for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);
                     ImGui::PopID();}
                 check("quickSwitch",miscFeatureLabels[0],miscFeatures[0]);
-                ImGui::PopStyleColor();ImGui::EndDisabled();
+                ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscFeatures","Features",474,152,364,468);
                 check("spectators","Spectator list",espDetails[4],&espPalette.details[4]);
