@@ -30,6 +30,12 @@ namespace {
     HANDLE gThread = nullptr;
     bool   gHooksRemoved = false;
 
+    // How long the overlay thread waits before touching the CRT, and how long it
+    // then waits between stop-flag polls.
+    constexpr DWORD kOverlayStartDelayMs = 300;
+    constexpr DWORD kOverlayPollMs = 25;
+    constexpr int   kOverlayPollCount = 2000;   // 50 s, inside the mapper's budget
+
     // ---- helpers --------------------------------------------------------------
 
     // Narrow where the call takes char*, wide only where SessionName and the
@@ -170,6 +176,13 @@ namespace {
     // ---- overlay --------------------------------------------------------------
 
     DWORD WINAPI OverlayThread(LPVOID module) {
+        // DllMain keeps using the CRT after CreateThread returns (every Log does),
+        // and the CRT's per-thread-data publish is an unbounded lock cmpxchg spin:
+        // whichever thread claims the slot first holds it until it reaches the
+        // matching footer. Entering the CRT here at the same time deadlocks both
+        // threads against each other with no timeout. Let the entry call unwind.
+        Sleep(kOverlayStartDelayMs);
+
         Log("overlay start pid=%lu\r\n", GetCurrentProcessId());
         volatile DWORD code = 0;
         volatile bool retainModule = true;
@@ -208,13 +221,16 @@ namespace {
             GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
             reinterpret_cast<LPCWSTR>(&OverlayThread), &pinned) != FALSE;
         Log("pin %s\r\n", pinOk ? "ok" : "FAILED");
-        // Short sleeps, and the stop flag is polled: detach waits on this thread and
-        // a one-second sleep parks it in ntdll, where nothing can see it is still in
-        // the image. 25 ms keeps detach under a frame and lets the thread exit on its
-        // own instead of being unmapped from under.
-        while (!gArcticStopRequested.load(std::memory_order_acquire))
-            Sleep(300);
-        Log("overlay start pid=%lu\r\n", GetCurrentProcessId());
+        // Short sleeps and the stop flag is polled: detach waits on this thread and a
+        // one-second sleep parks it in ntdll, where nothing can see it is still in the
+        // image. 25 ms keeps detach under a frame and lets the thread exit on its own
+        // instead of being unmapped from under. The loop is bounded so a stalled
+        // runtime reports a stop instead of holding the mapper for its whole budget.
+        for (int i = 0; i < kOverlayPollCount; ++i) {
+            if (gArcticStopRequested.load(std::memory_order_acquire)) break;
+            Sleep(kOverlayPollMs);
+        }
+        Log("overlay loop exited\r\n");
         return 0;
     }
 

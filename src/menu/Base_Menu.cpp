@@ -70,28 +70,24 @@ namespace {
             { 1,"Players & world","Box","2d 3d player boxes" },{ 1,"Players & world","Box fill","tint opacity colour color" },
             { 1,"Players & world","Player name","names" },
             { 1,"Players & world","Health bar","hp" },{ 1,"Players & world","Skeleton","bones" },
-            { 1,"Extra","Sound ESP","sounds footsteps enemy friendly rings" },{ 1,"Extra","Distance label","range metres" },
-            { 5,"Dropped items","Dropped weapons","weapons text icons" },{ 5,"Entities","Hostages","" },
+            { 1,"Extra","Distance label","range metres" },
+            { 5,"Entities","Hostages","" },
             { 5,"Entities","Other entities","" },{ 1,"Chams","Style","chams material flat glow metallic matte outlines" },
             { 1,"Chams","Visible","chams in view colour" },{ 1,"Chams","Behind walls","chams occluded colour" },
             { 1,"Players & world","Box style","full corners rounded" },{ 1,"Players & world","Bar style","solid gradient segmented" },{ 1,"Players & world","Bar values","health armour numbers" },{ 1,"Extra","Snap line style","solid dashed" },{ 1,"Extra","Snap lines","" },{ 1,"Players & world","Weapon","text icons weapon label" },
-            { 5,"World extras","In-game radar","radar native map spotted" },{ 5,"World extras","Grenade prediction","trajectory" },
-            { 1,"Extra","Defuse kit","" },{ 5,"Dropped items","Dropped bomb","c4" },
+            { 5,"World extras","Grenade prediction","trajectory" },
+            { 1,"Extra","Defuse kit","" },
             { 3,"Features","Spectator list","spectators" },{ 5,"World extras","Max distance","range metres slider" },
-            { 5,"Environment","Night Mode","night dark post processing exposure" },
-            { 5,"Environment","Night exposure","darkness brightness slider" },
             { 2,"Finish settings","Float / Wear","float wear slider factory new minimal wear field tested well worn battle scarred" },{ 2,"Finish settings","Pattern Seed","seed pattern slider" },
             { 2,"Finish settings","StatTrak preview","stat trak kills counter" },{ 2,"Finish settings","Name Tag","name" },
             { 2,"Finish settings","Remove skin","vanilla default finish" },
             { 2,"Catalogue","Weapons","guns" },{ 2,"Catalogue","Knives","knife" },{ 2,"Catalogue","Gloves","glove" },
             { 2,"Catalogue","Other","" },
-            { 3,"Movement","Enable unsafe features","unlock movement" },
-            { 3,"Features","Camera options","fov field of view third person camera" },
-            { 3,"Movement","Bunny Hop","bhop jump" },{ 3,"Movement","Air Strafe","autostrafe" },
-            { 3,"Features","Prevent AFK Kick","anti afk" },{ 3,"Features","Unlock Loadout","inventory loadout unlock" },
+            { 3,"Features","Prevent AFK Kick","anti afk" },
+            { 3,"Features","Camera options","fov field of view" },
+            { 5,"Dropped items","Dropped weapons","weapons text icons" },{ 5,"Dropped items","Dropped bomb","c4" },
             { 3,"Features","Hit Sound","hitsound audio" },
             { 3,"Features","Hit sound options","file picker wav audio volume" },
-            { 3,"Features","Automatic Purchase","auto buy autobuy" },{ 3,"Features","Automatic Grenade Release","" },
             { 3,"Features","Auto-Accept Matchmaking","auto accept queue" },
             { 3,"Features","Log Events","hits misses damage purchases round events logs" },
             { 4,"Configurations","Save","json config profile" },{ 4,"Configurations","Load","json config profile" },
@@ -758,7 +754,7 @@ namespace base_ui {
             espExtras[2], espDetails[2], false, espRight[2], espDetails[3],
             ImGui::ColorConvertFloat4ToU32(espPalette.weapon), ImGui::ColorConvertFloat4ToU32(espPalette.details[2]),
             ImGui::ColorConvertFloat4ToU32(espPalette.world[1]), ImGui::ColorConvertFloat4ToU32(espPalette.world[2]),
-            ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), espDetails[0],
+            ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), false,
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
@@ -766,13 +762,13 @@ namespace base_ui {
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
-        return { espEnabled && soundEspEnabled,soundEspEnemies,soundEspFriendly,soundEspTeammatesEnemies,
+        return { false,soundEspEnemies,soundEspFriendly,soundEspTeammatesEnemies,
             ImGui::ColorConvertFloat4ToU32(soundEspEnemyColour),ImGui::ColorConvertFloat4ToU32(soundEspFriendlyColour) };
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
-        return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
-            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],miscUntrustedMode && miscMovement[1] };
+        return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], false,
+            miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],false };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -865,12 +861,11 @@ namespace base_ui {
                 break;
             case 3:
                 feature = "Misc";
-                for (bool value : miscMovement)pageEnabled |= miscUntrustedMode && value;
-                for (int i = 2;i < 8;++i)pageEnabled |= miscFeatures[i];
+                pageEnabled |= miscFeatures[2] || miscFeatures[4] || miscFeatures[7];
                 for (bool value : miscLogEvents)pageEnabled |= value;
-                pageEnabled |= miscShowFps || miscFovEnabled || miscThirdPerson;
+                pageEnabled |= miscShowFps || miscFovEnabled;
                 break;
-            case 5: feature = "World";pageEnabled = espEnabled || nightModeEnabled;break;
+            case 5: feature = "World";pageEnabled = espEnabled;break;
             default: break;
             }
             const std::string pageStatus = activeTab == 4 ? "Config Active" :
@@ -1518,27 +1513,6 @@ ImGui::EndDisabled();
     } },
     { "##espExtra","Extra",1, [&] {
 ImGui::BeginDisabled(!espEnabled);
-const ImVec2 soundAt = ImGui::GetCursorScreenPos();
-check("soundEsp","Sound ESP",soundEspEnabled);
-if (ImGui::IsItemHovered()) {
-    const auto counts = sound_esp::Counters();
-    ImGui::SetTooltip("%s\nEvents received: %llu\nEvents decoded: %llu\nRings created: %llu",
-        sound_esp::Status(),counts.received,counts.decoded,counts.markers);
-}
-const ImVec2 afterSound = ImGui::GetCursorScreenPos();
-if (arctic_ui::MoreButton("##soundEspOptions",ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 76 * scale,soundAt.y),scale))ImGui::OpenPopup("##soundEspSettings");
-ImGui::SetNextWindowSize(ImVec2(290 * scale,0),ImGuiCond_Appearing);
-if (ImGui::BeginPopup("##soundEspSettings")) {
-    ImGui::TextUnformatted("Sound ESP");
-    ImGui::BeginDisabled(!soundEspEnabled);
-    check("enemySounds","Enemy sounds",soundEspEnemies,&soundEspEnemyColour,true);
-    check("friendlySounds","Friendly sounds",soundEspFriendly,&soundEspFriendlyColour,true);
-    check("soundTeams","Treat teammates as enemies",soundEspTeammatesEnemies,nullptr,true);
-    if (ImGui::IsItemHovered())ImGui::SetTooltip("Enable for modes where teammates are enemies. This overrides the sound team filter only.");
-    if (editedColour == &soundEspEnemyColour || editedColour == &soundEspFriendlyColour)drawLiveColourPicker();
-    ImGui::EndDisabled();ImGui::EndPopup();
-}
-ImGui::SetCursorScreenPos(afterSound);
 if (!matches("Distance label") && !matches("Snap lines") && !matches("Snap line style") &&
     !matches("Defuse kit") && !matches("Player status")) ImGui::Dummy(ImVec2(0,0));
 check("distance","Distance label",espExtras[3],&espPalette.distance);
@@ -1594,20 +1568,6 @@ ImGui::EndDisabled();
                 check("hostages", "Hostages", espRight[2], &espPalette.world[2]);
                 check("worldOther", "Other entities", espRight[3], &espPalette.world[3]);
                 ImGui::EndDisabled();
-                section("ENVIRONMENT");
-                check("nightMode", "Night Mode", nightModeEnabled, nullptr, true);
-                if (matches("Night exposure")) {
-                    ImGui::BeginDisabled(!nightModeEnabled);
-                    ImGui::TextUnformatted("Night exposure");
-                    const ImVec2 labelAt = ImGui::GetItemRectMin();
-                    char number[24];std::snprintf(number, sizeof(number), "%.2f", nightExposure);
-                    if (arctic_ui::SliderValue("exposureValue", number, ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, labelAt.y), scale, ThemeText(), &nightExposure, .05f, .8f))profileSaved = false;
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##nightExposure", &nightExposure, 0.05f, 0.8f, scale))profileSaved = false;
-                    ImGui::EndDisabled();
-                    ImGui::TextDisabled("Lower exposure = darker");
-                    reveal("Night exposure");
-                }
                 endCard();
                 beginCard("##worldPreview", "Preview", 474, 152, 364, 250);
 
@@ -1623,10 +1583,6 @@ ImGui::EndDisabled();
                 endCard();
                 beginCard("##worldExtras", "World extras", 474, 418, 364, 202);
                 ImGui::BeginDisabled(!espEnabled);
-                check("radar", "In-game radar", espDetails[0]);
-#ifdef _WIN32
-                if (ImGui::IsItemHovered())ImGui::SetTooltip("%s", esp_overlay::RadarStatus().c_str());
-#endif
                 check("grenadePrediction", "Grenade prediction", espDetails[1], &espPalette.details[1]);
                 if (matches("Max distance")) {
                     ImGui::TextUnformatted("Max distance");char distance[24];
@@ -1641,23 +1597,10 @@ ImGui::EndDisabled();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 3) {
-                beginCard("##miscMovement", "Movement", 94, 152, 364, 468);
-                check("unsafeFeatures", "Enable unsafe features", miscUntrustedMode, nullptr, true);
-                ImGui::Spacing();
-                ImGui::BeginDisabled(!miscUntrustedMode);
-                for (int i = 0;i < IM_ARRAYSIZE(miscMovement);++i) {
-                    ImGui::PushID(i);check("movement", miscMovementLabels[i], miscMovement[i]);
-#ifdef _WIN32
-                    if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",bunny_hop::Status().c_str());
-#endif
-                    ImGui::PopID();
-                }
-                ImGui::EndDisabled();
-                endCard();
-                beginCard("##miscFeatures", "Features", 474, 152, 364, 468);
+                beginCard("##miscFeatures", "Features", 94, 152, 364, 468);
                 check("spectators", "Spectator list", espDetails[4], &espPalette.details[4]);
                 for (int i = 2;i < 8;++i) {
-                    if (i == 4)continue;ImGui::PushID(i);check("feature", miscFeatureLabels[i], miscFeatures[i]);
+                    if (i == 3 || i == 4 || i == 5 || i == 6)continue;ImGui::PushID(i);check("feature", miscFeatureLabels[i], miscFeatures[i]);
                     if (i == 7 && ImGui::IsItemHovered())ImGui::SetTooltip("%s", auto_accept::Status());
                     ImGui::PopID();
                 }
@@ -1748,7 +1691,6 @@ ImGui::EndDisabled();
                         ImGui::SetNextItemWidth(-1);
                         if (arctic_ui::SliderFloat("##cameraFov", &miscCameraFov, 20.f, 160.f, scale))profileSaved = false;
                         ImGui::EndDisabled();
-                        check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
                         arctic_ui::EndDropdownPopup();
                     }
                     reveal("Camera options");

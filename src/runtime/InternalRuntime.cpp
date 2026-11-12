@@ -234,7 +234,7 @@ namespace {
         runtime_perf::Measure(runtime_perf::Chams, [] {chams::Update();});
         // UI/render thread only publishes atomic settings; exposure writes occur
         // in FrameStageNotify on the game thread, never in Present().
-        night_mode::Configure(!gArcticStopRequested.load() && arctic_menu::nightModeEnabled,
+        night_mode::Configure(false,
             arctic_menu::nightExposure);
         skin_runtime::BindCallbacks();
         runtime_perf::Measure(runtime_perf::SkinSync, [] {skin_changer::SyncLiveSelections();});
