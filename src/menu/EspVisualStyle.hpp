@@ -90,6 +90,12 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     }
 }
 
+inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colour, float size, float scale=1.f) {
+    const float radius=std::clamp(height*.045f,2.f*scale,18.f*scale)*size;
+    draw->AddCircle(center,radius,IM_COL32(0,0,0,180),0,3.f*scale);
+    draw->AddCircle(center,radius,colour,0,1.25f*scale);
+}
+
 inline void NameTag(ImDrawList* draw, ImFont* font, float size, const char* text,float centreX,
                     float top, ImU32 colour,float scale=1.f) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);

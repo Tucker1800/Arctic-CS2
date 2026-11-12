@@ -46,7 +46,7 @@ using namespace arctic_menu;
         for(int i=0;i<4;++i)visit(std::string("espRight.")+std::to_string(i),espRight[i]);
         for(int i=0;i<5;++i)visit(std::string("espExtras.")+std::to_string(i),espExtras[i]);
         for(int i=0;i<5;++i)visit(std::string("espDetails.")+std::to_string(i),espDetails[i]);
-        for(int i=0;i<9;++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
+        for(int i=0;i<IM_ARRAYSIZE(miscMovement);++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
         visit("miscUntrustedMode",miscUntrustedMode);
         for(int i=0;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
@@ -62,6 +62,10 @@ using namespace arctic_menu;
         colour("colour.playerStatus",espPlayerStatusColour);
         colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
+        visit("miscShowWatermark",miscShowWatermark);
+        visit("espHeadCircle",espHeadCircle);
+        visit("espHeadCircleSize",espHeadCircleSize);
+        colour("colour.headCircle",espHeadCircleColour);
         visit("miscHitSoundFile",miscHitSoundFile);visit("miscHitSoundVolume",miscHitSoundVolume);
         visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
         visit("miscCameraFov",miscCameraFov);
@@ -120,6 +124,13 @@ using namespace arctic_menu;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            if(!values.contains("miscShowWatermark"))values["miscShowWatermark"]=true;
+            if(!values.contains("espHeadCircle"))values["espHeadCircle"]=false;
+            if(!values.contains("espHeadCircleSize"))values["espHeadCircleSize"]=1.f;
+            for(const char* channel:{"r","g","b","a"}) {
+                const std::string key=std::string("colour.headCircle.")+channel;
+                if(!values.contains(key))values[key]=1.f;
+            }
             if(!values.contains("miscHitSoundFile"))values["miscHitSoundFile"]="hit.wav";
             if(!values.contains("miscHitSoundVolume"))values["miscHitSoundVolume"]=100.f;
             if(!values.contains("miscFovEnabled"))values["miscFovEnabled"]=false;
@@ -169,7 +180,7 @@ using namespace arctic_menu;
                 } else {
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;
-                    if(key=="espRange"){low=1;high=100;}
+                    if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
                     else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="miscHitSoundVolume")high=100;
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}

@@ -40,6 +40,7 @@ struct LiveMiscSettings {
     std::string hitSoundFile="hit.wav";
     float hitSoundVolume=100.f;
     bool autoAccept=false;
+    bool airStrafe=false;
 };
 LiveMiscSettings GetLiveMiscSettings();
 sound_esp::Settings GetLiveSoundSettings();
@@ -66,6 +67,9 @@ struct LiveEspSettings {
     ImU32 playerStatusColour=IM_COL32_WHITE; ImU32 armorColour=IM_COL32(51,140,255,255); bool armorBar=false;
     int boxStyle=0,barStyle=0,snapStyle=0;
     bool barValues=false;
+    bool headCircle=false;
+    ImU32 headCircleColour=IM_COL32_WHITE;
+    float headCircleSize=1.f;
 };
 
 LiveEspSettings GetLiveEspSettings();

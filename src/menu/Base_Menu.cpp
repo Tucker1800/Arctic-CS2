@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/misc/MiscRuntime.hpp"
 #include <shlobj.h>
 #endif
 #include "src/menu/Base_Menu.h"
@@ -83,13 +84,9 @@ namespace {
             {2,"Finish settings","Remove skin","vanilla default finish"},
             {2,"Catalogue","Weapons","guns"},{2,"Catalogue","Knives","knife"},{2,"Catalogue","Gloves","glove"},
             {2,"Catalogue","Other",""},
-            {3,"Movement","Untrusted Mode","unlock movement"},
+            {3,"Movement","Enable unsafe features","unlock movement"},
             {3,"Features","Camera options","fov field of view third person camera"},
             {3,"Movement","Bunny Hop","bhop jump"},{3,"Movement","Air Strafe","autostrafe"},
-            {3,"Movement","Jump Bug",""},{3,"Movement","No Fall Damage","jumpbug fall"},
-            {3,"Movement","Standalone Quick Stop","stop movement"},{3,"Movement","Strafe Assist",""},
-            {3,"Movement","Edge Jump",""},{3,"Movement","Slow Walk",""},{3,"Movement","Fast Ladder",""},
-            {3,"Movement","Quick Switch","weapon switch untrusted"},
             {3,"Features","Prevent AFK Kick","anti afk"},{3,"Features","Unlock Loadout","inventory loadout unlock"},
             {3,"Features","Hit Sound","hitsound audio"},
             {3,"Features","Hit sound options","file picker wav audio volume"},
@@ -205,6 +202,9 @@ namespace {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
         espBoxStyle=espBarStyle=espSnapStyle=0;espBarValues=false;
+        espHeadCircle=false; espHeadCircleSize=1.f;
+        espHeadCircleColour=ImVec4(1.f,1.f,1.f,1.f);
+        miscShowWatermark=true;
         espPlayerStatus=false;espArmorBar=false;espArmorColour=ImVec4(.2f,.55f,1,1);espPlayerStatusColour=ImVec4(1,1,1,1);miscShowFps=false;espBoxFill=false;espBoxFillColour=ImVec4(0,0,0,0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode=droppedBombLabelMode=0;
@@ -439,6 +439,7 @@ namespace {
                         draw->AddLine(v,ImVec2(v.x+depthX,v.y+depthY),c,1.4f*scale);
                 }
             }
+            if(espHeadCircle)esp_style::HeadCircle(draw,ImVec2(cx,a.y+bodyHeight*.075f),bodyHeight,ink(espHeadCircleColour),espHeadCircleSize,scale);
             if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y+3.f*scale,ink(espPalette.name),scale);
             if(espLeft[2])visual_enhancements::Health(draw,a,b,100,ink(espPalette.health),espBarStyle,espBarValues,scale);
             if(espArmorBar && espLeft[0]) {
@@ -683,7 +684,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize };
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
@@ -693,7 +694,7 @@ namespace {
 
     LiveMiscSettings GetLiveMiscSettings() {
         return {miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
-            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7]};
+            miscFovEnabled,miscThirdPerson,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],miscUntrustedMode && miscMovement[1]};
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -787,7 +788,6 @@ namespace {
                 case 3:
                     feature="Misc";
                     for(bool value:miscMovement)pageEnabled|=miscUntrustedMode && value;
-                    pageEnabled|=miscUntrustedMode && miscFeatures[0];
                     for(int i=2;i<8;++i)pageEnabled|=miscFeatures[i];
                     for(bool value:miscLogEvents)pageEnabled|=value;
                     pageEnabled|=miscShowFps || miscFovEnabled || miscThirdPerson;
@@ -1414,6 +1414,12 @@ namespace {
                 select("barStyle","Bar style",barStyles,3,espBarStyle,nullptr,false);
                 check("barValues","Bar values",espBarValues);
                 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
+                check("headCircle","Head circle",espHeadCircle,&espHeadCircleColour);
+                if (espHeadCircle && matches("Head circle")) {
+                    ImGui::Text("Head circle size  %.0f%%",espHeadCircleSize*100.f);
+                    ImGui::SetNextItemWidth(-1);
+                    if(arctic_ui::SliderFloat("##headCircleSize",&espHeadCircleSize,.5f,2.f,scale))profileSaved=false;
+                }
                 const char* weapons[]={"Off","Text","Icons"};
                 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2]=weaponLabelMode!=0;
                 ImGui::EndDisabled();
@@ -1533,9 +1539,8 @@ namespace {
                 check("unsafeFeatures","Enable unsafe features",miscUntrustedMode,nullptr,true);
                 ImGui::Spacing();
                 ImGui::BeginDisabled(!miscUntrustedMode);
-                for(int i=0;i<9;++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);
+                for(int i=0;i<IM_ARRAYSIZE(miscMovement);++i){ImGui::PushID(i);check("movement",miscMovementLabels[i],miscMovement[i]);
                     ImGui::PopID();}
-                check("quickSwitch",miscFeatureLabels[0],miscFeatures[0]);
                 ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscFeatures","Features",474,152,364,468);
@@ -1561,12 +1566,39 @@ namespace {
                             nextSoundRefresh=now+.5;
                         }
                         auto chooseSound=[&](const char* title,const std::string& file) {
+                            ImGui::PushID(file.c_str());
+#ifdef _WIN32
+                            const float rowHeight=ImGui::GetFrameHeight();
+                            const float iconWidth=24.f*scale;
+                            const float labelWidth=std::max(1.f,ImGui::GetContentRegionAvail().x-iconWidth-ImGui::GetStyle().ItemSpacing.x);
+                            if(ImGui::Selectable(title,miscHitSoundFile==file,0,ImVec2(labelWidth,rowHeight))) {
+                                miscHitSoundFile=file;
+                                profileSaved=false;
+                            }
+                            ImGui::SameLine();
+                            if(ImGui::InvisibleButton("Preview sound",ImVec2(iconWidth,rowHeight),ImGuiButtonFlags_EnableNav))
+                                misc_runtime::PlayHitSound(file,miscHitSoundVolume);
+                            if(ImGui::IsItemHovered())ImGui::SetTooltip("Preview %s",title);
+                            const ImVec2 min=ImGui::GetItemRectMin(), max=ImGui::GetItemRectMax();
+                            const ImVec2 center((min.x+max.x)*.5f,(min.y+max.y)*.5f);
+                            const ImU32 colour=ImGui::GetColorU32(ImGui::IsItemHovered()?ImGuiCol_Text:ImGuiCol_TextDisabled);
+                            auto point=[&](float x,float y){return ImVec2(center.x+x*scale,center.y+y*scale);};
+                            ImDrawList* draw=ImGui::GetWindowDrawList();
+                            draw->AddRectFilled(point(-7,-2),point(-4,2),colour);
+                            draw->AddTriangleFilled(point(-5,0),point(0,-5),point(0,5),colour);
+                            for(float radius:{4.f,7.f}) {
+                                draw->PathArcTo(point(-1,0),radius*scale,-.65f,.65f,8);
+                                draw->PathStroke(colour,0,std::max(1.f,scale));
+                            }
+#else
                             if(ImGui::Selectable(title,miscHitSoundFile==file)) {miscHitSoundFile=file;profileSaved=false;}
+#endif
+                            ImGui::PopID();
                         };
                         chooseSound("Default hit sound",{});
                         if(sounds.empty())ImGui::TextDisabled("Add WAV files to C:\\Arctic\\Hitsounds");
                         else {
-                            const float listHeight=std::min<size_t>(sounds.size(),6)*ImGui::GetTextLineHeightWithSpacing();
+                            const float listHeight=std::min<size_t>(sounds.size(),6)*(ImGui::GetFrameHeight()+ImGui::GetStyle().ItemSpacing.y);
                             if(ImGui::BeginChild("##soundFiles",ImVec2(0,listHeight),ImGuiChildFlags_None,ImGuiWindowFlags_NoScrollbar))
                                 for(const auto& file:sounds)chooseSound(file.c_str(),file);
                             ImGui::EndChild();
@@ -1581,7 +1613,10 @@ namespace {
                     if(arctic_ui::SliderFloat("##hitSoundVolume",&miscHitSoundVolume,0,100,scale))profileSaved=false;
                     reveal("Hit sound options");
                 }
+                check("showWatermark","Show watermark",miscShowWatermark);
+                ImGui::BeginDisabled(!miscShowWatermark);
                 check("showFps","FPS on watermark",miscShowFps);
+                ImGui::EndDisabled();
                 if(matches("Camera options")) {
                     const auto at=ImGui::GetCursorScreenPos();
                     const float width=ImGui::GetContentRegionAvail().x,height=ImGui::GetFrameHeight();

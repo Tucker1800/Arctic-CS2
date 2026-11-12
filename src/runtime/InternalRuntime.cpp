@@ -215,7 +215,7 @@ namespace {
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
-        base_ui::RenderWatermark(arctic_menu::miscShowFps);
+        if(arctic_menu::miscShowWatermark)base_ui::RenderWatermark(arctic_menu::miscShowFps);
         if (menuVisible) {
             runtime_perf::Measure(runtime_perf::Menu, [&] {GetArcticMenu()->OnRenderMenu(&menuVisible);});
         }
@@ -223,7 +223,7 @@ namespace {
         const auto misc = base_ui::GetLiveMiscSettings();
         auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
         const bool active = focused && !gArcticStopRequested.load();
-        bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused);
+        bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused, misc.airStrafe && !gArcticStopRequested.load());
         camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && misc.thirdPerson);
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});

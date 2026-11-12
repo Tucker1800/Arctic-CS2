@@ -111,14 +111,13 @@ namespace arctic_menu {
         gLastTarget = 0;
     }
 
-    inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe","Jump Bug","No Fall Damage",
-        "Standalone Quick Stop","Strafe Assist","Edge Jump","Slow Walk","Fast Ladder"};
+    inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe"};
 
     inline const char* miscFeatureLabels[]={"Quick Switch","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
 
-    inline bool miscMovement[9]{},miscFeatures[8]{},miscLogEvents[5]{};
+    inline bool miscMovement[2]{},miscFeatures[8]{},miscLogEvents[5]{};
     inline bool miscUntrustedMode = false;
     inline bool settingsLeft[4] = {};
     inline bool settingsRight[4] = { false, false, false, false };
@@ -143,6 +142,10 @@ namespace arctic_menu {
     inline EspPalette espPalette;
     inline bool espBoxFill=false;
     inline bool espPlayerStatus=false, espArmorBar=false;
+    inline bool espHeadCircle=false;
+    inline float espHeadCircleSize=1.f;
+    inline ImVec4 espHeadCircleColour{1.f,1.f,1.f,1.f};
+    inline bool miscShowWatermark=true;
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
     inline float miscCameraFov=90.f;

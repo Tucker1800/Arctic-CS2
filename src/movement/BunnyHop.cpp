@@ -1,9 +1,11 @@
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHopTick.hpp"
+#include "src/movement/Movement_Policy.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/minhook/include/MinHook.h"
+#include <intrin.h>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -17,6 +19,26 @@ void* hookAddress = nullptr;
 bool installed = false; // Only the DLL worker installs/disables this hook.
 std::atomic<bool> requested{false}, menuOpen{true}, stopping{false};
 std::atomic<HWND> gameWindow{nullptr};
+std::atomic<bool> airStrafeRequested{false};
+using CurrentCreateMove = void(__fastcall*)(uintptr_t, unsigned, bool);
+using GatherMovement = void(__fastcall*)(uintptr_t, unsigned);
+CurrentCreateMove originalCurrentMove = nullptr;
+GatherMovement originalGatherMovement = nullptr;
+void* strafeMoveAddress = nullptr;
+void* strafeGatherAddress = nullptr;
+bool strafeInstalled = false;
+
+constexpr uintptr_t currentMoveRva = 0xb5af90;
+constexpr uintptr_t gatherMovementRva = 0xb558a0;
+// CreateMove reads two adjacent floats from its slot-zero input after gathering.
+constexpr uintptr_t inputAxesOffset = 0x228 + 0x48;
+
+struct StrafeFrame {
+    uintptr_t input;
+    movement_policy::Vec2 original{}, applied{};
+    bool written = false;
+};
+thread_local StrafeFrame* activeStrafeFrame = nullptr;
 std::atomic<unsigned long long> calls{0}, presses{0};
 std::mutex stateMutex, statusMutex;
 std::string status = "Bhop: off";
@@ -75,6 +97,118 @@ void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, 
     if (action == Action::Press) ++presses;
 }
 
+void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
+    originalGatherMovement(input, slot);
+    auto* frame = activeStrafeFrame;
+    if (!frame || frame->written || frame->input != input || slot != 0) return;
+
+    const auto offsets = runtime_offsets::Current();
+    if (!offsets || !CurrentModules(*offsets) ||
+        reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client + 0xb5b27c) return;
+    if (!offsets->globals.count("dwLocalPlayerPawn") || !offsets->globals.count("dwViewAngles")) return;
+    const auto pawnOffset = offsets->Global("dwLocalPlayerPawn");
+    const auto velocityOffset = offsets->OptionalField("C_BaseEntity::m_vecAbsVelocity");
+    const auto flagsOffset = offsets->OptionalField("C_BaseEntity::m_fFlags");
+    const auto healthOffset = offsets->OptionalField("C_BaseEntity::m_iHealth");
+    const auto moveTypeOffset = offsets->OptionalField("C_BaseEntity::m_MoveType");
+    const auto viewOffset = offsets->Global("dwViewAngles");
+    if (!pawnOffset || !velocityOffset || !flagsOffset || !healthOffset || !moveTypeOffset || !viewOffset) return;
+
+    uintptr_t pawn = 0;
+    std::uint32_t flags = 0;
+    std::uint8_t moveType = 0;
+    int health = 0;
+    movement_policy::Vec3 view{}, velocity{};
+    if (!Read(offsets->client + pawnOffset, pawn) || !pawn ||
+        !Read(pawn + healthOffset, health) || health <= 0 || health > 100 ||
+        !Read(pawn + flagsOffset, flags) || (flags & 1u) ||
+        !Read(pawn + moveTypeOffset, moveType) || moveType != 2 ||
+        !Read(pawn + velocityOffset, velocity) || !Read(offsets->client + viewOffset, view) ||
+        !Read(input + inputAxesOffset, frame->original)) return;
+
+    // Slot zero is the local command. The planner only needs sequence parity here.
+    static thread_local int parity = 1;
+    static thread_local movement_policy::DirectionState directions;
+    parity = 3 - parity;
+    movement_policy::Input sample;
+    sample.valid = true;
+    sample.commandNumber = parity;
+    sample.velocity = velocity;
+    sample.viewPitch = view.x;
+    sample.viewYaw = view.y;
+    sample.forward = frame->original.x;
+    sample.left = frame->original.y;
+    sample.buttons = movement_policy::Jump;
+    if (sample.forward > 0.f) sample.buttons |= movement_policy::Forward;
+    if (sample.forward < 0.f) sample.buttons |= movement_policy::Back;
+    if (sample.left > 0.f) sample.buttons |= movement_policy::MoveLeft;
+    if (sample.left < 0.f) sample.buttons |= movement_policy::MoveRight;
+
+    movement_policy::Options options;
+    options.airStrafe = true;
+    const auto plan = movement_policy::Build(sample, options, directions);
+    if (!plan.analog) return;
+
+    frame->applied = *plan.analog;
+    frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
+}
+
+void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
+    const auto window = gameWindow.load();
+    if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
+        !airStrafeRequested.load() || runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
+        !(GetAsyncKeyState(VK_SPACE) & 0x8000) || (GetAsyncKeyState(VK_SHIFT) & 0x8000) ||
+        (GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        originalCurrentMove(input, slot, active);
+        return;
+    }
+    StrafeFrame frame{input};
+    activeStrafeFrame = &frame;
+    originalCurrentMove(input, slot, active);
+    activeStrafeFrame = nullptr;
+    movement_policy::Vec2 current;
+    const auto address = input + inputAxesOffset;
+    if (frame.written && Read(address, current) &&
+        current.x == frame.applied.x && current.y == frame.applied.y)
+        local_memory::Write(address, &frame.original, sizeof(frame.original));
+}
+
+void MaintainStrafe() {
+    if (strafeInstalled || !airStrafeRequested.load() || stopping.load()) return;
+    const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS64 nt{};
+    if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+        dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
+        nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != 0x6af4a59c ||
+        nt.OptionalHeader.SizeOfImage != 0x298a000) return;
+
+    constexpr std::uint64_t movePrefix = 0x000012cc850fd285ull;
+    constexpr std::uint64_t gatherPrefix = 0x08244c8910245489ull;
+    std::uint64_t move = 0, gather = 0;
+    if (!Read(client + currentMoveRva, move) || move != movePrefix ||
+        !Read(client + gatherMovementRva, gather) || gather != gatherPrefix) return;
+    auto* moveHook = reinterpret_cast<void*>(client + currentMoveRva);
+    auto* gatherHook = reinterpret_cast<void*>(client + gatherMovementRva);
+    if (MH_CreateHook(gatherHook, reinterpret_cast<void*>(OnGatherMovement),
+        reinterpret_cast<void**>(&originalGatherMovement)) != MH_OK) return;
+    if (MH_CreateHook(moveHook, reinterpret_cast<void*>(OnCurrentMove),
+        reinterpret_cast<void**>(&originalCurrentMove)) != MH_OK) {
+        MH_RemoveHook(gatherHook);
+        return;
+    }
+    if (MH_EnableHook(gatherHook) != MH_OK) {
+        MH_RemoveHook(moveHook);
+        MH_RemoveHook(gatherHook);
+        return;
+    }
+    strafeGatherAddress = gatherHook;
+    strafeMoveAddress = moveHook;
+    strafeInstalled = true;
+    // Retain any enabled trampoline until the runtime's callback drain on stop.
+    if (MH_EnableHook(moveHook) != MH_OK) MH_DisableHook(gatherHook);
+}
+
 void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
     // Preserve the game's function and arguments exactly; only slot 0 is handled.
     original(self, slot, command);
@@ -111,7 +245,8 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
 }
 }
 
-void SetContext(HWND window, bool enabled, bool open) {
+void SetContext(HWND window, bool enabled, bool open, bool airStrafe) {
+    airStrafeRequested = airStrafe;
     std::lock_guard<std::mutex> lock(stateMutex);
     gameWindow = window; requested = enabled; menuOpen = open;
     if (!enabled || open || !window || stopping.load()) { Reset(); return; }
@@ -136,6 +271,7 @@ void SetContext(HWND window, bool enabled, bool open) {
     WriteJump(offsets, (flags & 1u) ? Action::Press : Action::Release);
 }
 void Maintain() {
+    MaintainStrafe();
     if (stopping.load()) return;
     if (!requested.load()) { SetStatus("Bhop: off"); return; }
     if (menuOpen.load() || !gameWindow.load() || GetForegroundWindow() != gameWindow.load()) {
@@ -170,7 +306,9 @@ void Maintain() {
     SetStatus("Bhop: hook ready | hold Space");
 }
 bool Stop() {
-    stopping = true; requested = false;
+    stopping = true; requested = false; airStrafeRequested = false;
+    const auto strafeMoveDisabled = strafeInstalled ? MH_DisableHook(strafeMoveAddress) : MH_OK;
+    const auto strafeGatherDisabled = strafeInstalled ? MH_DisableHook(strafeGatherAddress) : MH_OK;
     const auto disabled = installed ? MH_DisableHook(hookAddress) : MH_OK;
     std::lock_guard<std::mutex> lock(stateMutex);
     const bool released = Reset();
@@ -179,7 +317,9 @@ bool Stop() {
     // MH_Uninitialize, just like the other runtime hooks.
     // The host's WaitForModuleCallbacks precedes MH_Uninitialize, keeping the
     // trampoline alive until callbacks already inside this DLL have drained.
-    return released && (disabled == MH_OK || disabled == MH_ERROR_DISABLED);
+    return released && (disabled == MH_OK || disabled == MH_ERROR_DISABLED) &&
+        (strafeMoveDisabled == MH_OK || strafeMoveDisabled == MH_ERROR_DISABLED) &&
+        (strafeGatherDisabled == MH_OK || strafeGatherDisabled == MH_ERROR_DISABLED);
 }
 std::string Status() {
     std::lock_guard<std::mutex> lock(statusMutex);

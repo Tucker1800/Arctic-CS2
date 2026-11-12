@@ -9,6 +9,7 @@
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/game-state/GsiServer.hpp"
 #include "src/menu/Base_Menu.h"
+#include "src/menu/Watermark.h"
 #include "imgui.h"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/grenades/grenade_prediction.h"
@@ -155,7 +156,7 @@ namespace {
     struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; int health; int team; char name[128]; };
 
     int worldHighest=0, worldNamedWeapons=0;
-    struct WorldWeapon { uintptr_t entity, node; std::string name; int kind = 0; };
+    struct WorldWeapon { uintptr_t entity, node; std::string name; int kind = 0; unsigned slot = 0; };
 
     // Pseudo-handle to ourselves: no OpenProcess, no handle-table entry. It is
     // only used as an attached flag now that reads and writes are direct.
@@ -182,7 +183,17 @@ namespace {
 
     std::vector<Player> players;
 
-    std::vector<WorldWeapon> weapons;
+    std::vector<WorldWeapon> weapons, pendingWeapons;
+    uintptr_t weaponList = 0;
+    int weaponCursor = 1, pendingNamedWeapons = 0;
+
+    void ClearWeapons() {
+        weapons.clear();
+        pendingWeapons.clear();
+        weaponList = 0;
+        weaponCursor = 1;
+        worldHighest = worldNamedWeapons = pendingNamedWeapons = 0;
+    }
     struct AreaVisual {
         arctic::grenades::LiveEffect effect;
         std::array<arctic::grenades::Vec3,48> perimeter{};
@@ -321,7 +332,7 @@ namespace {
         ClearAreas();
         { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
         if (process) CloseHandle(process);
-        process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();weapons.clear();worldPollAt = 0;localTeam = 0;
+        process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();ClearWeapons();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
         aimPollAt = triggerPollAt = renderPollAt = 0;
         trajectoryStatus = "Trajectory: disconnected";
@@ -462,7 +473,6 @@ namespace {
         return true;
     }
 
-    int weaponCursor = 1;
 
     // Sweeps are budgeted like DrawLiveAreas: the highest entity index can reach
     // 32767, and resolving all of it in one pass is ~160k reads.
@@ -470,15 +480,19 @@ namespace {
         uintptr_t list = 0;
         int highest = 0;
         if (!read(client + kEntityList, list) || !list || !read(list + kHighestEntityIndex, highest) || highest < 1 || highest>32767) {
-            weapons.clear(); worldHighest = worldNamedWeapons = 0; weaponCursor = 1; return;
+            ClearWeapons(); return;
+        }
+        if (weaponList != list) {
+            ClearWeapons();
+            weaponList = list;
         }
         worldHighest = highest;
-        if (weaponCursor > highest) { weaponCursor = 1; weapons.clear(); worldNamedWeapons = 0; }
+        const int lastSlot = std::max(highest, 1024);
 
         const auto started = std::chrono::steady_clock::now();
         for (int scanned = 0; scanned < 512; ++scanned) {
             const int i = weaponCursor;
-            if (i > highest) break;
+            if (i > lastSlot || (scanned && std::chrono::steady_clock::now() - started > std::chrono::microseconds(400))) break;
             ++weaponCursor;
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
             uintptr_t node = 0; char name[64]{};
@@ -486,12 +500,18 @@ namespace {
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
             const bool hostage = std::strcmp(name, "hostage_entity") == 0 || std::strcmp(name, "hostage") == 0;
             if (!isWeapon && !hostage) continue;
-            if (isWeapon) ++worldNamedWeapons;
+            if (isWeapon) ++pendingNamedWeapons;
             if (!read(entity + kScene, node) || !node) continue;
             if (isWeapon && !IsUnownedWeapon(entity, list)) continue;
             const int kind = hostage ? 2 : std::strcmp(name, "weapon_c4") == 0 ? 3 : 0;
-            weapons.push_back({ entity,node,hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7,kind });
-            if (std::chrono::steady_clock::now() - started > std::chrono::microseconds(400)) break;
+            pendingWeapons.push_back({entity, node, hostage ? "Hostage" : kind == 3 ? "Bomb" : name + 7, kind, static_cast<unsigned>(i)});
+        }
+        if (weaponCursor > lastSlot) {
+            weapons.swap(pendingWeapons);
+            pendingWeapons.clear();
+            weaponCursor = 1;
+            worldNamedWeapons = pendingNamedWeapons;
+            pendingNamedWeapons = 0;
         }
     }
 
@@ -1323,17 +1343,70 @@ namespace esp_overlay {
         }
     }
 
+    static void DrawSpectators() {
+        std::vector<std::string> rows{"Spectators"};
+        const auto observerPawn = attachedOffsets ? attachedOffsets->OptionalField("CCSPlayerController::m_hObserverPawn") : 0;
+        const auto observerServices = attachedOffsets ? attachedOffsets->OptionalField("C_BasePlayerPawn::m_pObserverServices") : 0;
+        const auto observerTarget = attachedOffsets ? attachedOffsets->OptionalField("CPlayer_ObserverServices::m_hObserverTarget") : 0;
+        uintptr_t local = 0, list = 0;
+        if (!process) {
+            rows.emplace_back("Waiting for game data");
+        } else if (!observerPawn || !observerServices || !observerTarget) {
+            rows.emplace_back("Waiting for observer schema");
+        } else if (read(client + kEntityList, list) && list && read(client + kLocalPawn, local) && local) {
+            for (unsigned i = 1; i <= 64; ++i) {
+                const auto controller = resolve(list, i);
+                std::uint32_t handle = 0, target = 0;
+                uintptr_t services = 0;
+                if (!controller || !read(controller + observerPawn, handle) || handle == 0xffffffffu) continue;
+                const auto pawn = resolve(list, handle);
+                if (!pawn || pawn == local || !read(pawn + observerServices, services) || !services ||
+                    !read(services + observerTarget, target) || target == 0xffffffffu ||
+                    resolve(list, target) != local) continue;
+                char name[128]{};
+                if (readRaw(controller + kPlayerName, name, sizeof(name) - 1) && name[0]) {
+                    rows.emplace_back(name);
+                }
+            }
+            if (rows.size()==1) rows.emplace_back("No spectators");
+        } else rows.emplace_back("Waiting for local player");
+        const auto* viewport=ImGui::GetMainViewport();
+        const float lineHeight=ImGui::GetTextLineHeightWithSpacing();
+        float width=0.f;
+        for (const auto& row:rows) width=std::max(width,ImGui::CalcTextSize(row.c_str()).x);
+        width=std::min(width+38.f,std::max(1.f,viewport->Size.x-2.f*base_ui::WatermarkInset));
+        const float height=22.f+ImGui::GetTextLineHeight()+lineHeight*(rows.size()-1);
+        const ImVec2 panel(viewport->Pos.x+viewport->Size.x-base_ui::WatermarkInset-width,
+                           viewport->Pos.y+base_ui::WatermarkInset);
+        ImDrawList* panelDraw=ImGui::GetForegroundDrawList();
+        base_ui::DrawWatermarkPanel(panelDraw,panel,width,height);
+        panelDraw->PushClipRect(panel,ImVec2(panel.x+width-10.f,panel.y+height),true);
+        float y=panel.y+11.f;
+        for (const auto& row:rows) {
+            panelDraw->AddText(ImVec2(panel.x+23.f,y),IM_COL32(234,241,250,255),row.c_str());
+            y+=lineHeight;
+        }
+        panelDraw->PopClipRect();
+    }
+
     void Render(HWND game) {
         RefreshAimWeapon();
         const ULONGLONG now = GetTickCount64();
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
+        const bool showSpectators = base_ui::SpectatorListEnabled();
         native_radar::Configure(settings.enabled && settings.radar);
         if (!settings.enabled) {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
-            if(!base_ui::HasAimConfigurations()){disconnect();retryAt=0;}
+            if (showSpectators) {
+                attach(game, now);
+                DrawSpectators();
+            } else if (!base_ui::HasAimConfigurations()) {
+                disconnect();
+                retryAt = 0;
+            }
             status="ESP: disabled";trajectoryStatus="Trajectory: enable ESP first";return;
         }
 
@@ -1354,11 +1427,11 @@ namespace esp_overlay {
         tintWake.notify_one();
 
         if (settings.droppedWeapons || settings.hostages || settings.droppedBomb) {
-            if (now >= worldPollAt) { worldPollAt = now + 250;updateWeapons(); }
+            if (now >= worldPollAt) { updateWeapons();worldPollAt = now + (weaponCursor == 1 ? 250 : 16); }
         }
         // Weapon ESP being off must not zero the shared refresh deadline, or
         // update() runs every frame instead of at its 50ms cadence.
-        else { weapons.clear();worldPollAt = 0;worldHighest=worldNamedWeapons=0; }
+        else { ClearWeapons();worldPollAt = 0; }
 
         // Refresh the camera each frame; player polling remains throttled.
         float currentView[16]{};
@@ -1518,47 +1591,7 @@ namespace esp_overlay {
 
         if(currentViewValid)DrawLiveAreas(draw,size,now);
         else ClearAreas();
-        if (base_ui::SpectatorListEnabled()) {
-            ImGui::SetNextWindowPos(ImVec2(24, 220), ImGuiCond_FirstUseEver);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f, 9.f));
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(8,20,35,240));
-            ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(8,20,35,240));
-            ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(8,20,35,240));
-            ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(43,97,157,178));
-            ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(234,241,250,255));
-            if (ImGui::Begin("Spectators", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
-                const auto observerPawn = attachedOffsets ? attachedOffsets->OptionalField("CCSPlayerController::m_hObserverPawn") : 0;
-                const auto observerServices = attachedOffsets ? attachedOffsets->OptionalField("C_BasePlayerPawn::m_pObserverServices") : 0;
-                const auto observerTarget = attachedOffsets ? attachedOffsets->OptionalField("CPlayer_ObserverServices::m_hObserverTarget") : 0;
-                uintptr_t local = 0;
-                int spectators = 0;
-                if (!observerPawn || !observerServices || !observerTarget) {
-                    ImGui::TextDisabled("Waiting for observer schema");
-                } else if (entityList && read(client + kLocalPawn, local) && local) {
-                    for (unsigned i = 1; i <= 64; ++i) {
-                        const auto controller = resolve(entityList, i);
-                        std::uint32_t handle = 0, target = 0;
-                        uintptr_t services = 0;
-                        if (!controller || !read(controller + observerPawn, handle) || handle == 0xffffffffu) continue;
-                        const auto pawn = resolve(entityList, handle);
-                        if (!pawn || pawn == local || !read(pawn + observerServices, services) || !services ||
-                            !read(services + observerTarget, target) || target == 0xffffffffu ||
-                            resolve(entityList, target) != local) continue;
-                        char name[128]{};
-                        if (readRaw(controller + kPlayerName, name, sizeof(name) - 1) && name[0]) {
-                            ImGui::TextUnformatted(name);
-                            ++spectators;
-                        }
-                    }
-                    if (!spectators) ImGui::TextDisabled("No spectators");
-                } else ImGui::TextDisabled("Waiting for local player");
-            }
-            ImGui::End();
-            ImGui::PopStyleColor(5);
-            ImGui::PopStyleVar(3);
-        }
+        if (showSpectators) DrawSpectators();
         int worldTags=0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {
             std::uint8_t dormant = 0; Vec3 pos{};
@@ -1567,7 +1600,8 @@ namespace esp_overlay {
                 : base_ui::GetWorldLabelMode(weapon.kind);
             if (worldMode==0) { worldSkip=weapon.name+": display disabled"; continue; }
 
-            if (((weapon.kind == 0 || weapon.kind == 3) && !IsUnownedWeapon(weapon.entity, entityList)) ||
+            if (resolve(weaponList, weapon.slot) != weapon.entity ||
+                ((weapon.kind == 0 || weapon.kind == 3) && !IsUnownedWeapon(weapon.entity, weaponList)) ||
                 !read(weapon.node + kDormant, dormant) || dormant || !read(weapon.node + kOrigin, pos) ||
                 !std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z)) { worldSkip=weapon.name+": ownership or scene state"; continue; }
 
@@ -1700,7 +1734,8 @@ namespace esp_overlay {
             }
 
             if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
-            if(settings.skeleton && attachedPid == GetCurrentProcessId() &&
+            bool headCircleDrawn=false;
+            if((settings.skeleton || settings.headCircle) && attachedPid == GetCurrentProcessId() &&
                 (!attachedOffsets || !attachedOffsets->schemaLayout ||
                     attachedOffsets->build==build_compatibility::schemaLayoutBuild)) {
                 const bool useIndexedBones=attachedOffsets && attachedOffsets->schemaLayout;
@@ -1728,7 +1763,7 @@ namespace esp_overlay {
                         {22,17,"leg_upper_L"},{23,18,"leg_lower_L"},{24,19,"ankle_L"},
                         {25,20,"leg_upper_R"},{26,21,"leg_lower_R"},{27,22,"ankle_R"}};
                     int indices[28];std::fill(std::begin(indices),std::end(indices),-1);
-                    for(const auto& joint:joints)
+                    for(const auto& joint:joints) if(settings.skeleton || joint.slot==6)
                         indices[joint.slot]=useIndexedBones?joint.schemaIndex:
                             NamedBone(p.pawn,client+build_compatibility::fixedBoneLookupOffset,joint.name);
                     Vec3 points[28]{};bool valid[28]{};
@@ -1739,7 +1774,12 @@ namespace esp_overlay {
                         valid[i]=std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz) &&
                             dx*dx+dy*dy+dz*dz<160.f*160.f;
                     }
-                    for(const auto& link:links) {
+                    ImVec2 headCenter;
+                    if(settings.headCircle && valid[6] && project(points[6],size,headCenter)) {
+                        esp_style::HeadCircle(draw,headCenter,height,settings.headCircleColour,settings.headCircleSize);
+                        headCircleDrawn=true;
+                    }
+                    if(settings.skeleton) for(const auto& link:links) {
                         const int i=link[0],j=link[1];ImVec2 from,to;
                         if(!valid[i] || !valid[j]) continue;
                         const auto& u=points[i];const auto& v=points[j];
@@ -1751,6 +1791,16 @@ namespace esp_overlay {
                         }
                     }
                 }
+            }
+            if(settings.headCircle && !headCircleDrawn && attachedOffsets) {
+                const auto viewOffset=attachedOffsets->OptionalField("C_BaseModelEntity::m_vecViewOffset");
+                Vec3 eye{};
+                ImVec2 eyeScreen;
+                if(viewOffset && read(p.pawn+viewOffset,eye) && std::isfinite(eye.x) &&
+                    std::isfinite(eye.y) && std::abs(eye.x)<=32.f && std::abs(eye.y)<=32.f &&
+                    eye.z>=16.f && eye.z<=80.f &&
+                    project({position.x+eye.x,position.y+eye.y,position.z+eye.z},size,eyeScreen))
+                    esp_style::HeadCircle(draw,eyeScreen,height,settings.headCircleColour,settings.headCircleSize);
             }
             if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,UppercaseLabel(p.name).c_str(),boxCenterX,a.y+3.f*labelScale,settings.nameColour);
 
