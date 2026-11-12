@@ -63,6 +63,27 @@ using namespace arctic_menu;
         colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
         visit("miscShowWatermark",miscShowWatermark);
+        for (int i=0; i<esp_layout::Count; ++i) {
+            const std::string prefix=std::string("espLayout.")+esp_layout::keys[i]+".";
+            visit(prefix+"x",espLayout[i].x);
+            visit(prefix+"y",espLayout[i].y);
+            visit(prefix+"scale",espLayout[i].scale);
+        }
+        visit("shots.tracers",espShotEffects.tracers);
+        visit("shots.cubes",espShotEffects.cubes);
+        visit("shots.hitmarkers",espShotEffects.hitmarkers);
+        visit("shots.thickness",espShotEffects.thickness);
+        visit("shots.duration",espShotEffects.duration);
+        visit("shots.limit",espShotEffects.limit);
+        visit("shots.cubeSize",espShotEffects.cubeSize);
+        visit("shots.cubeOpacity",espShotEffects.cubeOpacity);
+        visit("shots.cubeFadeDistance",espShotEffects.cubeFadeDistance);
+        visit("shots.markerSize",espShotEffects.markerSize);
+        visit("shots.markerGap",espShotEffects.markerGap);
+        visit("shots.markerThickness",espShotEffects.markerThickness);
+        visit("shots.markerDuration",espShotEffects.markerDuration);
+        colour("colour.shotTracer",espShotEffects.tracerColour);
+        colour("colour.shotHit",espShotEffects.hitColour);
         visit("espHeadCircle",espHeadCircle);
         visit("espHeadCircleSize",espHeadCircleSize);
         colour("colour.headCircle",espHeadCircleColour);
@@ -100,6 +121,12 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            for (const char* element:esp_layout::keys) {
+                const std::string prefix=std::string("espLayout.")+element+".";
+                if(!values.contains(prefix+"x"))values[prefix+"x"]=0.f;
+                if(!values.contains(prefix+"y"))values[prefix+"y"]=0.f;
+                if(!values.contains(prefix+"scale"))values[prefix+"scale"]=1.f;
+            }
             if(!values.contains("aim.hitboxes")) {
                 const auto& bone=values.at("aim.bone");
                 if(!bone.is_number() || bone<0 || bone>4 || bone.get<double>()!=bone.get<int>())
@@ -166,6 +193,24 @@ using namespace arctic_menu;
                 if(!values.contains(enemyKey))values[enemyKey]=(&enemyDefault.x)[i];
                 if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
             }
+            const shot_effects::Settings shotDefaults;
+            for (const char* key:{"shots.tracers","shots.cubes","shots.hitmarkers"})
+                if(!values.contains(key))values[key]=false;
+            const std::pair<const char*,float> shotNumbers[]={
+                {"shots.thickness",shotDefaults.thickness},{"shots.duration",shotDefaults.duration},
+                {"shots.limit",float(shotDefaults.limit)},{"shots.cubeSize",shotDefaults.cubeSize},
+                {"shots.cubeOpacity",shotDefaults.cubeOpacity},{"shots.cubeFadeDistance",shotDefaults.cubeFadeDistance},
+                {"shots.markerSize",shotDefaults.markerSize},{"shots.markerGap",shotDefaults.markerGap},
+                {"shots.markerThickness",shotDefaults.markerThickness},{"shots.markerDuration",shotDefaults.markerDuration}
+            };
+            const ImVec4 tracer=shotDefaults.tracerColour, marker=shotDefaults.hitColour;
+            for(int i=0;i<4;++i) {
+                const std::string tracerKey=std::string("colour.shotTracer.")+"rgba"[i];
+                const std::string markerKey=std::string("colour.shotHit.")+"rgba"[i];
+                if(!values.contains(tracerKey))values[tracerKey]=(&tracer.x)[i];
+                if(!values.contains(markerKey))values[markerKey]=(&marker.x)[i];
+            }
+            for(const auto& entry:shotNumbers)if(!values.contains(entry.first))values[entry.first]=entry.second;
             // Validate the entire document before committing any live values.
             VisitConfig([&](const std::string& key,const auto& current) {
                 using T=std::decay_t<decltype(current)>;
@@ -180,7 +225,16 @@ using namespace arctic_menu;
                 } else {
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;
-                    if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
+                    if(key=="shots.thickness"){low=.5;high=10;}
+                    else if(key=="shots.duration"){low=.1f;high=10;}
+                    else if(key=="shots.limit"){low=1;high=100;}
+                    else if(key=="shots.cubeSize"){low=.5;high=8;}
+                    else if(key=="shots.cubeFadeDistance"){low=5;high=150;}
+                    else if(key=="shots.markerSize"){low=2;high=24;}
+                    else if(key=="shots.markerGap"){high=12;}
+                    else if(key=="shots.markerThickness"){low=.5;high=6;}
+                    else if(key=="shots.markerDuration"){low=.1f;high=3;}
+                    else if(key.rfind("espLayout.",0)==0){if(key.size()>=6 && key.compare(key.size()-6,6,".scale")==0){low=.5;high=2;}else{low=-.75;high=.75;}} else if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
                     else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="miscHitSoundVolume")high=100;
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}

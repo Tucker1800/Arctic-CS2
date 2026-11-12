@@ -1,5 +1,7 @@
 #pragma once
 #include "imgui.h"
+#include "src/menu/EspLayout.hpp"
+#include "src/menu/ShotEffectSettings.hpp"
 #include <string>
 #include <algorithm>
 #include <cstdint>
@@ -142,6 +144,8 @@ namespace arctic_menu {
     inline EspPalette espPalette;
     inline bool espBoxFill=false;
     inline bool espPlayerStatus=false, espArmorBar=false;
+    inline esp_layout::Layout espLayout{};
+    inline shot_effects::Settings espShotEffects{};
     inline bool espHeadCircle=false;
     inline float espHeadCircleSize=1.f;
     inline ImVec4 espHeadCircleColour{1.f,1.f,1.f,1.f};

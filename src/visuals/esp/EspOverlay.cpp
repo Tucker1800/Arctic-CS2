@@ -476,6 +476,24 @@ namespace {
 
     // Sweeps are budgeted like DrawLiveAreas: the highest entity index can reach
     // 32767, and resolving all of it in one pass is ~160k reads.
+    // Bullet-service vector and impact record layout from Vesta's bullet_impacts.cpp.
+    struct BulletVector { int count, padding; uintptr_t data; int capacity; unsigned flags; };
+    struct BulletImpact { Vec3 position; float time, expiry; };
+    static_assert(sizeof(BulletVector)==24 && sizeof(BulletImpact)==20);
+
+    struct ShotEffect {
+        Vec3 origin, impact;
+        ULONGLONG observed, confirmed=0;
+    };
+    struct ShotEffectState {
+        uintptr_t services=0;
+        std::optional<BulletImpact> tail;
+        int hits=-1;
+        ULONGLONG pendingHit=0;
+        std::vector<ShotEffect> shots;
+    };
+    ShotEffectState shotState;
+
     void updateWeapons() {
         uintptr_t list = 0;
         int highest = 0;
@@ -733,6 +751,149 @@ namespace {
             }
         }
         draw->PopClipRect();
+    }
+
+    void DrawShotEffects(ImDrawList* draw, ImVec2 size, ULONGLONG now, Vec3 localPosition,
+        bool haveLocal, bool validView, const shot_effects::Settings& settings) {
+        const auto offsets=attachedOffsets;
+        // The vector is a native layout, outside runtime schema.
+        if ((!settings.tracers && !settings.cubes && !settings.hitmarkers) ||
+            !haveLocal || !offsets || offsets->build!=14197) {
+            shotState={};
+            return;
+        }
+
+        const auto servicesOffset=offsets->OptionalField("C_CSPlayerPawn::m_pBulletServices");
+        const auto viewOffset=offsets->OptionalField("C_BaseModelEntity::m_vecViewOffset");
+        const auto hitOffset=offsets->OptionalField("CCSPlayer_BulletServices::m_totalHitsOnServer");
+        uintptr_t pawn=0, services=0;
+        Vec3 eyeOffset{};
+        BulletVector vector{};
+        if (!servicesOffset || !viewOffset || !read(client+kLocalPawn,pawn) || !pawn ||
+            !read(pawn+servicesOffset,services) || !services || !read(pawn+viewOffset,eyeOffset) ||
+            !std::isfinite(eyeOffset.x) || !std::isfinite(eyeOffset.y) || !std::isfinite(eyeOffset.z) ||
+            std::hypot(eyeOffset.x,eyeOffset.y,eyeOffset.z)>96.f ||
+            !read(services+0x50,vector) || vector.count<0 || vector.count>1000000 ||
+            vector.capacity<vector.count || vector.capacity>4000000 || (vector.count && !vector.data)) {
+            shotState={};
+            return;
+        }
+        const Vec3 eye{localPosition.x+eyeOffset.x,localPosition.y+eyeOffset.y,localPosition.z+eyeOffset.z};
+        const bool newServices=shotState.services!=services;
+        if (newServices) {
+            shotState={};
+            shotState.services=services;
+        }
+        if (hitOffset) {
+            int hits=-1;
+            if (read(services+hitOffset,hits) && hits>=0) {
+                if (shotState.hits>=0 && hits-shotState.hits==1) shotState.pendingHit=now;
+                else if (hits!=shotState.hits) shotState.pendingHit=0;
+                shotState.hits=hits;
+            }
+        }
+
+        constexpr int window=64;
+        std::array<BulletImpact,window> recent{};
+        const int count=std::min(vector.count,window);
+        const auto valid=[&](const BulletImpact& sample) {
+            return std::isfinite(sample.time) && std::isfinite(sample.expiry) &&
+                sample.expiry>=sample.time && std::abs(sample.position.x)<65536.f &&
+                std::abs(sample.position.y)<65536.f && std::abs(sample.position.z)<65536.f;
+        };
+        const auto same=[](const BulletImpact& a,const BulletImpact& b) {
+            return a.time==b.time && a.position.x==b.position.x && a.position.y==b.position.y &&
+                a.position.z==b.position.z;
+        };
+        BulletImpact newest{};
+        const bool unchanged=count>0 && shotState.tail &&
+            read(vector.data+(vector.count-1)*sizeof(BulletImpact),newest) && same(newest,*shotState.tail);
+        if (count==0) shotState.tail.reset();
+        else if (!unchanged && readRaw(vector.data+(vector.count-count)*sizeof(BulletImpact),recent.data(),count*sizeof(BulletImpact)) &&
+                 valid(recent[count-1])) {
+            BulletVector current{};
+            if (read(services+0x50,current) && current.data==vector.data && current.count==vector.count) {
+                int first=newServices ? count : 0;
+                if (shotState.tail) {
+                    first=count;
+                    for (int i=count-1;i>=0;--i) {
+                        if (same(recent[i],*shotState.tail)) {first=i+1;break;}
+                    }
+                }
+                for (int i=first;i<count;++i) {
+                    const auto& impact=recent[i];
+                    if (!valid(impact) || std::hypot(impact.position.x-eye.x,impact.position.y-eye.y,
+                        impact.position.z-eye.z)<.1f) continue;
+                    shotState.shots.push_back({eye,impact.position,now});
+                }
+                shotState.tail=recent[count-1];
+            }
+        }
+
+        if (shotState.pendingHit) {
+            ShotEffect* candidate=nullptr;
+            int matches=0;
+            for (auto& shot:shotState.shots) {
+                if (now-shot.observed<=120 && !shot.confirmed) {
+                    candidate=&shot;
+                    ++matches;
+                }
+            }
+            if (matches==1) {
+                candidate->confirmed=now;
+                shotState.pendingHit=0;
+            } else if (matches>1 || now-shotState.pendingHit>120) shotState.pendingHit=0;
+        }
+        const float lifetime=std::max(settings.duration,settings.markerDuration);
+        auto& shots=shotState.shots;
+        shots.erase(std::remove_if(shots.begin(),shots.end(),[&](const ShotEffect& shot) {
+            return float(now-std::max(shot.observed,shot.confirmed))*.001f>lifetime;
+        }),shots.end());
+        const auto limit=static_cast<size_t>(std::clamp(settings.limit,1,100));
+        if(shots.size()>limit)shots.erase(shots.begin(),shots.end()-limit);
+        if(!validView)return;
+
+        const auto faded=[](ImVec4 colour,float alpha) {
+            colour.w*=std::clamp(alpha,0.f,1.f);
+            return ImGui::ColorConvertFloat4ToU32(colour);
+        };
+        for (const auto& shot:shots) {
+            ImVec2 end;
+            if (!project(shot.impact,size,end)) continue;
+            const float fade=1.f-float(now-shot.observed)*.001f/settings.duration;
+            if (settings.tracers && fade>0.f) {
+                ImVec2 start;
+                if (project(shot.origin,size,start) || project({
+                    shot.origin.x+(shot.impact.x-shot.origin.x)*.02f,
+                    shot.origin.y+(shot.impact.y-shot.origin.y)*.02f,
+                    shot.origin.z+(shot.impact.z-shot.origin.z)*.02f},size,start))
+                    draw->AddLine(start,end,faded(settings.tracerColour,fade),settings.thickness);
+            }
+            if (settings.cubes && fade>0.f) {
+                const float distance=std::hypot(shot.impact.x-eye.x,shot.impact.y-eye.y,shot.impact.z-eye.z)*.0254f;
+                const float alpha=settings.cubeOpacity*fade*(1.f-distance/settings.cubeFadeDistance);
+                if (alpha>0.f) {
+                    const auto colour=faded(settings.tracerColour,alpha);
+                    ImVec2 corners[8]{};
+                    bool visible[8]{};
+                    const float half=settings.cubeSize*.5f;
+                    for(int i=0;i<8;++i)visible[i]=project({
+                        shot.impact.x+((i&1)?half:-half),
+                        shot.impact.y+((i&2)?half:-half),
+                        shot.impact.z+((i&4)?half:-half)},size,corners[i]);
+                    for(int i=0;i<8;++i)for(int bit:{1,2,4})
+                        if(!(i&bit) && visible[i] && visible[i|bit])draw->AddLine(corners[i],corners[i|bit],colour);
+                }
+            }
+            if (settings.hitmarkers && shot.confirmed) {
+                const float opacity=1.f-float(now-shot.confirmed)*.001f/settings.markerDuration;
+                if(opacity>0.f)for(float x:{-1.f,1.f})for(float y:{-1.f,1.f}) {
+                    const float inner=settings.markerGap*.7071f, outer=(settings.markerGap+settings.markerSize)*.7071f;
+                    draw->AddLine({end.x+x*inner,end.y+y*inner},{end.x+x*outer,end.y+y*outer},
+                        faded(settings.hitColour,opacity),settings.markerThickness);
+                }
+            }
+        }
     }
 
     bool projectWorldBounds(const WorldWeapon& entity, const Vec3& origin, const ImVec2& size, ImVec2& min, ImVec2& max) {
@@ -1397,6 +1558,7 @@ namespace esp_overlay {
         const bool showSpectators = base_ui::SpectatorListEnabled();
         native_radar::Configure(settings.enabled && settings.radar);
         if (!settings.enabled) {
+            shotState={};
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
@@ -1414,7 +1576,7 @@ namespace esp_overlay {
         previousFrame = now;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
-            if (!attach(game, now)) { tintSettings.experimentalTint = false;return; }
+            if (!attach(game, now)) { shotState={};tintSettings.experimentalTint = false;return; }
             if (now >= renderPollAt) { renderPollAt = now + 50;update(); }
             tintSettings = settings;
             if (!settings.experimentalTint && tintProcess) { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
@@ -1589,6 +1751,7 @@ namespace esp_overlay {
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
+        DrawShotEffects(draw,size,now,localPosition,haveLocal,currentViewValid,settings.shotEffects);
         if(currentViewValid)DrawLiveAreas(draw,size,now);
         else ClearAreas();
         if (showSpectators) DrawSpectators();
@@ -1709,12 +1872,6 @@ namespace esp_overlay {
             ImFont* labelFont = ImGui::GetFont();
             const float labelScale = std::clamp((b.y - a.y) / 100.f, 0.65f, 1.25f);
             const float labelSize = 12.f * labelScale;
-            auto measureLabel = [&](const char* t) {
-                return labelFont->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, t);
-                };
-            auto centredOutlinedLabel = [&](const char* text, float centreX, float y, ImU32 colour) {
-                esp_style::OutlinedLabel(draw,labelFont,labelSize,text,centreX,y,colour);
-            };
 
             if (settings.box3d) {
                 ImVec2 corners[8]; bool valid[8];
@@ -1733,7 +1890,12 @@ namespace esp_overlay {
                 }
             }
 
-            if(settings.health)visual_enhancements::Health(draw,a,b,p.health,settings.healthColour,settings.barStyle,settings.barValues);
+            if(settings.health) {
+                const auto& layout=settings.layout[esp_layout::Health];
+                const float x=layout.x*height,y=layout.y*height;
+                visual_enhancements::Health(draw,{a.x+x,a.y+y},{b.x+x,a.y+y+height*layout.scale},
+                    p.health,settings.healthColour,settings.barStyle,settings.barValues,layout.scale);
+            }
             bool headCircleDrawn=false;
             if((settings.skeleton || settings.headCircle) && attachedPid == GetCurrentProcessId() &&
                 (!attachedOffsets || !attachedOffsets->schemaLayout ||
@@ -1802,7 +1964,11 @@ namespace esp_overlay {
                     project({position.x+eye.x,position.y+eye.y,position.z+eye.z},size,eyeScreen))
                     esp_style::HeadCircle(draw,eyeScreen,height,settings.headCircleColour,settings.headCircleSize);
             }
-            if(settings.name)esp_style::NameTag(draw,labelFont,labelSize,UppercaseLabel(p.name).c_str(),boxCenterX,a.y+3.f*labelScale,settings.nameColour);
+            if(settings.name) {
+                const auto& layout=settings.layout[esp_layout::Name];
+                esp_style::NameTag(draw,labelFont,labelSize*layout.scale,UppercaseLabel(p.name).c_str(),
+                    boxCenterX+layout.x*height,a.y+3.f*labelScale+layout.y*height,settings.nameColour,layout.scale);
+            }
 
             // A single compact information strip below the player.
             // Each enabled item contributes one segment, never a second box.
@@ -1834,7 +2000,11 @@ namespace esp_overlay {
                 const uintptr_t armorOffset=armorField==attachedOffsets->fields.end()?0:armorField->second;
                 int armor = 0;
                 if (settings.box2d && armorOffset && read(p.pawn + armorOffset, armor) && armor > 0 && armor <= 100) {
-                    visual_enhancements::Armor(draw,a,b,armor,settings.armorColour,settings.barStyle,settings.barValues);
+                    const auto& layout=settings.layout[esp_layout::Armor];
+                    const float x=boxCenterX+layout.x*height,y=layout.y*height;
+                    const float halfWidth=(b.x-a.x)*layout.scale*.5f;
+                    visual_enhancements::Armor(draw,{x-halfWidth,a.y+y},{x+halfWidth,b.y+y},
+                        armor,settings.armorColour,settings.barStyle,settings.barValues,layout.scale);
                     stripAnchorY = b.y + 7.f;
                 }
             }
@@ -1871,29 +2041,32 @@ namespace esp_overlay {
             const bool hasWeapon = !weaponText.empty() && weaponMode != 0;
             const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit);
             if (segmentCount > 0) {
-                const float padX = 9.f;
-                const float gap = 7.f;
+                const auto& layout=settings.layout[esp_layout::Details];
+                const float detailSize=labelSize*layout.scale;
+                const float padX = 9.f*layout.scale;
+                const float gap = 7.f*layout.scale;
                 const float separatorW = 1.f;
-                const float stripHeight = labelSize + 9.f * labelScale;
+                const float stripHeight = detailSize + 9.f * labelScale * layout.scale;
                 const char weaponGlyph = hasWeapon && weaponMode == 2 ? csgo_icons::Glyph(weaponText) : '\0';
                 const bool fontIcon = weaponGlyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(weaponGlyph);
                 const char iconText[2] = {weaponGlyph, '\0'};
-                const float iconSize = 18.f * labelScale;
-                const float iconW = fontIcon ? csgo_icons::font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText).x : measureLabel(weaponText.c_str()).x;
-                const float weaponW = hasWeapon ? (weaponMode == 2 ? iconW : measureLabel(weaponText.c_str()).x) : 0.f;
-                const float distanceW = hasDistance ? measureLabel(distanceText).x : 0.f;
-                const float kitW = hasKit ? measureLabel("KIT").x : 0.f;
+                const float iconSize = 18.f * labelScale * layout.scale;
+                auto measureDetail=[&](const char* text){return labelFont->CalcTextSizeA(detailSize,FLT_MAX,0.f,text);};
+                const float iconW = fontIcon ? csgo_icons::font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText).x : measureDetail(weaponText.c_str()).x;
+                const float weaponW = hasWeapon ? (weaponMode == 2 ? iconW : measureDetail(weaponText.c_str()).x) : 0.f;
+                const float distanceW = hasDistance ? measureDetail(distanceText).x : 0.f;
+                const float kitW = hasKit ? measureDetail("KIT").x : 0.f;
                 const float totalW = weaponW + distanceW + kitW +
                     (segmentCount - 1) * (2.f * gap + separatorW) + 2.f * padX;
-                const float topY = std::floor(stripAnchorY + 5.f);
-                const float leftX = std::floor(boxCenterX - totalW * 0.5f);
+                const float topY = std::floor(stripAnchorY + 5.f + layout.y*height);
+                const float leftX = std::floor(boxCenterX + layout.x*height - totalW * 0.5f);
                 const ImVec2 stripMin(leftX, topY);
                 const ImVec2 stripMax(leftX + totalW, topY + stripHeight);
                 draw->AddRectFilled(stripMin, stripMax, IM_COL32(6, 16, 37, 225), 4.f);
                 draw->AddRect(stripMin, stripMax, IM_COL32(66, 101, 194, 185), 4.f);
 
                 float cursorX = leftX + padX;
-                const float textY = topY + (stripHeight - labelSize) * 0.5f;
+                const float textY = topY + (stripHeight - detailSize) * 0.5f;
                 auto separator = [&]() {
                     cursorX += gap;
                     draw->AddLine(ImVec2(cursorX, topY + 5.f),
@@ -1902,7 +2075,7 @@ namespace esp_overlay {
                     cursorX += separatorW + gap;
                     };
                 auto textSegment = [&](const char* content, float width, ImU32 colour) {
-                    centredOutlinedLabel(content, cursorX + width * 0.5f, textY, colour);
+                    esp_style::OutlinedLabel(draw,labelFont,detailSize,content,cursorX+width*.5f,textY,colour,layout.scale);
                     cursorX += width;
                     };
                 bool previousSegment = false;

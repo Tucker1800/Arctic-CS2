@@ -202,6 +202,8 @@ namespace {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
         espBoxStyle=espBarStyle=espSnapStyle=0;espBarValues=false;
+        espLayout={};
+        espShotEffects={};
         espHeadCircle=false; espHeadCircleSize=1.f;
         espHeadCircleColour=ImVec4(1.f,1.f,1.f,1.f);
         miscShowWatermark=true;
@@ -440,10 +442,56 @@ namespace {
                 }
             }
             if(espHeadCircle)esp_style::HeadCircle(draw,ImVec2(cx,a.y+bodyHeight*.075f),bodyHeight,ink(espHeadCircleColour),espHeadCircleSize,scale);
-            if(espLeft[1])esp_style::NameTag(draw,font,size,"Enemy",cx,a.y+3.f*scale,ink(espPalette.name),scale);
-            if(espLeft[2])visual_enhancements::Health(draw,a,b,100,ink(espPalette.health),espBarStyle,espBarValues,scale);
+            // Hit regions share the same anchors as the preview artwork.
+            const ImVec2 cursor=ImGui::GetCursorScreenPos();
+            auto editPlacement=[&](const char* id, esp_layout::Placement& placement, ImVec2 min, ImVec2 max) {
+                min.x=std::max(min.x,at.x); min.y=std::max(min.y,at.y);
+                max.x=std::min(max.x,end.x); max.y=std::min(max.y,end.y);
+                if(max.x<=min.x || max.y<=min.y)return;
+                ImGui::SetCursorScreenPos(min);
+                ImGui::InvisibleButton(id,ImVec2(max.x-min.x,max.y-min.y));
+                const bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive();
+                const auto& io=ImGui::GetIO();
+                if(hovered || active) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+                    draw->AddRect(min,max,IM_COL32(98,165,255,210),3.f*scale);
+                }
+                if(active && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                    placement.x=std::clamp(placement.x+io.MouseDelta.x/bodyHeight,-.75f,.75f);
+                    placement.y=std::clamp(placement.y+io.MouseDelta.y/bodyHeight,-.75f,.75f);
+                    profileSaved=false;
+                }
+                if(hovered && io.MouseWheel!=0.f) {
+                    placement.scale=std::clamp(placement.scale+io.MouseWheel*.1f,.5f,2.f);
+                    profileSaved=false;
+                }
+                ImGui::SetCursorScreenPos(cursor);
+            };
+            if(espLeft[1]) {
+                auto& layout=espLayout[esp_layout::Name];
+                const float textSize=size*layout.scale, tagScale=scale*layout.scale;
+                const float x=cx+layout.x*bodyHeight, top=a.y+3.f*scale+layout.y*bodyHeight;
+                const float width=font->CalcTextSizeA(textSize,FLT_MAX,0,"Enemy").x+14.f*tagScale;
+                esp_style::NameTag(draw,font,textSize,"Enemy",x,top,ink(espPalette.name),tagScale);
+                editPlacement("##moveName",layout,{x-width*.5f,top-textSize-14.f*tagScale},
+                    {x+width*.5f,top-7.f*tagScale});
+            }
+            if(espLeft[2]) {
+                auto& layout=espLayout[esp_layout::Health];
+                const float x=layout.x*bodyHeight,y=layout.y*bodyHeight, barScale=scale*layout.scale;
+                const ImVec2 start(a.x+x,a.y+y), endBar(b.x+x,a.y+y+bodyHeight*layout.scale);
+                visual_enhancements::Health(draw,start,endBar,100,ink(espPalette.health),espBarStyle,espBarValues,barScale);
+                editPlacement("##moveHealth",layout,{start.x-10.f*barScale,start.y-3.f*scale},
+                    {start.x-barScale,endBar.y+3.f*scale});
+            }
             if(espArmorBar && espLeft[0]) {
-                visual_enhancements::Armor(draw,a,b,75,ink(espArmorColour),espBarStyle,espBarValues,scale);
+                auto& layout=espLayout[esp_layout::Armor];
+                const float x=cx+layout.x*bodyHeight,y=layout.y*bodyHeight, barScale=scale*layout.scale;
+                const float halfWidth=(b.x-a.x)*layout.scale*.5f;
+                const ImVec2 start(x-halfWidth,a.y+y), endBar(x+halfWidth,b.y+y);
+                visual_enhancements::Armor(draw,start,endBar,75,ink(espArmorColour),espBarStyle,espBarValues,barScale);
+                editPlacement("##moveArmor",layout,{start.x-2.f*scale,endBar.y+barScale},
+                    {endBar.x+2.f*scale,endBar.y+8.f*barScale});
             }
             if(espPlayerStatus) {
                 const float statusSize=10.f*scale;
@@ -483,6 +531,8 @@ namespace {
                 // Compact player-name-style tag. Draw sections in a stable order:
                 // Weapon, Distance, Defuse Kit. The icon mode uses the existing
                 // CS weapon icon font; the other two sections remain text.
+                auto& layout=espLayout[esp_layout::Details];
+                const float detailSize=size*layout.scale, detailScale=scale*layout.scale;
                 struct TagPart { const char* label; ImFont* face; ImU32 colour; float width; };
                 TagPart parts[3]{};
                 const char weaponGlyph = csgo_icons::Glyph("ak47");
@@ -491,7 +541,7 @@ namespace {
                 auto add=[&](const char* label,ImFont* face,ImU32 colour) {
                     if(!label || !*label)return;
                     if(!face)face=font;
-                    const float advance=face->CalcTextSizeA(size,10000.f,0.f,label).x;
+                    const float advance=face->CalcTextSizeA(detailSize,10000.f,0.f,label).x;
                     parts[count++]={label,face,colour,advance};
                 };
                 if(weapon) {
@@ -506,21 +556,21 @@ namespace {
                 if(distance)add("12 m",font,ink(espPalette.distance));
                 if(kit)add("KIT",font,ink(espPalette.details[2]));
 
-                const float padX=8.f*scale,padY=4.f*scale,gap=8.f*scale;
+                const float padX=8.f*detailScale,padY=4.f*detailScale,gap=8.f*detailScale;
                 float textWidth=0.f;
                 for(int i=0;i<count;++i)textWidth+=parts[i].width;
                 textWidth+=gap*(count-1);
                 const float tagWidth=textWidth+padX*2.f;
-                const float tagHeight=size+padY*2.f;
+                const float tagHeight=detailSize+padY*2.f;
                 // Keep the combined labels clear of the preview edge and armour bar.
-                const float y=std::min(b.y+(espArmorBar && espLeft[0] ? 13.f : 6.f)*scale,end.y-tagHeight-20.f*scale);
-                const ImVec2 boxMin(cx-tagWidth*.5f,y);
+                const float y=std::min(b.y+(espArmorBar && espLeft[0] ? 13.f : 6.f)*scale,end.y-tagHeight-20.f*scale)+layout.y*bodyHeight;
+                const ImVec2 boxMin(cx+layout.x*bodyHeight-tagWidth*.5f,y);
                 const ImVec2 boxMax(boxMin.x+tagWidth,y+tagHeight);
                 draw->AddRectFilled(boxMin,boxMax,IM_COL32(5,14,29,226),4.f*scale);
                 draw->AddRect(boxMin,boxMax,IM_COL32(83,119,169,190),4.f*scale,0,1.f*scale);
                 float x=boxMin.x+padX;
                 for(int i=0;i<count;++i) {
-                    draw->AddText(parts[i].face,size,ImVec2(x,y+padY),parts[i].colour,parts[i].label);
+                    draw->AddText(parts[i].face,detailSize,ImVec2(x,y+padY),parts[i].colour,parts[i].label);
                     x+=parts[i].width;
                     if(i+1<count) {
                         // Thin separator keeps the pill compact without relying
@@ -531,8 +581,11 @@ namespace {
                         x+=gap;
                     }
                 }
+                editPlacement("##moveDetails",layout,boxMin,boxMax);
             }
         }
+        ImGui::SetCursorScreenPos(at);
+        ImGui::Dummy(available);
         draw->PopClipRect();
     }
 
@@ -684,7 +737,7 @@ namespace {
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
             false,
             ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
-            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize };
+            espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize,espLayout,espShotEffects };
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
@@ -1426,6 +1479,39 @@ namespace {
                     }},
                     {"##espExtra","Extra",1, [&] {
                 ImGui::BeginDisabled(!espEnabled);
+                if (matches("Shot effects")) {
+                    if (ImGui::Button("Shot effects",ImVec2(-1,0))) ImGui::OpenPopup("##shotEffects");
+                    if (ImGui::BeginPopup("##shotEffects")) {
+                        auto& effects=espShotEffects;
+                        auto slider=[&](const char* label,float& value,float low,float high,const char* format) {
+                            if(ImGui::SliderFloat(label,&value,low,high,format))profileSaved=false;
+                        };
+                        if(ImGui::Checkbox("Bullet tracers",&effects.tracers))profileSaved=false;
+                        if(effects.tracers) {
+                            if(ImGui::ColorEdit4("Tracer color",&effects.tracerColour.x,ImGuiColorEditFlags_NoInputs))profileSaved=false;
+                            slider("Tracer thickness",effects.thickness,.5f,10.f,"%.1f px");
+                            slider("Fade duration",effects.duration,.1f,10.f,"%.1f s");
+                        }
+                        if(ImGui::Checkbox("Impact cubes",&effects.cubes))profileSaved=false;
+                        if(effects.cubes) {
+                            slider("Cube size",effects.cubeSize,.5f,8.f,"%.1f u");
+                            slider("Cube opacity",effects.cubeOpacity,0.f,1.f,"%.2f");
+                            slider("Distance fade",effects.cubeFadeDistance,5.f,150.f,"%.0f m");
+                            if(!effects.tracers)slider("Fade duration",effects.duration,.1f,10.f,"%.1f s");
+                        }
+                        if(ImGui::Checkbox("World hitmarkers",&effects.hitmarkers))profileSaved=false;
+                        if(effects.hitmarkers) {
+                            if(ImGui::ColorEdit4("Hitmarker color",&effects.hitColour.x,ImGuiColorEditFlags_NoInputs))profileSaved=false;
+                            slider("Marker size",effects.markerSize,2.f,24.f,"%.1f px");
+                            slider("Marker gap",effects.markerGap,0.f,12.f,"%.1f px");
+                            slider("Marker thickness",effects.markerThickness,.5f,6.f,"%.1f px");
+                            slider("Marker duration",effects.markerDuration,.1f,3.f,"%.1f s");
+                        }
+                        if(effects.tracers || effects.cubes || effects.hitmarkers)
+                            if(ImGui::SliderInt("Count limit",&effects.limit,1,100))profileSaved=false;
+                        ImGui::EndPopup();
+                    }
+                }
                 const ImVec2 soundAt=ImGui::GetCursorScreenPos();
                 check("soundEsp","Sound ESP",soundEspEnabled);
                 if(ImGui::IsItemHovered()) {
@@ -1700,6 +1786,9 @@ namespace {
                     ImVec2(header.x+ImGui::GetWindowWidth(),header.y+ImGui::GetFrameHeight()),
                     IM_COL32(52,75,106,210));
                 previewDraw->PopClipRect();
+                if(ImGui::SmallButton("Reset layout")) {espLayout={};profileSaved=false;}
+                ImGui::SameLine();
+                ImGui::TextDisabled("Drag to move, scroll to resize");
                 const ImVec2 available=ImGui::GetContentRegionAvail();
                 if(available.x>0 && available.y>0) {
                     ImGui::PushFont(ImGui::GetIO().FontDefault,13.f*scale);

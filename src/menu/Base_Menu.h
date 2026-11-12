@@ -1,6 +1,8 @@
 #pragma once
 struct ImFont;
 #include "imgui.h"
+#include "src/menu/EspLayout.hpp"
+#include "src/menu/ShotEffectSettings.hpp"
 #include <string>
 #include "src/aim/AimCore.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
@@ -70,6 +72,8 @@ struct LiveEspSettings {
     bool headCircle=false;
     ImU32 headCircleColour=IM_COL32_WHITE;
     float headCircleSize=1.f;
+    esp_layout::Layout layout{};
+    shot_effects::Settings shotEffects{};
 };
 
 LiveEspSettings GetLiveEspSettings();

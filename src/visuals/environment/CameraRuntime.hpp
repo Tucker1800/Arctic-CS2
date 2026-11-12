@@ -25,6 +25,8 @@ std::atomic<float> requestedFov{90.f};
 std::atomic<const char*> status{"Camera: off"};
 std::mutex callbackMutex;
 uintptr_t boundClient=0;
+int boundBuild=0;
+uintptr_t cameraInputSlot=0;
 
 template<class T> bool Read(uintptr_t address,T& value) {
     return address && local_memory::Read(address,&value,sizeof(value));
@@ -42,7 +44,7 @@ void __fastcall OverrideView(void* self,void* setup) {
     std::lock_guard<std::mutex> lock(callbackMutex);
     const auto offsets=runtime_offsets::Current();
     bool alive=false,scoped=true;
-    if(!stopping && offsets && offsets->build==build_compatibility::schemaLayoutBuild &&
+    if(!stopping && offsets && offsets->build==boundBuild &&
        offsets->client==boundClient && boundClient==reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"))) {
         const auto scopedField=offsets->fields.find("C_CSPlayerPawn::m_bIsScoped");
         const auto healthField=offsets->fields.find("C_BaseEntity::m_iHealth");
@@ -60,7 +62,7 @@ void __fastcall OverrideView(void* self,void* setup) {
     if(enterThird && enterFirst) {
         uintptr_t input=0;
         std::uint8_t third=0;
-        if(Read(boundClient+build_compatibility::cameraInputSlot,input) && input &&
+        if(Read(boundClient+cameraInputSlot,input) && input &&
            Read(input+build_compatibility::thirdPersonFlagOffset,third) && third<=1) {
             if(useThird && !third && Call(enterThird)) {
                 if(Read(input+build_compatibility::thirdPersonFlagOffset,third) && third==1)ownsThird=true;
@@ -90,26 +92,39 @@ inline const char* Status() { return status.load(); }
 inline void Maintain() {
     if(stopping || attempted || (!fovEnabled && !thirdEnabled))return;
     const auto offsets=runtime_offsets::Current();
-    if(!offsets || offsets->build!=build_compatibility::schemaLayoutBuild ||
+    constexpr int updatedCameraBuild=14197;
+    if(!offsets || (offsets->build!=build_compatibility::schemaLayoutBuild &&
+       offsets->build!=updatedCameraBuild) ||
        offsets->client!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
        offsets->fields.find("C_CSPlayerPawn::m_bIsScoped")==offsets->fields.end()) {
         status="Camera: waiting for supported offsets";return;
     }
     attempted=true;
     boundClient=offsets->client;
+    boundBuild=offsets->build;
+    const bool updated=boundBuild==updatedCameraBuild;
+    const uintptr_t overrideRva=updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
+    const uintptr_t thirdRva=updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
+    const uintptr_t firstRva=updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
+    cameraInputSlot=updated ? 0x254f4c0 : build_compatibility::cameraInputSlot;
     const auto target=M::FindPattern("client.dll",
         "4C 8B DC 49 89 4B 08 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 41 0F 29 73 A8 48 8B F1");
     constexpr unsigned char fovFieldRef[]={0x4c,0x8d,0xa3,0x98,0x04,0,0};
-    if(reinterpret_cast<uintptr_t>(target)!=boundClient+build_compatibility::overrideViewOffset ||
-       !Matches(boundClient+build_compatibility::overrideViewOffset+0xa6,fovFieldRef)) {
+    if(reinterpret_cast<uintptr_t>(target)!=boundClient+overrideRva ||
+       !Matches(boundClient+overrideRva+0xa6,fovFieldRef)) {
         status="Camera: render FOV binding did not match";return;
     }
-    constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d,0x85,0x06,0xa0,0x01};
-    constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d,0x65,0x07,0xa0,0x01};
-    if(Matches(boundClient+build_compatibility::enterThirdPersonOffset,thirdEntry) &&
-       Matches(boundClient+build_compatibility::enterFirstPersonOffset,firstEntry)) {
-        enterThird=reinterpret_cast<CameraCommand>(boundClient+build_compatibility::enterThirdPersonOffset);
-        enterFirst=reinterpret_cast<CameraCommand>(boundClient+build_compatibility::enterFirstPersonOffset);
+    constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
+    constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
+    const auto referencesCameraInput=[&](uintptr_t rva) {
+        std::int32_t displacement=0;
+        return Read(boundClient+rva+7,displacement) &&
+            static_cast<std::intptr_t>(rva+11)+displacement==static_cast<std::intptr_t>(cameraInputSlot);
+    };
+    if(Matches(boundClient+thirdRva,thirdEntry) && Matches(boundClient+firstRva,firstEntry) &&
+       referencesCameraInput(thirdRva) && referencesCameraInput(firstRva)) {
+        enterThird=reinterpret_cast<CameraCommand>(boundClient+thirdRva);
+        enterFirst=reinterpret_cast<CameraCommand>(boundClient+firstRva);
     }
     hookAddress=target;
     if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OverrideView),reinterpret_cast<void**>(&original))!=MH_OK) {
