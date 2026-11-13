@@ -149,6 +149,7 @@ namespace arctic_menu {
     inline ImVec4 espHeadCircleColour{1.f,1.f,1.f,1.f};
     inline bool miscShowWatermark=true;
     inline bool miscWeaponScoreboard=false;
+    inline int miscCrosshair=0;
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
     inline float miscCameraFov=90.f;

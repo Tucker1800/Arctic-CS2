@@ -1,5 +1,4 @@
 #include "src/menu/VisualEnhancements.hpp"
-#include "src/misc/AutoAccept.hpp"
 #include <bitset>
 #include "src/misc/HitSounds.hpp"
 #ifdef _WIN32
@@ -76,6 +75,7 @@ namespace {
             { 1,"Chams","Visible","chams in view colour" },{ 1,"Chams","Behind walls","chams occluded colour" },
             { 1,"Players & world","Box style","full corners rounded" },{ 1,"Players & world","Bar style","solid gradient segmented" },{ 1,"Players & world","Bar values","health armour numbers" },{ 1,"Extra","Snap line style","solid dashed" },{ 1,"Extra","Snap lines","" },{ 1,"Players & world","Weapon","text icons weapon label" },
             { 5,"World extras","Grenade prediction","trajectory" },
+            { 5,"World extras","Night Mode","world lighting exposure" },
             { 1,"Extra","Defuse kit","" },
             { 3,"Features","Spectator list","spectators" },{ 5,"World extras","Max distance","range metres slider" },
             { 2,"Finish settings","Float / Wear","float wear slider factory new minimal wear field tested well worn battle scarred" },{ 2,"Finish settings","Pattern Seed","seed pattern slider" },
@@ -85,6 +85,10 @@ namespace {
             { 2,"Catalogue","Other","" },
             { 3,"Features","Prevent AFK Kick","anti afk" },
             { 3,"Features","Camera options","fov field of view" },
+            { 3,"Features","Custom crosshair","dot cross ring" },
+            { 3,"Movement","Untrusted Mode","unlock movement" },
+            { 3,"Movement","Bunny Hop","hold space bhop" },
+            { 3,"Movement","Air Strafe","hold space auto strafe" },
             { 5,"Dropped items","Dropped weapons","weapons text icons" },{ 5,"Dropped items","Dropped bomb","c4" },
             { 3,"Features","Hit Sound","hitsound audio" },
             { 3,"Features","Hit sound options","file picker wav audio volume" },
@@ -229,6 +233,7 @@ namespace {
         const bool detailDefaults[5] = { false, false, false, false, false };
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for (bool& enabled : miscMovement)enabled = false;
+        miscCrosshair = 0;
         miscUntrustedMode = false;miscHitSoundFile = "hit.wav";miscHitSoundVolume = 100.f;miscFovEnabled = false;miscThirdPerson = false;miscCameraFov = 90.f;
         for (bool& enabled : miscFeatures)enabled = false;
         for (bool& enabled : miscLogEvents)enabled = false;
@@ -769,8 +774,9 @@ namespace base_ui {
     }
 
     LiveMiscSettings GetLiveMiscSettings() {
-        return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], false,
-            miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],false };
+        return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
+            miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],
+            miscUntrustedMode && miscMovement[1],miscCrosshair };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -866,7 +872,7 @@ namespace base_ui {
                 for (bool value : miscLogEvents)pageEnabled |= value;
                 pageEnabled |= miscShowFps || miscFovEnabled;
                 break;
-            case 5: feature = "World";pageEnabled = espEnabled;break;
+            case 5: feature = "World";pageEnabled = espEnabled || nightModeEnabled;break;
             default: break;
             }
             const std::string pageStatus = activeTab == 4 ? "Config Active" :
@@ -1592,7 +1598,20 @@ ImGui::EndDisabled();
                     if (arctic_ui::SliderFloat("##range", &espRange, 1, 100, scale))profileSaved = false;
                     reveal("Max distance");
                 }
-                ImGui::EndDisabled();endCard();
+                ImGui::EndDisabled();
+                check("nightMode", "Night Mode", nightModeEnabled);
+                if (nightModeEnabled) {
+                    ImGui::TextUnformatted("Exposure");
+                    const auto label = ImGui::GetItemRectMin();
+                    char value[16];
+                    std::snprintf(value, sizeof(value), "%.2f", nightExposure);
+                    if (arctic_ui::SliderValue("##nightExposure", value,
+                        ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, label.y),
+                        scale, ThemeText(), &nightExposure, .05f, .8f))profileSaved = false;
+                    ImGui::SetNextItemWidth(-1);
+                    if (arctic_ui::SliderFloat("##nightExposure", &nightExposure, .05f, .8f, scale))profileSaved = false;
+                }
+                endCard();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 3) {
@@ -1600,7 +1619,6 @@ ImGui::EndDisabled();
                 check("spectators", "Spectator list", espDetails[4], &espPalette.details[4]);
                 for (int i = 2;i < 8;++i) {
                     if (i == 3 || i == 4 || i == 5 || i == 6)continue;ImGui::PushID(i);check("feature", miscFeatureLabels[i], miscFeatures[i]);
-                    if (i == 7 && ImGui::IsItemHovered())ImGui::SetTooltip("%s", auto_accept::Status());
                     ImGui::PopID();
                 }
                 ImGui::PushID(4);check("feature", miscFeatureLabels[4], miscFeatures[4]);ImGui::PopID();
@@ -1668,6 +1686,8 @@ ImGui::EndDisabled();
                     if (arctic_ui::SliderFloat("##hitSoundVolume", &miscHitSoundVolume, 0, 100, scale))profileSaved = false;
                     reveal("Hit sound options");
                 }
+                const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
+                select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles), miscCrosshair);
                 check("weaponScoreboard", "Weapon scoreboard", miscWeaponScoreboard);
                 check("showWatermark", "Show watermark", miscShowWatermark);
                 ImGui::BeginDisabled(!miscShowWatermark);
@@ -1715,6 +1735,30 @@ ImGui::EndDisabled();
                     }
                     reveal("Log Events");
                 }
+                endCard();
+                beginCard("##miscMovement", "Movement", 474, 152, 364, 438);
+                if (miscUntrustedMode) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.63f,.12f,.16f,1.f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.8f,.15f,.2f,1.f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(.9f,.18f,.23f,1.f));
+                }
+                const bool wasUntrusted = miscUntrustedMode;
+                if (ImGui::Button("Untrusted Mode", ImVec2(-1,28*scale))) {
+                    miscUntrustedMode = !miscUntrustedMode;
+                    profileSaved = false;
+                }
+                if (wasUntrusted) ImGui::PopStyleColor(3);
+                reveal("Untrusted Mode");
+                ImGui::BeginDisabled(!miscUntrustedMode);
+                check("bunnyHop", "Bunny Hop", miscMovement[0]);
+                check("airStrafe", "Air Strafe", miscMovement[1]);
+                ImGui::EndDisabled();
+                ImGui::TextDisabled("Hold Space in-game.");
+#ifdef _WIN32
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextDisabled("%s", bunny_hop::Status().c_str());
+                ImGui::PopTextWrapPos();
+#endif
                 endCard();
             }
             else {

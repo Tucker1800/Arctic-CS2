@@ -140,7 +140,7 @@ inline void AddEvent(std::string text, ULONGLONG now, bool hit) {
 inline void Update(HWND gameWindow, bool menuVisible) {
     const auto settings = base_ui::GetLiveMiscSettings();
     const ULONGLONG now = GetTickCount64();
-    if ((!settings.preventAfk && !settings.hitSound && !settings.logHits && !settings.logDamage) ||
+    if ((!settings.preventAfk && !settings.hitSound && !settings.logHits && !settings.logDamage && !settings.crosshair) ||
         menuVisible || !gameWindow || GetForegroundWindow() != gameWindow) {
         Reset();
         return;
@@ -169,6 +169,25 @@ inline void Update(HWND gameWindow, bool menuVisible) {
         Reset();
         trackedPawn = pawn;
         trackedOffsets = resolved;
+    }
+    // Adapted from NOSENSE's enhancements.cpp (Licenses/NOSENSE-MIT.txt).
+    if (settings.crosshair && health > 0 && resolved) {
+        const auto scopedOffset = resolved->OptionalField("C_CSPlayerPawn::m_bIsScoped");
+        bool scoped = false;
+        if (scopedOffset && local_memory::Read(pawn + scopedOffset, &scoped, sizeof(scoped)) && !scoped) {
+            const auto display = ImGui::GetIO().DisplaySize;
+            const ImVec2 center(display.x * .5f, display.y * .5f);
+            auto* draw = ImGui::GetForegroundDrawList();
+            constexpr ImU32 colour = IM_COL32_WHITE;
+            switch (settings.crosshair) {
+            case 1: draw->AddCircleFilled(center, 3.f, colour, 24); break;
+            case 2:
+                draw->AddLine({center.x-5.f,center.y}, {center.x+5.f,center.y}, colour, 1.5f);
+                draw->AddLine({center.x,center.y-5.f}, {center.x,center.y+5.f}, colour, 1.5f);
+                break;
+            case 3: draw->AddCircle(center, 5.f, colour, 32, 1.5f); break;
+            }
+        }
     }
     // Baseline on enable/respawn; never report old counter values as new hits.
     if (previousHealth > 0 && health < previousHealth && settings.logDamage)

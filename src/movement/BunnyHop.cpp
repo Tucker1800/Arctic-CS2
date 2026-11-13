@@ -150,6 +150,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     uintptr_t services=0;
     if(movementOffset && speedOffset && Read(pawn+movementOffset,services) && services &&
        Read(services+speedOffset,sample.maxSpeed)) {
+        sample.airValid = true;
         sample.airAccelerate=12.f;
         sample.airMaxWishspeed=30.f;
         sample.surfaceFriction=1.f;
@@ -162,6 +163,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
 
     movement_policy::Options options;
     options.airStrafe = true;
+    options.analogOnly = true;
     const auto plan = movement_policy::Build(sample, options, directions);
     if (!plan.analog) return;
 

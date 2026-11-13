@@ -48,6 +48,7 @@ using namespace arctic_menu;
         for(int i=0;i<5;++i)visit(std::string("espDetails.")+std::to_string(i),espDetails[i]);
         for(int i=0;i<IM_ARRAYSIZE(miscMovement);++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
         visit("miscUntrustedMode",miscUntrustedMode);
+        visit("miscCrosshair",miscCrosshair);
         for(int i=0;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
         for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
@@ -142,6 +143,7 @@ using namespace arctic_menu;
             if(!values.contains("trigger.hitchance"))values["trigger.hitchance"]=50.f;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
+            if(!values.contains("miscCrosshair"))values["miscCrosshair"]=0;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
             if(!values.contains("miscShowWatermark"))values["miscShowWatermark"]=true;
             if(!values.contains("miscWeaponScoreboard"))values["miscWeaponScoreboard"]=false;
@@ -207,6 +209,7 @@ using namespace arctic_menu;
                     if(key.rfind("espLayout.",0)==0){if(key.size()>=6 && key.compare(key.size()-6,6,".scale")==0){low=.5;high=2;}else if(key.size()>=5 && key.compare(key.size()-5,5,".edge")==0){low=-1;high=3;}else{low=-2;high=2;}} else if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
                     else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="miscHitSoundVolume")high=100;
+                    else if(key=="miscCrosshair")high=3;
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=12;
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;

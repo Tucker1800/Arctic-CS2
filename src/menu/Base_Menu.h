@@ -42,6 +42,7 @@ struct LiveMiscSettings {
     float hitSoundVolume=100.f;
     bool autoAccept=false;
     bool airStrafe=false;
+    int crosshair=0;
 };
 LiveMiscSettings GetLiveMiscSettings();
 sound_esp::Settings GetLiveSoundSettings();

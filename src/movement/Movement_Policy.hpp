@@ -48,6 +48,7 @@ struct Options {
     float slowwalkPercent{33.f};
     int edgebugMode{1}, edgebugPasses{1};
     bool edgebugJumpSteps{};
+    bool analogOnly{}; // Arctic adapter applies axes without subtick writes.
 };
 struct Plan {
     std::optional<Vec2> analog;
@@ -437,7 +438,7 @@ Plan Build(const Input& in,const Options& options,DirectionState& directions,Nat
             }
         }
         if (options.airStrafe && !out.testStraferHandled) {
-            if (!in.quantizeMovement && (in.buttons & Jump) && !(in.buttons & Sprint))
+            if (options.analogOnly && !in.quantizeMovement && (in.buttons & Jump) && !(in.buttons & Sprint))
                 JumpStrafe(in, pressed, options.fullyDirectional, out);
             else
                 AirPath(in, pressed, options.fullyDirectional, out);
