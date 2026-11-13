@@ -118,6 +118,8 @@
     <ClInclude Include="src\resources\resource.h" />
     <ClInclude Include="src\runtime\XorStr.hpp" />
     <ClInclude Include="src\skins\SkinApplyCore.hpp" />
+    <ClInclude Include="src\skins\SkinRefreshBindings.hpp" />
+    <ClInclude Include="src\memory\FileSha256.hpp" />
     <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp" />
     <ClInclude Include="src\visuals\chams\Chams.hpp" />
     <ClInclude Include="src\skins\SkinRuntime.hpp" />

@@ -4,6 +4,7 @@
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/visuals/esp/NativeRadar.hpp"
 #include "src/skins/SkinApplyCore.hpp"
+#include "src/skins/SkinRefreshBindings.hpp"
 #include "src/runtime/Performance.hpp"
 #include "src/runtime/XorStr.hpp"
 #include "src/skins/MusicKits.hpp"
@@ -123,6 +124,11 @@ namespace {
     SubclassFn updateSubclass = nullptr;
     MeshFn setMesh = nullptr;
     PaintKitFn itemPaintKit = nullptr;
+    using ItemRefreshFn = void(__fastcall*)(void*);
+    using CompositeRefreshFn = void(__fastcall*)(void*, bool);
+    ItemRefreshFn invalidateItem = nullptr;
+    CompositeRefreshFn updateCompositeOwner = nullptr;
+    CompositeRefreshFn updateCompositeSet = nullptr;
     using FindHudFn = uintptr_t(__fastcall*)(const char*);
     using ClearHudFn = void(__fastcall*)(uintptr_t, std::int32_t, std::int64_t);
     FindHudFn findHud = nullptr;ClearHudFn clearHud = nullptr;
@@ -255,6 +261,23 @@ namespace {
         // Keep the existing material-builder flags separate from the mesh mask.
         __try { buildSkin(reinterpret_cast<void*>(item), reinterpret_cast<void*>(model), 0, 2048, 0, 0, nullptr);return true; }
         __except (local_memory::Filter(GetExceptionCode())) { return false; }
+    }
+    uintptr_t MatchRefreshBinding(uintptr_t client, const skin_refresh::Function& binding) {
+        std::array<std::uint8_t, 24> entry{};
+        return client && Read(client + binding.rva, entry) && entry == binding.entry
+            ? client + binding.rva : 0;
+    }
+    bool InvalidateFinish(uintptr_t item) {
+        if (!invalidateItem)return true;
+        __try { invalidateItem(reinterpret_cast<void*>(item));return true; }
+        __except (local_memory::Filter(GetExceptionCode())) { return false; }
+    }
+    bool RefreshComposite(uintptr_t weapon) {
+        __try {
+            updateCompositeOwner(reinterpret_cast<void*>(weapon + skin_refresh::CompositeOwnerOffset), true);
+            if (updateCompositeSet)updateCompositeSet(reinterpret_cast<void*>(weapon), false);
+            return true;
+        } __except (local_memory::Filter(GetExceptionCode())) { return false; }
     }
     uintptr_t Resolve(uintptr_t list, std::uint32_t handle) {
         if (!list || !handle || handle == 0xffffffffu)return 0;
@@ -419,13 +442,14 @@ namespace {
         return true;
     }
     bool RefreshAppearance(uintptr_t item, uintptr_t weapon, uintptr_t hud, const GameInv::NewItem& chosen, WeaponBackup& saved) {
+        if (!InvalidateFinish(item))return AppearanceError(Lit(kStBuildFail));
         std::uint64_t mask = 1;
         if (chosen.paintKit > 0) {
             const auto kit = CallPaintKit(item);
             int id = 0;std::uint8_t legacy = 0;
             if (!kit || !Read(kit, id) || id != chosen.paintKit || !Read(kit + 0xae, legacy) || legacy > 1)
                 return AppearanceError(Lit(kStPaintMeta));
-            mask = 1 + legacy;
+            if (!skin_core::IsKnife(chosen.definition))mask = 1 + legacy;
         }
         saved.appliedMesh = mask;
         uintptr_t node = 0;std::uint64_t originalMask = 0;
@@ -444,7 +468,10 @@ namespace {
         }
         if (!CallSubclass(weapon) || !ApplyMesh(weapon, mask, saved) || (hud && !ApplyMesh(hud, mask, saved)))
             return AppearanceError(Lit(kStMeshFail));
-        if (!CallBuild(item, weapon) || (hud && !CallBuild(item, hud)))
+        const bool refreshed = updateCompositeOwner
+            ? RefreshComposite(weapon)
+            : CallBuild(item, weapon) && (!hud || CallBuild(item, hud));
+        if (!refreshed)
             return AppearanceError(Lit(kStBuildFail));
         if (!ApplyMesh(weapon, mask, saved) || (hud && !ApplyMesh(hud, mask, saved)))
             return AppearanceError(Lit(kStMaskFail));
@@ -514,18 +541,20 @@ namespace {
         if (saved.subclassOffset && !Write(weapon + saved.subclassOffset, saved.originalSubclass))return false;
         CallSubclass(weapon);
         if (skin_core::IsKnife(saved.definition))CallSetModel(weapon, skin_core::KnifeModel(saved.definition));
-        if (buildSkin) {
-            CallBuild(saved.item, weapon);
+        if (buildSkin || updateCompositeOwner) {
+            const bool invalidated = InvalidateFinish(saved.item);
+            if (!updateCompositeOwner)CallBuild(saved.item, weapon);
             SkinBindings bindings;
             uintptr_t pawn = 0, list = 0;
             if (ResolveBindings(bindings) && Read(bindings.client + bindings.pawn, pawn) && pawn &&
                 Read(bindings.client + bindings.list, list)) {
                 if (const auto hud = HudWeapon(pawn, weapon, list)) {
                     if (skin_core::IsKnife(saved.definition))CallSetModel(hud, skin_core::KnifeModel(saved.definition));
-                    CallBuild(saved.item, hud);
+                    if (!updateCompositeOwner)CallBuild(saved.item, hud);
                 }
                 RefreshHudLabel(weapon, list);
             }
+            if (updateCompositeOwner && invalidated)RefreshComposite(weapon);
         }
         for (const auto& entry : saved.meshMasks) {
             std::uint64_t mask = 0;uintptr_t owner = 0;
@@ -575,7 +604,7 @@ namespace {
     struct ApplyTarget { uintptr_t entity = 0;uintptr_t item = 0;std::uint16_t definition = 0;bool knife = false; };
     void ApplyOwnedWeapons(int stage = 0) {
         SkinBindings bindings;
-        if (!buildSkin || !ResolveBindings(bindings))return;
+        if ((!buildSkin && !updateCompositeOwner) || !ResolveBindings(bindings))return;
         uintptr_t pawn = 0, list = 0, services = 0;
         std::uint8_t team = 0;
         if (!Read(bindings.client + bindings.pawn, pawn) || !pawn || !Read(pawn + 999, team) || (team != 2 && team != 3) ||
@@ -867,6 +896,7 @@ namespace {
         bool apply = false;
         if ((stage == skin_core::GunStage || stage == skin_core::KnifeStage) && !stopping &&
             skinBindingsReady && inventoryLoaded &&
+            (!updateCompositeOwner || stage == skin_core::KnifeStage) &&
             (!liveSelections.empty() || !localItems.empty() || !backups.empty())) {
             if (stage == skin_core::KnifeStage) {
                 apply = now >= nextApplyKnife || applyRequested.exchange(false);
@@ -881,7 +911,11 @@ namespace {
         if (stage == 6 && !stopping && night_mode::NeedsTick()) night_mode::TickGameThread();
         const bool skinFailed = !skin_core::DispatchFrame(stage, apply,
             [&] { original(instance, stage); },
-            [&] { return runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(stage);}); });
+            [&] {
+                // The source regenerates both weapon types after post-data update.
+                const int applyStage = updateCompositeOwner ? 0 : stage;
+                return runtime_perf::Measure(runtime_perf::SkinApply, [&] {return GuardedApplyWeapons(applyStage);});
+            });
         if (skinFailed)SetStatus(Lit(kStApplyFail));
         // Native radar writes a networked flag; tick rate is enough, not frame rate.
         if (stage == 6 && !stopping)runtime_perf::Measure(runtime_perf::Radar, [] {native_radar::TickGameThread();});
@@ -1023,10 +1057,22 @@ namespace skin_runtime {
             std::int32_t displacement = 0;if (Read(reinterpret_cast<uintptr_t>(call) + 1, displacement))
                 clearHud = reinterpret_cast<ClearHudFn>(call + 5 + displacement);
         }
-        if (!buildSkin) { SetStatus(Lit(kStBuildSig));return; }
         if (!setModel || !updateSubclass || !setMesh || !itemPaintKit) {
             SetStatus(Lit(kStBindings));return;
         }
+        if (snapshot->build == build_compatibility::fixedLayoutBuild) {
+            const auto module = GetModuleHandleW(wideClient);
+            const auto client = reinterpret_cast<uintptr_t>(module);
+            const auto invalidate = MatchRefreshBinding(client, skin_refresh::InvalidateItem);
+            const auto owner = MatchRefreshBinding(client, skin_refresh::UpdateCompositeOwner);
+            if (invalidate && owner && skin_refresh::MatchesClientFile(module)) {
+                invalidateItem = reinterpret_cast<ItemRefreshFn>(invalidate);
+                updateCompositeOwner = reinterpret_cast<CompositeRefreshFn>(owner);
+                updateCompositeSet = reinterpret_cast<CompositeRefreshFn>(
+                    MatchRefreshBinding(client, skin_refresh::UpdateCompositeSet));
+            }
+        }
+        if (!buildSkin && !updateCompositeOwner) { SetStatus(Lit(kStBuildSig));return; }
         attempted = true;
         equipAddress = GameInv::LoadoutEquipFunction();
         if (equipAddress && MH_CreateHook(equipAddress, reinterpret_cast<void*>(Equip), reinterpret_cast<void**>(&originalEquip)) == MH_OK) {
