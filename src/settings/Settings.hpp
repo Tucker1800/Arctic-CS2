@@ -26,7 +26,7 @@ struct PanelContext {
     bool* stopRequested;
     bool revealConfig;
     std::string revealLabel;
-    std::function<void(const char*,const char*,float,float,float,float)> beginCard;
+    std::function<void(const char*,const char*,int)> beginCard;
     std::function<void()> endCard;
     std::function<void(const char*,const char*,bool&)> check;
     std::function<void(const char*)> section, reveal;

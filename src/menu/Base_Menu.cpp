@@ -1043,10 +1043,20 @@ namespace base_ui {
                 editedColour = &espPalette.name;editedColourTitle = "Player name";editedColourPopupPos = p(320, 150);
                 openColourPicker = true;pickerPreviewShown = true;
             }
-            auto beginCard = [&](const char* id, const char* title, float x, float y, float w, float h, float padding = 14.f) {
-                x = 22.f + (x - 94.f) * (816.f / 744.f);
-                w *= 816.f / 744.f;
-                h = std::min(h, 590.f - y); // Reserve the shared status footer.
+            constexpr float contentLeft = 22.f, contentRight = 838.f;
+            constexpr float contentTop = 152.f, contentBottom = 590.f, panelGap = 14.f;
+            const float contentWidth = contentRight - contentLeft;
+            const float columnWidth = (contentWidth - panelGap) * .5f;
+            float panelTop = contentTop;
+            // A column's cards share its remaining height and the same gutter.
+            auto beginCard = [&](const char* id, const char* title, int column,
+                                 int row = 0, int rows = 1) {
+                const bool fullWidth = column < 0;
+                const float x = contentLeft + (fullWidth ? 0.f : column * (columnWidth + panelGap));
+                const float w = fullWidth ? contentWidth : columnWidth;
+                const float h = (contentBottom - panelTop - panelGap * (rows - 1)) / rows;
+                const float y = panelTop + row * (h + panelGap);
+                constexpr float padding = 14.f;
                 ImGui::SetCursorScreenPos(p(x, y));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding * scale, padding * scale));
                 ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 9 * scale);
@@ -1163,7 +1173,7 @@ namespace base_ui {
                 reveal(title);ImGui::PopID();
                 };
             if (settingsSearch[0]) {
-                beginCard("##menuSearchResults", "Entire menu", 94, 152, 744, 468);
+                beginCard("##menuSearchResults", "Entire menu", -1);
                 if (searchResponse.results.empty())ImGui::TextDisabled("No matches. Try a feature, weapon or finish name.");
                 else {
                     ImGui::TextDisabled("%d matches", searchResponse.total);
@@ -1266,10 +1276,11 @@ namespace base_ui {
                 const bool inherited = aimConfigScope == 1 && !aimProfiles.categories[aimConfigCategory].enabled;
                 auto& edit = aimConfigScope == 1 && !inherited ? aimProfiles.categories[aimConfigCategory].settings : aimProfiles.global;
                 auto& aimSettings = edit.aim;auto& triggerSettings = edit.trigger;
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 3 * scale));
                 ImGui::BeginDisabled(inherited);
-                const float aimPanelY = aimConfigScope == 1 ? 220.f : 196.f;
-                beginCard("##aimGeneral", "Targeting", 94, aimPanelY, 364, 590.f - aimPanelY);
+                const float scopeBottom = aimConfigScope == 1
+                    ? ImGui::GetItemRectMax().y : scopeEnd.y;
+                panelTop = (scopeBottom - p(0, 0).y) / scale + panelGap;
+                beginCard("##aimGeneral", "Targeting", 0);
                 check("aimEnabled", "Enable Aimbot", aimSettings.enabled, nullptr, true);
                 if (!aimSettings.enabled)capturingAimKey = false;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -1410,7 +1421,7 @@ namespace base_ui {
                     reveal("Reaction Delay");
                 }
                 ImGui::EndDisabled();endCard();
-                beginCard("##triggerbot", "Triggerbot", 474, aimPanelY, 364, 454.f - aimPanelY);
+                beginCard("##triggerbot", "Triggerbot", 1);
                 check("triggerEnabled", "Enable Triggerbot", triggerSettings.enabled, nullptr, true);
                 if (!triggerSettings.enabled)capturingTriggerKey = false;
                 ImGui::BeginDisabled(!triggerSettings.enabled);
@@ -1438,20 +1449,19 @@ namespace base_ui {
                 aimSlider("##triggerChance", "Hit Chance (%)", triggerSettings.hitchance, 0, 100);
                 ImGui::TextDisabled("Hit chance is an estimate.");
                 ImGui::EndDisabled();
-                endCard();
-                beginCard("##aimFilters", "Filters & Tweaks", 474, 468, 364, 122);
+                section("Filters & Tweaks");
                 ImGui::BeginDisabled(!aimSettings.enabled);
                 check("aimPlayers", "Target Players", aimSettings.players);
                 check("aimEnemiesOnly", "Target Enemies Only", aimSettings.enemiesOnly);
                 check("aimTeam", "Target Team", aimSettings.team);
                 ImGui::EndDisabled();endCard();
                 ImGui::EndDisabled();
-                ImGui::PopStyleVar();
             }
             else if (activeTab == 2) {
-                ImGui::SetCursorScreenPos(p(108, 152));
-                ImGui::BeginChild("##skinsBody", ImVec2(644 * scale, 445 * scale), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-                const float skinScale = scale * 644.f / 827.f;
+                const float skinWidth = contentWidth * (644.f / 816.f);
+                ImGui::SetCursorScreenPos(p(contentLeft + (contentWidth - skinWidth) * .5f, contentTop));
+                ImGui::BeginChild("##skinsBody", ImVec2(skinWidth * scale, (contentBottom - contentTop) * scale), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+                const float skinScale = scale * skinWidth / 827.f;
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 skin_changer::Render(ImGui::GetWindowDrawList(), at, skinScale, &profileSaved);
                 ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 566 * skinScale));ImGui::Dummy(ImVec2(1, 1));
@@ -1545,12 +1555,9 @@ ImGui::EndDisabled();
                 };
                 int counts[2]{}, positions[2]{};
                 for (const auto& panel : panels)++counts[panel.column];
-                constexpr float top = 152.f, bottom = 590.f, gap = 14.f;
                 for (const auto& panel : panels) {
                     const int column = panel.column;
-                    const float height = (bottom - top - gap * (counts[column] - 1)) / counts[column];
-                    const float y = top + positions[column]++ * (height + gap);
-                    beginCard(panel.id, panel.title, column == 0 ? 94.f : 474.f, y, 364.f, height, 14.f);
+                    beginCard(panel.id, panel.title, column, positions[column]++, counts[column]);
                     panel.render();
                     endCard();
                 }
@@ -1560,7 +1567,7 @@ ImGui::EndDisabled();
                 // World is its own sidebar page, but shares the existing ESP
                 // enabled state, modes and colours. No profile migration needed.
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 7 * scale));
-                beginCard("##worldObjects", "", 94, 152, 364, 468);
+                beginCard("##worldObjects", "", 0);
                 check("worldMaster", "ESP enabled", espEnabled, nullptr, true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("DROPPED ITEMS");
@@ -1574,7 +1581,7 @@ ImGui::EndDisabled();
                 check("worldOther", "Other entities", espRight[3], &espPalette.world[3]);
                 ImGui::EndDisabled();
                 endCard();
-                beginCard("##worldPreview", "Preview", 474, 152, 364, 250);
+                beginCard("##worldPreview", "Preview", 1, 0, 2);
 
                 const ImVec2 previewPos = ImGui::GetCursorScreenPos();
                 const ImVec2 previewSize = ImGui::GetContentRegionAvail();
@@ -1586,7 +1593,7 @@ ImGui::EndDisabled();
                 }
 
                 endCard();
-                beginCard("##worldExtras", "World extras", 474, 418, 364, 202);
+                beginCard("##worldExtras", "World extras", 1, 1, 2);
                 ImGui::BeginDisabled(!espEnabled);
                 check("grenadePrediction", "Grenade prediction", espDetails[1], &espPalette.details[1]);
                 if (matches("Max distance")) {
@@ -1615,7 +1622,7 @@ ImGui::EndDisabled();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 3) {
-                beginCard("##miscFeatures", "Features", 94, 152, 364, 468);
+                beginCard("##miscFeatures", "Features", 0);
                 check("spectators", "Spectator list", espDetails[4], &espPalette.details[4]);
                 for (int i = 2;i < 8;++i) {
                     if (i == 3 || i == 4 || i == 5 || i == 6)continue;ImGui::PushID(i);check("feature", miscFeatureLabels[i], miscFeatures[i]);
@@ -1736,7 +1743,7 @@ ImGui::EndDisabled();
                     reveal("Log Events");
                 }
                 endCard();
-                beginCard("##miscMovement", "Movement", 474, 152, 364, 438);
+                beginCard("##miscMovement", "Movement", 1);
                 if (miscUntrustedMode) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.63f,.12f,.16f,1.f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.8f,.15f,.2f,1.f));
@@ -1763,7 +1770,7 @@ ImGui::EndDisabled();
             }
             else {
                 arctic_settings::Render({ scale,stopRequested,activeTab == searchRevealTab,searchRevealLabel,
-                    beginCard,endCard,[&](const char* id,const char* label,bool& value) {check(id,label,value);},section,reveal });
+                    [&](const char* id,const char* title,int column) {beginCard(id,title,column);},endCard,[&](const char* id,const char* label,bool& value) {check(id,label,value);},section,reveal });
             }
             if (!colourPickerDrawn)drawLiveColourPicker();
             ImGui::PopStyleVar(); // Page fade.

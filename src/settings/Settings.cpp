@@ -350,7 +350,7 @@ void Render(const PanelContext& context) {
     bool* stopRequested=context.stopRequested;
     const auto& beginCard=context.beginCard;const auto& endCard=context.endCard;
     const auto& check=context.check;const auto& section=context.section;const auto& reveal=context.reveal;
-                beginCard("##configCard","Configurations",94,152,364,468);
+                beginCard("##configCard","Configurations",0);
                 ImGui::TextDisabled("Saved settings");
                 if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar)) {
                     if(configNames.empty())ImGui::TextDisabled("No saved configs yet.");
@@ -416,7 +416,7 @@ void Render(const PanelContext& context) {
                 }
                 if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
-                beginCard("##visualCard","Interface & session",474,152,364,468);
+                beginCard("##visualCard","Interface & session",1);
                 section("INTERFACE");
                 ImGui::PushID(0);
                 check("interface","Enable animations",settingsLeft[0]);
