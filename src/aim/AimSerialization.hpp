@@ -52,10 +52,8 @@ namespace aim_profiles {
             using T=std::decay_t<decltype(value)>;
             // at() throws nlohmann::json::out_of_range, which is not a
             // runtime_error. Normalise so callers only handle one type.
-            const nlohmann::json* found=nullptr;
-            try { found=&values.at(key); }
-            catch(const nlohmann::json::exception&) { throw std::runtime_error("Missing aim value: "+key); }
-            const auto& v=*found;
+            if(!values.contains(key))return;   // forward-compatible: keep the default
+            const auto& v=values.at(key);
             if constexpr(std::is_same_v<T,bool>) {
                 if(!v.is_boolean())throw std::runtime_error("Expected aim toggle");
             } else {

@@ -75,12 +75,13 @@ namespace aim_core {
 
     // --------------------------------------------------------- recoil, lagged
     // Humans do not counter punch instantly or perfectly. Integrate toward the
-    // punch instead of subtracting it in one frame.
+    // punch instead of subtracting it in one frame. Strength is a percentage:
+    // 100 converges on the full punch, above 100 over-corrects.
     struct RecoilState {
         Angles cur{};
         void Update(Angles punch, float dt, float strength) {
             const float k = 1.f - std::exp(-16.f * std::clamp(dt, 0.f, .05f));
-            const float s = std::clamp(strength, 0.f, 100.f) * .02f;
+            const float s = std::clamp(strength, 0.f, 200.f) * .01f;
             cur.pitch += (punch.pitch * s - cur.pitch) * k;
             cur.yaw += (punch.yaw * s - cur.yaw) * k;
         }
@@ -89,8 +90,8 @@ namespace aim_core {
     };
 
     inline Angles CompensateRecoil(Angles target, Angles punch, float horizontal, float vertical) {
-        return { ClampPitch(target.pitch - punch.pitch * .02f * vertical),
-                 Wrap(target.yaw - punch.yaw * .02f * horizontal) };
+        return { ClampPitch(target.pitch - punch.pitch * .01f * vertical),
+                 Wrap(target.yaw - punch.yaw * .01f * horizontal) };
     }
 
     inline bool TeamAllowed(bool players, bool enemiesOnly, bool includeTeam, int local, int target) {
@@ -102,19 +103,24 @@ namespace aim_core {
     // Keeps the lock while it stays in the cone, but requires a challenger to be
     // strictly better by `margin` degrees so two near-equal targets cannot flicker.
     struct Selection {
-        float radius, bestError, margin;
+        float radius, bestError, margin, lockedError;
         std::uint64_t locked = 0, chosen = 0;
         Selection(float coneRadius, std::uint64_t lock = 0, float switchMargin = 1.5f)
-            : radius(coneRadius), bestError(coneRadius), margin(std::max(0.f, switchMargin)), locked(lock) {
+            : radius(coneRadius), bestError(coneRadius), margin(std::max(0.f, switchMargin)),
+              lockedError(coneRadius), locked(lock) {
         }
         bool Consider(std::uint64_t identity, float error) {
             if (!identity || !std::isfinite(error) || error < 0 || error >= radius) return false;
             if (identity == locked) {
-                chosen = identity;
-                bestError = std::min(bestError, error);
-                return true;
+                lockedError = error;
+                if (chosen == locked || error + margin < bestError) {
+                    chosen = locked;
+                    bestError = error;
+                    return true;
+                }
+                return false;
             }
-            if (error + (chosen == locked ? margin : 0.f) < bestError) {
+            if (error + (lockedError < radius ? margin : 0.f) < bestError) {
                 chosen = identity;
                 bestError = error;
                 return true;
@@ -139,6 +145,8 @@ namespace aim_core {
             if (!active) ClearTarget();
             return active;
         }
+        // Deterministic per-identity hold-off. Pass 0 when Humanizer::reactMs
+        // already owns the acquisition delay, or the two compound.
         bool Ready(std::uint64_t identity, std::uint64_t now, int delayMs) {
             if (!identity) { ClearTarget(); return false; }
             if (target != identity || now < since) { target = identity; since = now; }
@@ -153,37 +161,59 @@ namespace aim_core {
         float reactionMs = 85.f;    // base acquisition delay
         float reactionSpread = 0.5f; // 0 = fixed delay, 1 = wide spread
         float overshoot = 0.22f;   // fraction of error to pass the target by
+        float whiff = 0.08f;     // 0..1 chance of landing short on the first flick
         float tremor = 0.30f;   // deg of hand shake at strength 100
         float deadzone = 0.15f;   // deg; stop chasing inside this
         float pitchScale = 0.82f;   // pitch is slower and looser than yaw
         float settle = 0.55f;  // corrective pass damping
     };
 
-    // Reaction -> ballistic flick (with overshoot) -> corrective saccades -> settle.
-    // Tracks its own base angle so tremor never feeds back into the error term.
+    // Reaction -> ballistic flick (committed overshoot) -> corrective saccades
+    // -> settle -> return home on release. Tracks its own base angle so tremor
+    // never feeds back into the error term.
     struct Humanizer {
-        enum Phase : int { Idle, React, Ballistic, Corrective, Settled };
+        enum Phase : int { Idle, React, Ballistic, Corrective, Settled, Returning };
 
         Phase phase = Idle;
         Angles base{};
-        float elapsed = 0, lastErr = 0, startErr = 0;
+        Angles ballisticGoal{};   // latched at Ballistic entry; the flick commits
+        Angles home{};            // captured on Release, the return target
+        Angles lastGoal{};
+        float elapsed = 0, lastErr = 0, startErr = 0, returnMs = 0;
         float reactMs = 0, over = 0, speedScale = 1, dead = 0.15f, jitter = 1;
         float fYaw[3]{}, fPitch[3]{}, pYaw[3]{}, pPitch[3]{};
         Rng rng{ 0xC0FFEEull };
 
         void Reseed(std::uint64_t seed) { rng.Reseed(seed); }
 
-        void Release() { phase = Idle; elapsed = 0; over = 0; }
+        // Capture where we are and glide back. Mandatory on target loss, so the
+        // crosshair is never parked off-centre with a hard stop.
+        void Release() {
+            if (phase == Returning) return;
+            home = base;
+            returnMs = rng.Range(120.f, 250.f);
+            phase = Returning;
+            elapsed = 0;
+            over = 0;
+        }
 
         // Call when the caller writes the view angle itself (e.g. its own recoil
-        // pass) so the humaniser does not fight the write next frame.
-        void Resync(Angles cur) { base = cur; lastErr = 0; }
+        // pass) so the humaniser does not fight the write next frame. Shifts the
+        // latched goal with the base so an in-flight flick survives.
+        void Resync(Angles cur) {
+            const float dy = Wrap(cur.yaw - base.yaw), dp = cur.pitch - base.pitch;
+            ballisticGoal = { ClampPitch(ballisticGoal.pitch + dp), Wrap(ballisticGoal.yaw + dy) };
+            base = cur;
+            lastErr = 0;
+        }
 
         void Acquire(Angles cur, const HumanParams& p) {
             base = cur;
+            ballisticGoal = cur;
             phase = React;
             elapsed = 0;
             lastErr = startErr = 0;
+            over = 0;
             const float spread = std::clamp(p.reactionSpread, 0.f, 1.f);
             reactMs = std::max(0.f, p.reactionMs) * rng.Range(1.f - .45f * spread, 1.f + .75f * spread);
             speedScale = rng.Range(0.85f, 1.18f);
@@ -200,39 +230,48 @@ namespace aim_core {
         Angles Update(Angles cur, Angles goal, float dt, const HumanParams& p) {
             if (!std::isfinite(goal.pitch) || !std::isfinite(goal.yaw)) return cur;
             dt = std::clamp(dt, 0.f, 0.05f);
+            lastGoal = goal;
             const float s = std::clamp(p.strength, 0.f, 100.f) * .01f;
-            if (s <= 0.f) { base = goal; return goal; }
+            if (s <= 0.f) { base = goal; phase = Settled; return goal; }
 
             if (phase == Idle) Acquire(cur, p);
-            else if (Error(base, cur) > 3.f) Resync(cur);   // external angle write
+            else if (phase != React && phase != Ballistic && Error(base, cur) > 6.f) Resync(cur);
 
             elapsed += dt;
 
             const float ey = Wrap(goal.yaw - base.yaw);
             const float ep = goal.pitch - base.pitch;
             const float err = std::hypot(ey, ep);
-            if (startErr <= 0.f) startErr = err;
+            const float hErr = Error(base, home);
 
             switch (phase) {
             case React:
                 if (elapsed * 1000.f >= reactMs) {
                     phase = Ballistic;
+                    startErr = err;
                     over = std::max(0.f, p.overshoot) * rng.Range(0.35f, 1.35f);
+                    // A whiff latches short; the corrective pass then closes the
+                    // gap, which is how a human recovers from an undershoot.
+                    const float reach = rng.Unit() < std::clamp(p.whiff, 0.f, 1.f)
+                        ? rng.Range(0.55f, 0.80f) : (1.f + over);
+                    ballisticGoal = { ClampPitch(base.pitch + ep * reach), Wrap(base.yaw + ey * reach) };
                 }
                 break;
             case Ballistic:
                 if (err <= dead) phase = Settled;
-                else if (elapsed > 0.06f && err < startErr * 0.6f && err > lastErr + 0.02f) {
+                else if (startErr > 0.f && err < startErr * 0.6f && err > lastErr + 0.02f) {
                     phase = Corrective;
                     over *= 0.5f;
                 }
                 break;
             case Corrective:
                 if (err <= dead) phase = Settled;
-                else if (err > dead * 2.6f) phase = Corrective;
                 break;
             case Settled:
                 if (err > dead * 2.6f) phase = Corrective;
+                break;
+            case Returning:
+                if (hErr <= dead || elapsed * 1000.f >= returnMs) phase = Idle;
                 break;
             default: break;
             }
@@ -240,8 +279,9 @@ namespace aim_core {
             // ---- desired velocity ----
             float aimY = ey, aimP = ep, speed = 0.f;
             if (phase == Ballistic) {
-                aimY = ey * (1.f + over);
-                aimP = ep * (1.f + over);
+                // committed destination, not the receding live error
+                aimY = Wrap(ballisticGoal.yaw - base.yaw);
+                aimP = ballisticGoal.pitch - base.pitch;
                 const float e = std::hypot(aimY, aimP);
                 const float ramp = std::clamp(elapsed / 0.09f, 0.f, 1.f);
                 speed = std::min(p.maxSpeed * speedScale, e * 14.f) * (0.35f + 0.65f * ramp);
@@ -253,6 +293,11 @@ namespace aim_core {
             else if (phase == Settled) {
                 speed = std::min(6.f, err * 3.f);
             }
+            else if (phase == Returning) {
+                aimY = Wrap(home.yaw - base.yaw);
+                aimP = home.pitch - base.pitch;
+                speed = std::min(180.f, hErr * 4.f);
+            }
 
             const float eAim = std::hypot(aimY, aimP);
             if (speed > 0.f && eAim > 1e-4f) {
@@ -262,7 +307,9 @@ namespace aim_core {
             }
 
             // ---- tremor ----
-            const float activity = phase == Ballistic ? 1.f : phase == Corrective ? 0.75f : 0.22f;
+            const float activity = phase == Ballistic ? 1.f
+                : phase == Corrective ? 0.75f
+                : phase == Returning ? 0.35f : 0.22f;
             const float amp = p.tremor * s * (0.3f + 0.7f * activity) * jitter;
             float ty = 0, tp = 0;
             for (int i = 0; i < 3; ++i) {

@@ -18,6 +18,7 @@ namespace aim_profiles {
         float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
         // Humanisation feel. Percent units are converted in ToHumanParams().
         float overshoot = 22.f;        // % of angular error travelled past the target
+        float whiff = 8.f;             // % chance of landing short on the first flick
         float tremor = 0.30f;          // degrees of idle hand shake
         float settle = 55.f;           // % corrective damping after a flick
         float deadzone = 15.f;         // hundredths of a degree

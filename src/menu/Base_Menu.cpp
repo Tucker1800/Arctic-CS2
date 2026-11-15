@@ -59,7 +59,7 @@ namespace {
             { 0,"Triggerbot","Trigger Delay (ms)","trigger time milliseconds" },
             { 0,"Triggerbot","Hit Chance (%)","trigger spread accuracy" },
             { 0,"Targeting","Enable Aimbot","master aim" },{ 0,"Targeting","Aim Key","bind hotkey mouse keyboard" },
-            { 0,"Targeting","Aim Mode","hold toggle" },{ 0,"Targeting","Aim movement","humanisation recoil x y horizontal vertical" },{ 0,"Targeting","Hitboxes","target bone head neck chest stomach pelvis" },
+            { 0,"Targeting","Aim Mode","hold toggle" },{ 0,"Targeting","Aim movement","humanisation recoil x y horizontal vertical whiff first shot miss" },{ 0,"Targeting","Hitboxes","target bone head neck chest stomach pelvis" },
             { 0,"Targeting","Target Lock","keep current target tracking" },
             { 0,"Targeting","Smoothness","smooth aim slider" },{ 0,"Targeting","FOV","field of view" },
             { 0,"Targeting","Reaction Delay","reaction time milliseconds" },
@@ -1416,11 +1416,11 @@ namespace base_ui {
                         section("Humanisation");
                         aimSlider("##humanisation", "Strength", aimSettings.humanisation, 0, 100, "%.0f%%", false);
                         ImGui::Spacing();ImGui::TextDisabled("Presets");
-                        static const struct { const char* name; float h, o, t, s, d, l, sp, rj; } presets[] = {
-                            { "Off",0.f,22.f,.30f,55.f,15.f,18.f,900.f,50.f },
-                            { "Subtle",30.f,12.f,.14f,70.f,8.f,10.f,1200.f,30.f },
-                            { "Natural",60.f,24.f,.32f,50.f,15.f,20.f,800.f,55.f },
-                            { "Sloppy",90.f,42.f,.55f,30.f,32.f,35.f,520.f,80.f }
+                        static const struct { const char* name; float h, o, w, t, s, d, l, sp, rj; } presets[] = {
+                            { "Off",0.f,22.f, 0.f,.30f,55.f,15.f,18.f,900.f,50.f },
+                            { "Subtle",30.f,12.f, 5.f,.14f,70.f, 8.f,10.f,1200.f,30.f },
+                            { "Natural",60.f,24.f, 9.f,.32f,50.f,15.f,20.f,800.f,55.f },
+                            { "Sloppy",90.f,42.f,14.f,.55f,30.f,32.f,35.f,520.f,80.f }
                         };
                         const float presetWidth = (ImGui::GetContentRegionAvail().x -
                             ImGui::GetStyle().ItemSpacing.x * (IM_ARRAYSIZE(presets) - 1)) / IM_ARRAYSIZE(presets);
@@ -1429,7 +1429,7 @@ namespace base_ui {
                             ImGui::PushID(i);
                             if (arctic_ui::Button(presets[i].name, ImVec2(presetWidth, 0))) {
                                 const auto& p = presets[i];
-                                aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.tremor = p.t;
+                                aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.whiff = p.w;aimSettings.tremor = p.t;
                                 aimSettings.settle = p.s;aimSettings.deadzone = p.d;aimSettings.pitchLooseness = p.l;
                                 aimSettings.maxTurnSpeed = p.sp;aimSettings.reactionJitter = p.rj;profileSaved = false;
                             }
@@ -1437,6 +1437,7 @@ namespace base_ui {
                         }
                         ImGui::BeginDisabled(aimSettings.humanisation <= 0.f);
                         aimSlider("##overshoot", "Overshoot", aimSettings.overshoot, 0, 60, "%.0f%%", false);
+                        aimSlider("##whiff", "First-shot whiff", aimSettings.whiff, 0, 60, "%.0f%%", false);
                         aimSlider("##tremor", "Hand shake", aimSettings.tremor, 0, 1.5f, "%.2f deg", false);
                         aimSlider("##settle", "Correction damping", aimSettings.settle, 0, 100, "%.0f%%", false);
                         aimSlider("##deadzone", "Deadzone", aimSettings.deadzone, 2, 100, "%.2f", false);
