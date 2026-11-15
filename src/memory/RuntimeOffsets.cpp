@@ -265,6 +265,8 @@ namespace runtime_offsets {
             if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
                 next.build < 10000 || next.build > 1000000) throw std::runtime_error("build signature missing or invalid");
             auto wanted = espFields;
+            // Optional player identity for Player List; does not gate ESP readiness.
+            wanted.insert("CBasePlayerController::m_steamID");
             wanted.insert("CCSPlayerController::m_hObserverPawn");
             wanted.insert("C_BasePlayerPawn::m_pObserverServices");
             wanted.insert("CPlayer_ObserverServices::m_hObserverTarget");
