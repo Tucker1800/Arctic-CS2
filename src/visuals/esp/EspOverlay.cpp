@@ -1319,7 +1319,6 @@ namespace esp_overlay {
         if(!read(localNode+kOrigin,local)) return false;
         for(const auto& p:players) {
             if(settings.teamCheck && p.team==localTeam) continue;
-            if(!player_list::AllowEsp(p.steamId)) continue;
             if (!player_list::AllowEsp(p.steamId)) continue;
             Vec3 pos{};
             if(!read(p.node+kOrigin,pos)) continue;
