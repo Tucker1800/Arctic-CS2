@@ -494,8 +494,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 gallery->PopClipRect();
                 gallery->AddLine(ImVec2(top.x + 5 * scale, bottom.y - 3 * scale),
                     ImVec2(bottom.x - 5 * scale, bottom.y - 3 * scale), rarity, 2 * scale);
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-                    ImGui::SetTooltip("%s", label.c_str());
             }
             if (active && st.scrollSkin) {
                 ImGui::SetScrollHereY(.5f);
@@ -634,10 +632,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             ImGui::OpenPopup("##skinConfigStatus");
         }
         ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            if (config.empty()) ImGui::SetTooltip("Select a saved config to overwrite.");
-            else ImGui::SetTooltip("Save current settings to %s.", config.c_str());
-        }
         if (ImGui::BeginPopup("##skinConfigStatus")) {
             ImGui::TextUnformatted(arctic_settings::configStatus.c_str());
             ImGui::EndPopup();

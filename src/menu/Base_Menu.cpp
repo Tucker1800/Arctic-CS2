@@ -972,6 +972,10 @@ namespace base_ui {
                 else if (index == 3) {
                     for (int n = 0;n < 4;++n)draw->AddRect(q((n % 2) * 11 - 9, (n / 2) * 11 - 9), q((n % 2) * 11 - 2, (n / 2) * 11 - 2), colour, 1.5f * scale, 0, 1.7f * scale);
                 }
+                else if (index == 6) {
+                    draw->AddCircle(q(0, -5), 4 * scale, colour, 24, 1.7f * scale);
+                    draw->AddBezierCubic(q(-9, 9), q(-9, 0), q(9, 0), q(9, 9), colour, 1.7f * scale);
+                }
                 else {
                     line(-10, -7, 10, -7);line(-10, 0, 10, 0);line(-10, 7, 10, 7);
                     draw->AddCircleFilled(q(-3, -7), 2.6f * scale, colour);
@@ -984,7 +988,7 @@ namespace base_ui {
             constexpr float rowLeft = dockLeft + 8.f, rowRight = dockRight - 8.f;
             box(dockLeft, 166, dockRight - dockLeft, 358, ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header())), 12);
             draw->AddRect(p(dockLeft, 166), p(dockRight, 524), border, 12 * scale);
-            constexpr int tabOrder[] = { 0,1,5,6,2,3,4 };
+            constexpr int tabOrder[] = { 0,1,5,2,3,6,4 };
             int sidebarPosition = 0;
             for (int position = 0;position < 7;++position)
                 if (tabOrder[position] == activeTab) { sidebarPosition = position;break; }
@@ -1009,7 +1013,6 @@ namespace base_ui {
                 if (hovered && !selected)
                     box(rowLeft, y, rowRight - rowLeft, rowHeight, ImGui::GetColorU32(arctic_theme::Button()), 8);
                 icon(id, p((dockLeft + dockRight) * .5f, y + rowHeight * .5f), selected || hovered ? ThemeText() : ThemeMuted());
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tabs[id]);
                 ImGui::PopID();
             }
             const ImVec2 configAt = p(12, 609);
@@ -1190,7 +1193,7 @@ namespace base_ui {
                 ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
                 };
             auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr, bool always = false) {
-                if (!always && !matches(title))return;
+                if (!always && !matches(title))return false;
                 ImGui::PushID(id);ImGui::BeginGroup();
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 13 * scale, ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
@@ -1202,8 +1205,10 @@ namespace base_ui {
                     for (int i = 0;i < 3;++i)ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dots.x + (4 + 5 * i) * scale, dots.y + 9 * scale), 1.4f * scale, dotColour, 12);
                     if (clicked) { editedColour = colour;editedColourEnabled = nullptr;editedColourTitle = title;editedColourPopupPos = dots;openColourPicker = true; }
                 }
-                if (arctic_ui::Toggle("##toggle", ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 50 * scale, at.y), &value, scale))profileSaved = false;
+                const bool changed = arctic_ui::Toggle("##toggle", ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 50 * scale, at.y), &value, scale);
+                if (changed) profileSaved = false;
                 ImGui::EndGroup();reveal(title);ImGui::PopID();
+                return changed;
                 };
             auto select = [&](const char* id, const char* title, const char* const* options, int count, int& value, ImVec4* colour = nullptr, bool showMore = true) {
                 if (!matches(title))return;
@@ -1319,20 +1324,20 @@ namespace base_ui {
                     ImGui::TextDisabled("SteamID64: %llu", static_cast<unsigned long long>(selectedSteam));
                     ImGui::Spacing();
                     auto preference = player_list::Get(selectedSteam);
-                    if (ImGui::Checkbox("Ignore for targeting", &preference.ignoreTarget)) {
+                    if (check("ignoreTarget", "Ignore for targeting", preference.ignoreTarget, nullptr, true)) {
                         if (preference.ignoreTarget) preference.prioritiseTarget = false;
                         player_list::Set(selectedSteam, preference);
                     }
-                    if (ImGui::Checkbox("Prioritise for targeting", &preference.prioritiseTarget)) {
+                    if (check("prioritiseTarget", "Prioritise for targeting", preference.prioritiseTarget, nullptr, true)) {
                         if (preference.prioritiseTarget) preference.ignoreTarget = false;
                         player_list::Set(selectedSteam, preference);
                     }
                     ImGui::Spacing();
                     ImGui::Separator();
                     ImGui::TextDisabled("PER-PLAYER VISUALS");
-                    if (ImGui::Checkbox("Include in selected-only ESP", &preference.selectedEsp))
+                    if (check("selectedEsp", "Include in selected-only ESP", preference.selectedEsp, nullptr, true))
                         player_list::Set(selectedSteam, preference);
-                    if (ImGui::Checkbox("Hide this player from ESP", &preference.hideEsp))
+                    if (check("hideEsp", "Hide this player from ESP", preference.hideEsp, nullptr, true))
                         player_list::Set(selectedSteam, preference);
                     ImGui::Spacing();
                     const auto profile = player_stats::Get(selectedSteam);
@@ -1356,7 +1361,7 @@ namespace base_ui {
                 }
                 ImGui::Separator();
                 bool only = player_list::OnlySelectedEsp();
-                if (ImGui::Checkbox("ESP: selected players only", &only))
+                if (check("onlySelectedEsp", "ESP: selected players only", only, nullptr, true))
                     player_list::SetOnlySelectedEsp(only);
                 ImGui::TextDisabled("Master ESP must still be enabled in Visuals.");
                 endCard();
@@ -1831,7 +1836,6 @@ ImGui::EndDisabled();
                             ImGui::SameLine();
                             if (ImGui::InvisibleButton("Preview sound", ImVec2(iconWidth, rowHeight), ImGuiButtonFlags_EnableNav))
                                 misc_runtime::PlayHitSound(file, miscHitSoundVolume);
-                            if (ImGui::IsItemHovered())ImGui::SetTooltip("Preview %s", title);
                             const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
                             const ImVec2 center((min.x + max.x) * .5f, (min.y + max.y) * .5f);
                             const ImU32 colour = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);

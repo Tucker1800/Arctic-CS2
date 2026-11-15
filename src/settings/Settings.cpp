@@ -339,7 +339,7 @@ using namespace arctic_menu;
                 chamsMode = 0;
                 if (adjusted) profileSaved = false;
                 selectedConfig = name;
-                configStatus = "Default config loaded. Box and Chams start off.";
+                configStatus = "Default config loaded.";
             }
         }catch(const std::exception&){configStatus="Default config could not be loaded.";}
     }
