@@ -40,7 +40,7 @@ struct StrafeFrame {
     bool written = false;
 };
 thread_local StrafeFrame* activeStrafeFrame = nullptr;
-std::atomic<unsigned long long> calls{0}, presses{0};
+std::atomic<unsigned long long> calls{0}, presses{0}, releases{0};
 std::mutex stateMutex, statusMutex;
 std::string status = "Bhop: off";
 TickGate gate;
@@ -139,6 +139,13 @@ void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, 
     const bool triple = build_compatibility::UsesFrameMovement(offsets->build);
     JumpState current;
     if (!ReadJumpState(address, triple, current)) { Reset(); return; }
+    // A grounded sample must re-arm a previous press before issuing another.
+    // Keep release and press in separate samples so the release can be consumed.
+    const bool jumpWasHeld = ownsButton
+        ? (ownedState.value & inJump) != 0
+        : (current.value & inJump) != 0;
+    if (action == Action::Press && jumpWasHeld)
+        action = Action::Release;
     ownedOffsets = offsets;
     ownedState = {current.value & inJump, current.pressed & inJump, current.released & inJump};
     if (action == Action::Press) {
@@ -152,6 +159,7 @@ void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, 
     }
     if (!StoreJumpState(address, triple, current)) { Reset(); return; }
     if (action == Action::Press) ++presses;
+    else ++releases;
 }
 
 void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
@@ -447,6 +455,6 @@ bool Stop() {
 }
 std::string Status() {
     std::lock_guard<std::mutex> lock(statusMutex);
-    return status + " | calls " + std::to_string(calls.load()) + " | jump presses " + std::to_string(presses.load()) + " | air strafe writes " + std::to_string(strafeWrites.load());
+    return status + " | calls " + std::to_string(calls.load()) + " | press writes " + std::to_string(presses.load()) + " | release writes " + std::to_string(releases.load()) + " | air strafe writes " + std::to_string(strafeWrites.load());
 }
 }
