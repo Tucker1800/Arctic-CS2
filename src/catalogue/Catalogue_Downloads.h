@@ -33,8 +33,15 @@ class Cache {
     std::map<std::string, std::chrono::steady_clock::time_point> attempted;
     std::atomic<bool> stopping{false};
     std::thread worker;
-    static constexpr const char* prefix =
-        "https://community.akamai.steamstatic.com/economy/image/";
+    // Restrict network image loading to the existing Steam inventory CDN and
+    // Steam avatar CDNs. Arbitrary URLs from provider JSON are never fetched.
+    static bool allowed(const std::string& url) {
+        return url.rfind("https://community.akamai.steamstatic.com/economy/image/", 0) == 0 ||
+            url.rfind("https://avatars.steamstatic.com/", 0) == 0 ||
+            url.rfind("https://steamcdn-a.akamaihd.net/", 0) == 0 ||
+            url.rfind("https://community.cloudflare.steamstatic.com/", 0) == 0 ||
+            url.rfind("https://avatars.akamai.steamstatic.com/", 0) == 0;
+    }
     std::filesystem::path filename(const std::string& url) const {
         uint64_t hash=14695981039346656037ull;
         for(unsigned char c:url) hash=(hash^c)*1099511628211ull;
@@ -44,13 +51,17 @@ class Cache {
     }
     // Fetches the image from the given URL and saves it to the cache directory. Returns true if the image was successfully downloaded and saved, false otherwise. The function will reject empty or invalid images, and will only accept PNG or JPEG images. The function will not attempt to download the same URL more than once per minute.
     bool fetch(const std::string& url) {
-        if (url.rfind(prefix,0)!=0) return false;
-        const std::wstring object(url.begin()+std::string("https://community.akamai.steamstatic.com").size(), url.end());
+        if (!allowed(url)) return false;
+        const std::size_t hostStart = std::string("https://").size();
+        const std::size_t hostEnd = url.find('/', hostStart);
+        if (hostEnd == std::string::npos) return false;
+        const std::wstring host(url.begin()+hostStart, url.begin()+hostEnd);
+        const std::wstring object(url.begin()+hostEnd, url.end());
         Internet session(WinHttpOpen(L"ArcticCatalogue/1.0",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
             WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
         if(!session.handle) return false;
         WinHttpSetTimeouts(session,4000,4000,4000,4000);
-        Internet connection(WinHttpConnect(session,L"community.akamai.steamstatic.com",INTERNET_DEFAULT_HTTPS_PORT,0));
+        Internet connection(WinHttpConnect(session,host.c_str(),INTERNET_DEFAULT_HTTPS_PORT,0));
         if(!connection.handle) return false;
         Internet request(WinHttpOpenRequest(connection,L"GET",object.c_str(),nullptr,
             WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE));
@@ -117,7 +128,7 @@ public:
         stopping=false; worker=std::thread([this]{run();});
     }
     std::wstring resolve(const std::string& url) {
-        if(directory.empty() || url.rfind(prefix,0)!=0) return {};
+        if(directory.empty() || !allowed(url)) return {};
         const auto path=filename(url);
         std::error_code ec;
         if(std::filesystem::is_regular_file(path,ec)) return path.wstring();
