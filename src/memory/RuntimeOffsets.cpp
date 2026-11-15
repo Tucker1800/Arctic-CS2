@@ -37,6 +37,37 @@ namespace runtime_offsets {
             image.timestamp = nt.FileHeader.TimeDateStamp;
             return true;
         }
+        bool Mapped(const Image& image, uintptr_t rva, std::size_t size) {
+            if (!image.base || !size || rva >= image.size || size > image.size - rva)
+                return false;
+            IMAGE_DOS_HEADER dos{};
+            IMAGE_NT_HEADERS64 nt{};
+            if (!Read(image.base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+                dos.e_lfanew < 0 || dos.e_lfanew > 4096 ||
+                static_cast<std::size_t>(dos.e_lfanew) > image.size ||
+                sizeof(nt) > image.size - static_cast<std::size_t>(dos.e_lfanew) ||
+                !Read(image.base + dos.e_lfanew, nt) ||
+                nt.Signature != IMAGE_NT_SIGNATURE ||
+                nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+                nt.FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER64) ||
+                !nt.FileHeader.NumberOfSections || nt.FileHeader.NumberOfSections > 96)
+                return false;
+            const uintptr_t table = static_cast<uintptr_t>(dos.e_lfanew) +
+                sizeof(DWORD) + sizeof(IMAGE_FILE_HEADER) + nt.FileHeader.SizeOfOptionalHeader;
+            const std::size_t tableSize =
+                nt.FileHeader.NumberOfSections * sizeof(IMAGE_SECTION_HEADER);
+            if (table >= image.size || tableSize > image.size - table) return false;
+            for (unsigned i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
+                IMAGE_SECTION_HEADER section{};
+                if (!Read(image.base + table + i * sizeof(section), section)) return false;
+                const uintptr_t start = section.VirtualAddress;
+                const uintptr_t length = section.Misc.VirtualSize;
+                if (!length || start >= image.size || length > image.size - start) continue;
+                if (rva >= start && rva - start < length && size <= length - (rva - start))
+                    return true;
+            }
+            return false;
+        }
         bool Sections(Image& image) {
             IMAGE_DOS_HEADER dos{};
             IMAGE_NT_HEADERS64 nt{};
@@ -331,7 +362,7 @@ namespace runtime_offsets {
             // Schema layout uses frame input. The fixed layout uses CreateMove.
             // Count checks, not Global(): at() throws and would hide the real
             // reason behind a map::at message.
-            if (next.build == build_compatibility::updatedFrameStageBuild && next.globals.count("dwButtonList")) {
+            if (build_compatibility::UsesFrameMovement(next.build) && next.globals.contains("dwButtonList")) {
                 // KeyButton layout from a2x/cs2-dumper's source2/client/input.rs.
                 uintptr_t node=0;
                 Read(client.base+next.Global("dwButtonList"),node);
@@ -340,20 +371,22 @@ namespace runtime_offsets {
                     char text[6]{};
                     if(!Read(node+8,name) || !Read(node+0x88,following))break;
                     if(name && Read(name,text,sizeof(text)) && std::memcmp(text,"jump",5)==0) {
-                        next.globals.emplace("dwJumpButton",node-client.base+0x30);
+                        next.globals["dwJumpButton"] = node - client.base + 0x30;
                         break;
                     }
                     if(following==node)break;
                     node=following;
                 }
             }
-            const bool jumpAddressReady=next.build==build_compatibility::updatedFrameStageBuild
-                ? next.globals.count("dwJumpButton")!=0
-                : client.size>=build_compatibility::jumpButtonOffset+sizeof(std::uint32_t);
+            const bool frameMovement = build_compatibility::UsesFrameMovement(next.build);
+            const bool jumpAddressReady = frameMovement
+                ? next.globals.contains("dwJumpButton") &&
+                    Mapped(client, next.Global("dwJumpButton"), 3 * sizeof(std::uint64_t))
+                : Mapped(client, build_compatibility::jumpButtonOffset, sizeof(std::uint64_t));
             const bool jumpDataReady = jumpAddressReady &&
                 next.globals.count("dwLocalPlayerPawn") && Has(next.fields, bhopFields);
             next.bhopReady = jumpDataReady && build_compatibility::SupportsMovementLayout(next.build) &&
-                (next.schemaLayout || Has(next.globals,
+                (frameMovement || Has(next.globals,
                     { "dwCreateMove", "dwNetworkGameClient", "dwNetworkGameClient_clientTickCount" }));
             std::string message = "Offsets: runtime build " + std::to_string(next.build) + " | " +
                 std::to_string(next.globals.size()) + " globals, " + std::to_string(next.fields.size()) +
@@ -367,10 +400,12 @@ namespace runtime_offsets {
                 for (const auto& field : next.skinMismatch) { message += " "; message += field; }
             }
             const bool aimFieldsReady = Has(next.fields, { "C_BaseEntity::m_lifeState","C_CSPlayerPawn::m_bGunGameImmunity","C_BaseModelEntity::m_vecViewOffset","CSkeletonInstance::m_modelState","C_CSPlayerPawn::m_iIDEntIndex" });
-            const bool complete = next.miscReady && next.espReady && aimFieldsReady &&
+            const bool coreComplete = next.miscReady && next.espReady && aimFieldsReady;
+            const bool complete = coreComplete &&
                 (!build_compatibility::SupportsMovementLayout(next.build) || next.bhopReady);
+            const auto attemptDelay = coreComplete ? std::chrono::milliseconds{500} : retryDelay;
             message += " | complete " + std::to_string(complete ? 1 : 0) +
-                " retry " + std::to_string(retryDelay.count()) + "ms" +
+                " retry " + std::to_string(attemptDelay.count()) + "ms" +
                 " keymatch " + std::to_string(key == cachedKey ? 1 : 0) +
                 " current " + std::to_string(Current() ? 1 : 0);
             message += " | k " + std::to_string(clientHeader.base) + "," + std::to_string(clientHeader.timestamp) + "," + std::to_string(clientHeader.size) +
@@ -387,7 +422,7 @@ namespace runtime_offsets {
                 previous->bhopReady != next.bhopReady || previous->skinLayoutReady != next.skinLayoutReady ||
                 previous->schemaLayout != next.schemaLayout;
             if (changed)
-                std::atomic_store(&published, std::make_shared<const Snapshot>(std::move(next)));
+                std::atomic_store(&published, std::make_shared<const Snapshot>(next));
             publishedKey = key;
             // The resolver report is only rebuilt when the outcome actually moved.
             // A repeated identical retry would otherwise rewrite it every second.
@@ -415,18 +450,16 @@ namespace runtime_offsets {
             }
             if (!next.miscReady && !next.espReady && !next.bhopReady)
                 throw std::runtime_error("required signatures or schema fields unresolved");
-            if (complete) {
+            completeForKey = complete;
+            if (coreComplete) {
                 cachedKey = key;
-                nextAttempt = {};
+                nextAttempt = std::chrono::steady_clock::now() + attemptDelay;
                 nextValidation = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-                retryDelay = std::chrono::milliseconds{ 1000 };
-            }
-            else {
-                // Partially resolved: retries are cheap now, but a condition that
-                // never clears should not cost a pass every second forever.
+                retryDelay = std::chrono::milliseconds{1000};
+            } else {
                 cachedKey.clear();
-                nextAttempt = std::chrono::steady_clock::now() + retryDelay;
-                retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{ 8000 });
+                nextAttempt = std::chrono::steady_clock::now() + attemptDelay;
+                retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{8000});
             }
             SetStatus(std::move(message));
         }
@@ -437,6 +470,7 @@ namespace runtime_offsets {
             std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
             reportedKey.clear();
             cachedKey.clear();
+            completeForKey = false;
             retryDelay = std::max(retryDelay, std::chrono::milliseconds{ 3000 });
             nextAttempt = std::chrono::steady_clock::now() + retryDelay;
             retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{ 8000 });

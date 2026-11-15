@@ -45,12 +45,16 @@ std::mutex stateMutex, statusMutex;
 std::string status = "Bhop: off";
 TickGate gate;
 std::shared_ptr<const runtime_offsets::Snapshot> sampledOffsets, ownedOffsets;
-// Jump bits inside the button word. Every other bit belongs to another input
-// and has to survive our writes untouched. Harmless if jumpButton turns out to
-// be a dedicated word, required if it aliases the shared m_nButtons.
-constexpr std::uint32_t jumpHeld = 0x10000, jumpPressed = 0x1, jumpReleased = 0x100;
-constexpr std::uint32_t jumpMask = jumpHeld | jumpPressed | jumpReleased;
-std::uint32_t lastWritten = 0;
+constexpr std::uint64_t inJump = 0x2;
+constexpr uintptr_t buttonValue = 0x00;
+constexpr uintptr_t buttonPressed = 0x08;
+constexpr uintptr_t buttonReleased = 0x10;
+struct JumpState {
+    std::uint64_t value = 0;
+    std::uint64_t pressed = 0;
+    std::uint64_t released = 0;
+};
+JumpState ownedState;
 bool ownsButton = false;
 
 void SetStatus(std::string text) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(text); }
@@ -62,43 +66,91 @@ bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
 }
 bool Supported(const runtime_offsets::Snapshot& offsets) {
     int build = 0;
-    return offsets.bhopReady && build_compatibility::SupportsMovementLayout(offsets.build) &&
+    return offsets.globals.contains("dwBuildNumber") && offsets.bhopReady && build_compatibility::SupportsMovementLayout(offsets.build) &&
         CurrentModules(offsets) &&
         Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == offsets.build;
 }
 uintptr_t JumpAddress(const runtime_offsets::Snapshot& offsets) {
-    return offsets.client+(offsets.build==build_compatibility::updatedFrameStageBuild
-        ? offsets.Global("dwJumpButton") : build_compatibility::jumpButtonOffset);
+    if (!offsets.client) return 0;
+    if (!build_compatibility::UsesFrameMovement(offsets.build))
+        return offsets.client + build_compatibility::jumpButtonOffset;
+    if (!offsets.globals.contains("dwJumpButton")) return 0;
+    const auto rva = offsets.Global("dwJumpButton");
+    return rva ? offsets.client + rva : 0;
 }
-// Only undo a value we still own, on the same supported client module.
-bool ReleaseOwned() {
-    if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
-        std::uint32_t value = 0;
-        const auto address = JumpAddress(*ownedOffsets);
-        if (!Read(address, value)) return false;
-        if ((value & jumpMask) == lastWritten) {
-            const std::uint32_t cleared = (value & ~jumpMask) | (build_compatibility::UsesFrameMovement(ownedOffsets->build) ? jumpReleased : 0);
-            if (!local_memory::Write(address, &cleared, sizeof(cleared))) return false;
-        }
-    }
-    ownsButton = false; ownedOffsets.reset(); lastWritten = 0;
+
+bool ReadJumpState(uintptr_t address, bool triple, JumpState& state) {
+    state = {};
+    return Read(address + buttonValue, state.value) &&
+        (!triple || (Read(address + buttonPressed, state.pressed) &&
+            Read(address + buttonReleased, state.released)));
+}
+
+// Record each completed word so a failed later write can still be released.
+bool StoreJumpState(uintptr_t address, bool triple, const JumpState& state) {
+    if (!local_memory::Write(address + buttonValue, &state.value, sizeof(state.value)))
+        return false;
+    ownedState.value = state.value & inJump;
+    ownsButton = true;
+    if (!triple) return true;
+    if (!local_memory::Write(address + buttonPressed, &state.pressed, sizeof(state.pressed)))
+        return false;
+    ownedState.pressed = state.pressed & inJump;
+    if (!local_memory::Write(address + buttonReleased, &state.released, sizeof(state.released)))
+        return false;
+    ownedState.released = state.released & inJump;
     return true;
 }
-bool Reset() { const bool released = ReleaseOwned(); gate.Reset(); sampledOffsets.reset(); return released; }
+
+bool ReleaseOwned() {
+    if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
+        const auto address = JumpAddress(*ownedOffsets);
+        const bool triple = build_compatibility::UsesFrameMovement(ownedOffsets->build);
+        JumpState current;
+        if (!address || !ReadJumpState(address, triple, current)) return false;
+        const bool stillOwned = (current.value & inJump) == ownedState.value &&
+            (!triple || ((current.pressed & inJump) == ownedState.pressed &&
+                (current.released & inJump) == ownedState.released));
+        if (stillOwned) {
+            current.value &= ~inJump;
+            current.pressed &= ~inJump;
+            current.released |= inJump;
+            if (!StoreJumpState(address, triple, current)) return false;
+        }
+    }
+    ownsButton = false;
+    ownedOffsets.reset();
+    ownedState = {};
+    return true;
+}
+
+bool Reset() {
+    const bool released = ReleaseOwned();
+    gate.Reset();
+    sampledOffsets.reset();
+    return released;
+}
 
 void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, Action action) {
+    if (!offsets || action == Action::None) return;
     const auto address = JumpAddress(*offsets);
-    std::uint32_t current = 0;
-    if (!Read(address, current)) { Reset(); return; }
-    // Read-modify-write so movement, attack and duck bits are preserved. The
-    // per-tick pressed/released flags are rebuilt rather than accumulated, so a
-    // stale flag from the game cannot leak into our sample.
-    const std::uint32_t value = action == Action::Press
-        ? ((current & ~jumpMask) | jumpHeld | jumpPressed)
-        : ((current & ~jumpMask) | jumpReleased);
-    ownsButton = true; ownedOffsets = offsets; lastWritten = value & jumpMask;
-    if (value == current) return;
-    if (!local_memory::Write(address, &value, sizeof(value))) { Reset(); return; }
+    if (!address) { Reset(); return; }
+    if (ownsButton && ownedOffsets != offsets && !ReleaseOwned()) return;
+    const bool triple = build_compatibility::UsesFrameMovement(offsets->build);
+    JumpState current;
+    if (!ReadJumpState(address, triple, current)) { Reset(); return; }
+    ownedOffsets = offsets;
+    ownedState = {current.value & inJump, current.pressed & inJump, current.released & inJump};
+    if (action == Action::Press) {
+        current.value |= inJump;
+        current.pressed |= inJump;
+        current.released &= ~inJump;
+    } else {
+        current.value &= ~inJump;
+        current.pressed &= ~inJump;
+        current.released |= inJump;
+    }
+    if (!StoreJumpState(address, triple, current)) { Reset(); return; }
     if (action == Action::Press) ++presses;
 }
 
@@ -192,60 +244,95 @@ void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
         local_memory::Write(address, &frame.original, sizeof(frame.original));
 }
 
+void UninstallStrafe() {
+    if (strafeMoveAddress) {
+        MH_DisableHook(strafeMoveAddress);
+        MH_RemoveHook(strafeMoveAddress);
+        strafeMoveAddress = nullptr;
+    }
+    if (strafeGatherAddress) {
+        MH_DisableHook(strafeGatherAddress);
+        MH_RemoveHook(strafeGatherAddress);
+        strafeGatherAddress = nullptr;
+    }
+    originalCurrentMove = nullptr;
+    originalGatherMovement = nullptr;
+    strafeInstalled = false;
+}
+
 void MaintainStrafe() {
-    if (strafeInstalled || !airStrafeRequested.load() || stopping.load()) return;
+    // Stop() retains enabled trampolines until the runtime callback drain.
+    if (strafeInstalled) return;
+    if (!airStrafeRequested.load() || stopping.load()) {
+        UninstallStrafe();
+        return;
+    }
     const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
     if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
         dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
         nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != 0x6af4a59c ||
-        nt.OptionalHeader.SizeOfImage != 0x298a000) return;
+        nt.OptionalHeader.SizeOfImage != 0x298a000) {
+        UninstallStrafe();
+        return;
+    }
 
     constexpr std::uint64_t movePrefix = 0x000012cc850fd285ull;
     constexpr std::uint64_t gatherPrefix = 0x08244c8910245489ull;
     std::uint64_t move = 0, gather = 0;
     if (!Read(client + currentMoveRva, move) || move != movePrefix ||
-        !Read(client + gatherMovementRva, gather) || gather != gatherPrefix) return;
-    auto* moveHook = reinterpret_cast<void*>(client + currentMoveRva);
-    auto* gatherHook = reinterpret_cast<void*>(client + gatherMovementRva);
-    if (MH_CreateHook(gatherHook, reinterpret_cast<void*>(OnGatherMovement),
-        reinterpret_cast<void**>(&originalGatherMovement)) != MH_OK) return;
-    if (MH_CreateHook(moveHook, reinterpret_cast<void*>(OnCurrentMove),
-        reinterpret_cast<void**>(&originalCurrentMove)) != MH_OK) {
-        MH_RemoveHook(gatherHook);
+        !Read(client + gatherMovementRva, gather) || gather != gatherPrefix) {
+        UninstallStrafe();
         return;
     }
-    if (MH_EnableHook(gatherHook) != MH_OK) {
-        MH_RemoveHook(moveHook);
-        MH_RemoveHook(gatherHook);
+    strafeMoveAddress = reinterpret_cast<void*>(client + currentMoveRva);
+    strafeGatherAddress = reinterpret_cast<void*>(client + gatherMovementRva);
+    const auto gatherCreated = MH_CreateHook(strafeGatherAddress,
+        reinterpret_cast<void*>(OnGatherMovement), reinterpret_cast<void**>(&originalGatherMovement));
+    if (gatherCreated != MH_OK) {
+        UninstallStrafe();
         return;
     }
-    strafeGatherAddress = gatherHook;
-    strafeMoveAddress = moveHook;
+    const auto moveCreated = MH_CreateHook(strafeMoveAddress,
+        reinterpret_cast<void*>(OnCurrentMove), reinterpret_cast<void**>(&originalCurrentMove));
+    if (moveCreated != MH_OK) {
+        UninstallStrafe();
+        return;
+    }
+    // Enable both detours in one MinHook thread suspension.
+    if (MH_QueueEnableHook(strafeGatherAddress) != MH_OK ||
+        MH_QueueEnableHook(strafeMoveAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
+        UninstallStrafe();
+        return;
+    }
     strafeInstalled = true;
-    // Retain any enabled trampoline until the runtime's callback drain on stop.
-    if (MH_EnableHook(moveHook) != MH_OK) MH_DisableHook(gatherHook);
 }
 
-void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
-    // Preserve the game's function and arguments exactly; only slot 0 is handled.
-    original(self, slot, command);
-    if(runtime_diagnostics::Bypassed())return;
-    if (slot != 0 || !command) return;
+Action PreCreateMove(uintptr_t command) {
+    if (runtime_diagnostics::Bypassed() || !command) return Action::None;
     ++calls;
-    std::lock_guard<std::mutex> lock(stateMutex);
     const auto window = gameWindow.load();
     if (stopping.load() || !requested.load() || menuOpen.load() || !window ||
         GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000)) {
-        Reset(); return;
+        Reset(); return Action::None;
     }
     const auto offsets = runtime_offsets::Current();
     if (!offsets || offsets->build != build_compatibility::fixedLayoutBuild || !Supported(*offsets) ||
+        !offsets->globals.contains("dwCreateMove") ||
         reinterpret_cast<uintptr_t>(hookAddress) != offsets->client + offsets->Global("dwCreateMove")) {
-        Reset(); return;
+        Reset(); return Action::None;
     }
-    if (sampledOffsets != offsets) { if (!Reset()) return; sampledOffsets = offsets; }
+    if (sampledOffsets != offsets) { if (!Reset()) return Action::None; sampledOffsets = offsets; }
+    if (!offsets->globals.contains("dwLocalPlayerPawn") ||
+        !offsets->globals.contains("dwNetworkGameClient") ||
+        !offsets->globals.contains("dwNetworkGameClient_clientTickCount") ||
+        !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
+        !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
+        !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+        Reset();
+        return Action::None;
+    }
     uintptr_t pawn = 0, clock = 0;
     int health = 0, tick = -1;
     std::uint32_t flags = 0;
@@ -256,11 +343,18 @@ void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
         !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2 ||
         !Read(offsets->engine + offsets->Global("dwNetworkGameClient"), clock) || !clock ||
         !Read(clock + offsets->Global("dwNetworkGameClient_clientTickCount"), tick) || tick < 0) {
-        Reset(); return;
+        Reset(); return Action::None;
     }
-    const auto action = gate.Sample(pawn, clock, command, tick, (flags & 1u) != 0);
-    if (action == Action::None) return;
-    WriteJump(offsets, action);
+    return gate.Sample(pawn, clock, command, tick, (flags & 1u) != 0);
+}
+
+void __fastcall OnCreateMove(uintptr_t self, unsigned slot, uintptr_t command) {
+    if (slot == 0) {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        const auto action = PreCreateMove(command);
+        if (action != Action::None) WriteJump(sampledOffsets, action);
+    }
+    original(self, slot, command);
 }
 }
 
@@ -276,6 +370,13 @@ void SetContext(HWND window, bool enabled, bool open, bool airStrafe) {
     if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
         !Supported(*offsets)) { Reset(); return; }
     if (sampledOffsets != offsets) { if (!Reset()) return; sampledOffsets = offsets; }
+    if (!offsets->globals.contains("dwLocalPlayerPawn") ||
+        !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
+        !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
+        !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+        Reset();
+        return;
+    }
     uintptr_t pawn = 0;
     int health = 0;
     std::uint32_t flags = 0;
@@ -302,6 +403,10 @@ void Maintain() {
         SetStatus("Bhop: waiting for supported movement offsets"); return;
     }
     if (build_compatibility::UsesFrameMovement(offsets->build)) { SetStatus("Bhop: frame input ready | hold Space"); return; }
+    if (!offsets->globals.contains("dwCreateMove")) {
+        SetStatus("Bhop: waiting for CreateMove");
+        return;
+    }
     const auto address = reinterpret_cast<void*>(offsets->client + offsets->Global("dwCreateMove"));
     if (installed) {
         SetStatus(address == hookAddress ? "Bhop: hook ready | hold Space" : "Bhop: CreateMove changed; restart required");
