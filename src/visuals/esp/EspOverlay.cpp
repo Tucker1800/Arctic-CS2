@@ -2,6 +2,8 @@
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/visuals/esp/PlayerListState.hpp"
+#include "src/visuals/esp/PlayerStats.hpp"
 #include "src/aim/AimCore.hpp"
 #include "src/aim/TriggerCore.hpp"
 #include "src/visuals/esp/NativeRadar.hpp"
@@ -56,7 +58,7 @@ namespace {
 
     uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
     uintptr_t kOrigin = 200, kDormant = 259;
-    uintptr_t kPawnHandle = 2348, kPlayerName = 1788;
+    uintptr_t kPawnHandle = 2348, kPlayerName = 1788, kSteamId = 0;
     constexpr uintptr_t kEntityStride = 112;
     uintptr_t kHighestEntityIndex = 8480, kIdentity = 16, kDesignerName = 32, kOwner = 1312;
 
@@ -97,6 +99,8 @@ namespace {
         };
         for (const auto& binding : bindings)
             *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
+        // Optional identity field: no raw offset fallback on unknown builds.
+        kSteamId = snapshot ? snapshot->OptionalField("CBasePlayerController::m_steamID") : 0;
     }
 
     // In-process reads go straight to the address; the guard page fault path is
@@ -153,7 +157,7 @@ namespace {
 #endif
     struct Vec3 { float x, y, z; };
 
-    struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; int health; int team; char name[128]; };
+    struct Player { Vec3 pos; uintptr_t node, pawn, controller; std::uint32_t pawnHandle; std::uint64_t steamId=0; int health; int team; char name[128]; };
 
     int worldHighest=0, worldNamedWeapons=0;
     struct WorldWeapon { uintptr_t entity, node; std::string name; int kind = 0; unsigned slot = 0; };
@@ -332,7 +336,7 @@ namespace {
         ClearAreas();
         { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
         if (process) CloseHandle(process);
-        process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();ClearWeapons();worldPollAt = 0;localTeam = 0;
+        process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();player_list::ClearPlayers();ClearWeapons();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
         aimPollAt = triggerPollAt = renderPollAt = 0;
         trajectoryStatus = "Trajectory: disconnected";
@@ -516,7 +520,39 @@ namespace {
         }
     }
 
+    // Collect connected controllers independently of ESP visibility and alive
+    // pawns. Preferences only apply to verified SteamID64s, not reused slots.
+    void RefreshPlayerRoster(uintptr_t list) {
+        std::vector<player_list::PlayerInfo> roster;
+        for (unsigned i = 1; i <= 64; ++i) {
+            const uintptr_t controller = resolve(list, i);
+            if (!controller) continue;
+            player_list::PlayerInfo row{};
+            char name[128]{};
+            if (!readRaw(controller + kPlayerName, name, sizeof(name)-1) || !name[0]) continue;
+            name[sizeof(name)-1] = 0;
+            row.name = name;
+            if (kSteamId) {
+                std::uint64_t id = 0;
+                if (read(controller + kSteamId, id) &&
+                    id >= 76561197960265728ull && id < 76561250000000000ull)
+                    row.steamId = id;
+            }
+            std::uint32_t handle = 0;
+            if (read(controller + kPawnHandle, handle) && handle != 0xffffffffu) {
+                const auto pawn = resolve(list, handle);
+                std::uint8_t team = 0;
+                if (pawn && read(pawn + kTeam, team)) row.team = team;
+                if (pawn) read(pawn + kHealth, row.health);
+                row.pawnHandle = handle;
+            }
+            roster.push_back(std::move(row));
+        }
+        player_list::Publish(std::move(roster));
+    }
+
     void update() {
+        player_list::ClearPlayers();
         uintptr_t list = 0, local = 0;
         float view[16]{};
         std::vector<Player> next;
@@ -556,6 +592,7 @@ namespace {
             }
         }
 
+        RefreshPlayerRoster(list);
         for (unsigned i = 1;i <= 64;++i) {
             uintptr_t controller = resolve(list, i), pawn = 0, node = 0;
             std::uint32_t handle = 0;
@@ -573,6 +610,7 @@ namespace {
             if (p.health <= 0 || p.health > 100 || (playerTeam != 2 && playerTeam != 3) ||
                 !std::isfinite(p.pos.x) || !std::isfinite(p.pos.y) || !std::isfinite(p.pos.z)) continue;
             p.team = playerTeam; p.node = node; p.pawn = pawn; p.controller = controller; p.pawnHandle = handle;
+            if (kSteamId) read(controller + kSteamId, p.steamId);
             if (!readRaw(controller + kPlayerName, p.name, sizeof(p.name) - 1) || !p.name[0]) {
                 strncpy_s(p.name, sizeof(p.name), "Player", _TRUNCATE);
             }
@@ -952,6 +990,8 @@ namespace esp_overlay {
         aim_core::Selection selection(settings.fov*.5f,settings.targetLock?aimGate.target:0);
         const Player* best=nullptr;aim_core::Angles desired{};int chosenHitbox=0;
         for(const auto& candidate:players) {
+            const auto preference = player_list::Get(candidate.steamId);
+            if (preference.ignoreTarget) continue;
             std::uint32_t handle=0;uintptr_t currentNode=0,boneArray=0;
             Vec3 position{},point{};std::uint8_t dormant=1,immune=1,targetLife=1,targetTeam=0;
             int targetHealth=0;
@@ -979,7 +1019,8 @@ namespace esp_overlay {
                 const float error=aim_core::Error(current,target);
                 if(error<closest){closest=error;closestAngles=target;closestHitbox=i;}
             }
-            if(closestHitbox>=0 && selection.Consider(candidate.pawnHandle,closest)) {
+            // Preference changes ranking within the existing FOV/team gates.
+            if(closestHitbox>=0 && selection.Consider(candidate.pawnHandle,closest*(preference.prioritiseTarget ? .70f : 1.f))) {
                 best=&candidate;desired=closestAngles;chosenHitbox=closestHitbox;
             }
         }
@@ -1224,7 +1265,8 @@ namespace esp_overlay {
         std::uint32_t handle=0;
         std::uint8_t targetTeam=0,immune=1;
         int targetHealth=0;
-        if(!target || player==players.end() || !read(player->controller+kPawnHandle,handle) ||
+        if(!target || player==players.end() || player_list::Get(player->steamId).ignoreTarget ||
+            !read(player->controller+kPawnHandle,handle) ||
             handle!=player->pawnHandle || resolve(list,handle)!=target ||
             !read(target+kTeam,targetTeam) || (targetTeam!=2 && targetTeam!=3) || targetTeam==team ||
             !read(target+kHealth,targetHealth) || targetHealth<=0 || targetHealth>100 ||
@@ -1277,6 +1319,8 @@ namespace esp_overlay {
         if(!read(localNode+kOrigin,local)) return false;
         for(const auto& p:players) {
             if(settings.teamCheck && p.team==localTeam) continue;
+            if(!player_list::AllowEsp(p.steamId)) continue;
+            if (!player_list::AllowEsp(p.steamId)) continue;
             Vec3 pos{};
             if(!read(p.node+kOrigin,pos)) continue;
             const float dx=pos.x-local.x,dy=pos.y-local.y,dz=pos.z-local.z;
@@ -1441,9 +1485,9 @@ namespace esp_overlay {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint=false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
-            if (showSpectators || showScoreboard) {
+            if (showSpectators || showScoreboard || player_list::PageVisible()) {
                 const bool attached=attach(game,now);
-                if (showScoreboard && attached && now>=renderPollAt) {
+                if ((showScoreboard || player_list::PageVisible()) && attached && now>=renderPollAt) {
                     renderPollAt=now+50;
                     update();
                 }
@@ -1684,6 +1728,7 @@ namespace esp_overlay {
 
         for (const Player& p : players) {
             if (settings.teamCheck && p.team == localTeam)continue;
+            if (!player_list::AllowEsp(p.steamId))continue;
 
             Vec3 position{};
 
@@ -2055,6 +2100,8 @@ namespace esp_overlay {
     float SampleMs() { return sampleMs; }
 
     void Shutdown() {
+        player_stats::Shutdown();
+        player_list::SetPageVisible(false);
         native_radar::Configure(false);
         { std::lock_guard<std::mutex> lock(stateMutex);tintWorkerStop = true; }
         tintWake.notify_one();
