@@ -113,7 +113,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resolver.h" />
+    <ClInclude Include="src\aim\AimProfiles.hpp" />
+    <ClInclude Include="src\aim\AimProfilesJson.hpp" />
     <ClInclude Include="src\aim\AimSerialization.hpp" />
+    <ClInclude Include="src\aim\TriggerCore.hpp" />
     <ClInclude Include="src\memory\PatternCache.hpp" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />

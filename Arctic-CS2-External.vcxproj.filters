@@ -372,6 +372,7 @@
     <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="resolver.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
+    <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -383,8 +384,27 @@
     <ClInclude Include="src\runtime\XorStr.hpp">
       <Filter>Runtime</Filter>
     </ClInclude>
+    <ClInclude Include="src\memory\PatternCache.hpp" />
+    <ClInclude Include="src\skins\SkinApplyCore.hpp" />
+    <ClInclude Include="src\skins\SkinRefreshBindings.hpp" />
+    <ClInclude Include="src\memory\FileSha256.hpp" />
+    <ClInclude Include="src\aim\AimProfiles.hpp">
+      <Filter>Aim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\aim\AimProfilesJson.hpp">
+      <Filter>Aim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\aim\TriggerCore.hpp">
+      <Filter>Aim</Filter>
+    </ClInclude>
+    <ClInclude Include="src\aim\AimSerialization.hpp">
+      <Filter>Aim</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\resources\OffsetsResource.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="src\memory\combined.txt" />
   </ItemGroup>
 </Project>

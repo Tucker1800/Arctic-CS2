@@ -1345,14 +1345,18 @@ namespace esp_overlay {
         auto field=[&](const char* key){return offsets?offsets->OptionalField(key):uintptr_t(0);};
         const auto serviceField=field("C_BasePlayerPawn::m_pWeaponServices"),activeField=field("CPlayer_WeaponServices::m_hActiveWeapon");
         const auto identityField=field("CEntityInstance::m_pEntity"),nameField=field("CEntityIdentity::m_designerName");
+        // Profile selection runs before ESP or Aim establishes its attachment.
+        const auto readLocal=[](uintptr_t address,auto& value) {
+            return readRaw(address,&value,sizeof(value));
+        };
         bool resolved=offsets && offsets->client && serviceField && activeField && identityField && nameField &&
             offsets->Global("dwLocalPlayerPawn") && offsets->Global("dwEntityList") &&
-            read(offsets->client+offsets->Global("dwLocalPlayerPawn"),pawn) && pawn &&
-            read(pawn+serviceField,services) && services && read(services+activeField,handle) && handle && handle!=0xffffffffu &&
-            read(offsets->client+offsets->Global("dwEntityList"),list) && list &&
-            read(list+16+8*((handle&0x7fff)>>9),chunk) && chunk &&
-            read(chunk+kEntityStride*(handle&511),weapon) && weapon &&
-            read(weapon+identityField,identity) && identity && read(identity+nameField,nameAddress) && nameAddress &&
+            readLocal(offsets->client+offsets->Global("dwLocalPlayerPawn"),pawn) && pawn &&
+            readLocal(pawn+serviceField,services) && services && readLocal(services+activeField,handle) && handle && handle!=0xffffffffu &&
+            readLocal(offsets->client+offsets->Global("dwEntityList"),list) && list &&
+            readLocal(list+16+8*((handle&0x7fff)>>9),chunk) && chunk &&
+            readLocal(chunk+kEntityStride*(handle&511),weapon) && weapon &&
+            readLocal(weapon+identityField,identity) && identity && readLocal(identity+nameField,nameAddress) && nameAddress &&
             readRaw(nameAddress,name,sizeof(name)-1);
         base_ui::SetAimWeaponCategory(resolved?name:"");
         static uintptr_t previousWeapon=0;
