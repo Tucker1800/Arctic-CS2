@@ -113,6 +113,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resolver.h" />
+    <ClInclude Include="src\aim\AimSerialization.hpp" />
     <ClInclude Include="src\memory\PatternCache.hpp" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />
