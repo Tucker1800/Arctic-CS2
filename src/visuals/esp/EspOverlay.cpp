@@ -58,7 +58,7 @@ namespace {
 
     uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
     uintptr_t kOrigin = 200, kDormant = 259;
-    uintptr_t kPawnHandle = 2348, kPlayerName = 1788, kSteamId = 0;
+    uintptr_t kPawnHandle = 2348, kPlayerName = 1788, kSteamId = 0, kConnected = 0;
     constexpr uintptr_t kEntityStride = 112;
     uintptr_t kHighestEntityIndex = 8480, kIdentity = 16, kDesignerName = 32, kOwner = 1312;
 
@@ -101,6 +101,7 @@ namespace {
             *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
         // Optional identity field: no raw offset fallback on unknown builds.
         kSteamId = snapshot ? snapshot->OptionalField("CBasePlayerController::m_steamID") : 0;
+        kConnected = snapshot ? snapshot->OptionalField("CBasePlayerController::m_iConnected") : 0;
     }
 
     // In-process reads go straight to the address; the guard page fault path is
@@ -527,6 +528,10 @@ namespace {
         for (unsigned i = 1; i <= 64; ++i) {
             const uintptr_t controller = resolve(list, i);
             if (!controller) continue;
+            if (kConnected) {
+                int connected = 0;
+                if (!read(controller + kConnected, connected) || connected != 1) continue;
+            }
             player_list::PlayerInfo row{};
             char name[128]{};
             if (!readRaw(controller + kPlayerName, name, sizeof(name)-1) || !name[0]) continue;
