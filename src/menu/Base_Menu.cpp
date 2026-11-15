@@ -831,6 +831,8 @@ namespace base_ui {
         const ImVec2 menuSize(860.f * scale, 640.f * scale);
         // Explicit opt-in for automated layout captures; normal startup stays hidden.
         static bool characterPreviewOpen = std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PREVIEW");
+        static bool aimMovementOpen = false;
+        bool aimMovementVisible = false;
         ImVec2 menuPosition;
         constexpr float dockOffset = 84.f;
         ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
@@ -1396,67 +1398,70 @@ namespace base_ui {
                     if (searchable)reveal(title);
                     };
                 if (matches("Aim movement")) {
-                    if (arctic_ui::DropdownButton("aimMovementButton", "Aim movement", ImGui::GetContentRegionAvail().x, scale))
-                        ImGui::OpenPopup("##aimMovement");
-                    const float maxHeight = std::max(1.f, std::min(520.f * scale, display.y - 24.f * scale));
-                    ImGui::SetNextWindowSizeConstraints(ImVec2(344.f * scale, 0), ImVec2(344.f * scale, maxHeight));
-                    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 12.f * scale);
-                    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
-                    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.f * scale, 12.f * scale));
-                    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.f * scale);
-                    ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Surface(1.4f));
-                    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
-                    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.5f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 2.f));
-                    if (ImGui::BeginPopup("##aimMovement", ImGuiWindowFlags_NoScrollbar)) {
-                        ImGui::PushFont(titleFont, 14.f * scale);
-                        ImGui::TextUnformatted("Aim movement");
-                        ImGui::PopFont();
-                        section("Humanisation");
-                        aimSlider("##humanisation", "Strength", aimSettings.humanisation, 0, 100, "%.0f%%", false);
-                        ImGui::Spacing();ImGui::TextDisabled("Presets");
-                        static const struct { const char* name; float h, o, w, t, s, d, l, sp, rj; } presets[] = {
-                            { "Off",0.f,22.f, 0.f,.30f,55.f,15.f,18.f,900.f,50.f },
-                            { "Subtle",30.f,12.f, 5.f,.14f,70.f, 8.f,10.f,1200.f,30.f },
-                            { "Natural",60.f,24.f, 9.f,.32f,50.f,15.f,20.f,800.f,55.f },
-                            { "Sloppy",90.f,42.f,14.f,.55f,30.f,32.f,35.f,520.f,80.f }
-                        };
-                        const float presetWidth = (ImGui::GetContentRegionAvail().x -
-                            ImGui::GetStyle().ItemSpacing.x * (IM_ARRAYSIZE(presets) - 1)) / IM_ARRAYSIZE(presets);
-                        for (int i = 0;i < IM_ARRAYSIZE(presets);++i) {
-                            if (i)ImGui::SameLine();
-                            ImGui::PushID(i);
-                            if (arctic_ui::Button(presets[i].name, ImVec2(presetWidth, 0))) {
-                                const auto& p = presets[i];
-                                aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.whiff = p.w;aimSettings.tremor = p.t;
-                                aimSettings.settle = p.s;aimSettings.deadzone = p.d;aimSettings.pitchLooseness = p.l;
-                                aimSettings.maxTurnSpeed = p.sp;aimSettings.reactionJitter = p.rj;profileSaved = false;
+                    if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, 0)))
+                        aimMovementOpen = !aimMovementOpen;
+                    if (aimMovementOpen) {
+                        aimMovementVisible = true;
+                        const ImVec2 panelSize(330.f * scale, 520.f * scale);
+                        ImGui::SetNextWindowSize(panelSize, ImGuiCond_Always);
+                        ImGui::SetNextWindowPos(ImVec2(menuPosition.x + menuSize.x + 20.f * scale,
+                            menuPosition.y + (menuSize.y - panelSize.y) * .5f), ImGuiCond_Always);
+                        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f * scale);
+                        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scale);
+                        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.f * scale, 12.f * scale));
+                        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.f * scale);
+                        ImGui::PushStyleColor(ImGuiCol_WindowBg, arctic_theme::Translucent(arctic_theme::Surface()));
+                        ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+                        ImGui::PushStyleColor(ImGuiCol_TitleBg, arctic_theme::Header());
+                        ImGui::PushStyleColor(ImGuiCol_TitleBgActive, arctic_theme::Header());
+                        if (ImGui::Begin("Aim movement###AimMovementPanel", &aimMovementOpen,
+                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse |
+                            ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
+                            section("Humanisation");
+                            aimSlider("##humanisation", "Strength", aimSettings.humanisation, 0, 100, "%.0f%%", false);
+                            ImGui::Spacing();ImGui::TextDisabled("Presets");
+                            static const struct { const char* name; float h, o, w, t, s, d, l, sp, rj; } presets[] = {
+                                { "Off",0.f,22.f, 0.f,.30f,55.f,15.f,18.f,900.f,50.f },
+                                { "Subtle",30.f,12.f, 5.f,.14f,70.f, 8.f,10.f,1200.f,30.f },
+                                { "Natural",60.f,24.f, 9.f,.32f,50.f,15.f,20.f,800.f,55.f },
+                                { "Sloppy",90.f,42.f,14.f,.55f,30.f,32.f,35.f,520.f,80.f }
+                            };
+                            const float presetWidth = (ImGui::GetContentRegionAvail().x -
+                                ImGui::GetStyle().ItemSpacing.x * (IM_ARRAYSIZE(presets) - 1)) / IM_ARRAYSIZE(presets);
+                            for (int i = 0;i < IM_ARRAYSIZE(presets);++i) {
+                                if (i)ImGui::SameLine();
+                                ImGui::PushID(i);
+                                if (arctic_ui::Button(presets[i].name, ImVec2(presetWidth, 0))) {
+                                    const auto& p = presets[i];
+                                    aimSettings.humanisation = p.h;aimSettings.overshoot = p.o;aimSettings.whiff = p.w;aimSettings.tremor = p.t;
+                                    aimSettings.settle = p.s;aimSettings.deadzone = p.d;aimSettings.pitchLooseness = p.l;
+                                    aimSettings.maxTurnSpeed = p.sp;aimSettings.reactionJitter = p.rj;profileSaved = false;
+                                }
+                                ImGui::PopID();
                             }
-                            ImGui::PopID();
+                            ImGui::BeginDisabled(aimSettings.humanisation <= 0.f);
+                            aimSlider("##overshoot", "Overshoot", aimSettings.overshoot, 0, 60, "%.0f%%", false);
+                            aimSlider("##whiff", "First-shot whiff", aimSettings.whiff, 0, 60, "%.0f%%", false);
+                            aimSlider("##tremor", "Hand shake", aimSettings.tremor, 0, 1.5f, "%.2f deg", false);
+                            aimSlider("##settle", "Correction damping", aimSettings.settle, 0, 100, "%.0f%%", false);
+                            aimSlider("##deadzone", "Deadzone", aimSettings.deadzone, 2, 100, "%.2f", false);
+                            aimSlider("##pitchLooseness", "Pitch looseness", aimSettings.pitchLooseness, 0, 60, "%.0f%%", false);
+                            aimSlider("##maxTurnSpeed", "Max turn speed", aimSettings.maxTurnSpeed, 100, 2000, "%.0f deg/s", false);
+                            aimSlider("##reactionJitter", "Reaction jitter", aimSettings.reactionJitter, 0, 100, "%.0f%%", false);
+                            ImGui::EndDisabled();
+                            section("Recoil");
+                            check("aimRecoilVisual", "Recoil visual", aimSettings.recoilVisual, &aimSettings.recoilVisualColour, true);
+                            if (editedColour == &aimSettings.recoilVisualColour)drawLiveColourPicker();
+                            check("aimRecoilControl", "Recoil control", aimSettings.recoilControl, nullptr, true);
+                            ImGui::BeginDisabled(!aimSettings.recoilControl);
+                            aimSlider("##recoilX", "Recoil X", aimSettings.recoilX, 0, 100, "%.0f%%", false);
+                            aimSlider("##recoilY", "Recoil Y", aimSettings.recoilY, 0, 100, "%.0f%%", false);
+                            ImGui::EndDisabled();
                         }
-                        ImGui::BeginDisabled(aimSettings.humanisation <= 0.f);
-                        aimSlider("##overshoot", "Overshoot", aimSettings.overshoot, 0, 60, "%.0f%%", false);
-                        aimSlider("##whiff", "First-shot whiff", aimSettings.whiff, 0, 60, "%.0f%%", false);
-                        aimSlider("##tremor", "Hand shake", aimSettings.tremor, 0, 1.5f, "%.2f deg", false);
-                        aimSlider("##settle", "Correction damping", aimSettings.settle, 0, 100, "%.0f%%", false);
-                        aimSlider("##deadzone", "Deadzone", aimSettings.deadzone, 2, 100, "%.2f", false);
-                        aimSlider("##pitchLooseness", "Pitch looseness", aimSettings.pitchLooseness, 0, 60, "%.0f%%", false);
-                        aimSlider("##maxTurnSpeed", "Max turn speed", aimSettings.maxTurnSpeed, 100, 2000, "%.0f deg/s", false);
-                        aimSlider("##reactionJitter", "Reaction jitter", aimSettings.reactionJitter, 0, 100, "%.0f%%", false);
-                        ImGui::EndDisabled();
-                        section("Recoil");
-                        check("aimRecoilVisual", "Recoil visual", aimSettings.recoilVisual, &aimSettings.recoilVisualColour, true);
-                        if (editedColour == &aimSettings.recoilVisualColour)drawLiveColourPicker();
-                        check("aimRecoilControl", "Recoil control", aimSettings.recoilControl, nullptr, true);
-                        ImGui::BeginDisabled(!aimSettings.recoilControl);
-                        aimSlider("##recoilX", "Recoil X", aimSettings.recoilX, 0, 100, "%.0f%%", false);
-                        aimSlider("##recoilY", "Recoil Y", aimSettings.recoilY, 0, 100, "%.0f%%", false);
-                        ImGui::EndDisabled();
-                        ImGui::EndPopup();
+                        ImGui::End();
+                        ImGui::PopStyleColor(4);
+                        ImGui::PopStyleVar(4);
                     }
-                    ImGui::PopStyleColor(5);
-                    ImGui::PopStyleVar(4);
                     reveal("Aim movement");
                 }
                 aimSlider("##smoothness", "Smoothness", aimSettings.smoothness, 1, 10, "%.2f");
@@ -1861,7 +1866,7 @@ ImGui::EndDisabled();
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }
         ImGui::End();ImGui::PopStyleVar();
-        if (characterPreviewOpen && *visible) {
+        if (characterPreviewOpen && *visible && !aimMovementVisible) {
             const ImVec2 initialSize(264.f * scale, 440.f * scale);
             ImGui::SetNextWindowSize(initialSize, ImGuiCond_Always);
             ImGui::SetNextWindowPos(ImVec2(menuPosition.x + menuSize.x + 20.f * scale,

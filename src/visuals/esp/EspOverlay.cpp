@@ -984,7 +984,7 @@ namespace esp_overlay {
             }
         }
         if(!best){aimGate.ClearTarget();aimStatus="Aimbot: no eligible target in FOV";return;}
-        if(!aimGate.Ready(best->pawnHandle,now,settings.reactionDelay)) {
+        if(!aimGate.Ready(best->pawnHandle,now,settings.humanisation>0.f?0:settings.reactionDelay)) {
             aimStatus="Aimbot: reaction delay";return;
         }
         // Recheck identity/liveness and the published offset snapshot before the sole write.
