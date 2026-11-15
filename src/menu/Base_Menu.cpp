@@ -632,9 +632,16 @@ namespace {
             draw->AddLine(ImVec2(at.x, y), ImVec2(end.x, y), ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Border(),.35f)));
         // Preserve the full weapons and bomb, trimming transparent margins.
         constexpr float cropX = 165.f, cropY = 220.f, cropW = 1410.f, cropH = 630.f;
-        const float fit = std::min(available.x / cropW, available.y / cropH);
+        // WorldTag draws above its anchor. Reserve room for the taller icon tag
+        // and shrink the artwork and its anchors together inside the preview.
+        const float tagScale = std::min({scale, available.x / 220.f, available.y / 90.f});
+        const float sidePadding = 12.f * tagScale;
+        const float topPadding = 34.f * tagScale;
+        const float imageHeight = available.y - topPadding - sidePadding;
+        const float fit = std::min((available.x - 2.f * sidePadding) / cropW,
+                                   imageHeight / cropH);
         const ImVec2 start(at.x + (available.x - cropW * fit) * .5f,
-            at.y + (available.y - cropH * fit) * .5f);
+            at.y + topPadding + (imageHeight - cropH * fit) * .5f);
         const ImVec2 finish(start.x + cropW * fit, start.y + cropH * fit);
         const ImVec2 uv0(cropX / 1774.f, cropY / 887.f);
         const ImVec2 uv1((cropX + cropW) / 1774.f, (cropY + cropH) / 887.f);
@@ -656,13 +663,13 @@ namespace {
             return ImGui::ColorConvertFloat4ToU32(c);
             };
         ImFont* font = ImGui::GetFont();
-        const float fontSize = 12.f * scale;
+        const float fontSize = 12.f * tagScale;
         auto item = [&](const char* label, const char* itemName,
             float x, float y, int mode, ImU32 tint) {
                 if (mode == 0)return;
                 const ImVec2 anchor = point(x, y);
                 esp_style::WorldTag(draw, font, fontSize, label, anchor.x, anchor.y,
-                    tint, mode, csgo_icons::font, csgo_icons::Glyph(itemName), scale);
+                    tint, mode, csgo_icons::font, csgo_icons::Glyph(itemName), tagScale);
             };
         // The weapon toggle controls BOTH the AK-47 and the USP-S.
         if (espRight[0] && droppedWeaponLabelMode > 0 && espRange >= 8.f) {
@@ -1048,14 +1055,39 @@ namespace base_ui {
             const float contentWidth = contentRight - contentLeft;
             const float columnWidth = (contentWidth - panelGap) * .5f;
             float panelTop = contentTop;
-            // A column's cards share its remaining height and the same gutter.
+            using PanelColumns = std::array<std::vector<std::string>, 2>;
+            static std::array<PanelColumns, 6> panelLayouts;
+            static std::string draggedPanel;
+            static int dragTab = -1;
+            struct PanelBounds {
+                const char* id;
+                int column;
+                float top, bottom;
+            };
+            std::vector<PanelBounds> panelBounds;
+            auto& layout = panelLayouts[activeTab];
+            if (dragTab != activeTab || settingsSearch[0] || ImGui::IsKeyPressed(ImGuiKey_Escape))
+                draggedPanel.clear();
+
             auto beginCard = [&](const char* id, const char* title, int column,
                                  int row = 0, int rows = 1) {
-                const bool fullWidth = column < 0;
+                const bool movable = column >= 0;
+                if (movable) {
+                    for (int c = 0; c < 2; ++c) {
+                        const auto found = std::find(layout[c].begin(), layout[c].end(), id);
+                        if (found == layout[c].end()) continue;
+                        column = c;
+                        row = static_cast<int>(found - layout[c].begin());
+                        rows = static_cast<int>(layout[c].size());
+                        break;
+                    }
+                }
+                const bool fullWidth = !movable || layout[0].empty() != layout[1].empty();
                 const float x = contentLeft + (fullWidth ? 0.f : column * (columnWidth + panelGap));
                 const float w = fullWidth ? contentWidth : columnWidth;
                 const float h = (contentBottom - panelTop - panelGap * (rows - 1)) / rows;
                 const float y = panelTop + row * (h + panelGap);
+                if (movable)panelBounds.push_back({id, column, p(x, y).y, p(x, y + h).y});
                 constexpr float padding = 14.f;
                 ImGui::SetCursorScreenPos(p(x, y));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding * scale, padding * scale));
@@ -1064,7 +1096,24 @@ namespace base_ui {
                 ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                 ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
                 if (title && *title) {
-                    ImGui::PushFont(titleFont, 14 * scale);ImGui::TextUnformatted(title);ImGui::PopFont();
+                    ImGui::PushFont(titleFont, 14 * scale);
+                    if (movable) {
+                        const auto at = ImGui::GetCursorScreenPos();
+                        ImGui::InvisibleButton("##panelHeading",
+                            ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight()));
+                        const bool hovered = ImGui::IsItemHovered();
+                        if (hovered || ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+                        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                            draggedPanel = id;
+                            dragTab = activeTab;
+                        }
+                        const ImU32 colour = hovered || draggedPanel == id
+                            ? ImGui::GetColorU32(arctic_theme::Accent()) : ThemeText();
+                        ImGui::GetWindowDrawList()->AddText(at, colour, title);
+                    } else {
+                        ImGui::TextUnformatted(title);
+                    }
+                    ImGui::PopFont();
                     ImGui::Separator();ImGui::Spacing();
                 }
                 };
@@ -1276,11 +1325,11 @@ namespace base_ui {
                 const bool inherited = aimConfigScope == 1 && !aimProfiles.categories[aimConfigCategory].enabled;
                 auto& edit = aimConfigScope == 1 && !inherited ? aimProfiles.categories[aimConfigCategory].settings : aimProfiles.global;
                 auto& aimSettings = edit.aim;auto& triggerSettings = edit.trigger;
-                ImGui::BeginDisabled(inherited);
                 const float scopeBottom = aimConfigScope == 1
                     ? ImGui::GetItemRectMax().y : scopeEnd.y;
                 panelTop = (scopeBottom - p(0, 0).y) / scale + panelGap;
                 beginCard("##aimGeneral", "Targeting", 0);
+                ImGui::BeginDisabled(inherited);
                 check("aimEnabled", "Enable Aimbot", aimSettings.enabled, nullptr, true);
                 if (!aimSettings.enabled)capturingAimKey = false;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -1420,8 +1469,10 @@ namespace base_ui {
                     if (arctic_ui::SliderInt("##reactionDelay", &aimSettings.reactionDelay, 0, 500, scale))profileSaved = false;
                     reveal("Reaction Delay");
                 }
+                ImGui::EndDisabled();
                 ImGui::EndDisabled();endCard();
                 beginCard("##triggerbot", "Triggerbot", 1);
+                ImGui::BeginDisabled(inherited);
                 check("triggerEnabled", "Enable Triggerbot", triggerSettings.enabled, nullptr, true);
                 if (!triggerSettings.enabled)capturingTriggerKey = false;
                 ImGui::BeginDisabled(!triggerSettings.enabled);
@@ -1454,8 +1505,8 @@ namespace base_ui {
                 check("aimPlayers", "Target Players", aimSettings.players);
                 check("aimEnemiesOnly", "Target Enemies Only", aimSettings.enemiesOnly);
                 check("aimTeam", "Target Team", aimSettings.team);
-                ImGui::EndDisabled();endCard();
                 ImGui::EndDisabled();
+                ImGui::EndDisabled();endCard();
             }
             else if (activeTab == 2) {
                 const float skinWidth = contentWidth * (644.f / 816.f);
@@ -1567,7 +1618,7 @@ ImGui::EndDisabled();
                 // World is its own sidebar page, but shares the existing ESP
                 // enabled state, modes and colours. No profile migration needed.
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 7 * scale));
-                beginCard("##worldObjects", "", 0);
+                beginCard("##worldObjects", "World objects", 0);
                 check("worldMaster", "ESP enabled", espEnabled, nullptr, true);
                 ImGui::BeginDisabled(!espEnabled);
                 section("DROPPED ITEMS");
@@ -1771,6 +1822,38 @@ ImGui::EndDisabled();
             else {
                 arctic_settings::Render({ scale,stopRequested,activeTab == searchRevealTab,searchRevealLabel,
                     [&](const char* id,const char* title,int column) {beginCard(id,title,column);},endCard,[&](const char* id,const char* label,bool& value) {check(id,label,value);},section,reveal });
+            }
+            if (!draggedPanel.empty() && dragTab == activeTab) {
+                const auto mouse = ImGui::GetIO().MousePos;
+                const auto start = p(contentLeft, panelTop);
+                const auto end = p(contentRight, contentBottom);
+                if (mouse.x >= start.x && mouse.x <= end.x && mouse.y >= start.y && mouse.y <= end.y) {
+                    const int targetColumn = mouse.x < (start.x + end.x) * .5f ? 0 : 1;
+                    std::sort(panelBounds.begin(), panelBounds.end(), [](const auto& a, const auto& b) {
+                        return a.top < b.top;
+                    });
+                    PanelColumns next;
+                    std::size_t insertAt = 0;
+                    float markerY = start.y;
+                    for (const auto& panel : panelBounds) {
+                        if (draggedPanel == panel.id)continue;
+                        next[panel.column].emplace_back(panel.id);
+                        if (panel.column == targetColumn && mouse.y >= (panel.top + panel.bottom) * .5f) {
+                            ++insertAt;
+                            markerY = panel.bottom;
+                        }
+                    }
+                    const float markerX = p(contentLeft + targetColumn * (columnWidth + panelGap), 0).x;
+                    const auto colour = ImGui::GetColorU32(arctic_theme::Accent());
+                    draw->AddLine(ImVec2(markerX, markerY), ImVec2(markerX + columnWidth * scale, markerY),
+                                  colour, 2.f * scale);
+                    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                        auto& destination = next[targetColumn];
+                        destination.insert(destination.begin() + insertAt, draggedPanel);
+                        layout = std::move(next);
+                    }
+                }
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))draggedPanel.clear();
             }
             if (!colourPickerDrawn)drawLiveColourPicker();
             ImGui::PopStyleVar(); // Page fade.
