@@ -76,6 +76,7 @@ namespace arctic_menu {
         aim_core::HumanParams p;
         p.strength = std::clamp(a.humanisation, 0.f, 100.f);
         p.overshoot = std::clamp(a.overshoot, 0.f, 60.f) * .01f;
+        p.whiff = std::clamp(a.whiff, 0.f, 60.f) * .01f;
         p.tremor = std::clamp(a.tremor, 0.f, 1.5f);
         p.settle = std::clamp(a.settle, 0.f, 100.f) * .01f;
         p.deadzone = std::max(.02f, std::clamp(a.deadzone, 2.f, 100.f) * .01f);
@@ -101,7 +102,7 @@ namespace arctic_menu {
     // smooths the punch and the aim separately.
     inline aim_core::Angles StepAim(aim_core::Angles cur, aim_core::Angles goal,
         aim_core::Angles punch, float dt, const AimSettings& a) {
-        gRecoil.Update(punch, dt, a.recoilControl ? 100.f : 0.f);
+        gRecoil.Update(punch, dt, a.recoilControl ? 200.f : 0.f);
         return gHumaniser.Update(cur, gRecoil.Apply(goal), dt, ToHumanParams(a));
     }
 
