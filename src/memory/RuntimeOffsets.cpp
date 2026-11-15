@@ -267,6 +267,7 @@ namespace runtime_offsets {
             auto wanted = espFields;
             // Optional player identity for Player List; does not gate ESP readiness.
             wanted.insert("CBasePlayerController::m_steamID");
+            wanted.insert("CBasePlayerController::m_iConnected");
             wanted.insert("CCSPlayerController::m_hObserverPawn");
             wanted.insert("C_BasePlayerPawn::m_pObserverServices");
             wanted.insert("CPlayer_ObserverServices::m_hObserverTarget");
