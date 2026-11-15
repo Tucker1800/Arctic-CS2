@@ -8,7 +8,7 @@
 #include "src/aim/AimProfiles.hpp"
 
 namespace arctic_menu {
-    // Five pages in the same order as the sidebar and icon switch.
+    // Seven stable page IDs; the sidebar defines their display order.
     inline int activeTab = 0;
     inline int activeProfile = 0;
     inline bool profileSaved = false;
@@ -16,8 +16,8 @@ namespace arctic_menu {
     inline std::string menuSubtitle = "EXTERNAL";
     inline ImFont* gTitleFont = nullptr;
 
-    // Tab IDs 0..4 are stable; World is ID 5 but appears immediately below Visuals.
-    inline const char* tabs[6] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings", "World" };
+    // Tab IDs 0..5 remain stable; Player List is ID 6.
+    inline const char* tabs[7] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings", "World", "Player List" };
 
     // Boolean flags
     inline bool espEnabled = false;
