@@ -15,6 +15,7 @@
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/visuals/esp/PlayerListState.hpp"
 #include "src/settings/AppConfig.hpp"
 #include "src/runtime/AppActions.hpp"
 #include "src/legacy-host/WindowTracker.hpp"
@@ -219,6 +220,8 @@ namespace {
         if (menuVisible) {
             runtime_perf::Measure(runtime_perf::Menu, [&] {GetArcticMenu()->OnRenderMenu(&menuVisible);});
         }
+        // Explicitly clear roster polling when the menu is hidden.
+        player_list::SetPageVisible(menuVisible && arctic_menu::activeTab == 6);
         sound_esp::Configure(base_ui::GetLiveSoundSettings());
         const auto misc = base_ui::GetLiveMiscSettings();
         auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
