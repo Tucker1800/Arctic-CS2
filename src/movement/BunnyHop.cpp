@@ -33,11 +33,13 @@ constexpr uintptr_t currentMoveRva = 0xb5af90;
 constexpr uintptr_t gatherMovementRva = 0xb558a0;
 // CreateMove reads two adjacent floats from its slot-zero input after gathering.
 constexpr uintptr_t inputAxesOffset = 0x228 + 0x48;
+constexpr uintptr_t inputButtonsOffset = 0x228 + 0x30;
 
 struct StrafeFrame {
     uintptr_t input;
     movement_policy::Vec2 original{}, applied{};
     bool written = false;
+    bool allowStrafe = false;
 };
 thread_local StrafeFrame* activeStrafeFrame = nullptr;
 std::atomic<unsigned long long> calls{0}, presses{0}, releases{0};
@@ -55,6 +57,7 @@ struct JumpState {
     std::uint64_t released = 0;
 };
 JumpState ownedState;
+uintptr_t ownedAddress = 0;
 bool ownsButton = false;
 
 void SetStatus(std::string text) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(text); }
@@ -104,7 +107,7 @@ bool StoreJumpState(uintptr_t address, bool triple, const JumpState& state) {
 
 bool ReleaseOwned() {
     if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
-        const auto address = JumpAddress(*ownedOffsets);
+        const auto address = ownedAddress;
         const bool triple = build_compatibility::UsesFrameMovement(ownedOffsets->build);
         JumpState current;
         if (!address || !ReadJumpState(address, triple, current)) return false;
@@ -120,6 +123,7 @@ bool ReleaseOwned() {
     }
     ownsButton = false;
     ownedOffsets.reset();
+    ownedAddress = 0;
     ownedState = {};
     return true;
 }
@@ -131,22 +135,16 @@ bool Reset() {
     return released;
 }
 
-void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, Action action) {
+void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, Action action, uintptr_t inputAddress = 0) {
     if (!offsets || action == Action::None) return;
-    const auto address = JumpAddress(*offsets);
+    const auto address = inputAddress ? inputAddress : JumpAddress(*offsets);
     if (!address) { Reset(); return; }
-    if (ownsButton && ownedOffsets != offsets && !ReleaseOwned()) return;
+    if (ownsButton && (ownedOffsets != offsets || ownedAddress != address) && !ReleaseOwned()) return;
     const bool triple = build_compatibility::UsesFrameMovement(offsets->build);
     JumpState current;
     if (!ReadJumpState(address, triple, current)) { Reset(); return; }
-    // A grounded sample must re-arm a previous press before issuing another.
-    // Keep release and press in separate samples so the release can be consumed.
-    const bool jumpWasHeld = ownsButton
-        ? (ownedState.value & inJump) != 0
-        : (current.value & inJump) != 0;
-    if (action == Action::Press && jumpWasHeld)
-        action = Action::Release;
     ownedOffsets = offsets;
+    ownedAddress = address;
     ownedState = {current.value & inJump, current.pressed & inJump, current.released & inJump};
     if (action == Action::Press) {
         current.value |= inJump;
@@ -162,6 +160,43 @@ void WriteJump(const std::shared_ptr<const runtime_offsets::Snapshot>& offsets, 
     else ++releases;
 }
 
+void ApplyInputJump(uintptr_t input) {
+    std::lock_guard<std::mutex> lock(stateMutex);
+    const auto window = gameWindow.load();
+    const auto offsets = runtime_offsets::Current();
+    if (!input || !window || stopping.load() || !requested.load() || menuOpen.load() ||
+        runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
+        !(GetAsyncKeyState(VK_SPACE) & 0x8000) || !offsets ||
+        offsets->build != build_compatibility::updatedFrameStageBuild || !Supported(*offsets)) {
+        Reset();
+        return;
+    }
+    if (!offsets->globals.contains("dwLocalPlayerPawn") ||
+        !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
+        !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
+        !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+        Reset();
+        return;
+    }
+    if (sampledOffsets != offsets) {
+        if (!Reset()) return;
+        sampledOffsets = offsets;
+    }
+    uintptr_t pawn = 0;
+    int health = 0;
+    std::uint32_t flags = 0;
+    std::uint8_t moveType = 0;
+    if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
+        !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2) {
+        Reset();
+        return;
+    }
+    ++calls;
+    WriteJump(offsets, (flags & 1u) ? Action::Press : Action::Release, input + inputButtonsOffset);
+}
+
 void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     originalGatherMovement(input, slot);
     auto* frame = activeStrafeFrame;
@@ -170,6 +205,8 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     const auto offsets = runtime_offsets::Current();
     if (!offsets || !CurrentModules(*offsets) ||
         reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client + 0xb5b27c) return;
+    ApplyInputJump(input);
+    if (!frame->allowStrafe) return;
     if (!offsets->globals.count("dwLocalPlayerPawn") || !offsets->globals.count("dwViewAngles")) return;
     const auto pawnOffset = offsets->Global("dwLocalPlayerPawn");
     const auto velocityOffset = offsets->OptionalField("C_BaseEntity::m_vecAbsVelocity");
@@ -235,13 +272,14 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
 void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
     const auto window = gameWindow.load();
     if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
-        !airStrafeRequested.load() || runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
-        !(GetAsyncKeyState(VK_SPACE) & 0x8000) || (GetAsyncKeyState(VK_SHIFT) & 0x8000) ||
-        (GetAsyncKeyState(VK_LBUTTON) & 0x8000)) {
+        (!airStrafeRequested.load() && !requested.load()) || runtime_diagnostics::Bypassed() ||
+        GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000)) {
         originalCurrentMove(input, slot, active);
         return;
     }
     StrafeFrame frame{input};
+    frame.allowStrafe = airStrafeRequested.load() &&
+        !(GetAsyncKeyState(VK_SHIFT) & 0x8000) && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000);
     activeStrafeFrame = &frame;
     originalCurrentMove(input, slot, active);
     activeStrafeFrame = nullptr;
@@ -271,7 +309,10 @@ void UninstallStrafe() {
 void MaintainStrafe() {
     // Stop() retains enabled trampolines until the runtime callback drain.
     if (strafeInstalled) return;
-    if (!airStrafeRequested.load() || stopping.load()) {
+    const auto offsets = runtime_offsets::Current();
+    const bool inputBhop = requested.load() && offsets &&
+        offsets->build == build_compatibility::updatedFrameStageBuild;
+    if ((!airStrafeRequested.load() && !inputBhop) || stopping.load()) {
         UninstallStrafe();
         return;
     }
@@ -374,6 +415,7 @@ void SetContext(HWND window, bool enabled, bool open, bool airStrafe) {
     const auto offsets = runtime_offsets::Current();
     if (!offsets) { Reset(); return; }
     if (!build_compatibility::UsesFrameMovement(offsets->build)) return;
+    if (offsets->build == build_compatibility::updatedFrameStageBuild) return;
     // This build uses the reference's frame-based input path.
     if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
         !Supported(*offsets)) { Reset(); return; }
@@ -409,6 +451,10 @@ void Maintain() {
     const auto offsets = runtime_offsets::Current();
     if (!offsets || !Supported(*offsets)) {
         SetStatus("Bhop: waiting for supported movement offsets"); return;
+    }
+    if (offsets->build == build_compatibility::updatedFrameStageBuild) {
+        SetStatus(strafeInstalled ? "Bhop: input hook ready | hold Space" : "Bhop: waiting for input hook");
+        return;
     }
     if (build_compatibility::UsesFrameMovement(offsets->build)) { SetStatus("Bhop: frame input ready | hold Space"); return; }
     if (!offsets->globals.contains("dwCreateMove")) {
