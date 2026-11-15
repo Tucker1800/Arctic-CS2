@@ -328,7 +328,7 @@ void MaintainStrafe() {
     }
 
     constexpr std::uint64_t movePrefix = 0x000012cc850fd285ull;
-    constexpr std::uint64_t gatherPrefix = 0x08244c8910245489ull;
+    constexpr std::uint64_t gatherPrefix = 0x244c894810245489ull; // 89 54 24 10 48 89 4C 24
     std::uint64_t move = 0, gather = 0;
     if (!Read(client + currentMoveRva, move) || move != movePrefix ||
         !Read(client + gatherMovementRva, gather) || gather != gatherPrefix) {
