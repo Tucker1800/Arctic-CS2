@@ -81,6 +81,10 @@ inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";
 }
 
+// Named studio loadouts are separate from the legacy two-slot profile format.
+inline std::filesystem::path StudioDirectory() {
+    return arctic_settings::ConfigDirectory()/"skin-studio";
+}
 inline bool RenameStudio(const std::string& oldName,const std::string& newName) {
     if(oldName.empty() || newName.empty() ||
        arctic_settings::SafeConfigName(oldName)!=oldName ||
@@ -99,10 +103,6 @@ inline bool DeleteStudio(const std::string& name) {
     std::error_code ec;
     const auto path=StudioDirectory()/(name+".json");
     return std::filesystem::remove(path,ec) && !ec;
-}
-// Named studio loadouts are separate from the legacy two-slot profile format.
-inline std::filesystem::path StudioDirectory() {
-    return arctic_settings::ConfigDirectory()/"skin-studio";
 }
 inline bool SaveStudio(const std::string& name) {
     if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
