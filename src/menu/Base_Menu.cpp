@@ -459,6 +459,7 @@ namespace {
             const float layoutWidth=box.max.x-box.min.x, layoutHeight=box.max.y-box.min.y;
             const float layoutCenterX=(box.min.x+box.max.x)*.5f, layoutCenterY=(box.min.y+box.max.y)*.5f;
             const auto bars=esp_layout::PlaceBars(box,espLayout,espLeft[2],espArmorBar,scale);
+            static esp_editor::History layoutHistory;
             static char layoutPresetName[49]="My layout";
             static std::string layoutPresetStatus;
             auto layoutPresetPath=[&](const std::string& name) {
@@ -512,7 +513,6 @@ namespace {
                     layoutPresetStatus="Layout loaded.";
                 }catch(const std::exception&){layoutPresetStatus="Invalid or missing layout preset.";}
             };
-            static esp_editor::History layoutHistory;
             static esp_layout::Layout dragStart{};
             static bool draggingLayout=false;
             std::optional<esp_layout::Rect> nameBounds;
