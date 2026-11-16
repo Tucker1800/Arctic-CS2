@@ -471,12 +471,34 @@ namespace {
                     draw->AddRect(bounds.min,bounds.max,ImGui::GetColorU32(arctic_theme::Accent()),3.f*scale);
                 }
 
+                // Right-click an individual preview element to reset only its placement.
+                if(ImGui::BeginPopupContextItem(id)) {
+                    ImGui::TextDisabled("Element layout");
+                    ImGui::Separator();
+                    if(ImGui::MenuItem("Reset position and scale")) {
+                        espLayout[element]=esp_layout::Placement{};
+                        profileSaved=false;
+                    }
+                    ImGui::EndPopup();
+                }
                 auto& placement=espLayout[element];
                 const auto& io=ImGui::GetIO();
                 if(active && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                     const auto edge=esp_layout::NearestEdge(box,io.MousePos);
                     const bool vertical=esp_layout::Vertical(edge);
-                    placement.edge=edge;
+                    // Snap only near an edge; otherwise retain free placement.
+                    // A larger threshold makes the preview less frustrating to drag.
+                    const float snapDistance=12.f*scale;
+                    const float distanceToEdge=std::min({
+                        std::abs(io.MousePos.x-box.min.x),
+                        std::abs(io.MousePos.x-box.max.x),
+                        std::abs(io.MousePos.y-box.min.y),
+                        std::abs(io.MousePos.y-box.max.y)
+                    });
+                    const bool shouldSnap=distanceToEdge<=snapDistance ||
+                        io.MousePos.x<box.min.x || io.MousePos.x>box.max.x ||
+                        io.MousePos.y<box.min.y || io.MousePos.y>box.max.y;
+                    placement.edge=shouldSnap ? int(edge) : -1;
                     if(element==esp_layout::Name || element==esp_layout::Details) {
                         placement.x=std::clamp((io.MousePos.x-layoutCenterX)/layoutWidth,-.5f,.5f);
                         placement.y=std::clamp((io.MousePos.y-layoutCenterY)/layoutHeight,-.5f,.5f);
@@ -487,9 +509,12 @@ namespace {
                         const float depth=vertical ? bounds.max.x-bounds.min.x : bounds.max.y-bounds.min.y;
                         placement.scale=std::max(.5f,placement.scale*std::min(1.f,room/depth));
                     }
-                    const auto guide=esp_layout::AlongEdge(box,edge,vertical?0.f:layoutWidth,
-                        vertical?layoutHeight:0.f,0.f,0.f);
-                    draw->AddLine(guide.min,guide.max,ImGui::GetColorU32(arctic_theme::HoverAccent()),2.5f*scale);
+                    if(shouldSnap) {
+                        const auto guide=esp_layout::AlongEdge(box,edge,vertical?0.f:layoutWidth,
+                            vertical?layoutHeight:0.f,0.f,0.f);
+                        draw->AddLine(guide.min,guide.max,
+                            ImGui::GetColorU32(arctic_theme::HoverAccent()),2.5f*scale);
+                    }
                     profileSaved=false;
                 }
                 if(hovered && io.MouseWheel!=0.f) {
