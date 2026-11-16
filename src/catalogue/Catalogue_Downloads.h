@@ -38,6 +38,7 @@ class Cache {
     static bool allowed(const std::string& url) {
         return url.rfind("https://community.akamai.steamstatic.com/economy/image/", 0) == 0 ||
             url.rfind("https://avatars.steamstatic.com/", 0) == 0 ||
+            url.rfind("https://avatars.fastly.steamstatic.com/", 0) == 0 ||
             url.rfind("https://steamcdn-a.akamaihd.net/", 0) == 0 ||
             url.rfind("https://community.cloudflare.steamstatic.com/", 0) == 0 ||
             url.rfind("https://avatars.akamai.steamstatic.com/", 0) == 0;
