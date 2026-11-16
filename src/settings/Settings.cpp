@@ -83,6 +83,9 @@ using namespace arctic_menu;
         visit("miscHitSoundFile",miscHitSoundFile);visit("miscHitSoundVolume",miscHitSoundVolume);
         visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
         visit("miscCameraFov",miscCameraFov);
+        visit("miscPreviewName",miscPreviewName);
+        visit("miscPreviewTag",miscPreviewTag);
+        visit("miscAnimatePreviewTag",miscAnimatePreviewTag);
         colour("colour.boxFill",espBoxFillColour);
         colour("colour.name",espPalette.name);
         colour("colour.health",espPalette.health);
@@ -154,6 +157,9 @@ using namespace arctic_menu;
                 const std::string key=std::string("colour.headCircle.")+channel;
                 if(!values.contains(key))values[key]=1.f;
             }
+            if(!values.contains("miscPreviewName"))values["miscPreviewName"]="";
+            if(!values.contains("miscPreviewTag"))values["miscPreviewTag"]="";
+            if(!values.contains("miscAnimatePreviewTag"))values["miscAnimatePreviewTag"]=false;
             if(!values.contains("miscHitSoundFile"))values["miscHitSoundFile"]="hit.wav";
             if(!values.contains("miscHitSoundVolume"))values["miscHitSoundVolume"]=100.f;
             if(!values.contains("miscFovEnabled"))values["miscFovEnabled"]=false;
@@ -201,9 +207,15 @@ using namespace arctic_menu;
                 const auto& v=values.at(key);
                 if constexpr(std::is_same_v<T,bool>) {if(!v.is_boolean())throw std::runtime_error("Expected toggle");}
                 else if constexpr(std::is_same_v<T,std::string>) {
-                    if(!v.is_string())throw std::runtime_error("Expected a hit sound filename");
+                    if(!v.is_string())throw std::runtime_error("Expected text");
                     const auto& name=v.get_ref<const std::string&>();
-                    if(!name.empty() && !hit_sounds::IsWaveFile(name))throw std::runtime_error("Invalid hit sound filename");
+                    if (key == "miscPreviewName" || key == "miscPreviewTag") {
+                        if (name.size() >= namePreviewTextCapacity ||
+                            std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; }))
+                            throw std::runtime_error("Invalid name or clan tag preview text");
+                    } else if (!name.empty() && !hit_sounds::IsWaveFile(name)) {
+                        throw std::runtime_error("Invalid hit sound filename");
+                    }
                 } else {
                     if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
                     double low=0,high=1;

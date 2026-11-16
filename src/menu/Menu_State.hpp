@@ -154,6 +154,10 @@ namespace arctic_menu {
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
     inline float miscCameraFov=90.f;
+    inline constexpr std::size_t namePreviewTextCapacity = 65;
+    inline std::string miscPreviewName;
+    inline std::string miscPreviewTag;
+    inline bool miscAnimatePreviewTag = false;
     inline std::string miscHitSoundFile="hit.wav";
     inline float miscHitSoundVolume=100.f;
     inline ImVec4 espBoxFillColour{0,0,0,0.5f};

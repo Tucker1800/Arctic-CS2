@@ -98,6 +98,7 @@ namespace {
             { 3,"Features","Hit Sound","hitsound audio" },
             { 3,"Features","Hit sound options","file picker wav audio volume" },
             { 3,"Features","Auto-Accept Matchmaking","auto accept queue" },
+            { 3,"Movement","Name / Clan Tag","name clantag animation preview" },
             { 3,"Features","Log Events","hits misses damage purchases round events logs" },
             { 4,"Configurations","Save","json config profile" },{ 4,"Configurations","Load","json config profile" },
             { 4,"Configurations","Set Default","startup config profile" },{ 4,"Configurations","Export to Clipboard","json config copy" },
@@ -239,6 +240,9 @@ namespace {
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for (bool& enabled : miscMovement)enabled = false;
         miscCrosshair = 0;
+        miscPreviewName.clear();
+        miscPreviewTag.clear();
+        miscAnimatePreviewTag = false;
         miscUntrustedMode = false;miscHitSoundFile = "hit.wav";miscHitSoundVolume = 100.f;miscFovEnabled = false;miscThirdPerson = false;miscCameraFov = 90.f;
         for (bool& enabled : miscFeatures)enabled = false;
         for (bool& enabled : miscLogEvents)enabled = false;
@@ -2088,6 +2092,44 @@ ImGui::EndDisabled();
                 ImGui::TextDisabled("%s", bunny_hop::Status().c_str());
                 ImGui::PopTextWrapPos();
 #endif
+                if (ImGui::Button("Name / Clan Tag", ImVec2(-1, 28 * scale)))
+                    ImGui::OpenPopup("##miscNamePreview");
+                reveal("Name / Clan Tag");
+                ImGui::SetNextWindowSize(ImVec2(330 * scale, 0), ImGuiCond_Appearing);
+                if (ImGui::BeginPopup("##miscNamePreview")) {
+                    const auto previewInput = [&](const char* id, const char* hint, std::string& value) {
+                        char buffer[namePreviewTextCapacity];
+                        std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+                        ImGui::SetNextItemWidth(-1);
+                        if (ImGui::InputTextWithHint(id, hint, buffer, sizeof(buffer))) {
+                            value = buffer;
+                            profileSaved = false;
+                        }
+                    };
+                    previewInput("##previewName", "Display name", miscPreviewName);
+                    previewInput("##previewTag", "Clan tag", miscPreviewTag);
+                    check("animatePreviewTag", "Animate clan tag", miscAnimatePreviewTag);
+
+                    std::string tag = miscPreviewTag;
+                    if (miscAnimatePreviewTag && !tag.empty()) {
+                        // End the visible prefix on a UTF-8 character boundary.
+                        std::vector<std::size_t> ends;
+                        for (std::size_t i = 1; i <= tag.size(); ++i) {
+                            if (i == tag.size() || (static_cast<unsigned char>(tag[i]) & 0xc0) != 0x80)
+                                ends.push_back(i);
+                        }
+                        const auto step = static_cast<std::size_t>(ImGui::GetTime() / 0.4) % (2 * ends.size());
+                        const auto index = step < ends.size() ? step : 2 * ends.size() - step - 1;
+                        tag.resize(ends[index]);
+                    }
+                    const std::string name = miscPreviewName.empty() ? "Player" : miscPreviewName;
+                    const std::string preview = tag.empty() ? name : "[" + tag + "] " + name;
+                    ImGui::TextDisabled("Overlay preview");
+                    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Accent());
+                    ImGui::TextWrapped("%s", preview.c_str());
+                    ImGui::PopStyleColor();
+                    ImGui::EndPopup();
+                }
                 endCard();
             }
             else {
