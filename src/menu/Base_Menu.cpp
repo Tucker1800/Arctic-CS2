@@ -459,6 +459,59 @@ namespace {
             const float layoutWidth=box.max.x-box.min.x, layoutHeight=box.max.y-box.min.y;
             const float layoutCenterX=(box.min.x+box.max.x)*.5f, layoutCenterY=(box.min.y+box.max.y)*.5f;
             const auto bars=esp_layout::PlaceBars(box,espLayout,espLeft[2],espArmorBar,scale);
+            static char layoutPresetName[49]="My layout";
+            static std::string layoutPresetStatus;
+            auto layoutPresetPath=[&](const std::string& name) {
+                return arctic_settings::ConfigDirectory()/"esp-layouts"/(name+".json");
+            };
+            auto saveLayoutPreset=[&](const std::string& name) {
+                if(arctic_settings::SafeConfigName(name)!=name || name.empty()) {
+                    layoutPresetStatus="Enter a valid layout name.";return;
+                }
+                try {
+                    const auto path=layoutPresetPath(name);
+                    std::filesystem::create_directories(path.parent_path());
+                    arctic_settings::ConfigJson j={{"format","arctic-esp-layout"},{"version",1},
+                        {"elements",arctic_settings::ConfigJson::object()}};
+                    for(int i=0;i<esp_layout::Count;++i) {
+                        const auto& p=espLayout[i];
+                        j["elements"][esp_layout::keys[i]]={{"x",p.x},{"y",p.y},
+                            {"scale",p.scale},{"edge",p.edge}};
+                    }
+                    if(arctic_settings::WriteConfigFile(path,j))
+                        layoutPresetStatus="Layout saved.";
+                    else layoutPresetStatus="Could not save layout.";
+                }catch(const std::exception&){layoutPresetStatus="Could not save layout.";}
+            };
+            auto loadLayoutPreset=[&](const std::string& name) {
+                try {
+                    const auto path=layoutPresetPath(name);
+                    if(std::filesystem::file_size(path)>65536)throw std::runtime_error("Too large");
+                    std::ifstream input(path);
+                    const auto j=arctic_settings::ConfigJson::parse(input);
+                    if(j.at("format")!="arctic-esp-layout" || j.at("version")!=1)
+                        throw std::runtime_error("Invalid format");
+                    auto updated=espLayout;
+                    for(int i=0;i<esp_layout::Count;++i) {
+                        const auto& value=j.at("elements").at(esp_layout::keys[i]);
+                        auto& p=updated[i];
+                        p.x=value.at("x").get<float>();
+                        p.y=value.at("y").get<float>();
+                        p.scale=value.at("scale").get<float>();
+                        p.edge=value.at("edge").get<int>();
+                        if(!std::isfinite(p.x)||!std::isfinite(p.y)||
+                            !std::isfinite(p.scale)||p.scale<.5f||p.scale>2.f||
+                            p.edge< -1||p.edge>=esp_layout::EdgeCount||
+                            std::abs(p.x)>2.f||std::abs(p.y)>2.f)
+                            throw std::runtime_error("Invalid placement");
+                    }
+                    const auto previous=espLayout;
+                    espLayout=updated;
+                    layoutHistory.Record(previous,espLayout);
+                    profileSaved=false;
+                    layoutPresetStatus="Layout loaded.";
+                }catch(const std::exception&){layoutPresetStatus="Invalid or missing layout preset.";}
+            };
             static esp_editor::History layoutHistory;
             static esp_layout::Layout dragStart{};
             static bool draggingLayout=false;
@@ -565,6 +618,29 @@ namespace {
                 }
                 ImGui::EndCombo();
             }
+            if(ImGui::BeginCombo("##savedEspLayouts","Saved layouts")) {
+                std::error_code ec;
+                const auto directory=arctic_settings::ConfigDirectory()/"esp-layouts";
+                std::filesystem::directory_iterator it(directory,ec),endIt;
+                if(ec)ImGui::TextDisabled("No saved layouts yet.");
+                for(;!ec && it!=endIt;it.increment(ec)) {
+                    if(!it->is_regular_file() || it->path().extension()!=".json")continue;
+                    const std::string name=it->path().stem().string();
+                    if(ImGui::Selectable(name.c_str())) {
+                        std::snprintf(layoutPresetName,sizeof(layoutPresetName),"%s",name.c_str());
+                        loadLayoutPreset(name);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SetNextItemWidth(150.f*scale);
+            ImGui::InputTextWithHint("##espLayoutName","Layout name",
+                layoutPresetName,sizeof(layoutPresetName));
+            ImGui::SameLine();
+            if(ImGui::SmallButton("Save layout"))
+                saveLayoutPreset(layoutPresetName);
+            if(!layoutPresetStatus.empty())
+                ImGui::TextDisabled("%s",layoutPresetStatus.c_str());
             ImGui::EndGroup();
             if(espLeft[1]) {
                 const auto& layout=espLayout[esp_layout::Name];
