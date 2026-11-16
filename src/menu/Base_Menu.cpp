@@ -1,3 +1,4 @@
+#include "ColourPicker.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
@@ -1016,7 +1017,7 @@ namespace base_ui {
             const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
             draw->AddRectFilled(p(1, 1), p(859, 60), ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header())), 11 * scale, ImDrawFlags_RoundCornersTop);
             draw->AddRect(p(0, 0), p(860, 640), border, 12 * scale);
-            draw->AddLine(p(1, 60), p(859, 60), border);
+            draw->AddLine(p(1, 60), p(859, 60), ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.8f,.65f)), scale);
             draw->AddLine(p(1, 604), p(859, 604), border, scale);
             bool pageEnabled = false;
             const char* feature = "ESP";
@@ -1285,6 +1286,7 @@ namespace base_ui {
             auto section = [&](const char* title) {ImGui::Spacing();ImGui::TextColored(arctic_theme::Accent(), "%s", title);ImGui::Separator();};
             bool colourPickerDrawn = false;
             auto drawLiveColourPicker = [&]() {
+                static ImVec4 openingColour, openingModel, openingGlow;
                 colourPickerDrawn = true;
                 if (openColourPicker) {
                     ImGui::OpenPopup("##LiveColourPicker");
@@ -1292,54 +1294,34 @@ namespace base_ui {
                     ImGui::SetNextWindowPos(ImVec2(std::clamp(editedColourPopupPos.x, 12.f, std::max(12.f, display.x - 264 * scale - 12)),
                         std::clamp(editedColourPopupPos.y, 12.f, std::max(12.f, display.y - 480 * scale - 12))), ImGuiCond_Appearing);
                 }
-                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * scale, 14 * scale));
-                ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 12 * scale);
-                ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
-                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6 * scale);
-                ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Surface(1.4f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(.18f, .30f, .47f, .85f));
-                ImGui::SetNextWindowSize(ImVec2(264 * scale, 0), ImGuiCond_Always);
-                ImGui::SetNextWindowSizeConstraints(ImVec2(264 * scale, 0), ImVec2(264 * scale, display.y - 24));
-                if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar)) {
+                arctic_colour::PopupStyle pickerStyle(scale);
+                if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                     if (editedColour) {
                         ImGui::PushFont(titleFont, 14 * scale);ImGui::TextUnformatted("Colour");ImGui::PopFont();
                         ImGui::TextDisabled("%s", editedColourTitle.c_str());ImGui::Separator();
                         const bool visibleChams = editedColour == &chamsVisible || editedColour == &chamsVisibleGlow;
                         const bool hiddenChams = editedColour == &chamsOccluded || editedColour == &chamsHiddenGlow;
+                        const float* resetColour = &openingColour.x;
+                        if (ImGui::IsWindowAppearing()) openingColour = *editedColour;
                         if (chamsMode == 3 && (visibleChams || hiddenChams)) {
                             ImVec4* model = visibleChams ? &chamsVisible : &chamsOccluded;
                             ImVec4* glow = visibleChams ? &chamsVisibleGlow : &chamsHiddenGlow;
+                            if (ImGui::IsWindowAppearing()) {
+                                openingModel = *model;
+                                openingGlow = *glow;
+                            }
                             if (ImGui::RadioButton("Model", editedColour == model)) editedColour = model;
                             ImGui::SameLine();
                             if (ImGui::RadioButton("Glow", editedColour == glow)) editedColour = glow;
+                            resetColour = editedColour == model ? &openingModel.x : &openingGlow.x;
                             ImGui::Separator();
                         }
-                        ImGui::SetNextItemWidth(236 * scale);
-                        const ImGuiColorEditFlags pickerFlags = ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoInputs |
-                            ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_NoLabel |
-                            ImGuiColorEditFlags_PickerHueBar | ImGuiColorEditFlags_InputRGB;
-                        if (ImGui::ColorPicker4("##liveValue", &editedColour->x, pickerFlags))profileSaved = false;
-                        ImGui::Spacing();ImGui::TextDisabled("Presets");
-                        const ImVec4 presets[] = { ImVec4(.96f,.98f,1,1),ImVec4(.25f,.55f,1,1),ImVec4(.25f,.85f,1,1),
-                            ImVec4(1,.25f,.4f,1),ImVec4(.25f,1,.55f,1),ImVec4(1,.7f,.2f,1),ImVec4(.8f,.35f,1,1) };
-                        for (int i = 0;i < 7;++i) {
-                            ImGui::PushID(i);if (i)ImGui::SameLine(0, 9 * scale);
-                            if (ImGui::ColorButton("##preset", presets[i], ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop, ImVec2(26 * scale, 20 * scale))) {
-                                const float alpha = editedColour->w;*editedColour = presets[i];editedColour->w = alpha;profileSaved = false;
-                            }
-                            ImGui::PopID();
-                        }
-                        ImGui::Spacing();ImGui::TextDisabled("Hex colour");ImGui::SetNextItemWidth(-1);
-                        if (ImGui::ColorEdit4("##hex", &editedColour->x, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_InputRGB |
-                            ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_NoTooltip))profileSaved = false;
-                        ImGui::Spacing();ImGui::TextUnformatted((editedColour == &chamsVisible || editedColour == &chamsOccluded) ? "Model opacity" : (editedColour == &chamsVisibleGlow || editedColour == &chamsHiddenGlow) ? "Glow opacity" : "Opacity");
-                        const ImVec2 labelAt = ImGui::GetItemRectMin();char alpha[16];std::snprintf(alpha, sizeof(alpha), "%.2f%%", editedColour->w * 100);
-                        if (arctic_ui::SliderValue("opacityValue", alpha, ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, labelAt.y), scale, ThemeText(), &editedColour->w, 0.f, 1.f, 100.f))profileSaved = false;
-                        ImGui::SetNextItemWidth(-1);if (arctic_ui::SliderFloat("##opacity", &editedColour->w, 0, 1, scale))profileSaved = false;
+                        ImGui::PushID(editedColour);
+                        if (arctic_colour::Draw(&editedColour->x, scale, true, resetColour)) profileSaved = false;
+                        ImGui::PopID();
                     }
                     ImGui::EndPopup();
                 }
-                ImGui::PopStyleColor(2);ImGui::PopStyleVar(4);
                 };
             auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr, bool always = false) {
                 if (!always && !matches(title))return false;
@@ -1407,58 +1389,85 @@ namespace base_ui {
             }
             else if (activeTab == 6) {
                 // Player List: independent of the ESP master toggle.
-                const auto roster = player_list::Players();
+                const auto players = player_list::Players();
+                static char playerSearch[64] = {};
+                static int playerSort = 0;
                 static std::uint64_t selectedSteam = 0;
                 bool selectionPresent = false;
-                for (const auto& entry : roster)
+                for (const auto& entry : players)
                     if (entry.steamId && entry.steamId == selectedSteam) selectionPresent = true;
                 if (!selectionPresent) {
                     selectedSteam = 0;
-                    for (const auto& entry : roster)
+                    for (const auto& entry : players)
                         if (entry.steamId) { selectedSteam = entry.steamId; break; }
                 }
 
                 beginCard("##livePlayerRoster", "Connected players", 0);
-                if (roster.empty()) {
+                if (players.empty()) {
                     ImGui::TextDisabled("Waiting for a live CS2 match...");
                     ImGui::TextWrapped("Player List refreshes even with Visuals disabled.");
                 } else {
-                    ImGui::TextDisabled("%d connected players", int(roster.size()));
-                    ImGui::Spacing();
-                    int index = 0;
-                    for (const auto& entry : roster) {
-                        ImGui::PushID(index++);
-                        const auto profile = player_stats::Get(entry.steamId, bool(entry.steamId));
-                        const bool selected = entry.steamId && entry.steamId == selectedSteam;
-                        const ImVec2 at = ImGui::GetCursorScreenPos();
-                        const float rowH = 34.f * scale;
-                        if (ImGui::Selectable("##playerRow", selected, 0, ImVec2(0, rowH)) &&
-                            entry.steamId) selectedSteam = entry.steamId;
-                        ImDrawList* list = ImGui::GetWindowDrawList();
-                        const ImVec2 iconMin(at.x + 5.f*scale, at.y + 3.f*scale);
-                        const ImVec2 iconMax(iconMin.x + 28.f*scale, iconMin.y + 28.f*scale);
-                        ImTextureID avatar = ImTextureID();
-                        if (!profile.avatar.empty()) avatar = catalogue_images::Get(profile.avatar.c_str());
-                        if (avatar != ImTextureID()) {
-                            list->AddImage(avatar, iconMin, iconMax);
-                        } else {
-                            list->AddRectFilled(iconMin, iconMax, ImGui::GetColorU32(arctic_theme::Surface(1.8f)), 6.f*scale);
-                            const char initials[] = {entry.name.empty()?'?':entry.name.front(), '\0'};
-                            list->AddText(ImVec2(iconMin.x + 9*scale, iconMin.y + 5*scale),
-                                ImGui::GetColorU32(arctic_theme::Text()), initials);
+                    auto roster = players;
+                    const auto connected = players.size();
+                    ImGui::SetNextItemWidth(-1);
+                    ImGui::InputTextWithHint("##playerSearch", "Search name or SteamID", playerSearch, sizeof(playerSearch));
+                    ImGui::SetNextItemWidth(-1);
+                    const char* sortOptions[] = {"Sort by name", "Group by team"};
+                    ImGui::Combo("##playerSort", &playerSort, sortOptions, IM_ARRAYSIZE(sortOptions));
+                    roster.erase(std::remove_if(roster.begin(), roster.end(), [&](const auto& entry) {
+                        return !cs2_catalogue::ContainsInsensitive(entry.name, playerSearch) &&
+                            (!entry.steamId || std::to_string(entry.steamId).find(playerSearch) == std::string::npos);
+                    }), roster.end());
+                    std::sort(roster.begin(), roster.end(), [&](const auto& left, const auto& right) {
+                        if (playerSort == 1 && left.team != right.team) return left.team > right.team;
+                        const int comparison = _stricmp(left.name.c_str(), right.name.c_str());
+                        if (comparison != 0) return comparison < 0;
+                        if (left.steamId != right.steamId) return left.steamId < right.steamId;
+                        return left.pawnHandle < right.pawnHandle;
+                    });
+                    ImGui::TextDisabled("%zu of %zu connected players", roster.size(), connected);
+                    if (roster.empty()) ImGui::TextDisabled("No matching players.");
+                    if (ImGui::BeginChild("##playerRows")) {
+                        ImGuiListClipper clipper;
+                        clipper.Begin(static_cast<int>(roster.size()), 34.f * scale + ImGui::GetStyle().ItemSpacing.y);
+                        while (clipper.Step()) {
+                            for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index) {
+                                const auto& entry = roster[index];
+                                const auto rowId = entry.steamId ? std::to_string(entry.steamId) :
+                                    "pawn-" + std::to_string(entry.pawnHandle);
+                                ImGui::PushID(rowId.c_str());
+                                const auto profile = player_stats::Get(entry.steamId, bool(entry.steamId));
+                                const bool selected = entry.steamId && entry.steamId == selectedSteam;
+                                const ImVec2 at = ImGui::GetCursorScreenPos();
+                                const float rowH = 34.f * scale;
+                                if (ImGui::Selectable("##playerRow", selected, 0, ImVec2(0, rowH)) &&
+                                    entry.steamId) selectedSteam = entry.steamId;
+                                ImDrawList* list = ImGui::GetWindowDrawList();
+                                const ImVec2 iconMin(at.x + 5.f*scale, at.y + 3.f*scale);
+                                const ImVec2 iconMax(iconMin.x + 28.f*scale, iconMin.y + 28.f*scale);
+                                ImTextureID avatar = ImTextureID();
+                                if (!profile.avatar.empty()) avatar = catalogue_images::Get(profile.avatar.c_str());
+                                if (avatar != ImTextureID()) {
+                                    list->AddImage(avatar, iconMin, iconMax);
+                                } else {
+                                    list->AddRectFilled(iconMin, iconMax, ImGui::GetColorU32(arctic_theme::Surface(1.8f)), 6.f*scale);
+                                    const char initials[] = {entry.name.empty()?'?':entry.name.front(), '\0'};
+                                    list->AddText(ImVec2(iconMin.x + 9*scale, iconMin.y + 5*scale),
+                                        ImGui::GetColorU32(arctic_theme::Text()), initials);
+                                }
+                                list->AddText(ImVec2(at.x + 44.f*scale, at.y + 3.f*scale),
+                                    ThemeText(), entry.name.c_str());
+                                const char* team = entry.team == 3 ? "CT" : entry.team == 2 ? "T" : "Unknown";
+                                const std::string info = std::string(team) + "  |  " +
+                                    (!entry.steamId ? "No Steam profile" : profile.loaded && profile.premier > 0 ? "Premier " + std::to_string(profile.premier) :
+                                     profile.attempted ? "Stats unavailable" : "Loading stats");
+                                list->AddText(ImVec2(at.x + 44.f*scale, at.y + 19.f*scale),
+                                    ThemeMuted(), info.c_str());
+                                ImGui::PopID();
+                            }
                         }
-                        std::string name = entry.name;
-                        if (name.size() > 29) name = name.substr(0,26) + "...";
-                        list->AddText(ImVec2(at.x + 44.f*scale, at.y + 3.f*scale),
-                            ThemeText(), name.c_str());
-                        const char* team = entry.team == 3 ? "CT" : entry.team == 2 ? "T" : "Unknown";
-                        const std::string info = std::string(team) + "  |  " +
-                            (profile.loaded && profile.premier > 0 ? "Premier " + std::to_string(profile.premier) :
-                             profile.attempted ? "Stats unavailable" : "Loading stats");
-                        list->AddText(ImVec2(at.x + 44.f*scale, at.y + 19.f*scale),
-                            ThemeMuted(), info.c_str());
-                        ImGui::PopID();
                     }
+                    ImGui::EndChild();
                 }
                 endCard();
 
@@ -1466,9 +1475,9 @@ namespace base_ui {
                 if (!selectedSteam) {
                     ImGui::TextDisabled("Select a player with a valid SteamID.");
                 } else {
-                    auto chosen = std::find_if(roster.begin(), roster.end(),
+                    auto chosen = std::find_if(players.begin(), players.end(),
                         [&](const auto& entry){ return entry.steamId == selectedSteam; });
-                    const std::string label = chosen == roster.end() ? "Player disconnected" : chosen->name;
+                    const std::string label = chosen == players.end() ? "Player disconnected" : chosen->name;
                     ImGui::Text("%s", label.c_str());
                     ImGui::TextDisabled("SteamID64: %llu", static_cast<unsigned long long>(selectedSteam));
                     ImGui::Spacing();

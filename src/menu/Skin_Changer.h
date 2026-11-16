@@ -763,51 +763,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if (!loaded) text(controlLeft + 12, 199,
             base.image.empty() ? "No artwork available" : "Loading weapon image...", muted);
     }
-    static std::string previewTitle;
-    static std::string previewWeapon;
-    static std::string previewFinishImage;
-    static BaseArtwork previewBase;
-    static int previewMode = 0;
-    if (weapon && ((skin && !skin->image.empty()) || !base.image.empty())) {
-        ImGui::SetCursorScreenPos(P(controlRight - 90, 267));
-        if (ImGui::SmallButton("Enlarge")) {
-            previewTitle = title;
-            previewWeapon = weapon->name;
-            previewFinishImage = skin ? skin->image : base.image;
-            previewBase = base;
-            previewMode = previewFinishImage.empty() ? 1 : 0;
-            ImGui::OpenPopup("Finish preview");
-        }
-    }
-    const ImVec2 viewport = ImGui::GetMainViewport()->WorkSize;
-    const float popupWidth = (std::min)(680.f * scale, viewport.x * .9f);
-    const float artworkHeight = (std::min)(320.f * scale, viewport.y * .55f);
-    ImGui::SetNextWindowSize(ImVec2(popupWidth, 0), ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Finish preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextColored(arctic_theme::Accent(), "%s", previewTitle.c_str());
-        ImGui::TextWrapped("%s", previewWeapon.c_str());
-        const char* modes[] = {"Selected finish", "Base model"};
-        ImGui::SetNextItemWidth(180.f * scale);
-        ImGui::Combo("##previewArtwork", &previewMode, modes, 2);
-        const auto& url = previewMode == 0 ? previewFinishImage : previewBase.image;
-        const ImVec2 top = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x;
-        ImDrawList* preview = ImGui::GetWindowDrawList();
-        preview->AddRectFilled(top, ImVec2(top.x + width, top.y + artworkHeight), panel, 10.f * scale);
-        preview->AddRect(top, ImVec2(top.x + width, top.y + artworkHeight), border, 10.f * scale);
-        const ImVec2 center(top.x + width * .5f, top.y + artworkHeight * .5f);
-        if (!image(url, center, width * .92f, artworkHeight * .88f, preview)) {
-            const char* message = url.empty() ? "No catalogue artwork" : "Waiting for catalogue artwork";
-            const ImVec2 size = ImGui::CalcTextSize(message);
-            preview->AddText(ImVec2(center.x - size.x * .5f, center.y - size.y * .5f), muted, message);
-        }
-        ImGui::Dummy(ImVec2(width, artworkHeight));
-        ImGui::TextDisabled("%s", previewMode == 1 && previewBase.paintedReference ?
-            "Painted model reference" : "Catalogue artwork");
-        ImGui::SameLine();
-        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
     if (held.valid) {
         std::string heldName = "Definition " + std::to_string(held.definition);
         for (const auto& item : db.weapons) {

@@ -1675,11 +1675,44 @@ namespace esp_overlay {
                 havePrevious=projected;
                 if(projected)previous=screen;
             }
+            draw->PushClipRect(ImVec2(0, 0), size, true);
+            for (const auto& bounce : trajectory.bounces) {
+                ImVec2 screen{};
+                if (!project({bounce.x, bounce.y, bounce.z}, size, screen)) continue;
+                draw->AddCircleFilled(screen, 4.5f, IM_COL32(15, 12, 16, 230), 12);
+                draw->AddCircle(screen, 3.5f, arcColour, 12, 1.5f);
+            }
+            const bool detonated = trajectory.reason == gr::EndReason::Detonated;
+            const float effectRadius = detonated ? gr::PreviewRadius(*kind) : 0.f;
+            if (detonated) {
+                const auto end = trajectory.end_pos;
+                ImVec2 screen{};
+                if (project({end.x, end.y, end.z}, size, screen)) {
+                    draw->AddCircle(screen, 7.f, IM_COL32(15, 12, 16, 230), 20, 3.f);
+                    draw->AddCircle(screen, 7.f, arcColour, 20, 1.5f);
+                }
+                if (effectRadius > 0.f) {
+                    constexpr int segments = 48;
+                    constexpr float fullTurn = 6.283185307f;
+                    for (int i = 0; i < segments; i += 2) {
+                        const float startAngle = fullTurn * i / segments;
+                        const float stopAngle = fullTurn * (i + 1) / segments;
+                        ImVec2 a{}, b{};
+                        if (project({end.x + std::cos(startAngle) * effectRadius,
+                                     end.y + std::sin(startAngle) * effectRadius, end.z + 2.f}, size, a) &&
+                            project({end.x + std::cos(stopAngle) * effectRadius,
+                                     end.y + std::sin(stopAngle) * effectRadius, end.z + 2.f}, size, b))
+                            OutlinedGrenadeLine(draw, a, b, arcColour);
+                    }
+                }
+            }
+            draw->PopClipRect();
             const std::string collisionLabel=collisionMesh
                 ? "hash-matched static physics OBJ (estimated simulation)" : "local-floor ONLY (approx; no walls)";
             trajectoryStatus=std::string("Trajectory: ")+grenadeLabel(*kind)+" "+collisionLabel+
                 " | bounces: "+std::to_string(trajectory.bounces.size())+
                 (drawn?" | preview":" | outside view")+
+                (effectRadius > 0.f ? std::string(" | ") + gr::RadiusLabel(*kind) : "")+
                 (trajectory.reason==gr::EndReason::TraceUnavailable?" | trace unavailable":"")+
                 (!collisionMesh
                   ? " | "+collisionError : "");

@@ -197,29 +197,30 @@ Trajectory Simulate(Vec3 start, Vec3 initial_velocity, GrenadeKind kind,
         if (tick % kPointStride == 0) t.points.push_back(pos);
         bool impact_detonated = false, hitThisTick = false;
         float remaining = kSimDt;
-        const float oldZ = vel.z;
-        if (!resting) vel.z -= kGravity*kSimDt;
-        Vec3 movement{vel.x*kSimDt,vel.y*kSimDt,(oldZ+vel.z)*0.5f*kSimDt};
         int contacts = 0;
         while (!resting && remaining > kEpsilon) {
             if (++contacts > 8) {
                 t.reason=EndReason::BounceLimit;t.end_pos=pos;AppendTail(t);return t;
             }
+            const Vec3 movement = vel * remaining - Vec3{0, 0, 0.5f * kGravity * remaining * remaining};
             auto trace=TraceGrenadeHull(pos,pos+movement,collisions);
             if (!trace) {
                 t.reason=EndReason::TraceUnavailable;t.end_pos=pos;AppendTail(t);return t;
             }
             pos=trace->end_pos;
+            const float elapsed = remaining * trace->fraction;
+            vel.z -= kGravity * elapsed;
             if (!trace->hit) break;
             hitThisTick=true;
-            t.bounces.push_back(pos);t.points.push_back(pos);
-            if (++bounce_count > kMaxBounces) {
-                t.reason=EndReason::BounceLimit;t.end_pos=pos;AppendTail(t);return t;
-            }
+            t.points.push_back(pos);
             const Vec3 n=trace->normal;
             if (Molotov(kind) && n.z >= kMolotovSlopeZ) {
                 impact_detonated=true;vel={};break;
             }
+            if (++bounce_count > kMaxBounces) {
+                t.reason=EndReason::BounceLimit;t.end_pos=pos;AppendTail(t);return t;
+            }
+            t.bounces.push_back(pos);
             Vec3 next=ClipVelocity(vel,n,2.0f)*kElasticity;
             if (n.z > kSteepNormalZ) {
                 if (next.length_sq() > kSteepSpeedSq) {
@@ -230,8 +231,7 @@ Trajectory Simulate(Vec3 start, Vec3 initial_velocity, GrenadeKind kind,
             }
             vel=next;
             pos=pos+n*0.01f;
-            remaining*=1.0f-trace->fraction;
-            movement=vel*remaining;
+            remaining -= elapsed;
         }
         t.end_pos = pos;
         if (hitThisTick && (t.points.empty() || (t.points.back()-pos).length_sq() > 0.25f))
@@ -240,11 +240,6 @@ Trajectory Simulate(Vec3 start, Vec3 initial_velocity, GrenadeKind kind,
             ((kind!=GrenadeKind::Smoke && kind!=GrenadeKind::Decoy) || resting))) {
             t.reason = EndReason::Detonated;
             t.surface_detonation = impact_detonated || resting;
-            AppendTail(t);
-            return t;
-        }
-        if (bounce_count > kMaxBounces) {
-            t.reason = EndReason::BounceLimit;
             AppendTail(t);
             return t;
         }

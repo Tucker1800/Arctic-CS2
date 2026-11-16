@@ -11,7 +11,7 @@
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
-#include "../menu/ThemePresets.hpp"
+#include "../menu/ColourPicker.hpp"
 #include "../menu/ArcticUiControls.hpp"
 #include "../menu/Skin_Changer.h"
 #include <algorithm>
@@ -428,7 +428,7 @@ void Render(const PanelContext& context) {
                 if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
-                if(arctic_ui::Button("Duplicate Selected",ImVec2(-1,28*scale))) {
+                if(arctic_ui::Button("Duplicate Selected",ImVec2(ImGui::GetContentRegionAvail().x * .55f,28*scale))) {
                     const std::string target=SafeConfigName(configName);
                     const auto source=ConfigDirectory()/(selectedConfig+".json");
                     const auto destination=ConfigDirectory()/(target+".json");
@@ -451,6 +451,11 @@ void Render(const PanelContext& context) {
                             }
                         }
                     }
+                }
+                ImGui::SameLine();
+                if (arctic_ui::Button("Load Backup", ImVec2(-1, 28 * scale)) &&
+                    ReadConfigFile(ConfigDirectory() / (selectedConfig + ".json.bak"))) {
+                    configStatus = "Backup loaded. Save to keep it.";
                 }
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
@@ -489,34 +494,14 @@ void Render(const PanelContext& context) {
                 swatchDraw->AddCircle(centre,swatchSize * .33f,ImGui::GetColorU32(
                     ImGui::IsItemHovered() || ImGui::IsItemFocused() ? arctic_theme::Text() : arctic_theme::Border()));
                 reveal("Modify menu colour");
-                if (ImGui::BeginPopup("##menuColourPicker")) {
-                    auto& colour = arctic_theme::MenuColour();
-                    float channels[] = {colour.x,colour.y,colour.z};
-                    if (ImGui::ColorPicker3("##accent",channels,ImGuiColorEditFlags_NoSidePreview)) {
-                        colour = ImVec4(channels[0],channels[1],channels[2],1.f);
-                        profileSaved = false;
+                {
+                    arctic_colour::PopupStyle pickerStyle(scale);
+                    if (ImGui::BeginPopup("##menuColourPicker")) {
+                        auto& colour = arctic_theme::MenuColour();
+                        constexpr float defaults[]{233.f/255.f, 30.f/255.f, 99.f/255.f, 1.f};
+                        if (arctic_colour::Draw(&colour.x, scale, false, defaults)) profileSaved = false;
+                        ImGui::EndPopup();
                     }
-                    ImGui::SeparatorText("Accent presets");
-                    for (const auto& preset : arctic_theme::Presets()) {
-                        ImGui::PushID(preset.name.data());
-                        const bool selected =
-                            std::abs(colour.x - preset.accent.x) < .002f &&
-                            std::abs(colour.y - preset.accent.y) < .002f &&
-                            std::abs(colour.z - preset.accent.z) < .002f;
-                        ImGui::ColorButton("##swatch",preset.accent,
-                            ImGuiColorEditFlags_NoTooltip,ImVec2(18*scale,18*scale));
-                        ImGui::SameLine();
-                        if (ImGui::Selectable(preset.name.data(),selected)) {
-                            arctic_theme::ApplyPreset(preset.name);
-                            profileSaved = false;
-                        }
-                        ImGui::PopID();
-                    }
-                    if (arctic_ui::Button("Reset colour")) {
-                        colour = arctic_theme::Rgb(0xE91E63);
-                        profileSaved = false;
-                    }
-                    ImGui::EndPopup();
                 }
                 section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
                 if(arctic_ui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
