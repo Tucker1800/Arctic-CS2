@@ -81,6 +81,25 @@ inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";
 }
 
+inline bool RenameStudio(const std::string& oldName,const std::string& newName) {
+    if(oldName.empty() || newName.empty() ||
+       arctic_settings::SafeConfigName(oldName)!=oldName ||
+       arctic_settings::SafeConfigName(newName)!=newName ||
+       oldName==newName)return false;
+    std::error_code ec;
+    const auto source=StudioDirectory()/(oldName+".json");
+    const auto destination=StudioDirectory()/(newName+".json");
+    if(!std::filesystem::is_regular_file(source,ec) || ec)return false;
+    if(std::filesystem::exists(destination,ec) || ec)return false;
+    std::filesystem::rename(source,destination,ec);
+    return !ec;
+}
+inline bool DeleteStudio(const std::string& name) {
+    if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
+    std::error_code ec;
+    const auto path=StudioDirectory()/(name+".json");
+    return std::filesystem::remove(path,ec) && !ec;
+}
 // Named studio loadouts are separate from the legacy two-slot profile format.
 inline std::filesystem::path StudioDirectory() {
     return arctic_settings::ConfigDirectory()/"skin-studio";
@@ -397,35 +416,78 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(9*scale,7*scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
     static char studioName[49]="My loadout";
+    static char studioFilter[64]={};
+    static std::string studioSelected;
     static std::string studioStatus;
     ImGui::SetCursorScreenPos(P(684,522));
     if(ImGui::Button("Loadouts",ImVec2(140*scale,29*scale)))
         ImGui::OpenPopup("##studioLoadouts");
+    ImGui::SetNextWindowSize(ImVec2(370*scale,420*scale),ImGuiCond_Appearing);
     if(ImGui::BeginPopup("##studioLoadouts")) {
         ImGui::TextUnformatted("Skin Studio loadouts");
-        ImGui::SetNextItemWidth(250*scale);
-        ImGui::InputTextWithHint("##studioName","Loadout name",studioName,sizeof(studioName));
-        if(ImGui::Button("Save current loadout")) {
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##studioFilter","Filter saved loadouts...",
+            studioFilter,sizeof(studioFilter));
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##studioName","New name / rename to...",
+            studioName,sizeof(studioName));
+        if(ImGui::Button("Save current",ImVec2(-1,0))) {
             studioStatus=SaveStudio(studioName)?"Loadout saved.":"Could not save loadout.";
+            if(studioStatus=="Loadout saved.")studioSelected=studioName;
         }
         ImGui::Separator();
         ImGui::TextDisabled("Saved loadouts");
+        std::vector<std::string> names;
         std::error_code ec;
         const auto directory=StudioDirectory();
         std::filesystem::directory_iterator it(directory,ec),endIt;
-        if(ec)ImGui::TextDisabled("No saved loadouts yet.");
         for(;!ec && it!=endIt;it.increment(ec)) {
             if(!it->is_regular_file() || it->path().extension()!=".json")continue;
             const std::string name=it->path().stem().string();
-            if(ImGui::Selectable(name.c_str())) {
-                if(LoadStudio(name)) {
-                    std::snprintf(studioName,sizeof(studioName),"%s",name.c_str());
-                    if(profileSaved)*profileSaved=false;
-                    studioStatus="Loadout loaded.";
-                }else studioStatus="Could not load preset.";
-            }
+            if(arctic_settings::SafeConfigName(name)==name &&
+               cs2_catalogue::ContainsInsensitive(name,studioFilter))
+                names.push_back(name);
         }
-        if(!studioStatus.empty())ImGui::TextDisabled("%s",studioStatus.c_str());
+        std::sort(names.begin(),names.end());
+        if(ImGui::BeginChild("##studioSavedList",ImVec2(0,170*scale),true)) {
+            if(names.empty())ImGui::TextDisabled("No matching loadouts.");
+            for(const auto& name:names)
+                if(ImGui::Selectable(name.c_str(),studioSelected==name))
+                    studioSelected=name;
+        }
+        ImGui::EndChild();
+        ImGui::BeginDisabled(studioSelected.empty());
+        if(ImGui::Button("Load",ImVec2(90*scale,0))) {
+            if(LoadStudio(studioSelected)) {
+                if(profileSaved)*profileSaved=false;
+                studioStatus="Loadout loaded.";
+            }else studioStatus="Could not load preset.";
+        }
+        ImGui::SameLine();
+        if(ImGui::Button("Rename",ImVec2(90*scale,0))) {
+            if(RenameStudio(studioSelected,studioName)) {
+                studioSelected=studioName;
+                studioStatus="Loadout renamed.";
+            }else studioStatus="Rename failed (name may exist).";
+        }
+        ImGui::SameLine();
+        if(ImGui::Button("Delete",ImVec2(90*scale,0)))
+            ImGui::OpenPopup("##confirmDeleteStudio");
+        if(ImGui::BeginPopupModal("##confirmDeleteStudio",nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Delete '%s'?",studioSelected.c_str());
+            ImGui::TextDisabled("This cannot be undone.");
+            if(ImGui::Button("Delete loadout")) {
+                studioStatus=DeleteStudio(studioSelected)?"Loadout deleted.":"Delete failed.";
+                if(studioStatus=="Loadout deleted.")studioSelected.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        ImGui::EndDisabled();
+        if(!studioStatus.empty())ImGui::TextWrapped("%s",studioStatus.c_str());
         ImGui::EndPopup();
     }
     const char* groups[]={"Weapons","Knives","Gloves","Other","Music Kits"};
