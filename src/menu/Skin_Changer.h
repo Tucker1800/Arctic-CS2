@@ -81,6 +81,8 @@ inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";
 }
 
+inline int GroupFor(const cs2_catalogue::Weapon& weapon);
+
 // Named studio loadouts are separate from the legacy two-slot profile format.
 inline std::filesystem::path StudioDirectory() {
     return arctic_settings::ConfigDirectory()/"skin-studio";
@@ -108,7 +110,7 @@ inline bool SaveStudio(const std::string& name) {
     if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
     const auto& state=Get();
     arctic_settings::ConfigJson j={{"format","arctic-skin-studio"},{"version",1},
-        {"weaponId",state.weaponId},{"musicKit",state.selectedMusicKit},
+        {"weaponId",state.weaponId},{"group",state.group},{"musicKit",state.selectedMusicKit},
         {"musicStatTrak",state.musicStatTrak},{"selections",arctic_settings::ConfigJson::object()}};
     for(const auto& item:state.perWeapon) {
         if(state.observedOnly.count(item.first))continue;
@@ -150,6 +152,19 @@ inline bool LoadStudio(const std::string& name) {
         candidate.selectedMusicKit=j.at("musicKit").get<int>();
         candidate.musicStatTrak=j.at("musicStatTrak").get<bool>();
         if(candidate.weaponId.size()>128 || candidate.selectedMusicKit<0)return false;
+        candidate.group = j.value("group", 0);
+        if (candidate.group < 0 || candidate.group > 4) return false;
+        if (!candidate.weaponId.empty()) {
+            const auto& weapons = cs2_catalogue::Get().weapons;
+            const auto weapon = std::find_if(weapons.begin(), weapons.end(), [&](const auto& item) {
+                return item.id == candidate.weaponId;
+            });
+            if (weapon != weapons.end()) candidate.group = GroupFor(*weapon);
+        }
+        candidate.weaponSearch[0] = candidate.skinSearch[0] = candidate.musicSearch[0] = 0;
+        candidate.categoryFilter.clear();
+        candidate.rarityFilter.clear();
+        candidate.scrollWeapon = candidate.scrollSkin = true;
         Get()=std::move(candidate);
         return true;
     }catch(const std::exception&){return false;}
@@ -415,10 +430,20 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(9*scale,7*scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
-    static char studioName[49]="My loadout";
+    static char studioName[49]={};
     static char studioFilter[64]={};
     static std::string studioSelected;
     static std::string studioStatus;
+    static std::string pendingOverwrite;
+    const auto saveLoadout = [&](const std::string& name) {
+        if (SaveStudio(name)) {
+            studioSelected = name;
+            studioFilter[0] = 0;
+            studioStatus = "Loadout saved.";
+        } else {
+            studioStatus = "Could not save loadout.";
+        }
+    };
     ImGui::SetCursorScreenPos(P(684,522));
     if(ImGui::Button("Loadouts",ImVec2(140*scale,29*scale)))
         ImGui::OpenPopup("##studioLoadouts");
@@ -431,9 +456,32 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##studioName","New name / rename to...",
             studioName,sizeof(studioName));
-        if(ImGui::Button("Save current",ImVec2(-1,0))) {
-            studioStatus=SaveStudio(studioName)?"Loadout saved.":"Could not save loadout.";
-            if(studioStatus=="Loadout saved.")studioSelected=studioName;
+        const std::string enteredName = studioName;
+        const bool validName = !enteredName.empty() &&
+            arctic_settings::SafeConfigName(enteredName) == enteredName;
+        ImGui::BeginDisabled(!validName);
+        if (ImGui::Button("Save current", ImVec2(-1, 0))) {
+            std::error_code error;
+            const bool exists = std::filesystem::exists(StudioDirectory() / (enteredName + ".json"), error);
+            if (error) {
+                studioStatus = "Could not check saved loadouts.";
+            } else if (exists) {
+                pendingOverwrite = enteredName;
+                ImGui::OpenPopup("Replace loadout?");
+            } else {
+                saveLoadout(enteredName);
+            }
+        }
+        ImGui::EndDisabled();
+        if (ImGui::BeginPopupModal("Replace loadout?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Replace '%s' with the current selections?", pendingOverwrite.c_str());
+            if (ImGui::Button("Replace")) {
+                saveLoadout(pendingOverwrite);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
         }
         ImGui::Separator();
         ImGui::TextDisabled("Saved loadouts");
@@ -442,7 +490,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         const auto directory=StudioDirectory();
         std::filesystem::directory_iterator it(directory,ec),endIt;
         for(;!ec && it!=endIt;it.increment(ec)) {
-            if(!it->is_regular_file() || it->path().extension()!=".json")continue;
+            std::error_code entryError;
+            if(!it->is_regular_file(entryError) || it->path().extension()!=".json")continue;
             const std::string name=it->path().stem().string();
             if(arctic_settings::SafeConfigName(name)==name &&
                cs2_catalogue::ContainsInsensitive(name,studioFilter))
@@ -452,8 +501,11 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if(ImGui::BeginChild("##studioSavedList",ImVec2(0,170*scale),true)) {
             if(names.empty())ImGui::TextDisabled("No matching loadouts.");
             for(const auto& name:names)
-                if(ImGui::Selectable(name.c_str(),studioSelected==name))
-                    studioSelected=name;
+                if (ImGui::Selectable(name.c_str(), studioSelected == name)) {
+                    studioSelected = name;
+                    std::snprintf(studioName, sizeof(studioName), "%s", name.c_str());
+                    studioStatus.clear();
+                }
         }
         ImGui::EndChild();
         ImGui::BeginDisabled(studioSelected.empty());
@@ -464,12 +516,15 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             }else studioStatus="Could not load preset.";
         }
         ImGui::SameLine();
+        ImGui::BeginDisabled(!validName || enteredName == studioSelected);
         if(ImGui::Button("Rename",ImVec2(90*scale,0))) {
             if(RenameStudio(studioSelected,studioName)) {
                 studioSelected=studioName;
+                studioFilter[0] = 0;
                 studioStatus="Loadout renamed.";
             }else studioStatus="Rename failed (name may exist).";
         }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if(ImGui::Button("Delete",ImVec2(90*scale,0)))
             ImGui::OpenPopup("##confirmDeleteStudio");
@@ -698,7 +753,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                     IM_COL32(r, g, b, alpha), 0.f, 40);
         }
     };
-    feather(212, controlWidth * .5f, 96, 28, 68, 100, 1.25f);
+    feather(212, controlWidth * .5f, 96, 130, 46, 86, 1.25f);
     feather(279, controlWidth * .44f, 23, 0, 0, 0, 2.f);
     if (weapon) {
         const float previewY = held.valid ? 197.f : 207.f;
@@ -707,6 +762,51 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if (!loaded) loaded = image(base.image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
         if (!loaded) text(controlLeft + 12, 199,
             base.image.empty() ? "No artwork available" : "Loading weapon image...", muted);
+    }
+    static std::string previewTitle;
+    static std::string previewWeapon;
+    static std::string previewFinishImage;
+    static BaseArtwork previewBase;
+    static int previewMode = 0;
+    if (weapon && ((skin && !skin->image.empty()) || !base.image.empty())) {
+        ImGui::SetCursorScreenPos(P(controlRight - 90, 267));
+        if (ImGui::SmallButton("Enlarge")) {
+            previewTitle = title;
+            previewWeapon = weapon->name;
+            previewFinishImage = skin ? skin->image : base.image;
+            previewBase = base;
+            previewMode = previewFinishImage.empty() ? 1 : 0;
+            ImGui::OpenPopup("Finish preview");
+        }
+    }
+    const ImVec2 viewport = ImGui::GetMainViewport()->WorkSize;
+    const float popupWidth = (std::min)(680.f * scale, viewport.x * .9f);
+    const float artworkHeight = (std::min)(320.f * scale, viewport.y * .55f);
+    ImGui::SetNextWindowSize(ImVec2(popupWidth, 0), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal("Finish preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextColored(arctic_theme::Accent(), "%s", previewTitle.c_str());
+        ImGui::TextWrapped("%s", previewWeapon.c_str());
+        const char* modes[] = {"Selected finish", "Base model"};
+        ImGui::SetNextItemWidth(180.f * scale);
+        ImGui::Combo("##previewArtwork", &previewMode, modes, 2);
+        const auto& url = previewMode == 0 ? previewFinishImage : previewBase.image;
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImDrawList* preview = ImGui::GetWindowDrawList();
+        preview->AddRectFilled(top, ImVec2(top.x + width, top.y + artworkHeight), panel, 10.f * scale);
+        preview->AddRect(top, ImVec2(top.x + width, top.y + artworkHeight), border, 10.f * scale);
+        const ImVec2 center(top.x + width * .5f, top.y + artworkHeight * .5f);
+        if (!image(url, center, width * .92f, artworkHeight * .88f, preview)) {
+            const char* message = url.empty() ? "No catalogue artwork" : "Waiting for catalogue artwork";
+            const ImVec2 size = ImGui::CalcTextSize(message);
+            preview->AddText(ImVec2(center.x - size.x * .5f, center.y - size.y * .5f), muted, message);
+        }
+        ImGui::Dummy(ImVec2(width, artworkHeight));
+        ImGui::TextDisabled("%s", previewMode == 1 && previewBase.paintedReference ?
+            "Painted model reference" : "Catalogue artwork");
+        ImGui::SameLine();
+        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
     }
     if (held.valid) {
         std::string heldName = "Definition " + std::to_string(held.definition);
@@ -731,9 +831,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale)) changed();
         ImGui::EndDisabled();
 
-        text(controlLeft, 438, "Pattern seed", muted);
+        text(controlLeft, 378, "Pattern seed", muted);
         std::snprintf(number, sizeof(number), "%d", chosen->seed);
-        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 438), scale, white, &chosen->seed, 0, 1000)) changed();
+        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 378), scale, white, &chosen->seed, 0, 1000)) changed();
         at(controlLeft, 399, controlWidth);
         if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale)) changed();
 
