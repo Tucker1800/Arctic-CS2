@@ -23,6 +23,7 @@
 #include <functional>
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/menu/EspVisualStyle.hpp"
+#include "src/menu/EspEditorHistory.hpp"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -458,6 +459,9 @@ namespace {
             const float layoutWidth=box.max.x-box.min.x, layoutHeight=box.max.y-box.min.y;
             const float layoutCenterX=(box.min.x+box.max.x)*.5f, layoutCenterY=(box.min.y+box.max.y)*.5f;
             const auto bars=esp_layout::PlaceBars(box,espLayout,espLeft[2],espArmorBar,scale);
+            static esp_editor::History layoutHistory;
+            static esp_layout::Layout dragStart{};
+            static bool draggingLayout=false;
             std::optional<esp_layout::Rect> nameBounds;
             auto editPlacement=[&](const char* id, esp_layout::Element element, esp_layout::Rect bounds) {
                 const ImVec2 min(std::max(bounds.min.x,at.x),std::max(bounds.min.y,at.y));
@@ -472,11 +476,21 @@ namespace {
                 }
 
                 // Right-click an individual preview element to reset only its placement.
+                if(ImGui::IsItemActivated()) {
+                    dragStart=espLayout;
+                    draggingLayout=true;
+                }
+                if(ImGui::IsItemDeactivated() && draggingLayout) {
+                    layoutHistory.Record(dragStart,espLayout);
+                    draggingLayout=false;
+                }
                 if(ImGui::BeginPopupContextItem(id)) {
                     ImGui::TextDisabled("Element layout");
                     ImGui::Separator();
                     if(ImGui::MenuItem("Reset position and scale")) {
+                        const auto previous=espLayout;
                         espLayout[element]=esp_layout::Placement{};
+                        layoutHistory.Record(previous,espLayout);
                         profileSaved=false;
                     }
                     ImGui::EndPopup();
@@ -522,6 +536,36 @@ namespace {
                     profileSaved=false;
                 }
             };
+            // Editor actions are anchored to the preview, without altering live ESP drawing.
+            ImGui::SetCursorScreenPos(ImVec2(at.x+8.f*scale,at.y+8.f*scale));
+            ImGui::BeginGroup();
+            ImGui::BeginDisabled(!layoutHistory.CanUndo());
+            if(ImGui::SmallButton("Undo##espLayout")) {
+                if(layoutHistory.Undo(espLayout))profileSaved=false;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!layoutHistory.CanRedo());
+            if(ImGui::SmallButton("Redo##espLayout")) {
+                if(layoutHistory.Redo(espLayout))profileSaved=false;
+            }
+            ImGui::EndDisabled();
+            if(ImGui::BeginCombo("##espLayoutPreset","Layout presets")) {
+                if(ImGui::Selectable("Minimal")) {
+                    const auto previous=espLayout;
+                    espLayout=esp_editor::PresetMinimal();
+                    layoutHistory.Record(previous,espLayout);
+                    profileSaved=false;
+                }
+                if(ImGui::Selectable("Compact")) {
+                    const auto previous=espLayout;
+                    espLayout=esp_editor::PresetCompact();
+                    layoutHistory.Record(previous,espLayout);
+                    profileSaved=false;
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::EndGroup();
             if(espLeft[1]) {
                 const auto& layout=espLayout[esp_layout::Name];
                 const float textSize=size*layout.scale, tagScale=scale*layout.scale;
