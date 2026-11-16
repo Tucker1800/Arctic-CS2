@@ -11,6 +11,7 @@
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
+#include "../menu/ThemePresets.hpp"
 #include "../menu/ArcticUiControls.hpp"
 #include "../menu/Skin_Changer.h"
 #include <algorithm>
@@ -290,8 +291,23 @@ using namespace arctic_menu;
             std::filesystem::create_directories(path.parent_path());
             auto temporary=path;temporary+=".tmp";
             {std::ofstream out(temporary,std::ios::binary|std::ios::trunc);out<<j.dump(2);out.close();if(!out)throw std::runtime_error("Cannot write config");}
-            std::error_code error;std::filesystem::rename(temporary,path,error);
-            if(error){std::filesystem::copy_file(temporary,path,std::filesystem::copy_options::overwrite_existing);std::filesystem::remove(temporary);}
+            // Keep a last-known-good copy before replacing an existing profile.
+            std::error_code error;
+            if(std::filesystem::exists(path,error) && !error) {
+                auto backup=path;backup+=".bak";
+                std::filesystem::copy_file(path,backup,
+                    std::filesystem::copy_options::overwrite_existing,error);
+                if(error)throw std::runtime_error("Cannot back up config");
+            }
+            error.clear();
+            std::filesystem::rename(temporary,path,error);
+            if(error){
+                error.clear();
+                std::filesystem::copy_file(temporary,path,
+                    std::filesystem::copy_options::overwrite_existing,error);
+                if(error)throw std::runtime_error("Cannot replace config");
+                std::filesystem::remove(temporary,error);
+            }
             return true;
         }catch(const std::exception&){configStatus="Could not save config.";return false;}
     }
@@ -441,6 +457,22 @@ void Render(const PanelContext& context) {
                     if (ImGui::ColorPicker3("##accent",channels,ImGuiColorEditFlags_NoSidePreview)) {
                         colour = ImVec4(channels[0],channels[1],channels[2],1.f);
                         profileSaved = false;
+                    }
+                    ImGui::SeparatorText("Accent presets");
+                    for (const auto& preset : arctic_theme::Presets()) {
+                        ImGui::PushID(preset.name.data());
+                        const bool selected =
+                            std::abs(colour.x - preset.accent.x) < .002f &&
+                            std::abs(colour.y - preset.accent.y) < .002f &&
+                            std::abs(colour.z - preset.accent.z) < .002f;
+                        ImGui::ColorButton("##swatch",preset.accent,
+                            ImGuiColorEditFlags_NoTooltip,ImVec2(18*scale,18*scale));
+                        ImGui::SameLine();
+                        if (ImGui::Selectable(preset.name.data(),selected)) {
+                            arctic_theme::ApplyPreset(preset.name);
+                            profileSaved = false;
+                        }
+                        ImGui::PopID();
                     }
                     if (arctic_ui::Button("Reset colour")) {
                         colour = arctic_theme::Rgb(0xE91E63);
