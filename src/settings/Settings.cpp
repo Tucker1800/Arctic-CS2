@@ -1,3 +1,4 @@
+#include "src/settings/Environment.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -283,19 +284,19 @@ using namespace arctic_menu;
         } catch(const std::exception& e) {configStatus=std::string("Config not loaded: ")+e.what();return false;}
     }
     std::filesystem::path ConfigDirectory() {
-        if(const char* overridePath=std::getenv("ARCTIC_CONFIG_DIR"))return overridePath;
+        if(const auto overridePath=arctic_environment::Read("ARCTIC_CONFIG_DIR"))return *overridePath;
 #ifdef _WIN32
         wchar_t documents[MAX_PATH]{};
         if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_PERSONAL,nullptr,SHGFP_TYPE_CURRENT,documents)))
             return std::filesystem::path(documents)/"Arctic";
-        if(const char* path=std::getenv("USERPROFILE"))return std::filesystem::path(path)/"Documents"/"Arctic";
+        if(const auto path=arctic_environment::Read("USERPROFILE"))return std::filesystem::path(*path)/"Documents"/"Arctic";
 #else
-        if(const char* path=std::getenv("HOME"))return std::filesystem::path(path)/"Documents"/"Arctic";
+        if(const auto path=arctic_environment::Read("HOME"))return std::filesystem::path(*path)/"Documents"/"Arctic";
 #endif
         return std::filesystem::temp_directory_path()/"Arctic";
     }
     void MigrateConfigs() {
-        if(std::getenv("ARCTIC_CONFIG_DIR"))return;
+        if(arctic_environment::Read("ARCTIC_CONFIG_DIR"))return;
         try {
             const auto destination=ConfigDirectory();
             std::filesystem::create_directories(destination);
@@ -303,9 +304,9 @@ using namespace arctic_menu;
             if(std::filesystem::exists(marker))return;
             std::filesystem::path previous;
 #ifdef _WIN32
-            if(const char* path=std::getenv("APPDATA"))previous=std::filesystem::path(path)/"Arctic"/"configs";
+            if(const auto path=arctic_environment::Read("APPDATA"))previous=std::filesystem::path(*path)/"Arctic"/"configs";
 #else
-            if(const char* path=std::getenv("HOME"))previous=std::filesystem::path(path)/"Library"/"Application Support"/"Arctic"/"configs";
+            if(const auto path=arctic_environment::Read("HOME"))previous=std::filesystem::path(*path)/"Library"/"Application Support"/"Arctic"/"configs";
 #endif
             if(!previous.empty() && std::filesystem::exists(previous))
                 for(const auto& entry:std::filesystem::directory_iterator(previous))
@@ -448,37 +449,6 @@ void Render(const PanelContext& context) {
                 }
                 ImGui::SameLine();ImGui::BeginDisabled(selectedConfig.empty());
                 if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
-                ImGui::EndDisabled();
-                ImGui::BeginDisabled(selectedConfig.empty());
-                if(arctic_ui::Button("Duplicate Selected",ImVec2(ImGui::GetContentRegionAvail().x * .55f,28*scale))) {
-                    const std::string target=SafeConfigName(configName);
-                    const auto source=ConfigDirectory()/(selectedConfig+".json");
-                    const auto destination=ConfigDirectory()/(target+".json");
-                    if(target.empty() || target==selectedConfig) {
-                        configStatus="Enter a different valid name to duplicate.";
-                    } else {
-                        std::error_code ec;
-                        if(std::filesystem::exists(destination,ec)) {
-                            configStatus="A config with that name already exists.";
-                        } else if(ec) {
-                            configStatus="Could not check destination config.";
-                        } else {
-                            std::filesystem::copy_file(source,destination,
-                                std::filesystem::copy_options::none,ec);
-                            if(ec)configStatus="Could not duplicate selected config.";
-                            else {
-                                selectedConfig=target;
-                                RefreshConfigs();
-                                configStatus="Config duplicated.";
-                            }
-                        }
-                    }
-                }
-                ImGui::SameLine();
-                if (arctic_ui::Button("Load Backup", ImVec2(-1, 28 * scale)) &&
-                    ReadConfigFile(ConfigDirectory() / (selectedConfig + ".json.bak"))) {
-                    configStatus = "Backup loaded. Save to keep it.";
-                }
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
                 if(arctic_ui::Button("Set Default",ImVec2(-1,28*scale))) {

@@ -1,3 +1,4 @@
+#include "src/settings/Environment.hpp"
 #include "ColourPicker.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/visuals/esp/PlayerListState.hpp"
@@ -103,8 +104,6 @@ namespace {
             { 3,"Match utilities","Name / Clan Tag","name clantag animation preview" },
             { 3,"Combat feedback","Log Events","hits misses damage purchases round events logs" },
             { 4,"Configurations","Save","json config profile" },{ 4,"Configurations","Load","json config profile" },
-            { 4,"Configurations","Duplicate Selected","copy profile" },
-            { 4,"Configurations","Load Backup","restore profile backup" },
             { 4,"Configurations","Set Default","startup config profile" },{ 4,"Configurations","Export to Clipboard","json config copy" },
             { 4,"Configurations","Import from Clipboard","json config paste" },
             { 4,"Interface","Enable animations","" },
@@ -854,29 +853,29 @@ namespace base_ui {
         arctic_theme::Scope themeScope;
         static bool selectedInitialPage = false;
         if (!selectedInitialPage) {
-            const char* page = std::getenv("ARCTIC_PAGE");
+            const auto page = arctic_environment::Read("ARCTIC_PAGE");
             if (page) {
                 const char* pages[] = { "aimbot", "esp", "skins", "misc", "settings", "world", "players" };
-                for (int i = 0; i < 7; ++i) if (std::string(page) == pages[i]) activeTab = i;
+                for (int i = 0; i < 7; ++i) if (*page == pages[i]) activeTab = i;
             }
-            if (std::getenv("ARCTIC_CAPTURE")) {
-                if (std::getenv("ARCTIC_ESP_SAMPLE")) {
+            if (arctic_environment::Read("ARCTIC_CAPTURE")) {
+                if (arctic_environment::Read("ARCTIC_ESP_SAMPLE")) {
                     espEnabled = true;espLeft[0] = espLeft[1] = espLeft[2] = true;
                     espRight[0] = true;espRight[1] = false;espDetails[3] = true;
                     droppedWeaponLabelMode = droppedBombLabelMode = 2;
                     espExtras[2] = espExtras[3] = true;weaponLabelMode = 2;
                 }
-                const char* effect = std::getenv("ARCTIC_CHAMS");
-                if (effect) chamsMode = std::string(effect) == "flat" ? 1 : (std::string(effect) == "glow" ? 3 : 0);
-                chamsBehindWalls = std::getenv("ARCTIC_OCCLUDED") != nullptr;
+                const auto effect = arctic_environment::Read("ARCTIC_CHAMS");
+                if (effect) chamsMode = *effect == "flat" ? 1 : (*effect == "glow" ? 3 : 0);
+                chamsBehindWalls = arctic_environment::Read("ARCTIC_OCCLUDED").has_value();
             }
-            if (const char* initialSearch = std::getenv("ARCTIC_SEARCH"))
-                std::snprintf(menuSearchQuery, sizeof(menuSearchQuery), "%s", initialSearch);
+            if (const auto initialSearch = arctic_environment::Read("ARCTIC_SEARCH"))
+                std::snprintf(menuSearchQuery, sizeof(menuSearchQuery), "%s", initialSearch->c_str());
             selectedInitialPage = true;
         }
 
-        if (std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PAGE")) {
-            const std::string page = std::getenv("ARCTIC_PAGE");
+        if (const auto page = arctic_environment::Read("ARCTIC_PAGE");
+            page && arctic_environment::Read("ARCTIC_CAPTURE")) {
             activeTab = page == "skins" ? 2 : (page == "world" ? 5 : 1);
         }
         const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -884,13 +883,15 @@ namespace base_ui {
         const float scale = std::max(.1f, std::min({ 1.f,(display.x - 20.f) / 1294.f,(display.y - 20.f) / 640.f }));
         const ImVec2 menuSize(860.f * scale, 640.f * scale);
         // Explicit opt-in for automated layout captures; normal startup stays hidden.
-        static bool characterPreviewOpen = std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_PREVIEW");
+        static bool characterPreviewOpen = arctic_environment::Read("ARCTIC_CAPTURE") && arctic_environment::Read("ARCTIC_PREVIEW");
         static bool aimMovementOpen = false;
         bool aimMovementVisible = false;
         ImVec2 menuPosition;
         constexpr float dockOffset = 84.f;
         ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImVec2((display.x - 1294.f * scale) * .5f, (display.y - menuSize.y) * .5f), ImGuiCond_FirstUseEver);
+        // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
@@ -1019,7 +1020,11 @@ namespace base_ui {
                     }
                 }
                 else if (index == 3) {
-                    for (int n = 0;n < 4;++n)draw->AddRect(q((n % 2) * 11 - 9, (n / 2) * 11 - 9), q((n % 2) * 11 - 2, (n / 2) * 11 - 2), colour, 1.5f * scale, 0, 1.7f * scale);
+                    for (int n = 0; n < 4; ++n) {
+                        const float x = static_cast<float>(n % 2) * 11.f;
+                        const float y = static_cast<float>(n / 2) * 11.f;
+                        draw->AddRect(q(x - 9.f, y - 9.f), q(x - 2.f, y - 2.f), colour, 1.5f * scale, 0, 1.7f * scale);
+                    }
                 }
                 else if (index == 6) {
                     draw->AddCircle(q(0, -5), 4 * scale, colour, 24, 1.7f * scale);
@@ -1106,7 +1111,7 @@ namespace base_ui {
             else text(34, 114, descriptions[activeTab], 12, ThemeMuted());
             bool openColourPicker = false;
             static bool pickerPreviewShown = false;
-            if (std::getenv("ARCTIC_CAPTURE") && std::getenv("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
+            if (arctic_environment::Read("ARCTIC_CAPTURE") && arctic_environment::Read("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
                 editedColour = &espPalette.name;editedColourTitle = "Player name";editedColourPopupPos = p(320, 150);
                 openColourPicker = true;pickerPreviewShown = true;
             }
@@ -1149,33 +1154,66 @@ namespace base_ui {
                     const float y = panelTop + row * (h + panelGap);
                     if (movable)panelBounds.push_back({ id, column, p(x, y).y, p(x, y + h).y });
                     constexpr float padding = 14.f;
+                    const bool floatingTitle = title && *title;
+                    const auto* parentDraw = ImGui::GetWindowDrawList();
+                    const ImVec2 clipMin = parentDraw->GetClipRectMin();
+                    const ImVec2 clipMax = parentDraw->GetClipRectMax();
                     ImGui::SetCursorScreenPos(p(x, y));
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding * scale, padding * scale));
                     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 9 * scale);
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, arctic_theme::Translucent(arctic_theme::Panel(), .92f));
-                    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+                    const auto cardFill = arctic_theme::Translucent(arctic_theme::Panel(), .92f);
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, floatingTitle ? ImVec4(0, 0, 0, 0) : cardFill);
+                    ImGui::PushStyleColor(ImGuiCol_Border, floatingTitle ? ImVec4(0, 0, 0, 0) : arctic_theme::Border());
                     ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
-                    if (title && *title) {
+                    ImGui::PopStyleColor(2);
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
+                    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+                    if (floatingTitle) {
                         ImGui::PushFont(titleFont, 14 * scale);
+                        const auto content = ImGui::GetCursorScreenPos();
+                        const float headingHeight = ImGui::GetTextLineHeight();
+                        const auto cardMin = p(x, y);
+                        const auto cardMax = p(x + w, y + h);
+                        const ImVec2 label(content.x, cardMin.y + scale);
+                        const ImVec2 boxMin(cardMin.x + .5f * scale, label.y + headingHeight * .5f);
+                        const ImVec2 boxMax(cardMax.x - .5f * scale, cardMax.y - .5f * scale);
+                        ImU32 colour = ThemeText();
                         if (movable) {
-                            const auto at = ImGui::GetCursorScreenPos();
+                            ImGui::SetCursorScreenPos(label);
                             ImGui::InvisibleButton("##panelHeading",
-                                ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight()));
+                                ImVec2(ImGui::CalcTextSize(title).x, headingHeight));
                             const bool hovered = ImGui::IsItemHovered();
                             if (hovered || ImGui::IsItemActive())ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
                             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                                 draggedPanel = id;
                                 dragTab = activeTab;
                             }
-                            const ImU32 colour = hovered || draggedPanel == id
+                            colour = hovered || draggedPanel == id
                                 ? ImGui::GetColorU32(arctic_theme::Accent()) : ThemeText();
-                            ImGui::GetWindowDrawList()->AddText(at, colour, title);
                         }
-                        else {
-                            ImGui::TextUnformatted(title);
-                        }
+                        auto* cardDraw = ImGui::GetWindowDrawList();
+                        const float gapLeft = label.x - 5.f * scale;
+                        const float gapRight = label.x + ImGui::CalcTextSize(title).x + 5.f * scale;
+                        const ImU32 borderColour = ImGui::GetColorU32(arctic_theme::Border());
+                        cardDraw->PushClipRect(clipMin, clipMax, false);
+                        cardDraw->AddRectFilled(boxMin, boxMax, ImGui::GetColorU32(cardFill), 9.f * scale);
+                        // Keep the rounded outline continuous apart from the title cutout.
+                        const auto borderPart = [&](ImVec2 min, ImVec2 max) {
+                            cardDraw->PushClipRect(min, max, true);
+                            cardDraw->AddRect(boxMin, boxMax, borderColour, 9.f * scale, 0, scale);
+                            cardDraw->PopClipRect();
+                        };
+                        const float split = boxMin.y + 2.f * scale;
+                        borderPart(clipMin, ImVec2(gapLeft, split));
+                        borderPart(ImVec2(gapRight, clipMin.y), ImVec2(clipMax.x, split));
+                        borderPart(ImVec2(clipMin.x, split), clipMax);
+                        cardDraw->AddText(label, colour, title);
+                        cardDraw->PopClipRect();
+                        ImGui::SetCursorScreenPos(content);
+                        ImGui::Dummy(ImVec2(0, headingHeight));
                         ImGui::PopFont();
-                        ImGui::Separator();ImGui::Spacing();
+                        ImGui::Dummy(ImVec2(0, 0));
+                        ImGui::Spacing();
                     }
                 };
             auto endCard = [&]() {
@@ -2288,5 +2326,6 @@ ImGui::EndDisabled();
             ImGui::End();
             ImGui::PopFont();ImGui::PopStyleColor(4);ImGui::PopStyleVar(5);
         }
+        ImGui::PopStyleVar(); // Menu scrollbar size.
     }
 }

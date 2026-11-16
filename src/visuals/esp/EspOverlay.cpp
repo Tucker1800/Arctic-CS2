@@ -1609,7 +1609,9 @@ namespace esp_overlay {
         std::vector<std::string> rows{ "Spectators" };
         const auto observerPawn = attachedOffsets ? attachedOffsets->OptionalField("CCSPlayerController::m_hObserverPawn") : 0;
         const auto observerServices = attachedOffsets ? attachedOffsets->OptionalField("C_BasePlayerPawn::m_pObserverServices") : 0;
-        const auto observerTarget = attachedOffsets ? attachedOffsets->OptionalField("C_Player_ObserverServices::m_hObserverTarget") : 0;
+        auto observerTarget = attachedOffsets ? attachedOffsets->OptionalField("C_Player_ObserverServices::m_hObserverTarget") : 0;
+        if (attachedOffsets && !observerTarget)
+            observerTarget = attachedOffsets->OptionalField("CPlayer_ObserverServices::m_hObserverTarget");
         uintptr_t local = 0, list = 0;
         if (!process) {
             rows.emplace_back("Waiting for game data");

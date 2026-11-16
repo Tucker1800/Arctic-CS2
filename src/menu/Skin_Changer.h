@@ -244,7 +244,7 @@ inline bool Load(int profile) {
         in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
         if (!std::getline(in, tag)) return false;
         if (weaponId.size() > 256 || skinId.size() > 256) return false;
-        std::strncpy(s.nameTag, tag.c_str(), sizeof(s.nameTag) - 1);
+        std::snprintf(s.nameTag, sizeof(s.nameTag), "%s", tag.c_str());
         s.nameTag[sizeof(s.nameTag) - 1] = 0;
         s.skinId = skinId;
         s.wear = std::max(0.f, std::min(1.f, s.wear));

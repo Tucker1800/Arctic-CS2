@@ -233,7 +233,7 @@ namespace runtime_offsets {
                 std::to_string(schemaHeader.base) + ":" + std::to_string(schemaHeader.timestamp) + ":" + std::to_string(schemaHeader.size);
             // A changed module must never keep an old resolved snapshot alive.
             if (key != publishedKey)
-                std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
+                published.store(std::shared_ptr<const Snapshot>{});
             SetStatus("Offsets: scanning loaded modules and client schema");
             if (!begin || !bytes || bytes > 65536) throw std::runtime_error("embedded offsets missing or invalid");
             const auto data = nlohmann::json::parse(begin, begin + bytes, nullptr, false);
@@ -302,6 +302,7 @@ namespace runtime_offsets {
             wanted.insert("CCSPlayerController::m_hObserverPawn");
             wanted.insert("C_BasePlayerPawn::m_pObserverServices");
             wanted.insert("CPlayer_ObserverServices::m_hObserverTarget");
+            wanted.insert("C_Player_ObserverServices::m_hObserverTarget");
             wanted.insert("C_CSPlayerPawn::m_bIsScoped");
             wanted.insert("C_CSPlayerPawn::m_bIsDefusing");
             wanted.insert("C_CSPlayerPawn::m_ArmorValue");
@@ -422,7 +423,7 @@ namespace runtime_offsets {
                 previous->bhopReady != next.bhopReady || previous->skinLayoutReady != next.skinLayoutReady ||
                 previous->schemaLayout != next.schemaLayout;
             if (changed)
-                std::atomic_store(&published, std::make_shared<const Snapshot>(next));
+                published.store(std::make_shared<const Snapshot>(next));
             publishedKey = key;
             // The resolver report is only rebuilt when the outcome actually moved.
             // A repeated identical retry would otherwise rewrite it every second.
@@ -467,7 +468,7 @@ namespace runtime_offsets {
             resolver::Reset();
             resolver::Bind(error.what(), 0, true);
             resolver::Report(nullptr);
-            std::atomic_store(&published, std::shared_ptr<const Snapshot>{});
+            published.store(std::shared_ptr<const Snapshot>{});
             reportedKey.clear();
             cachedKey.clear();
             completeForKey = false;

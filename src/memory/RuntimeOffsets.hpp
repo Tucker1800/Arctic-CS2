@@ -28,8 +28,8 @@ namespace runtime_offsets {
         }
     };
     // Consumers hold an immutable snapshot for an entire sample/attachment.
-    inline std::shared_ptr<const Snapshot> published;
-    inline std::shared_ptr<const Snapshot> Current() { return std::atomic_load(&published); }
+    inline std::atomic<std::shared_ptr<const Snapshot>> published;
+    inline std::shared_ptr<const Snapshot> Current() { return published.load(); }
     // Call only from the existing DLL worker, never DllMain or Present.
     void Refresh(const char* begin, std::size_t bytes);
     std::string Status();
