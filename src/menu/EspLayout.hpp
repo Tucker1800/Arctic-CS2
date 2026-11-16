@@ -84,25 +84,37 @@ inline Rect PlaceLabel(Rect box, const Bars& bars, const Placement& placement,
             bars.inset[edge]+gap,Vertical(edge)?placement.y:placement.x);
     }
 
-    const auto shiftOut=[&](Rect obstacle) {
-        const bool overlap=initial.min.x<obstacle.max.x+gap && initial.max.x>obstacle.min.x-gap &&
+    // Resolve collisions iteratively because moving past one bar can meet another.
+    // This shared function is used by both the preview and the live overlay.
+    const auto overlaps=[&](Rect obstacle) {
+        return initial.min.x<obstacle.max.x+gap && initial.max.x>obstacle.min.x-gap &&
             initial.min.y<obstacle.max.y+gap && initial.max.y>obstacle.min.y-gap;
-        if(!overlap)return;
+    };
+    const auto movePast=[&](Rect obstacle) {
+        if(!overlaps(obstacle))return false;
         ImVec2 shift{};
         switch(edge) {
         case Top: shift.y=obstacle.min.y-gap-initial.max.y;break;
         case Right: shift.x=obstacle.max.x+gap-initial.min.x;break;
         case Bottom: shift.y=obstacle.max.y+gap-initial.min.y;break;
         case Left: shift.x=obstacle.min.x-gap-initial.max.x;break;
+        default: break;
         }
-        initial.min.x+=shift.x; initial.min.y+=shift.y;
-        initial.max.x+=shift.x; initial.max.y+=shift.y;
+        initial.min.x+=shift.x;initial.min.y+=shift.y;
+        initial.max.x+=shift.x;initial.max.y+=shift.y;
+        return true;
     };
-    for (Element element:{Health,Armor}) {
-        const Rect bar=bars.bounds[element];
-        if(bar.max.x>bar.min.x && bar.max.y>bar.min.y)shiftOut(bar);
+    // Prioritise bars, then the name tag; recheck all obstacles after each move.
+    for(int pass=0;pass<6;++pass) {
+        bool moved=false;
+        for(Element element:{Health,Armor}) {
+            const Rect bar=bars.bounds[element];
+            if(bar.max.x>bar.min.x && bar.max.y>bar.min.y)
+                moved=movePast(bar)||moved;
+        }
+        if(previous)moved=movePast(*previous)||moved;
+        if(!moved)break;
     }
-    if(previous)shiftOut(*previous);
     return initial;
 }
 }
