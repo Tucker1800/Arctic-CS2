@@ -416,6 +416,32 @@ void Render(const PanelContext& context) {
                 if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(selectedConfig.empty());
+                if(arctic_ui::Button("Duplicate Selected",ImVec2(-1,28*scale))) {
+                    const std::string target=SafeConfigName(configName);
+                    const auto source=ConfigDirectory()/(selectedConfig+".json");
+                    const auto destination=ConfigDirectory()/(target+".json");
+                    if(target.empty() || target==selectedConfig) {
+                        configStatus="Enter a different valid name to duplicate.";
+                    } else {
+                        std::error_code ec;
+                        if(std::filesystem::exists(destination,ec)) {
+                            configStatus="A config with that name already exists.";
+                        } else if(ec) {
+                            configStatus="Could not check destination config.";
+                        } else {
+                            std::filesystem::copy_file(source,destination,
+                                std::filesystem::copy_options::none,ec);
+                            if(ec)configStatus="Could not duplicate selected config.";
+                            else {
+                                selectedConfig=target;
+                                RefreshConfigs();
+                                configStatus="Config duplicated.";
+                            }
+                        }
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::BeginDisabled(selectedConfig.empty());
                 if(arctic_ui::Button("Set Default",ImVec2(-1,28*scale))) {
                     if(WriteConfigFile(ConfigDirectory()/(selectedConfig+".json"),CaptureConfig())) {
                         std::ofstream out(ConfigDirectory()/"default.txt",std::ios::trunc);out<<selectedConfig;out.close();
