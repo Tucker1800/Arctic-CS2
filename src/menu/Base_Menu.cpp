@@ -1891,7 +1891,6 @@ ImGui::EndDisabled();
                 beginCard("##miscFeatures", "Combat feedback", 0, 0, 2);
                 ImGui::PushID(4);check("feature", miscFeatureLabels[4], miscFeatures[4]);ImGui::PopID();
                 if (matches("Hit sound options")) {
-                    static std::vector<std::string> sounds;
                     static double nextSoundRefresh = 0;
                     const ImVec2 at = ImGui::GetCursorScreenPos();
                     const float width = ImGui::GetContentRegionAvail().x, height = ImGui::GetFrameHeight();
@@ -1901,13 +1900,18 @@ ImGui::EndDisabled();
                         ImGui::OpenPopup("##hitSoundOptions");
                     }
                     if (arctic_ui::BeginDropdownPopup("##hitSoundOptions", at, width, height, scale)) {
+                        // ListFiles only reads the cache; Refresh is what scans the folder.
                         const double now = ImGui::GetTime();
                         if (now >= nextSoundRefresh) {
-                            sounds = hit_sounds::ListFiles();
+                            hit_sounds::Refresh();
                             nextSoundRefresh = now + .5;
                         }
-                        auto chooseSound = [&](const char* title, const std::string& file) {
-                            ImGui::PushID(file.c_str());
+                        const auto sounds = hit_sounds::ListFiles();
+                        auto chooseSound = [&](const char* title, const std::string& file, bool playable) {
+                            ImGui::PushID(file.empty() ? "##defaultSound" : file.c_str());
+                            // A .wav that is not PCM still lists, so it is visible
+                            // instead of looking like a missing file.
+                            ImGui::BeginDisabled(!playable);
 #ifdef _WIN32
                             const float rowHeight = ImGui::GetFrameHeight();
                             const float iconWidth = 24.f * scale;
@@ -1926,22 +1930,24 @@ ImGui::EndDisabled();
                             ImDrawList* draw = ImGui::GetWindowDrawList();
                             draw->AddRectFilled(point(-7, -2), point(-4, 2), colour);
                             draw->AddTriangleFilled(point(-5, 0), point(0, -5), point(0, 5), colour);
-                            for (float radius : {4.f, 7.f}) {
+                            for (float radius : { 4.f, 7.f }) {
                                 draw->PathArcTo(point(-1, 0), radius * scale, -.65f, .65f, 8);
                                 draw->PathStroke(colour, 0, std::max(1.f, scale));
                             }
 #else
                             if (ImGui::Selectable(title, miscHitSoundFile == file)) { miscHitSoundFile = file;profileSaved = false; }
 #endif
+                            ImGui::EndDisabled();
                             ImGui::PopID();
                             };
-                        chooseSound("Default hit sound", {});
-                        if (sounds.empty())ImGui::TextDisabled("Add WAV files to C:\\Arctic\\Hitsounds");
+                        chooseSound("Default hit sound", {}, true);
+                        if (sounds.empty()) ImGui::TextDisabled("%s", hit_sounds::Status().c_str());
                         else {
                             const float listHeight = std::min<size_t>(sounds.size(), 6) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
                             if (ImGui::BeginChild("##soundFiles", ImVec2(0, listHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
-                                for (const auto& file : sounds)chooseSound(file.c_str(), file);
+                                for (const auto& file : sounds) chooseSound(file.first.c_str(), file.first, file.second);
                             ImGui::EndChild();
+                            ImGui::TextDisabled("%s", hit_sounds::Status().c_str());
                         }
                         arctic_ui::EndDropdownPopup();
                     }

@@ -2,10 +2,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -15,6 +17,16 @@
 #endif
 
 namespace hit_sounds {
+
+    inline bool IsWaveFile(const std::string& name) {
+        if (name.size() < 5 || name.size() > 255 ||
+            name.find_first_of("/\\:") != std::string::npos ||
+            name.find('\0') != std::string::npos) return false;
+        const auto end = name.size();
+        const auto lower = [](char c) {return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;};
+        return name[end - 4] == '.' && lower(name[end - 3]) == 'w' &&
+            lower(name[end - 2]) == 'a' && lower(name[end - 1]) == 'v';
+    }
 
 #ifdef _WIN32
     namespace detail {
@@ -47,16 +59,6 @@ namespace hit_sounds {
                 if (std::filesystem::is_directory(local, ec) && !ec) return local;
             }
             return L"C:\\Arctic\\Hitsounds";
-        }
-
-        inline bool IsWaveFile(const std::string& name) {
-            if (name.size() < 5 || name.size() > 255 ||
-                name.find_first_of("/\\:") != std::string::npos ||
-                name.find('\0') != std::string::npos) return false;
-            const auto end = name.size();
-            const auto lower = [](char c) {return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;};
-            return name[end - 4] == '.' && lower(name[end - 3]) == 'w' &&
-                lower(name[end - 2]) == 'a' && lower(name[end - 1]) == 'v';
         }
 
         // PlaySound reports success for a file it cannot decode and then plays
@@ -124,7 +126,7 @@ namespace hit_sounds {
             std::error_code typeError;
             if (!it->is_regular_file(typeError) || typeError) continue;
             const auto name = it->path().filename().u8string();
-            if (!detail::IsWaveFile(name)) continue;
+            if (!IsWaveFile(name)) continue;
             const bool playable = detail::IsPlayableWave(it->path());
             if (!playable) ++skipped;
             state.files.push_back({ it->path(), playable });
