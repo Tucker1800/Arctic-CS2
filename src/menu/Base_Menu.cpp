@@ -1316,17 +1316,24 @@ namespace base_ui {
                 const auto players = player_list::Players();
                 static char playerSearch[64] = {};
                 static int playerSort = 0;
-                static std::uint64_t selectedSteam = 0;
-                bool selectionPresent = false;
-                for (const auto& entry : players)
-                    if (entry.steamId && entry.steamId == selectedSteam) selectionPresent = true;
-                if (!selectionPresent) {
-                    selectedSteam = 0;
-                    for (const auto& entry : players)
-                        if (entry.steamId) { selectedSteam = entry.steamId; break; }
-                }
+                static std::string selectedRow;
+                auto rowKey = [](const auto& entry) {
+                    return entry.steamId ? std::to_string(entry.steamId)
+                        : "pawn-" + std::to_string(entry.pawnHandle);
+                    };
+                // Selection is keyed on the row itself: a build without
+                // m_steamID still has to be browsable.
+                const bool selectionPresent = std::any_of(players.begin(), players.end(),
+                    [&](const auto& entry) { return rowKey(entry) == selectedRow; });
+                if (!selectionPresent) selectedRow = players.empty() ? std::string{} : rowKey(players.front());
 
                 beginCard("##livePlayerRoster", "Connected players", 0);
+                ImGui::TextDisabled("State: %s", esp_overlay::Status().c_str());
+                {
+                    const auto note = esp_overlay::Diagnostics();
+                    if (!note.empty()) ImGui::TextDisabled("%s", note.c_str());
+                }
+                ImGui::Separator();
                 if (players.empty()) {
                     ImGui::TextDisabled("Waiting for a live CS2 match...");
                     ImGui::TextWrapped("Player List refreshes even with Visuals disabled.");
@@ -1358,15 +1365,14 @@ namespace base_ui {
                         while (clipper.Step()) {
                             for (int index = clipper.DisplayStart; index < clipper.DisplayEnd; ++index) {
                                 const auto& entry = roster[index];
-                                const auto rowId = entry.steamId ? std::to_string(entry.steamId) :
-                                    "pawn-" + std::to_string(entry.pawnHandle);
+                                const std::string rowId = rowKey(entry);
                                 ImGui::PushID(rowId.c_str());
                                 const auto profile = player_stats::Get(entry.steamId, bool(entry.steamId));
-                                const bool selected = entry.steamId && entry.steamId == selectedSteam;
+                                const bool selected = rowId == selectedRow;
                                 const ImVec2 at = ImGui::GetCursorScreenPos();
                                 const float rowH = 34.f * scale;
-                                if (ImGui::Selectable("##playerRow", selected, 0, ImVec2(0, rowH)) &&
-                                    entry.steamId) selectedSteam = entry.steamId;
+                                if (ImGui::Selectable("##playerRow", selected, 0, ImVec2(0, rowH)))
+                                    selectedRow = rowId;
                                 ImDrawList* list = ImGui::GetWindowDrawList();
                                 const ImVec2 iconMin(at.x + 5.f * scale, at.y + 3.f * scale);
                                 const ImVec2 iconMax(iconMin.x + 28.f * scale, iconMin.y + 28.f * scale);
@@ -1384,8 +1390,8 @@ namespace base_ui {
                                 list->AddText(ImVec2(at.x + 44.f * scale, at.y + 3.f * scale),
                                     ThemeText(), entry.name.c_str());
                                 const char* team = entry.team == 3 ? "CT" : entry.team == 2 ? "T" : "Unknown";
-                                const std::string info = std::string(team) + "  |  " +
-                                    (!entry.steamId ? "No Steam profile" : profile.loaded && profile.premier > 0 ? "Premier " + std::to_string(profile.premier) :
+                                const std::string info = std::string(team) + "  |  " + std::to_string(entry.health) + " hp  |  " +
+                                    (!entry.steamId ? "No SteamID" : profile.loaded && profile.premier > 0 ? "Premier " + std::to_string(profile.premier) :
                                         profile.attempted ? "Stats unavailable" : "Loading stats");
                                 list->AddText(ImVec2(at.x + 44.f * scale, at.y + 19.f * scale),
                                     ThemeMuted(), info.c_str());
@@ -1398,58 +1404,68 @@ namespace base_ui {
                 endCard();
 
                 beginCard("##livePlayerControls", "Selected player", 1);
-                if (!selectedSteam) {
-                    ImGui::TextDisabled("Select a player with a valid SteamID.");
+                ImGui::BeginChild("##playerControlsScroll");
+                const auto chosen = std::find_if(players.begin(), players.end(),
+                    [&](const auto& entry) { return rowKey(entry) == selectedRow; });
+                if (chosen == players.end()) {
+                    ImGui::TextDisabled("Select a player from the list.");
                 }
                 else {
-                    auto chosen = std::find_if(players.begin(), players.end(),
-                        [&](const auto& entry) { return entry.steamId == selectedSteam; });
-                    const std::string label = chosen == players.end() ? "Player disconnected" : chosen->name;
-                    ImGui::Text("%s", label.c_str());
-                    ImGui::TextDisabled("SteamID64: %llu", static_cast<unsigned long long>(selectedSteam));
-                    ImGui::Spacing();
-                    auto preference = player_list::Get(selectedSteam);
-                    if (check("ignoreTarget", "Ignore for targeting", preference.ignoreTarget, nullptr, true)) {
-                        if (preference.ignoreTarget) preference.prioritiseTarget = false;
-                        player_list::Set(selectedSteam, preference);
+                    ImGui::Text("%s", chosen->name.c_str());
+                    const char* team = chosen->team == 3 ? "CT" : chosen->team == 2 ? "T" : "Unknown";
+                    ImGui::TextDisabled("%s  |  %d hp", team, chosen->health);
+                    if (!chosen->steamId) {
+                        ImGui::Spacing();
+                        ImGui::TextWrapped("No SteamID for this player, so saved preferences and public stats are unavailable. The row is still selectable.");
                     }
-                    if (check("prioritiseTarget", "Prioritise for targeting", preference.prioritiseTarget, nullptr, true)) {
-                        if (preference.prioritiseTarget) preference.ignoreTarget = false;
-                        player_list::Set(selectedSteam, preference);
-                    }
-                    ImGui::Spacing();
-                    ImGui::Separator();
-                    ImGui::TextDisabled("PER-PLAYER VISUALS");
-                    if (check("selectedEsp", "Include in selected-only ESP", preference.selectedEsp, nullptr, true))
-                        player_list::Set(selectedSteam, preference);
-                    if (check("hideEsp", "Hide this player from ESP", preference.hideEsp, nullptr, true))
-                        player_list::Set(selectedSteam, preference);
-                    ImGui::Spacing();
-                    const auto profile = player_stats::Get(selectedSteam);
-                    ImGui::Separator();
-                    ImGui::TextDisabled("PUBLIC STATS  |  LEETIFY");
-                    if (profile.loaded) {
-                        if (profile.matches >= 0) ImGui::Text("Recorded matches: %d", profile.matches);
-                        if (profile.premier >= 0) ImGui::Text("Premier rating: %d", profile.premier);
-                        if (profile.aim >= 0.f) ImGui::Text("Aim rating: %.1f", profile.aim);
-                        if (profile.preaim >= 0.f) ImGui::Text("Pre-aim: %.1f", profile.preaim);
-                        if (profile.reactionMs >= 0.f) ImGui::Text("Reaction time: %.0f ms", profile.reactionMs);
-                    }
-                    else ImGui::TextDisabled("%s", profile.message.c_str());
-                    ImGui::Spacing();
-                    ImGui::TextDisabled("Cheater probability: N/A (not a verified metric)");
+                    else {
+                        const std::uint64_t steamId = chosen->steamId;
+                        ImGui::TextDisabled("SteamID64: %llu", static_cast<unsigned long long>(steamId));
+                        ImGui::Spacing();
+                        auto preference = player_list::Get(steamId);
+                        if (check("ignoreTarget", "Ignore for targeting", preference.ignoreTarget, nullptr, true)) {
+                            if (preference.ignoreTarget) preference.prioritiseTarget = false;
+                            player_list::Set(steamId, preference);
+                        }
+                        if (check("prioritiseTarget", "Prioritise for targeting", preference.prioritiseTarget, nullptr, true)) {
+                            if (preference.prioritiseTarget) preference.ignoreTarget = false;
+                            player_list::Set(steamId, preference);
+                        }
+                        ImGui::Spacing();
+                        ImGui::Separator();
+                        ImGui::TextDisabled("PER-PLAYER VISUALS");
+                        if (check("selectedEsp", "Include in selected-only ESP", preference.selectedEsp, nullptr, true))
+                            player_list::Set(steamId, preference);
+                        if (check("hideEsp", "Hide this player from ESP", preference.hideEsp, nullptr, true))
+                            player_list::Set(steamId, preference);
+                        ImGui::Spacing();
+                        const auto profile = player_stats::Get(steamId);
+                        ImGui::Separator();
+                        ImGui::TextDisabled("PUBLIC STATS  |  LEETIFY");
+                        if (profile.loaded) {
+                            if (profile.matches >= 0) ImGui::Text("Recorded matches: %d", profile.matches);
+                            if (profile.premier >= 0) ImGui::Text("Premier rating: %d", profile.premier);
+                            if (profile.aim >= 0.f) ImGui::Text("Aim rating: %.1f", profile.aim);
+                            if (profile.preaim >= 0.f) ImGui::Text("Pre-aim: %.1f", profile.preaim);
+                            if (profile.reactionMs >= 0.f) ImGui::Text("Reaction time: %.0f ms", profile.reactionMs);
+                        }
+                        else ImGui::TextDisabled("%s", profile.message.c_str());
+                        ImGui::Spacing();
+                        ImGui::TextDisabled("Cheater probability: N/A (not a verified metric)");
 #ifdef _WIN32
-                    if (ImGui::Button("Open CSStats profile", ImVec2(-1, 28.f * scale))) {
-                        const std::string url = "https://csstats.gg/player/" + std::to_string(selectedSteam);
-                        ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-                    }
+                        if (ImGui::Button("Open CSStats profile", ImVec2(-1, 28.f * scale))) {
+                            const std::string url = "https://csstats.gg/player/" + std::to_string(steamId);
+                            ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                        }
 #endif
+                    }
                 }
                 ImGui::Separator();
                 bool only = player_list::OnlySelectedEsp();
                 if (check("onlySelectedEsp", "ESP: selected players only", only, nullptr, true))
                     player_list::SetOnlySelectedEsp(only);
                 ImGui::TextDisabled("Master ESP must still be enabled in Visuals.");
+                ImGui::EndChild();
                 endCard();
             }
             else if (activeTab == 0) {

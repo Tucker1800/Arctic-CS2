@@ -554,9 +554,13 @@ namespace {
         for (unsigned i = 1; i <= 64; ++i) {
             const uintptr_t controller = resolve(list, i);
             if (!controller) continue;
+            std::uint32_t handle = 0;
+            const bool hasHandle = read(controller + kPawnHandle, handle) && handle != 0xffffffffu;
             if (kConnected) {
                 int connected = 0;
-                if (!read(controller + kConnected, connected) || connected != 1) continue;
+                // Only an empty slot is rejected: None with no pawn handle. Any
+                // other value is accepted so one odd read cannot hide the roster.
+                if (read(controller + kConnected, connected) && connected == 0 && !hasHandle) continue;
             }
             player_list::PlayerInfo row{};
             char name[128]{};
@@ -569,8 +573,7 @@ namespace {
                     id >= 76561197960265728ull && id < 76561250000000000ull)
                     row.steamId = id;
             }
-            std::uint32_t handle = 0;
-            if (read(controller + kPawnHandle, handle) && handle != 0xffffffffu) {
+            if (hasHandle) {
                 const auto pawn = resolve(list, handle);
                 std::uint8_t team = 0;
                 if (pawn && read(pawn + kTeam, team)) row.team = team;
@@ -590,10 +593,16 @@ namespace {
         controllersFound = pawnsFound = 0;
         int localHealth = 0;
         std::uint8_t team = 0;
-        if (!read(client + kEntityList, list) || !list || !read(client + kLocalPawn, local) || !local ||
-            !read(client + kViewMatrix, view) || !read(local + kTeam, team) ||
-            !read(local + kHealth, localHealth) || (team != 2 && team != 3) ||
-            localHealth < 0 || localHealth>100) {
+        if (!read(client + kEntityList, list) || !list) {
+            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
+        }
+        // The roster does not depend on a live local pawn, so it is published
+        // before the health and view gates: the list stays usable while dead,
+        // spectating or between rounds.
+        if (!read(client + kLocalPawn, local) || !local || !read(client + kViewMatrix, view) ||
+            !read(local + kTeam, team) || !read(local + kHealth, localHealth) ||
+            (team != 2 && team != 3) || localHealth < 0 || localHealth>100) {
                 { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
                 players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
         }
@@ -732,9 +741,14 @@ namespace {
         draw->PopClipRect();
     }
 
+
     void DrawLiveAreas(ImDrawList* draw, ImVec2 size, ULONGLONG now) {
         namespace gr = arctic::grenades;
-        if (!base_ui::GrenadePredictionEnabled() || !attachedOffsets) { ClearAreas();areaStatus = "Live areas: enable Grenade prediction / waiting for offsets";return; }
+        if (!base_ui::GrenadePredictionEnabled()) { ClearAreas();areaStatus = "Live areas: enable Grenade prediction";return; }
+        // A respawn or map change briefly resolves the offset snapshot to null.
+        // Clearing here would reset areaCursor to 1 and restart the scan, so keep
+        // what is already drawn and wait for the snapshot to come back.
+        if (!attachedOffsets) { areaStatus = "Live areas: waiting for offsets";return; }
         uintptr_t list = 0;int highest = 0, tick = -1;
         if (!read(client + kEntityList, list) || !list) {
             ClearAreas();
@@ -750,7 +764,10 @@ namespace {
         uintptr_t network = 0;
         if (clock != globals.end() && ticks != globals.end() && read(engine + clock->second, network) && network)
             read(network + ticks->second, tick);
-        if (list != areaList || (tick >= 0 && areaTick >= 0 && tick < areaTick))ClearAreas();
+        // The tick wobbles by a frame or two across a map load, and a strict
+        // comparison wiped every area on that single frame. Only a real
+        // regression means a new session.
+        if (list != areaList || (tick >= 0 && areaTick >= 0 && tick + 64 < areaTick))ClearAreas();
         areaList = list;areaTick = tick;
         const auto started = std::chrono::steady_clock::now();
         for (int n = 0;n < 128;++n) {
@@ -1688,6 +1705,7 @@ namespace esp_overlay {
             std::lock_guard<std::mutex> lock(stateMutex);
             tintSettings.experimentalTint = false;
             { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";
             if (showSpectators || showScoreboard || player_list::PageVisible()) {
                 const bool attached = attach(game, now);
                 if ((showScoreboard || player_list::PageVisible()) && attached && now >= renderPollAt) {
@@ -1696,12 +1714,15 @@ namespace esp_overlay {
                 }
                 if (showSpectators) DrawSpectators();
                 if (showScoreboard && attached) DrawWeaponScoreboard();
+                // Keep the attach/update reason visible on the Player List page
+                // instead of masking it with "disabled".
+                if (player_list::PageVisible()) status = "List: " + status;
             }
             else if (!base_ui::HasAimConfigurations()) {
                 disconnect();
                 retryAt = 0;
             }
-            status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";return;
+            return;
         }
 
         if (previousFrame && now >= previousFrame) frameMs = float(now - previousFrame);
