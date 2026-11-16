@@ -19,6 +19,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
@@ -80,6 +81,60 @@ inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";
 }
 
+// Named studio loadouts are separate from the legacy two-slot profile format.
+inline std::filesystem::path StudioDirectory() {
+    return arctic_settings::ConfigDirectory()/"skin-studio";
+}
+inline bool SaveStudio(const std::string& name) {
+    if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
+    const auto& state=Get();
+    arctic_settings::ConfigJson j={{"format","arctic-skin-studio"},{"version",1},
+        {"weaponId",state.weaponId},{"musicKit",state.selectedMusicKit},
+        {"musicStatTrak",state.musicStatTrak},{"selections",arctic_settings::ConfigJson::object()}};
+    for(const auto& item:state.perWeapon) {
+        if(state.observedOnly.count(item.first))continue;
+        const auto& v=item.second;
+        j["selections"][item.first]={{"skinId",v.skinId},{"wear",v.wear},
+            {"seed",v.seed},{"statTrak",v.statTrak},{"nameTag",std::string(v.nameTag)}};
+    }
+    return arctic_settings::WriteConfigFile(StudioDirectory()/(name+".json"),j);
+}
+inline bool LoadStudio(const std::string& name) {
+    if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
+    try {
+        const auto path=StudioDirectory()/(name+".json");
+        if(std::filesystem::file_size(path)>1024*1024)return false;
+        std::ifstream input(path);
+        const auto j=arctic_settings::ConfigJson::parse(input);
+        if(j.at("format")!="arctic-skin-studio" || j.at("version")!=1)return false;
+        const auto& entries=j.at("selections");
+        if(!entries.is_object() || entries.size()>500)return false;
+        State candidate=Get();
+        candidate.perWeapon.clear();
+        candidate.observedOnly.clear();
+        for(auto it=entries.begin();it!=entries.end();++it) {
+            if(it.key().size()>128)return false;
+            const auto& v=it.value();
+            Selection selection;
+            selection.skinId=v.at("skinId").get<std::string>();
+            selection.wear=v.at("wear").get<float>();
+            selection.seed=v.at("seed").get<int>();
+            selection.statTrak=v.at("statTrak").get<bool>();
+            const auto tag=v.at("nameTag").get<std::string>();
+            if(selection.skinId.size()>256 || tag.size()>=sizeof(selection.nameTag) ||
+               !std::isfinite(selection.wear) || selection.wear<0.f ||
+               selection.wear>1.f || selection.seed<0 || selection.seed>100000)return false;
+            std::snprintf(selection.nameTag,sizeof(selection.nameTag),"%s",tag.c_str());
+            candidate.perWeapon.emplace(it.key(),selection);
+        }
+        candidate.weaponId=j.at("weaponId").get<std::string>();
+        candidate.selectedMusicKit=j.at("musicKit").get<int>();
+        candidate.musicStatTrak=j.at("musicStatTrak").get<bool>();
+        if(candidate.weaponId.size()>128 || candidate.selectedMusicKit<0)return false;
+        Get()=std::move(candidate);
+        return true;
+    }catch(const std::exception&){return false;}
+}
 // Preset format remains compatible with the previous Skin Changer revision.
 // Publish the complete saved profile even while the skin page is closed.
 inline void SyncLiveSelections() {
@@ -341,6 +396,38 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(9*scale,7*scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
+    static char studioName[49]="My loadout";
+    static std::string studioStatus;
+    ImGui::SetCursorScreenPos(P(684,522));
+    if(ImGui::Button("Loadouts",ImVec2(140*scale,29*scale)))
+        ImGui::OpenPopup("##studioLoadouts");
+    if(ImGui::BeginPopup("##studioLoadouts")) {
+        ImGui::TextUnformatted("Skin Studio loadouts");
+        ImGui::SetNextItemWidth(250*scale);
+        ImGui::InputTextWithHint("##studioName","Loadout name",studioName,sizeof(studioName));
+        if(ImGui::Button("Save current loadout")) {
+            studioStatus=SaveStudio(studioName)?"Loadout saved.":"Could not save loadout.";
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("Saved loadouts");
+        std::error_code ec;
+        const auto directory=StudioDirectory();
+        std::filesystem::directory_iterator it(directory,ec),endIt;
+        if(ec)ImGui::TextDisabled("No saved loadouts yet.");
+        for(;!ec && it!=endIt;it.increment(ec)) {
+            if(!it->is_regular_file() || it->path().extension()!=".json")continue;
+            const std::string name=it->path().stem().string();
+            if(ImGui::Selectable(name.c_str())) {
+                if(LoadStudio(name)) {
+                    std::snprintf(studioName,sizeof(studioName),"%s",name.c_str());
+                    if(profileSaved)*profileSaved=false;
+                    studioStatus="Loadout loaded.";
+                }else studioStatus="Could not load preset.";
+            }
+        }
+        if(!studioStatus.empty())ImGui::TextDisabled("%s",studioStatus.c_str());
+        ImGui::EndPopup();
+    }
     const char* groups[]={"Weapons","Knives","Gloves","Other","Music Kits"};
     at(0,0,126);
     const ImVec2 categoryAt=ImGui::GetCursorScreenPos();const float fieldHeight=ImGui::GetFrameHeight();
