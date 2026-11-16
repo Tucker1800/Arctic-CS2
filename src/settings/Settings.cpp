@@ -30,6 +30,7 @@ using namespace arctic_menu;
 
     template<class Visitor> void VisitConfig(Visitor visit) {
         visit("espEnabled",espEnabled);
+        visit("nativeRadarEnabled",nativeRadarEnabled);
         visit("sound.enabled",soundEspEnabled);visit("sound.enemies",soundEspEnemies);
         visit("sound.friendly",soundEspFriendly);visit("sound.teammatesEnemies",soundEspTeammatesEnemies);
         visit("espRange",espRange);
@@ -62,6 +63,12 @@ using namespace arctic_menu;
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
         };
         colour("colour.box",espPalette.box);
+        colour("colour.nameBackground",espPalette.nameBackground);
+        colour("colour.weaponBackground",espPalette.weaponBackground);
+        colour("colour.distanceBackground",espPalette.distanceBackground);
+        colour("colour.kitBackground",espPalette.kitBackground);
+        colour("colour.droppedWeaponBackground",espPalette.droppedWeaponBackground);
+        colour("colour.bombBackground",espPalette.bombBackground);
         colour("colour.soundEnemy",soundEspEnemyColour);colour("colour.soundFriendly",soundEspFriendlyColour);
         visit("espPlayerStatus",espPlayerStatus);
         visit("espArmorBar",espArmorBar);
@@ -117,6 +124,21 @@ using namespace arctic_menu;
         try {
             if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
             auto values=j.at("settings");
+            const EspPalette defaults;
+            const auto defaultBackground = [&](const char* key, const ImVec4& colour) {
+                const float channels[] = {colour.x, colour.y, colour.z, colour.w};
+                for (int i = 0; i < 4; ++i) {
+                    const std::string channel = std::string("colour.") + key + "." + "rgba"[i];
+                    if (!values.contains(channel)) values[channel] = channels[i];
+                }
+            };
+            defaultBackground("nameBackground",defaults.nameBackground);
+            defaultBackground("weaponBackground",defaults.weaponBackground);
+            defaultBackground("distanceBackground",defaults.distanceBackground);
+            defaultBackground("kitBackground",defaults.kitBackground);
+            defaultBackground("droppedWeaponBackground",defaults.droppedWeaponBackground);
+            defaultBackground("bombBackground",defaults.bombBackground);
+            if (!values.contains("nativeRadarEnabled")) values["nativeRadarEnabled"] = false;
             for (const char* element:esp_layout::keys) {
                 const std::string prefix=std::string("espLayout.")+element+".";
                 if(!values.contains(prefix+"x"))values[prefix+"x"]=0.f;

@@ -224,6 +224,8 @@ namespace {
         player_list::SetPageVisible(menuVisible && arctic_menu::activeTab == 6);
         sound_esp::Configure(base_ui::GetLiveSoundSettings());
         const auto misc = base_ui::GetLiveMiscSettings();
+        sound_esp::ConfigureHitEvents(misc.hitSound || misc.logHits);
+        sound_esp::ConfigureSmokeEvents(base_ui::GrenadePredictionEnabled());
         auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
         const bool active = focused && !gArcticStopRequested.load();
         bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused, misc.airStrafe && !gArcticStopRequested.load());

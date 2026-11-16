@@ -11,6 +11,7 @@
 #include "src/memory/LocalMemory.hpp"
 #include "src/misc/MiscOffsets.hpp"
 #include "src/misc/HitSounds.hpp"
+#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/menu/Base_Menu.h"
 #include "imgui.h"
@@ -19,6 +20,11 @@ namespace misc_runtime {
 struct Event { std::string text; ULONGLONG expires; bool hit; };
 inline std::deque<Event> events;
 inline uintptr_t trackedPawn = 0, trackedServices = 0;
+inline unsigned long long previousHitEvents = 0;
+inline bool trackingHitEvents = false;
+enum class HitSource { None, Event, Counter };
+inline HitSource previousHitSource = HitSource::None;
+inline ULONGLONG lastHitAt = 0;
 inline int previousHits = -1, previousHealth = -1;
 inline ULONGLONG idleSince = 0;
 inline LONG direction = 1;
@@ -129,6 +135,9 @@ inline void PlayHitSound(const std::string& selected,float volume) {
 inline void Reset() {
     trackedPawn = trackedServices = 0;
     previousHits = previousHealth = -1;
+    trackingHitEvents = false;
+    previousHitSource = HitSource::None;
+    lastHitAt = 0;
     idleSince = 0;
     events.clear();
     trackedOffsets.reset();
@@ -148,17 +157,17 @@ inline void Update(HWND gameWindow, bool menuVisible) {
     const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
     const auto engine = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
     auto resolved = runtime_offsets::Current();
-    if (resolved && (!resolved->miscReady || resolved->client != client || resolved->engine != engine ||
+    if (resolved && (resolved->client != client || resolved->engine != engine ||
         resolved->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) resolved.reset();
     if (resolved != trackedOffsets) { Reset(); trackedOffsets = resolved; }
     const auto buildOffset = resolved ? resolved->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
     const auto pawnOffset = resolved ? resolved->Global("dwLocalPlayerPawn") : build_compatibility::localPawnOffset;
-    const auto healthOffset = resolved ? resolved->Field("C_BaseEntity::m_iHealth") : misc_offsets::health;
-    const auto bulletOffset = resolved ? resolved->Field("C_CSPlayerPawn::m_pBulletServices") : misc_offsets::bulletServices;
-    const auto hitOffset = resolved ? resolved->Field("CCSPlayer_BulletServices::m_totalHitsOnServer") : misc_offsets::totalHitsOnServer;
+    const auto healthOffset = resolved ? resolved->OptionalField("C_BaseEntity::m_iHealth") : misc_offsets::health;
+    const auto bulletOffset = resolved ? resolved->OptionalField("C_CSPlayerPawn::m_pBulletServices") : misc_offsets::bulletServices;
+    const auto hitOffset = resolved ? resolved->OptionalField("CCSPlayer_BulletServices::m_totalHitsOnServer") : misc_offsets::totalHitsOnServer;
     int build = 0, health = 0;
     uintptr_t pawn = 0;
-    if (!client || !engine ||
+    if (!client || !engine || !buildOffset || !pawnOffset || !healthOffset ||
         !local_memory::Read(engine + buildOffset, &build, sizeof(build)) || build != (resolved ? resolved->build : build_compatibility::fixedLayoutBuild) ||
         !local_memory::Read(client + pawnOffset, &pawn, sizeof(pawn)) || !pawn ||
         !local_memory::Read(pawn + healthOffset, &health, sizeof(health)) || health < 0 || health > 100) {
@@ -196,18 +205,51 @@ inline void Update(HWND gameWindow, bool menuVisible) {
     previousHealth = health;
     if (respawned) { previousHits = -1; trackedServices = 0; }
     if (settings.hitSound || settings.logHits) {
+        const auto currentEvents = sound_esp::HitCount();
+        const bool eventsReady = sound_esp::HitEventsReady();
+        const auto eventHits = eventsReady && trackingHitEvents && currentEvents > previousHitEvents
+            ? currentEvents - previousHitEvents : 0;
+        previousHitEvents = currentEvents;
+        trackingHitEvents = eventsReady;
+
+        unsigned counterHits = 0;
         uintptr_t services = 0;
         int hits = -1;
-        if (local_memory::Read(pawn + bulletOffset, &services, sizeof(services)) && services &&
+        if (bulletOffset && hitOffset &&
+            local_memory::Read(pawn + bulletOffset, &services, sizeof(services)) && services &&
             local_memory::Read(services + hitOffset, &hits, sizeof(hits)) && hits >= 0) {
-            if (trackedServices == services && previousHits >= 0 && hits > previousHits && health > 0) {
-                if (settings.hitSound) PlayHitSound(settings.hitSoundFile,settings.hitSoundVolume);
-                if (settings.logHits) AddEvent("Server hits +" + std::to_string(hits - previousHits), now, true);
-            }
+            if (trackedServices == services && previousHits >= 0 && hits > previousHits && health > 0)
+                counterHits = static_cast<unsigned>(hits - previousHits);
             trackedServices = services;
             previousHits = hits;
-        } else { trackedServices = 0; previousHits = -1; }
-    } else { trackedServices = 0; previousHits = -1; }
+        } else {
+            trackedServices = 0;
+            previousHits = -1;
+        }
+
+        // A registered listener can be silent. Always sample the counter too,
+        // and coalesce reports from both sources for the same impact.
+        const auto newHits = std::max(eventHits, static_cast<unsigned long long>(counterHits));
+        if (newHits) {
+            const auto source = eventHits ? HitSource::Event : HitSource::Counter;
+            constexpr ULONGLONG duplicateWindowMs = 50;
+            const bool duplicate = previousHitSource != HitSource::None && previousHitSource != source &&
+                now - lastHitAt <= duplicateWindowMs;
+            if (!duplicate) {
+                if (settings.hitSound) PlayHitSound(settings.hitSoundFile, settings.hitSoundVolume);
+                if (settings.logHits) AddEvent("Hits +" + std::to_string(newHits), now, true);
+                previousHitSource = eventHits && counterHits ? HitSource::None : source;
+                lastHitAt = now;
+            } else {
+                previousHitSource = HitSource::None;
+            }
+        }
+    } else {
+        trackingHitEvents = false;
+        trackedServices = 0;
+        previousHits = -1;
+        previousHitSource = HitSource::None;
+    }
     for (auto it = events.begin(); it != events.end();) {
         if (it->expires <= now || (it->hit ? !settings.logHits : !settings.logDamage)) it = events.erase(it);
         else ++it;

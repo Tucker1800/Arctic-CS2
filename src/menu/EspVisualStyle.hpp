@@ -65,7 +65,7 @@ inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale=1.f) {
+                     float scale=1.f, ImU32 background=IM_COL32(6,16,37,218)) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
@@ -78,7 +78,7 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     const float height=fontIcon
         ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
-    draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),IM_COL32(6,16,37,218),4.f*scale);
+    draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),background,4.f*scale);
     draw->AddRect(at,ImVec2(at.x+width,at.y+height),IM_COL32(66,101,194,185),4.f*scale);
     if (fontIcon) {
         const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);
@@ -90,6 +90,13 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     }
 }
 
+inline void TagSegmentBackground(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                                 float left, float right, ImU32 colour, float rounding) {
+    draw->PushClipRect(ImVec2(left, min.y), ImVec2(right, max.y), true);
+    draw->AddRectFilled(min, max, colour, rounding);
+    draw->PopClipRect();
+}
+
 inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colour, float size, float scale=1.f) {
     const float radius=std::clamp(height*.045f,2.f*scale,18.f*scale)*size;
     draw->AddCircle(center,radius,IM_COL32(0,0,0,180),0,3.f*scale);
@@ -97,11 +104,11 @@ inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colo
 }
 
 inline void NameTag(ImDrawList* draw, ImFont* font, float size, const char* text,float centreX,
-                    float top, ImU32 colour,float scale=1.f) {
+                    float top, ImU32 colour,float scale=1.f, ImU32 background=IM_COL32(6,16,37,218)) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const float width=measured.x+14*scale,height=size+7*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7*scale));
-    draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),IM_COL32(6,16,37,218),4*scale);
+    draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),background,4*scale);
     draw->AddRect(at,ImVec2(at.x+width,at.y+height),IM_COL32(66,101,194,185),4*scale);
     OutlinedLabel(draw,font,size,text,centreX,at.y+3*scale,colour,scale);
 }

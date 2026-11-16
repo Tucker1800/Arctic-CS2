@@ -17,10 +17,11 @@ namespace arctic_menu {
     inline ImFont* gTitleFont = nullptr;
 
     // Tab IDs 0..5 remain stable; Player List is ID 6.
-    inline const char* tabs[7] = { "Aimbot", "Visuals", "Skin Changer", "Misc", "Settings", "World", "Player List" };
+    inline const char* tabs[7] = { "Aimbot", "Visuals", "Skin Studio", "Utilities", "Settings", "World", "Player List" };
 
     // Boolean flags
     inline bool espEnabled = false;
+    inline bool nativeRadarEnabled = false;
     inline bool espLeft[4] = { false, false, false, false };
     inline bool espRight[4] = { false, false, false, false };
     inline bool espExtras[5] = { false, false, false, false, false };
@@ -128,6 +129,12 @@ namespace arctic_menu {
 
     // Color palette for ESP and Chams.
     struct EspPalette {
+        ImVec4 nameBackground{6.f/255,16.f/255,37.f/255,218.f/255};
+        ImVec4 weaponBackground{6.f/255,16.f/255,37.f/255,225.f/255};
+        ImVec4 distanceBackground{6.f/255,16.f/255,37.f/255,225.f/255};
+        ImVec4 kitBackground{6.f/255,16.f/255,37.f/255,225.f/255};
+        ImVec4 droppedWeaponBackground{6.f/255,16.f/255,37.f/255,218.f/255};
+        ImVec4 bombBackground{6.f/255,16.f/255,37.f/255,218.f/255};
         ImVec4 box = ImVec4(1.f, .19f, .39f, 1.f);
         ImVec4 name = ImVec4(.95f, .97f, 1.f, 1.f);
         ImVec4 health = ImVec4(.25f, .96f, .53f, 1.f);

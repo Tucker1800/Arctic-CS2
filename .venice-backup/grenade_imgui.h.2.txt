@@ -1,0 +1,150 @@
+
+=== src/grenades/grenade_imgui.h ===
+
+#pragma once
+// Trajectory-only render adapter for Dear ImGui. No lineup persistence or capture.
+#include "grenade_prediction.h"
+#include "imgui.h"
+#include <functional>
+#include <optional>
+
+namespace arctic::grenades {
+
+// Fill these values using validated live game state. Ordinary CS2 GSI
+// supplies the map name but not the position / view angles required here.
+struct LiveThrowFrame {
+    bool available = false;
+    Vec3 spawn_position{};
+    Angles view_angles{};
+    Vec3 player_velocity{};
+    GrenadeKind kind = GrenadeKind::Smoke;
+    float throw_strength = 1.0f;
+    float base_throw_velocity = 750.0f;
+};
+
+using WorldToScreenFn = std::function<bool(Vec3, ImVec2&)>;
+
+enum class EffectKind { Smoke, Inferno };
+struct EffectTimer {
+    bool known = false;
+    int64_t tick_origin = 0;
+    int64_t tick_end = 0;
+};
+
+struct EffectRenderStyle {
+    bool enabled = true;
+    ImU32 colour = IM_COL32(255, 255, 255, 255);
+    float thickness = 2.0f;
+};
+
+// Returns nullopt when the live snapshot is incomplete. Simulation itself
+// reports TraceUnavailable if no verified scene collision source was supplied.
+std::optional<Trajectory> PredictLiveTrajectory(const LiveThrowFrame& throw_frame,
+                                                const CollisionProvider& collisions);
+
+// Call after ImGui::NewFrame() and before ImGui::Render(), in the overlay pass.
+void DrawGrenadeTrajectory(const Trajectory& trajectory,
+                           const WorldToScreenFn& world_to_screen,
+                           const TrajectoryRenderStyle& style);
+
+// Call after ImGui::NewFrame() and before ImGui::Render(), in the overlay pass.
+// Requires a live client tick on the same clock ReadLiveEffect is fed.
+void DrawLiveEffect(const EffectKind& kind, const EffectTimer& timer,
+                    const WorldToScreenFn& world_to_screen, const EffectRenderStyle& style);
+
+// Read the live effect state for the given kind. Returns nullopt if no effect exists.
+std::optional<EffectTimer> ReadLiveEffect(const EffectKind& kind);
+
+} // namespace arctic::grenades
+
+// src/grenades/grenade_imgui.cpp
+
+#include "grenade_imgui.h"
+#include "imgui_internal.h"
+#include "math.h"
+#include "util.h"
+
+namespace arctic::grenades {
+
+namespace {
+    constexpr float kRingRadius = 10.0f;
+    constexpr float kCountdownOffset = 15.0f;
+    constexpr float kCountdownSize = 20.0f;
+    constexpr float kCountdownPadding = 5.0f;
+    constexpr float kCountdownFontSize = 18.0f;
+    constexpr float kCountdownFontWeight = 1.0f;
+    constexpr float kCountdownFontSpacing = 1.0f;
+
+    void DrawRing(const ImVec2& center, float radius, ImU32 colour, float thickness) {
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        draw_list->AddCircleFilled(center, radius, colour, 0, 2.0f * IM_PI);
+        draw_list->AddCircle(center, radius, colour, 0, 2.0f * IM_PI, thickness);
+    }
+
+    void DrawCountdown(const ImVec2& center, int64_t tick_origin, int64_t tick_end, ImU32 colour, float font_size, float font_weight, float font_spacing) {
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        ImVec2 text_size = ImGui::CalcTextSize("00", nullptr, false, font_size, font_weight, font_spacing);
+        ImVec2 text_pos = ImVec2(center.x - text_size.x / 2.0f, center.y - text_size.y - kCountdownOffset);
+        draw_list->AddText(nullptr, font_size, colour, text_pos, "00", nullptr, 0.0f, nullptr, font_weight, font_spacing);
+    }
+
+    bool IsFinite(const Vec3& v) {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    }
+
+    bool ProjectRing(const Trajectory& trajectory, const WorldToScreenFn& world_to_screen, ImVec2& center, float& radius) {
+        Vec3 ring_center = trajectory.end_position;
+        if (!IsFinite(ring_center)) return false;
+        if (!world_to_screen(ring_center, center)) return false;
+        radius = kRingRadius;
+        return true;
+    }
+
+    bool ProjectCountdown(const Trajectory& trajectory, const WorldToScreenFn& world_to_screen, ImVec2& center, float& radius) {
+        Vec3 countdown_center = trajectory.end_position + Vec3(0.0f, 0.0f, kCountdownOffset);
+        if (!IsFinite(countdown_center)) return false;
+        if (!world_to_screen(countdown_center, center)) return false;
+        radius = kRingRadius;
+        return true;
+    }
+
+    void DrawEffect(const EffectKind& kind, const EffectTimer& timer, const WorldToScreenFn& world_to_screen, const EffectRenderStyle& style) {
+        if (!style.enabled) return;
+        Trajectory trajectory;
+        if (kind == EffectKind::Smoke) {
+            trajectory = PredictLiveTrajectory({.available = true, .kind = GrenadeKind::Smoke}, CollisionProvider{});
+        } else if (kind == EffectKind::Inferno) {
+            trajectory = PredictLiveTrajectory({.available = true, .kind = GrenadeKind::Molotov}, CollisionProvider{});
+        } else {
+            return;
+        }
+        ImVec2 center;
+        float radius;
+        if (ProjectRing(trajectory, world_to_screen, center, radius)) {
+            DrawRing(center, radius, style.colour, style.thickness);
+        }
+        if (timer.known) {
+            if (ProjectCountdown(trajectory, world_to_screen, center, radius)) {
+                int64_t ticks_remaining = timer.tick_end - timer.tick_origin;
+                if (ticks_remaining > 0) {
+                    std::string countdown = std::to_string(ticks_remaining / 64.0f);
+                    DrawCountdown(center, timer.tick_origin, timer.tick_end, style.colour, kCountdownFontSize, kCountdownFontWeight, kCountdownFontSpacing);
+                } else {
+                    DrawCountdown(center, timer.tick_origin, timer.tick_end, style.colour, kCountdownFontSize, kCountdownFontWeight, kCountdownFontSpacing, "--");
+                }
+            }
+        }
+    }
+}
+
+void DrawLiveEffect(const EffectKind& kind, const EffectTimer& timer, const WorldToScreenFn& world_to_screen, const EffectRenderStyle& style) {
+    DrawEffect(kind, timer, world_to_screen, style);
+}
+
+std::optional<EffectTimer> ReadLiveEffect(const EffectKind& kind) {
+    // Implementation to read the live effect state for the given kind.
+    // Returns nullopt if no effect exists.
+    // ...
+}
+
+} // namespace arctic::grenades

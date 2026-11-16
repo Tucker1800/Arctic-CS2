@@ -1,7 +1,8 @@
 #pragma once
-#include "MenuTheme.hpp"
+#include "ArcticUiControls.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace arctic_colour {
 class PopupStyle {
@@ -39,13 +40,14 @@ inline bool Draw(float* rgba, float scale, bool opacity, const float* defaults =
     bool changed = ImGui::ColorPicker4("##colour", rgba, flags);
 
     if (opacity) {
+        char value[16];
+        std::snprintf(value, sizeof(value), "%.1f%%", rgba[3] * 100.f);
+        const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         ImGui::TextUnformatted("Opacity");
+        ImGui::SameLine(right - ImGui::CalcTextSize(value).x);
+        ImGui::TextDisabled("%s", value);
         ImGui::SetNextItemWidth(-1);
-        float percent = rgba[3] * 100.f;
-        if (ImGui::SliderFloat("##opacity", &percent, 0.f, 100.f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp)) {
-            rgba[3] = percent / 100.f;
-            changed = true;
-        }
+        changed |= arctic_ui::SliderFloat("##opacity", &rgba[3], 0.f, 1.f, scale);
     }
     ImGui::SeparatorText("Accent presets");
     struct Preset { const char* name; unsigned rgb; };

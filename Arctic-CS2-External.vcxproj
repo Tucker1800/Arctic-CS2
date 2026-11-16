@@ -134,6 +134,7 @@
     <ClInclude Include="src\grenades\grenade_imgui.h" />
     <ClInclude Include="src\grenades\grenade_prediction.h" />
     <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
+    <ClInclude Include="Strafe.hpp" />
     <ClInclude Include="third_party\lootline\game_inventory.h" />
     <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />
     <ClInclude Include="src\visuals\chams\ChamsPrimitives.hpp" />

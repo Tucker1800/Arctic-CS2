@@ -22,7 +22,7 @@ std::optional<LiveEffect> ReadLiveEffect(uintptr_t entity,EffectKind kind,
         if(!get("C_SmokeGrenadeProjectile::m_bDidSmokeEffect",did) || did!=1 ||
            !get("C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",out.center) || !World(out.center))return {};
         get("C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",out.beginTick);
-        out.radius=144;out.duration=18; // approximate footprint; lifetime is ~18s
+        out.radius=144;out.duration=21; // approximate footprint; lifetime is ~18s
         return out;
     }
     // The visual post-effect flag is not proof that every replicated fire patch

@@ -1,5 +1,6 @@
 #pragma once
 #include "imgui.h"
+#include <vector>
 #include "src/visuals/esp/SoundEspCore.hpp"
 
 namespace sound_esp {
@@ -8,6 +9,12 @@ struct Settings {
     ImU32 enemyColour=IM_COL32(255,55,55,100),friendlyColour=IM_COL32(55,155,255,100);
 };
 void Configure(Settings settings);
+void ConfigureHitEvents(bool enabled);
+struct SmokeDetonation { int entity; Position position; std::uint64_t started; };
+void ConfigureSmokeEvents(bool enabled);
+std::vector<SmokeDetonation> ActiveSmokeDetonations(std::uint64_t now);
+bool HitEventsReady();
+unsigned long long HitCount();
 bool NeedsTick();
 void TickGameThread();
 bool Stop();

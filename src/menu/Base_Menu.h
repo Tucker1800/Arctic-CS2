@@ -46,6 +46,7 @@ struct LiveMiscSettings {
     int crosshair=0;
 };
 LiveMiscSettings GetLiveMiscSettings();
+bool GrenadePredictionEnabled();
 sound_esp::Settings GetLiveSoundSettings();
 // Live ESP and Chams settings: used to update the preview in real time as the user adjusts the settings in the menu. The GetLiveEspSettings() and GetLiveChamsSettings() functions return the current settings, which are used to render the preview.
 struct LiveEspSettings {
@@ -74,6 +75,12 @@ struct LiveEspSettings {
     ImU32 headCircleColour=IM_COL32_WHITE;
     float headCircleSize=1.f;
     esp_layout::Layout layout{};
+    unsigned int nameBackground = 0;
+    unsigned int weaponBackground = 0;
+    unsigned int distanceBackground = 0;
+    unsigned int kitBackground = 0;
+    unsigned int droppedWeaponBackground = 0;
+    unsigned int bombBackground = 0;
 };
 
 LiveEspSettings GetLiveEspSettings();

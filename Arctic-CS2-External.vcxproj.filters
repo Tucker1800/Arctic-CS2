@@ -400,6 +400,9 @@
     <ClInclude Include="src\aim\AimSerialization.hpp">
       <Filter>Aim</Filter>
     </ClInclude>
+    <ClInclude Include="Strafe.hpp">
+      <Filter>Movement</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="src\resources\OffsetsResource.rc" />

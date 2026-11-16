@@ -4,8 +4,10 @@
 #include "src/memory/BuildCompatibility.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include <atomic>
+#include <algorithm>
 #include <mutex>
 #include <cstring>
+#include <limits>
 
 namespace sound_esp {
 namespace {
@@ -27,7 +29,12 @@ constexpr std::uint32_t Hash(const char* text,unsigned n) {
     h^=h>>13;h*=m;h^=h>>15;return h;
 }
 constexpr EventKey userKey{Hash("userid",6),0xffffffffu,"userid"};
+constexpr EventKey attackerKey{Hash("attacker",8),0xffffffffu,"attacker"};
 constexpr EventKey radiusKey{Hash("radius",6),0xffffffffu,"radius"};
+constexpr EventKey xKey{Hash("x",1),0xffffffffu,"x"};
+constexpr EventKey yKey{Hash("y",1),0xffffffffu,"y"};
+constexpr EventKey zKey{Hash("z",1),0xffffffffu,"z"};
+constexpr EventKey entityKey{Hash("entityid",8),0xffffffffu,"entityid"};
 struct Listener {
     virtual ~Listener()=default;
     virtual void FireGameEvent(void* event);
@@ -40,19 +47,37 @@ void* manager=nullptr;
 uintptr_t clientBase=0;
 ULONGLONG nextAttempt=0;
 std::atomic<bool> stopping{false},registered{false},wanted{false};
+std::atomic<bool> hitWanted{false}, hitReady{false};
+std::atomic<unsigned long long> hitCount{0};
 std::atomic<const char*> status{"Sound ESP: off"};
 std::atomic<unsigned long long> receivedEvents{0},decodedEvents{0},createdMarkers{0};
 std::mutex lifecycleMutex,queueMutex;
 Settings options;
 Buffer sounds;
+std::atomic<bool> smokeWanted{false};
+std::vector<SmokeDetonation> smokes;
 
 bool Register(void* object,bool add,bool& known) {
     known=true;
     __try {
         auto table=*reinterpret_cast<void***>(object);
-        if(add)return reinterpret_cast<AddListener>(table[3])(object,&listener,"player_sound",false);
+        if(add) {
+            bool added=false;
+            if (wanted) added=reinterpret_cast<AddListener>(table[3])(object,&listener,"player_sound",false);
+            if (hitWanted) hitReady=reinterpret_cast<AddListener>(table[3])(object,&listener,"player_hurt",false);
+            if (smokeWanted) {
+                const auto addListener=reinterpret_cast<AddListener>(table[3]);
+                added = addListener(object,&listener,"smokegrenade_detonate",false) || added;
+                added = addListener(object,&listener,"smokegrenade_expired",false) || added;
+                added = addListener(object,&listener,"round_start",false) || added;
+            }
+            return added || hitReady;
+        }
         reinterpret_cast<RemoveListener>(table[5])(object,&listener);
-        return !reinterpret_cast<FindListener>(table[4])(object,&listener,"player_sound");
+        const auto find=reinterpret_cast<FindListener>(table[4]);
+        return !find(object,&listener,"player_sound") && !find(object,&listener,"player_hurt") &&
+            !find(object,&listener,"smokegrenade_detonate") && !find(object,&listener,"smokegrenade_expired") &&
+            !find(object,&listener,"round_start");
     } __except(local_memory::Filter(GetExceptionCode())) {known=false;return false;}
 }
 bool Decode(void* event,uintptr_t& pawn,int& radius) {
@@ -68,7 +93,68 @@ bool Decode(void* event,uintptr_t& pawn,int& radius) {
         return pawn&&radius>0&&radius<=32768;
     } __except(local_memory::Filter(GetExceptionCode())) {return false;}
 }
+bool LocalHit(void* event, uintptr_t local) {
+    __try {
+        auto table=*reinterpret_cast<void***>(event);
+        using Name=const char*(__fastcall*)(void*);
+        const auto name=reinterpret_cast<Name>(table[1])(event);
+        if (!name || std::strcmp(name,"player_hurt")) return false;
+        using GetPawn=void*(__fastcall*)(void*,const EventKey&);
+        const auto getPawn=reinterpret_cast<GetPawn>(table[17]);
+        return reinterpret_cast<uintptr_t>(getPawn(event,attackerKey)) == local &&
+            getPawn(event,userKey) && reinterpret_cast<uintptr_t>(getPawn(event,userKey)) != local;
+    } __except(local_memory::Filter(GetExceptionCode())) {return false;}
+}
+enum class SmokeEvent { None, Start, Expire, Clear };
+SmokeEvent DecodeSmoke(void* event, SmokeDetonation& smoke) {
+    __try {
+        auto table=*reinterpret_cast<void***>(event);
+        using Name=const char*(__fastcall*)(void*);
+        const auto name=reinterpret_cast<Name>(table[1])(event);
+        if (!name) return SmokeEvent::None;
+        if (!std::strcmp(name,"round_start")) return SmokeEvent::Clear;
+        const bool starts=!std::strcmp(name,"smokegrenade_detonate");
+        if (!starts && std::strcmp(name,"smokegrenade_expired")) return SmokeEvent::None;
+        using GetInt=int(__fastcall*)(void*,const EventKey&,int);
+        smoke.entity=reinterpret_cast<GetInt>(table[7])(event,entityKey,-1);
+        if (smoke.entity<=0) return SmokeEvent::None;
+        if (!starts) return SmokeEvent::Expire;
+        using GetFloat=float(__fastcall*)(void*,const EventKey&,float);
+        const auto get=reinterpret_cast<GetFloat>(table[9]);
+        const auto missing=std::numeric_limits<float>::quiet_NaN();
+        smoke.position={get(event,xKey,missing), get(event,yKey,missing), get(event,zKey,missing)};
+        return Finite(smoke.position) ? SmokeEvent::Start : SmokeEvent::None;
+    } __except(local_memory::Filter(GetExceptionCode())) {return SmokeEvent::None;}
+}
 void Listener::FireGameEvent(void* event) {
+    if (!event || stopping || runtime_diagnostics::Bypassed()) return;
+    if (smokeWanted) {
+        SmokeDetonation smoke{};
+        const auto action=DecodeSmoke(event,smoke);
+        if (action!=SmokeEvent::None) {
+            std::lock_guard<std::mutex> lock(queueMutex);
+            if (!smokeWanted || stopping) return;
+            if (action==SmokeEvent::Clear) smokes.clear();
+            else {
+                smokes.erase(std::remove_if(smokes.begin(),smokes.end(),[&](const auto& old) {
+                    return old.entity==smoke.entity;
+                }),smokes.end());
+                if (action==SmokeEvent::Start) {
+                    smoke.started=GetTickCount64();
+                    if (smokes.size()>=32) smokes.erase(smokes.begin());
+                    smokes.push_back(smoke);
+                }
+            }
+        }
+    }
+    if (hitWanted && hitReady) {
+        const auto offsets=runtime_offsets::Current();
+        const auto global=offsets ? offsets->Global("dwLocalPlayerPawn") : 0;
+        uintptr_t local=0;
+        if (global && offsets->client==clientBase &&
+            local_memory::Read(clientBase+global,&local,sizeof(local)) && local && LocalHit(event,local))
+            hitCount.fetch_add(1,std::memory_order_relaxed);
+    }
     if(stopping||!wanted||runtime_diagnostics::Bypassed())return;
     receivedEvents.fetch_add(1,std::memory_order_relaxed);
     try {
@@ -109,10 +195,29 @@ void Configure(Settings settings) {
     if(wanted&&!wasWanted)status="Sound ESP: waiting for game-thread listener";
     if(!wanted){sounds.Clear();if(!stopping)status="Sound ESP: off (enable a sound filter)";}
 }
-bool NeedsTick(){return wanted||registered;}
+void ConfigureHitEvents(bool enabled) { hitWanted=enabled && !stopping; }
+bool HitEventsReady() { return hitReady; }
+unsigned long long HitCount() { return hitCount.load(std::memory_order_relaxed); }
+void ConfigureSmokeEvents(bool enabled) {
+    if (smokeWanted.exchange(enabled && !stopping) && !smokeWanted) {
+        std::lock_guard<std::mutex> lock(queueMutex);
+        smokes.clear();
+    }
+}
+std::vector<SmokeDetonation> ActiveSmokeDetonations(std::uint64_t now) {
+    std::lock_guard<std::mutex> lock(queueMutex);
+    smokes.erase(std::remove_if(smokes.begin(),smokes.end(),[now](const auto& smoke) {
+        return now>=smoke.started && now-smoke.started>=18000;
+    }),smokes.end());
+    return smokes;
+}
+bool NeedsTick(){return wanted||hitWanted||smokeWanted||registered;}
 void TickGameThread() {
     std::lock_guard<std::mutex> lock(lifecycleMutex);
-    if(stopping||!wanted) {
+    const bool active=wanted||hitWanted||smokeWanted;
+    static bool registeredForSound=false, registeredForHits=false, registeredForSmoke=false;
+    if (registered && (stopping || !active || registeredForSound!=wanted || registeredForHits!=hitWanted || registeredForSmoke!=smokeWanted)) {
+        hitReady=false;
         if(registered) {
             bool known=false;
             if(reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"))!=clientBase||!Register(manager,false,known)) {
@@ -120,9 +225,8 @@ void TickGameThread() {
             }
             registered=false;
         }
-        return;
     }
-    if(registered)return;
+    if(stopping || !active || registered)return;
     const auto now=GetTickCount64();if(now<nextAttempt)return;nextAttempt=now+1000;
     const auto offsets=runtime_offsets::Current();
     if(!offsets||!build_compatibility::FrameStageOffset(offsets->build)) {
@@ -137,6 +241,9 @@ void TickGameThread() {
     if(!manager){status="Sound ESP: event interface unavailable";return;}
     clientBase=offsets->client;
     bool known=false;
+    registeredForSound=wanted;
+    registeredForHits=hitWanted;
+    registeredForSmoke=smokeWanted;
     const bool added=Register(manager,true,known);
     registered=added||!known; // A fault may have retained our pointer; do not unload on uncertainty.
     status=added?"Sound ESP: listening for player_sound":"Sound ESP: event listener unavailable or registration uncertain";
