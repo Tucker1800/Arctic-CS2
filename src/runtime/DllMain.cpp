@@ -58,6 +58,10 @@ namespace {
     std::atomic<HANDLE> gThread{ nullptr };
     std::atomic<bool>   gHooksRemoved{ false };
 
+    // Some loaders call the entry more than once per injection. A second _CRT_INIT
+    // against an already-initialised CRT, and a second worker thread, both misbehave.
+    bool gAttached{ false };
+
     // Held only while the table is registered, so the self-unmap path can drop it
     // before the .pdata it points at goes away.
     PRUNTIME_FUNCTION gExcTable = nullptr;
@@ -420,8 +424,6 @@ namespace {
         if (!crtReady) Sleep(kOverlayStartDelayMs);
         LogEarly("worker: slept");
 
-
-
         Log("overlay start pid=%lu loader=%d\r\n", GetCurrentProcessId(), loaderMapped);
         volatile DWORD code = 0;
         volatile bool retainModule = true;
@@ -460,7 +462,6 @@ namespace {
     }
 
     // Loader path only. RunOverlay does not return here, so nothing follows it.
- // Loader path only. RunOverlay does not return here, so nothing follows it.
     DWORD WINAPI OverlayThread(LPVOID module) {
         LogEarly("worker: entered");
         const auto self = static_cast<HMODULE>(module);
@@ -537,11 +538,17 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
     // the runtime.
     LogEarly("shim: reached");
 
+    if (gAttached) {
+        LogEarly("shim: already attached");
+        return TRUE;
+    }
+
     if (!_CRT_INIT(module, DLL_PROCESS_ATTACH, reserved)) {
         LogEarly("shim: _CRT_INIT failed");
         return FALSE;
     }
     LogEarly("shim: crt ok");
+    gAttached = true;
 
     // Recover the base if the injector did not pass one, then normalise and check
     // it. Everything below uses the validated value, never the raw parameter.
@@ -583,10 +590,6 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
 
     gArcticStopRequested.store(false, std::memory_order_relaxed);
     gHooksRemoved.store(false, std::memory_order_relaxed);
-    std::atomic<bool>   gHooksRemoved{ false };
-    // Some loaders call the entry more than once per injection. A second _CRT_INIT
-    // against an initialised CRT, and a second worker thread, both misbehave.
-    bool                gAttached{ false };
 
     if (loaderMapped) {
         // Must return, or LoadLibrary blocks for the module's whole lifetime.
