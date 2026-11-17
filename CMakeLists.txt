@@ -68,18 +68,18 @@ set_source_files_properties(src/resources/OffsetsResource.rc PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/src/resources"
         OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Runtime-Offsets.json")
 if(MSVC)
- target_compile_options(ArcticCS2Overlay PRIVATE
+        target_compile_options(ArcticCS2Overlay PRIVATE /guard:cf-
          $<$<CONFIG:Release>:/Gy /Oi>
          /Zc:__cplusplus)
  # /DEBUG:NONE keeps the PDB path out of the image; /Brepro replaces the
- # build timestamp with a hash. /GUARD:CF needs revisiting under manual map.
+ # build timestamp with a hash.
  target_link_options(ArcticCS2Overlay PRIVATE
          $<$<CONFIG:Release>:/Brepro /OPT:REF /OPT:ICF /DEBUG:NONE>
-         /MANIFEST:NO /GUARD:CF /DYNAMICBASE /HIGHENTROPYVA)
+         /MANIFEST:NO /GUARD:NO /DYNAMICBASE /HIGHENTROPYVA)
 endif()
 
 target_link_libraries(ArcticCS2Overlay PRIVATE minhook winhttp winmm d3d11 dxgi d3dcompiler
-        user32 gdi32 imm32 windowscodecs ole32 shell32 ws2_32 uuid dwmapi bcrypt)
+        user32 gdi32 imm32 windowscodecs ole32 shell32 uuid dwmapi bcrypt)
 
 foreach(ASSET_DIR assets Fonts catalogue Licenses)
  add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
@@ -95,3 +95,4 @@ add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/games8th-reference/LICENSE"
         "$<TARGET_FILE_DIR:ArcticCS2Overlay>/GAMES8TH-REFERENCE-LICENSE.txt")
+

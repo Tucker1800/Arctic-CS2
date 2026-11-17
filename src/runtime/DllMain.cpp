@@ -1,4 +1,6 @@
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #include <atomic>
 #include <cstdarg>
@@ -13,30 +15,67 @@
 // --- MinHook, declared locally --------------------------------------------
 using MH_STATUS = int;
 constexpr void* MH_ALL_HOOKS = nullptr;
+// RemoveHook returns this while a thread is still executing a trampoline.
+constexpr MH_STATUS kMhNotExecuting = 6;
 extern "C" {
     MH_STATUS WINAPI MH_DisableHook(void* pTarget);
     MH_STATUS WINAPI MH_RemoveHook(void* pTarget);
     MH_STATUS WINAPI MH_Uninitialize(void);
+
+    // CRT DLL init, normally called by dllmain_dispatch. We call it ourselves
+    // because the CRT startup is not the entry point any more. Statically linked
+    // under /MT.
+    BOOL WINAPI _CRT_INIT(HINSTANCE hDllHandle, DWORD dwReason, LPVOID lpreserved);
 }
+
+// Take the entry point away from the CRT startup. dllmain_dispatch expects a
+// properly-formed DllMain call, and injectors do not provide one: they call the
+// entry with only the image base in RCX - sometimes with nothing at all - and junk
+// in RDX/R8. Owning the entry means a junk `reason` is harmless, and the base is
+// recovered and validated below if it never arrived or arrived wrong.
+//
+// Delete this if the project already sets /ENTRY in its properties.
+#pragma comment(linker, "/ENTRY:ArcticShim")
+
+// CFG is handled at runtime in MarkImageValidTarget, not here: this toolset rejects
+// a "/GUARD:NO" linker pragma, and the build system is left to own that flag.
 
 // ---- build knobs ----------------------------------------------------------
 #define ARCTIC_LOGGING     1    // 1 = debug, 0 = silent release
+// Keep the log across unloads so a failed reinject can still be diagnosed.
+#define ARCTIC_KEEP_LOG    1
+// Self-release the mapping instead of returning to the injector. Off for a kernel
+// mapper: it owns the section and unmaps after the thread exits. Turn on only for
+// a usermode mapper that does not unmap on its own.
+#define ARCTIC_SELF_UNMAP  0
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
+void ArcticRemoveHooks();
 
 namespace {
 
-    HANDLE gThread = nullptr;
-    bool   gHooksRemoved = false;
+    std::atomic<HANDLE> gThread{ nullptr };
+    std::atomic<bool>   gHooksRemoved{ false };
 
-    // How long the overlay thread waits before touching the CRT, and how long it
-    // then waits between stop-flag polls.
+    // Held only while the table is registered, so the self-unmap path can drop it
+    // before the .pdata it points at goes away.
+    PRUNTIME_FUNCTION gExcTable = nullptr;
+
+    // Loader-path only: CreateThread from the entry races the CRT's per-thread-data
+    // publish, so the worker waits before touching it. The manual path runs inline
+    // on the injector's thread, which has already run _CRT_INIT itself.
     constexpr DWORD kOverlayStartDelayMs = 300;
     constexpr DWORD kOverlayPollMs = 25;
-    constexpr int   kOverlayPollCount = 2000;   // 50 s, inside the mapper's budget
+    constexpr int   kOverlayPollCount = 400;    // 10 s; detach waits 5 s on top
 
-    // ---- helpers --------------------------------------------------------------
+    // Unhook retry budget: MinHook needs the trampolines to drain.
+    constexpr int   kUnhookRetries = 50;
+    constexpr DWORD kUnhookRetryMs = 10;        // 500 ms total
+
+    DWORD WINAPI OverlayThread(LPVOID module);
+
+    // ---- string constants -----------------------------------------------------
 
     // Narrow where the call takes char*, wide only where SessionName and the
     // path comparison genuinely need wchar_t.
@@ -47,27 +86,9 @@ namespace {
     constexpr XorWArr<sizeof(L".tmp") / sizeof(wchar_t), L'u'> kLogSuffix{ L".tmp" };
     constexpr std::size_t kLogNameReserve = 15;   // sizeof(L"cl00000000.tmp")
 
-    bool EqualsNoCase(const wchar_t* a, const wchar_t* b) {
-        return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL;
-    }
-
-    // Returns the leaf itself rather than the separator, so no caller has to add
-    // one and get it wrong on a path with no separator.
-    const wchar_t* LeafOf(const wchar_t* path) {
-        const wchar_t* leaf = path;
-        for (const wchar_t* p = path; *p; ++p)
-            if (*p == L'\\' || *p == L'/') leaf = p + 1;
-        return leaf;
-    }
-
-    // A loader-mapped module lives in a MEM_IMAGE region; a manual map allocates
-    // private memory. That is the only discriminator available from inside the DLL
-    // and it needs no loader cooperation. It decides who owns the last reference.
-    bool IsLoaderMapped(HMODULE module) {
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (VirtualQuery(module, &mbi, sizeof mbi) != sizeof mbi) return true;
-        return mbi.Type == MEM_IMAGE;
-    }
+    // ---- logging --------------------------------------------------------------
+    // Declared before every helper that logs, so ValidateBase and friends can use
+    // it. Uses the string constants above, hence the placement.
 
 #if ARCTIC_LOGGING
     HANDLE  gLogFile = INVALID_HANDLE_VALUE;
@@ -76,10 +97,20 @@ namespace {
     // Set once the file has been closed and deleted. Without it the next Log after
     // teardown reopens and recreates the file, leaving a stray per unload.
     bool    gLogClosed = false;
-    SRWLOCK gLogLock = SRWLOCK_INIT;
+
+    // Spinlock rather than SRWLOCK: the SRW calls are imported from the
+    // api-ms-win-core-synch-l1-2-0 apiset, which has no ordinal table and which
+    // some manual mappers cannot resolve. InterlockedCompareExchange and
+    // YieldProcessor are intrinsics, so this costs no import at all.
+    volatile LONG gLogLock = 0;
+    void LockLog() { while (InterlockedCompareExchange(&gLogLock, 1, 0) != 0) YieldProcessor(); }
+    void UnlockLog() { InterlockedExchange(&gLogLock, 0); }
 
     // Opened once and held. The per-call CreateFile/CloseHandle pair cost three
     // syscalls per line, which matters once call sites sit on hot paths.
+    //
+    // FILE_APPEND_DATA only: no READ and no EXECUTE, so this open never carries
+    // the 0x21 that trips VAC's NtOpenFile catalog gate.
     HANDLE LogFile() {
         if (gLogClosed) return INVALID_HANDLE_VALUE;
         if (gLogFile != INVALID_HANDLE_VALUE) return gLogFile;
@@ -109,16 +140,20 @@ namespace {
             CloseHandle(gLogFile);
             gLogFile = INVALID_HANDLE_VALUE;
         }
+#if !ARCTIC_KEEP_LOG
         if (gLogResolved) DeleteFileW(gLogPath);
+#endif
     }
 
+    // Only called once every logging site is behind us. Teardown deliberately does
+    // not call it: the detach diagnostics are the ones worth keeping.
     void CloseLog() {
-        AcquireSRWLockExclusive(&gLogLock);
+        LockLog();
         CloseLogLocked();
-        ReleaseSRWLockExclusive(&gLogLock);
+        UnlockLog();
     }
 
-    // Exclusive while writing: DllMain and the overlay thread both log, and append
+    // Exclusive while writing: the entry and the overlay thread both log, and append
     // data does not keep two lines from interleaving.
     void Log(const char* fmt, ...) {
         char buf[512];
@@ -130,19 +165,210 @@ namespace {
         const std::size_t length = n > 0 ? std::size_t(n) : strnlen_s(buf, sizeof buf);
         if (!length) return;
 
-        AcquireSRWLockExclusive(&gLogLock);
+        LockLog();
         const HANDLE f = LogFile();
         if (f != INVALID_HANDLE_VALUE) {
             DWORD w = 0;
             WriteFile(f, buf, DWORD(length), &w, nullptr);   // append-data handles EOF
         }
-        ReleaseSRWLockExclusive(&gLogLock);
+        UnlockLog();
     }
 #else
 #define Log(...) ((void)0)
     void CloseLog() {}
 #endif
 
+    // ---- helpers --------------------------------------------------------------
+
+    bool EqualsNoCase(const wchar_t* a, const wchar_t* b) {
+        return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL;
+    }
+
+    // Returns the leaf itself rather than the separator, so no caller has to add
+    // one and get it wrong on a path with no separator.
+    const wchar_t* LeafOf(const wchar_t* path) {
+        const wchar_t* leaf = path;
+        for (const wchar_t* p = path; *p; ++p)
+            if (*p == L'\\' || *p == L'/') leaf = p + 1;
+        return leaf;
+    }
+
+    // CRT-free logging for the window before _CRT_INIT. Without it, a fault in the
+    // CRT or in the TLS directory produces no file at all and there is nothing to
+    // read. kernel32 only, no formatting.
+    void LogEarly(const char* text) {
+        wchar_t path[MAX_PATH];
+        const DWORD dlen = GetTempPathW(MAX_PATH, path);
+        if (!dlen || dlen > MAX_PATH - 24) return;
+
+        static const wchar_t leaf[] = L"arctic_early.log";
+        for (std::size_t i = 0; leaf[i] && dlen + i < MAX_PATH - 1; ++i) path[dlen + i] = leaf[i];
+        path[dlen + (sizeof(leaf) / sizeof(wchar_t)) - 1] = 0;
+
+        std::size_t n = 0;
+        while (text[n]) ++n;
+
+        const HANDLE f = CreateFileW(path, FILE_APPEND_DATA,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return;
+        DWORD w = 0;
+        WriteFile(f, text, DWORD(n), &w, nullptr);
+        WriteFile(f, "\r\n", 2, &w, nullptr);
+        CloseHandle(f);
+    }
+
+    // True only when the loader owns the image: the loader must resolve an address
+    // inside our code back to exactly this base, and the region must be MEM_IMAGE.
+    // A manual map fails the first test because the image is not in the PEB.
+    bool IsLoaderMapped(HMODULE base) {
+        if (!base) return false;
+
+        HMODULE resolved = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&OverlayThread), &resolved))
+            return false;
+        if (resolved != base) return false;
+
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(base, &mbi, sizeof mbi) != sizeof mbi) return false;
+        return mbi.Type == MEM_IMAGE;
+    }
+
+    // Probe by code address, not by the module handle: under a manual map the
+    // handle is just the base the mapper handed us, and a base alone proves
+    // nothing about who owns the region.
+    HMODULE SelfByAddress() {
+        return reinterpret_cast<HMODULE>(reinterpret_cast<void*>(&OverlayThread));
+    }
+
+    // Not every injector puts the base in RCX. If the hint is missing or not an MZ
+    // header, walk back from our own code to the header instead. Each page is
+    // probed with VirtualQuery first, because SEH is not registered yet and a fault
+    // in here would take the process down before anything can be logged.
+    HMODULE ResolveBase(HMODULE hint) {
+        if (hint && reinterpret_cast<const IMAGE_DOS_HEADER*>(hint)->e_magic == IMAGE_DOS_SIGNATURE)
+            return hint;
+
+        const auto here = reinterpret_cast<uintptr_t>(&OverlayThread) & ~uintptr_t(0xFFF);
+        for (uintptr_t p = here; p > here - 0x600000; p -= 0x1000) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (VirtualQuery(reinterpret_cast<LPCVOID>(p), &mbi, sizeof mbi) != sizeof mbi) break;
+            if (mbi.State != MEM_COMMIT) break;
+
+            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(p);
+            if (dos->e_magic != IMAGE_DOS_SIGNATURE) continue;
+
+            const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+                reinterpret_cast<const BYTE*>(p) + dos->e_lfanew);
+            if (nt->Signature == IMAGE_NT_SIGNATURE) return reinterpret_cast<HMODULE>(p);
+            break;
+        }
+        return hint;
+    }
+
+    // The base a mapper passes is not always the allocation base: an off-by-one-page
+    // hint makes every RVA wrong by that much, and an unwind resume then lands past
+    // the end of the image - which is exactly what an RIP inside .rsrc looks like.
+    // Normalise to AllocationBase and prove the header and the committed range agree
+    // before any of it is used.
+    bool ValidateBase(HMODULE& self) {
+        if (!self) { LogEarly("base: null"); return false; }
+
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(self, &mbi, sizeof mbi) != sizeof mbi) { LogEarly("base: unqueryable"); return false; }
+        if (mbi.State != MEM_COMMIT) { LogEarly("base: not committed"); return false; }
+        LogEarly("base: queried");
+
+        if (mbi.AllocationBase != self) {
+            LogEarly("base: reassigning to allocation base");
+            self = static_cast<HMODULE>(mbi.AllocationBase);
+        }
+        LogEarly("base: allocation base settled");
+
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) { LogEarly("base: no MZ"); return false; }
+        LogEarly("base: MZ ok");
+
+        if (dos->e_lfanew < 0 || dos->e_lfanew > 0x1000) { LogEarly("base: e_lfanew wild"); return false; }
+
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+            reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) { LogEarly("base: no PE"); return false; }
+        if (nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) { LogEarly("base: not PE32+"); return false; }
+        LogEarly("base: headers ok");
+
+        // VirtualQuery returns one region, not the whole allocation: protection is
+        // set per section, so the image is split into many regions and the first one
+        // is only the header page. Walk forward and require every page up to
+        // SizeOfImage to be committed instead of comparing a single RegionSize.
+        const DWORD size = nt->OptionalHeader.SizeOfImage;
+        const auto imageBase = reinterpret_cast<uintptr_t>(self);
+        std::size_t covered = 0;
+        for (uintptr_t p = imageBase; covered < size; ) {
+            MEMORY_BASIC_INFORMATION probe{};
+            if (VirtualQuery(reinterpret_cast<LPCVOID>(p), &probe, sizeof probe) != sizeof probe) {
+                LogEarly("base: walk unqueryable");
+                return false;
+            }
+            if (probe.State != MEM_COMMIT) { LogEarly("base: hole in image"); return false; }
+            covered = (p - imageBase) + probe.RegionSize;
+            p += probe.RegionSize;
+        }
+        LogEarly("base: image fully committed");
+
+        Log("base: %p image=%lX\r\n", self, size);
+        return true;
+    }
+
+    // A manual map sits outside every registered module, so the kernel never walks
+    // .pdata for it. The first fault - a real one, or any C++ unwind - then finds
+    // no handler and takes the whole process down instead of landing in the
+    // __try/__except below. Register the table ourselves with the validated base.
+    // Unnecessary on a loader map, which is why it is only called on the manual path.
+    bool RegisterExceptionTable(HMODULE self) {
+        if (!self) return false;
+
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+            reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+
+        const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+        if (!dir.VirtualAddress || !dir.Size) return false;
+
+        const auto table = reinterpret_cast<PRUNTIME_FUNCTION>(
+            reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
+        if (!RtlAddFunctionTable(table, dir.Size / sizeof(RUNTIME_FUNCTION),
+            reinterpret_cast<DWORD64>(self)))
+            return false;
+
+        gExcTable = table;
+        return true;
+    }
+
+    // CFG is a loader-managed bitmap and a manual map never gets one registered, so
+    // the first indirect call through a function pointer inside the image fast-fails
+    // the process. An overlay is nothing but indirect calls. Mark the whole image
+    // valid. Works with .00cfg still present, and is a no-op when CFG is off.
+    void MarkImageValidTarget(HMODULE self) {
+        if (!self) return;
+
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+            reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+
+        const DWORD imageSize = nt->OptionalHeader.SizeOfImage;
+        CFG_CALL_TARGET_INFO info{ reinterpret_cast<ULONG_PTR>(self), imageSize };
+        Log("shim: cfg mark=%d\r\n",
+            SetProcessValidCallTargets(GetCurrentProcess(), self, imageSize, 1, &info));
+    }
 
     // True only for the CS2 host. Module presence survives a renamed exe.
     // Every step is logged: the whole call chain is shim-dependent under a manual
@@ -173,152 +399,229 @@ namespace {
     }
 
 
+    // ---- teardown -------------------------------------------------------------
+
+    // Loader-mapped only. Never returns.
+    //
+    // Exactly one decrement is issued, by FreeLibraryAndExitThread, because that is
+    // the only form that is safe when it takes the count to zero: the loader holds
+    // the image across the call and the thread never returns into unmapped code.
+    [[noreturn]] void ReleaseLoaderModuleAndExit(HMODULE self) {
+        Log("releasing loader-mapped module\r\n");
+        CloseLog();
+        FreeLibraryAndExitThread(self, 0);
+    }
+
     // ---- overlay --------------------------------------------------------------
 
-    DWORD WINAPI OverlayThread(LPVOID module) {
-        // DllMain keeps using the CRT after CreateThread returns (every Log does),
-        // and the CRT's per-thread-data publish is an unbounded lock cmpxchg spin:
-        // whichever thread claims the slot first holds it until it reaches the
-        // matching footer. Entering the CRT here at the same time deadlocks both
-        // threads against each other with no timeout. Let the entry call unwind.
-        Sleep(kOverlayStartDelayMs);
+    // Shared by both modes. Returns on the manual path; on the loader path it does
+    // not return.
+    void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
+        if (!crtReady) Sleep(kOverlayStartDelayMs);
+        LogEarly("worker: slept");
 
-        Log("overlay start pid=%lu\r\n", GetCurrentProcessId());
+
+
+        Log("overlay start pid=%lu loader=%d\r\n", GetCurrentProcessId(), loaderMapped);
         volatile DWORD code = 0;
         volatile bool retainModule = true;
         __try {
-            retainModule = RunArcticInternal(static_cast<HMODULE>(module));
+            retainModule = RunArcticInternal(self);
             Log("overlay returned\r\n");
         }
         __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
             Log("overlay crashed code=0x%08lX\r\n", code);
         }
-        if (!retainModule) {
-            // RunArcticInternal has already uninitialized MinHook, or exited
-            // before installing hooks. Do not repeat hook teardown in DllMain.
-            gHooksRemoved = true;
-            // Only a loader-owned image can be released this way. FreeLibrary on a
-            // manual map would unmap the image behind the mapper's back, leaving it
-            // holding a record for a base the loader already freed.
-            if (IsLoaderMapped(static_cast<HMODULE>(module))) {
-                HMODULE loaded = nullptr;
-                if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                    reinterpret_cast<LPCWSTR>(&OverlayThread), &loaded) &&
-                    loaded == static_cast<HMODULE>(module)) {
-                    // Transfer control out of the DLL before releasing its last reference.
-                    Log("releasing Windows-loaded module\r\n");
-                    FreeLibraryAndExitThread(loaded, 0);
-                }
+
+        if (retainModule) {
+            // Short sleeps and the stop flag is polled: a one-second sleep parks the
+            // thread in ntdll, where nothing can see it is still in the image. 25 ms
+            // lets the thread exit on its own instead of being unmapped from under.
+            // The loop is bounded so a stalled runtime reports a stop instead of
+            // holding the mapper for its whole budget; the bound is deliberately
+            // shorter than any sane detach wait so the stop wins.
+            bool stopped = false;
+            for (int i = 0; i < kOverlayPollCount; ++i) {
+                if (gArcticStopRequested.load(std::memory_order_acquire)) { stopped = true; break; }
+                Sleep(kOverlayPollMs);
             }
-            // For a manually mapped image, leave release to the mapper.
-            Log("worker stopped; manual mapping retained\r\n");
-            return 0;
+            Log("overlay loop exited (%s)\r\n", stopped ? "stop requested" : "bounded");
         }
-        // Failed initialization/SEH must not leave active callbacks unloadable.
-        HMODULE pinned = nullptr;
-        const bool pinOk = GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-            reinterpret_cast<LPCWSTR>(&OverlayThread), &pinned) != FALSE;
-        Log("pin %s\r\n", pinOk ? "ok" : "FAILED");
-        // Short sleeps and the stop flag is polled: detach waits on this thread and a
-        // one-second sleep parks it in ntdll, where nothing can see it is still in the
-        // image. 25 ms keeps detach under a frame and lets the thread exit on its own
-        // instead of being unmapped from under. The loop is bounded so a stalled
-        // runtime reports a stop instead of holding the mapper for its whole budget.
-        for (int i = 0; i < kOverlayPollCount; ++i) {
-            if (gArcticStopRequested.load(std::memory_order_acquire)) break;
-            Sleep(kOverlayPollMs);
+        else {
+            // Teardown is idempotent, so call it rather than trusting the runtime to
+            // have unhooked: false may also mean "failed after installing hooks".
+            Log("worker stopped (early exit)\r\n");
         }
-        Log("overlay loop exited\r\n");
+
+        // Unhook while the image is still guaranteed mapped.
+        ArcticRemoveHooks();
+
+        if (loaderMapped) ReleaseLoaderModuleAndExit(self);
+    }
+
+    // Loader path only. RunOverlay does not return here, so nothing follows it.
+ // Loader path only. RunOverlay does not return here, so nothing follows it.
+    DWORD WINAPI OverlayThread(LPVOID module) {
+        LogEarly("worker: entered");
+        const auto self = static_cast<HMODULE>(module);
+        LogEarly("worker: calling overlay");
+        RunOverlay(self, /*loaderMapped=*/true, /*crtReady=*/false);
         return 0;
     }
 
 } // namespace
 
 // Called by the runtime teardown on the overlay thread, immediately before the
-// thread exits. Idempotent; DETACH also calls it as a backstop.
+// thread exits. Also called by the worker on the early-exit path, and by DETACH as
+// a backstop. Exactly one caller performs the teardown; the rest return at once.
 void ArcticRemoveHooks() {
-    if (gHooksRemoved) return;
-    gHooksRemoved = true;
+    if (gHooksRemoved.exchange(true, std::memory_order_acq_rel)) return;
 
     const MH_STATUS disabled = MH_DisableHook(MH_ALL_HOOKS);
     Log("MH_DisableHook -> %d\r\n", disabled);
 
-    // The game thread may still be executing inside a detour right now. Give it
-    // time to return before the trampolines are freed underneath it.
-    Sleep(50);
-
-    const MH_STATUS removed = MH_RemoveHook(MH_ALL_HOOKS);
+    // A game thread may still be executing a detour right now, and MinHook refuses
+    // to free a trampoline that is in use. Retry on that specific code instead of
+    // betting a fixed sleep covers it.
+    MH_STATUS removed = kMhNotExecuting;
+    for (int i = 0; i < kUnhookRetries; ++i) {
+        removed = MH_RemoveHook(MH_ALL_HOOKS);
+        if (removed != kMhNotExecuting) break;
+        Sleep(kUnhookRetryMs);
+    }
     Log("MH_RemoveHook -> %d\r\n", removed);
+
     MH_Uninitialize();
     Log("hooks removed\r\n");
-
-    // Teardown lives here, not in DETACH: on a manual map the runtime calls this
-    // before the thread exits and DETACH may follow much later or not at all.
-    // gLogClosed keeps a later Log from recreating the file.
-    CloseLog();
 }
 
+// Sets the stop flag from a thread the mapper controls. Used instead of DETACH,
+// which never fires when there is no loader record.
+extern "C" __declspec(dllexport) void WINAPI ArcticStop() {
+    gArcticStopRequested.store(true, std::memory_order_release);
+}
 
-BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {
-    if (reason == DLL_PROCESS_ATTACH) {
-        // Log first: it is the one call whose failure shows up as a missing file
-        // rather than as a silent crash.
-        Log("attach: entry module=%p\r\n", module);
-
-        // Our shim answers TRUE without touching the entry, so thread callbacks keep
-        // firing. Under a manual map that is what keeps per-thread TLS set up.
-        const BOOL callsOff = DisableThreadLibraryCalls(module);
-        Log("attach: DisableThreadLibraryCalls=%d\r\n", callsOff);
-
-        const bool host = IsHostProcess();
-        Log("attach: IsHostProcess=%d loader=%d\r\n", host, IsLoaderMapped(module));
-        if (!host) {
-            Log("attach: foreign host, unloading\r\n");
-            CloseLog();
-            return FALSE;                        // unload on foreign hosts
-        }
-
-        gArcticStopRequested.store(false, std::memory_order_relaxed);
-        gHooksRemoved = false;
-
-        gThread = CreateThread(nullptr, 0, OverlayThread, module, 0, nullptr);
-        Log("attach: thread=%p\r\n", gThread);
-        if (!gThread) {
-            CloseLog();
-            return FALSE;
-        }
-        return TRUE;
-    }
-
+// ---- entry ----------------------------------------------------------------
+// Three parameters so a real loader's DETACH still arrives, but nothing depends on
+// `reason` being valid on the way in, and nothing depends on `module` being present
+// or correct either - see ResolveBase and ValidateBase.
+//
+// The return value is a BOOL, because this is the DLL entry point. TRUE on every
+// success path, or the loader unloads the module immediately after attach.
+extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_DETACH) {
-        if (reserved) return TRUE; // Windows is terminating the process.
+        if (reserved) return TRUE;                  // process is terminating
         gArcticStopRequested.store(true, std::memory_order_release);
 
-        // Wait for the overlay thread to leave the DLL before it unmaps. The thread
-        // polls the stop flag every 25 ms, so this normally returns in one or two
-        // frames.
-        if (gThread && GetThreadId(gThread) != GetCurrentThreadId()) {
-            if (WaitForSingleObject(gThread, 0) == WAIT_OBJECT_0) {
-                Log("detach: thread already exited\r\n");
-            }
-            else {
-                const DWORD waited = WaitForSingleObject(gThread, 5000u);
-                if (waited == WAIT_OBJECT_0) Log("detach: thread exited\r\n");
-                else Log("detach: TIMEOUT, unmapping under a live thread\r\n");
-            }
-        }
-        else if (gThread) {
-            Log("detach: on the overlay thread\r\n");
+        // Exchange, so the handle cannot be closed under a second detach and the
+        // local copy stays valid for the whole teardown.
+        const HANDLE thread = gThread.exchange(nullptr, std::memory_order_acq_rel);
+        if (thread) {
+            if (GetThreadId(thread) != GetCurrentThreadId())
+                Log(WaitForSingleObject(thread, 5000u) == WAIT_OBJECT_0
+                    ? "detach: thread exited\r\n"
+                    : "detach: TIMEOUT, unmapping under a live thread\r\n");
+            CloseHandle(thread);
         }
 
-        // Backstop: the teardown may have faulted before reaching the unhook.
+        // Backstop: the teardown may have faulted, or the runtime may never have
+        // reached it. Idempotent, so a normal path gets a no-op here.
         ArcticRemoveHooks();
-
-        if (gThread) { CloseHandle(gThread); gThread = nullptr; }
+        _CRT_INIT(module, DLL_PROCESS_DETACH, reserved);
         CloseLog();
         return TRUE;
     }
+
+    // First line in the image, before anything touches the CRT. If arctic_early.log
+    // exists but holds only this, the fault is _CRT_INIT or the TLS directory, not
+    // the runtime.
+    LogEarly("shim: reached");
+
+    if (!_CRT_INIT(module, DLL_PROCESS_ATTACH, reserved)) {
+        LogEarly("shim: _CRT_INIT failed");
+        return FALSE;
+    }
+    LogEarly("shim: crt ok");
+
+    // Recover the base if the injector did not pass one, then normalise and check
+    // it. Everything below uses the validated value, never the raw parameter.
+    auto self = ResolveBase(module);
+    LogEarly(self ? "shim: base resolved" : "shim: NO BASE");
+    if (!self) return FALSE;
+
+    LogEarly("shim: validating");
+    if (!ValidateBase(self)) {
+        LogEarly("shim: validate failed");
+        Log("shim: base invalid, aborting\r\n");
+        CloseLog();
+        return FALSE;
+    }
+    LogEarly("shim: validated");
+
+    Log("shim: module=%p reason=%lu\r\n", self, reason);
+
+    // self is the base, so this is the comparison that actually means something:
+    // the loader must resolve our code address back to exactly this base.
+    const bool loaderMapped = IsLoaderMapped(self);
+    Log("shim: loader=%d\r\n", loaderMapped);
+
+    if (!loaderMapped) {
+        const bool registered = RegisterExceptionTable(self);
+        Log("shim: RtlAddFunctionTable=%d\r\n", registered);
+        if (!registered) Log("shim: no exception table, unwinds will kill the process\r\n");
+
+        // Runs whether or not the table registered: a CFG fast-fail is independent
+        // of unwind support.
+        MarkImageValidTarget(self);
+    }
+
+    if (!IsHostProcess()) {
+        Log("shim: foreign host, unloading\r\n");
+        CloseLog();
+        return FALSE;
+    }
+
+    gArcticStopRequested.store(false, std::memory_order_relaxed);
+    gHooksRemoved.store(false, std::memory_order_relaxed);
+    std::atomic<bool>   gHooksRemoved{ false };
+    // Some loaders call the entry more than once per injection. A second _CRT_INIT
+    // against an initialised CRT, and a second worker thread, both misbehave.
+    bool                gAttached{ false };
+
+    if (loaderMapped) {
+        // Must return, or LoadLibrary blocks for the module's whole lifetime.
+        //
+        // DisableThreadLibraryCalls is deliberately NOT called: it stops the CRT's
+        // TLS callback from running for OverlayThread, and the worker's first CRT
+        // call then faults on missing per-thread data.
+        const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
+        gThread.store(thread, std::memory_order_release);
+        Log("shim: thread=%p\r\n", thread);
+        if (!thread) { CloseLog(); return FALSE; }
+        return TRUE;
+    }
+
+    // Manual map: run inline on the injector's thread. There is nothing to return
+    // to and no loader reference to release, so this thread owns the module for its
+    // lifetime and simply returns when the runtime stops. Injectors that wait on
+    // that thread will report a timeout - expected, not a failure.
+    RunOverlay(self, /*loaderMapped=*/false, /*crtReady=*/true);
+    Log("shim: done\r\n");
+    CloseLog();
+
+#if ARCTIC_SELF_UNMAP
+    // Only correct for a mapper that does not unmap on its own. The table has to go
+    // first: it points into the .pdata of the region we are about to release, and
+    // the dispatcher would walk it for the fault raised by returning into a dead
+    // page. That fault kills the thread; the process survives.
+    if (gExcTable) RtlDeleteFunctionTable(gExcTable);
+
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (VirtualQuery(self, &mbi, sizeof mbi) == sizeof mbi && mbi.Type == MEM_IMAGE)
+        UnmapViewOfFile(self);
+    else
+        VirtualFree(self, 0, MEM_RELEASE);
+#endif
+
     return TRUE;
 }
