@@ -7,6 +7,9 @@
 #else
 #include <windows.h>
 #include <winioctl.h>
+#ifndef _NTSTATUS_DEFINED
+typedef LONG NTSTATUS;
+#endif
 #endif
 
 #define ARCTIC_DEVICE_NAME  L"\\Device\\ArcticMapper"
@@ -22,6 +25,12 @@
 
 // Map request. Path is a fully-qualified NT path ("\??\C:\...\ArcticCS2Internal.dll")
 // and PathChars is its length in bytes, excluding the terminator.
+//
+// The image is mapped with SEC_IMAGE, so the memory manager applies relocations but
+// the loader never runs. The kernel resolves the import table itself before the image
+// is used. DllMain does NOT run: the DLL must export ArcticInit, which is called once
+// immediately after mapping and is responsible for anything DllMain would have done.
+// If ArcticInit is absent the image is still usable as long as it needs no init.
 typedef struct _ARCTIC_MAP_REQUEST
 {
     ULONG  ProcessId;
