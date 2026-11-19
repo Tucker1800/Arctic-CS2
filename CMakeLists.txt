@@ -37,6 +37,7 @@ add_library(ArcticCS2Overlay SHARED
         src/runtime/InternalRuntime.cpp
         src/runtime/SdlMenuInput.cpp
         src/runtime/InternalScreenshot.cpp
+        src/runtime/HookMemory.cpp
         src/visuals/esp/EspOverlay.cpp
         src/menu/CArcticMenu.cpp
         src/menu/Base_Menu.cpp

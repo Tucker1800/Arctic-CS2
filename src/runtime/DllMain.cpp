@@ -11,6 +11,7 @@
 #include <iterator>
 #include "src/runtime/SessionTag.h"
 #include "src/runtime/XorStr.hpp"
+#include "src/runtime/HookMemory.h"
 
 // --- MinHook, declared locally --------------------------------------------
 using MH_STATUS = int;
@@ -60,15 +61,16 @@ namespace {
 
     // Some loaders call the entry more than once per injection. A second _CRT_INIT
     // against an already-initialised CRT, and a second worker thread, both misbehave.
+    // Reset before the self-unmap, so a reinject starts clean.
     bool gAttached{ false };
 
     // Held only while the table is registered, so the self-unmap path can drop it
     // before the .pdata it points at goes away.
     PRUNTIME_FUNCTION gExcTable = nullptr;
 
-    // Loader-path only: CreateThread from the entry races the CRT's per-thread-data
-    // publish, so the worker waits before touching it. The manual path runs inline
-    // on the injector's thread, which has already run _CRT_INIT itself.
+    // The worker never starts on the entry thread, so it races the CRT's
+    // per-thread-data publish and has to wait before touching it. The delay also
+    // covers the window while the entry thread is still unwinding out of _CRT_INIT.
     constexpr DWORD kOverlayStartDelayMs = 300;
     constexpr DWORD kOverlayPollMs = 25;
     constexpr int   kOverlayPollCount = 400;    // 10 s; detach waits 5 s on top
@@ -416,6 +418,27 @@ namespace {
         FreeLibraryAndExitThread(self, 0);
     }
 
+    // Manual and kernel paths only. Releases the mapping from the thread that is
+    // about to stop executing in it. Never returns when the mapping is released.
+    void ReleaseMappingAndExit(HMODULE self) {
+        // The table has to go first: it points into the .pdata of the region we are
+        // about to release, and the dispatcher would walk it for the fault raised by
+        // returning into a dead page. Clear the attach guard too, so a reinject runs
+        // _CRT_INIT again instead of short-circuiting against a dead CRT.
+        if (gExcTable) { RtlDeleteFunctionTable(gExcTable); gExcTable = nullptr; }
+        gAttached = false;
+
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(self, &mbi, sizeof mbi) == sizeof mbi && mbi.Type == MEM_IMAGE)
+            UnmapViewOfFile(self);
+        else
+            VirtualFree(self, 0, MEM_RELEASE);
+
+        // Nothing after this point can be logged: the log is closed and the code
+        // page is gone. kernel32 stays mapped, so ExitThread is callable from here.
+        ExitThread(0);
+    }
+
     // ---- overlay --------------------------------------------------------------
 
     // Shared by both modes. Returns on the manual path; on the loader path it does
@@ -459,14 +482,26 @@ namespace {
         ArcticRemoveHooks();
 
         if (loaderMapped) ReleaseLoaderModuleAndExit(self);
+
+        // Manual and kernel paths: this thread owns the module, and it is the only
+        // one that can release the mapping safely because it is about to stop
+        // executing in it. A kernel driver owns the section and unmaps after this
+        // thread exits, which is what ARCTIC_SELF_UNMAP covers.
+        Log("worker: exiting\r\n");
+        CloseLog();
+
+#if ARCTIC_SELF_UNMAP
+        ReleaseMappingAndExit(self);
+#endif
     }
 
-    // Loader path only. RunOverlay does not return here, so nothing follows it.
+    // Shared by both paths. The delay inside RunOverlay covers the CRT race, so this
+    // thread always starts cold.
     DWORD WINAPI OverlayThread(LPVOID module) {
         LogEarly("worker: entered");
         const auto self = static_cast<HMODULE>(module);
         LogEarly("worker: calling overlay");
-        RunOverlay(self, /*loaderMapped=*/true, /*crtReady=*/false);
+        RunOverlay(self, IsLoaderMapped(self), /*crtReady=*/false);
         return 0;
     }
 
@@ -493,6 +528,9 @@ void ArcticRemoveHooks() {
     Log("MH_RemoveHook -> %d\r\n", removed);
 
     MH_Uninitialize();
+    // Every trampoline went with the hooks, so the pool can go. Idempotent, and a
+    // no-op when nothing was ever reserved.
+    ArcticHookPoolRelease();
     Log("hooks removed\r\n");
 }
 
@@ -506,6 +544,18 @@ extern "C" __declspec(dllexport) void WINAPI ArcticStop() {
 // TU and cannot reach the anonymous-namespace Log.
 extern "C" __declspec(dllexport) void WINAPI ArcticLogText(const char* text) {
     Log("%s\r\n", text);
+}
+
+// Same bridge for wide paths: the asset root and every font file it probes. The
+// runtime builds these as std::wstring already, so it should not have to convert
+// them itself just to reach the log.
+extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, const wchar_t* path) {
+    char narrow[MAX_PATH * 2] = {};
+    int n = 0;
+    if (path)
+        n = WideCharToMultiByte(CP_UTF8, 0, path, -1, narrow, int(std::size(narrow)) - 1,
+            nullptr, nullptr);
+    Log("%s: %s\r\n", label ? label : "?", n > 0 ? narrow : "(null)");
 }
 
 // ---- entry ----------------------------------------------------------------
@@ -597,40 +647,19 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
     gArcticStopRequested.store(false, std::memory_order_relaxed);
     gHooksRemoved.store(false, std::memory_order_relaxed);
 
-    if (loaderMapped) {
-        // Must return, or LoadLibrary blocks for the module's whole lifetime.
-        //
-        // DisableThreadLibraryCalls is deliberately NOT called: it stops the CRT's
-        // TLS callback from running for OverlayThread, and the worker's first CRT
-        // call then faults on missing per-thread data.
-        const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
-        gThread.store(thread, std::memory_order_release);
-        Log("shim: thread=%p\r\n", thread);
-        if (!thread) { CloseLog(); return FALSE; }
-        return TRUE;
-    }
+    // MinHook memory: bookkeeping and every trampoline come from here instead of the
+    // process heap. The pool sits immediately after the image and is now only the
+    // fallback, since the block allocator prefers a free region within rel32 range of
+    // each target. Failure is not fatal - MinHook's own allocator still works.
+    if (!ArcticHookPoolReserve(self)) Log("shim: hook pool reserve failed\r\n");
 
-    // Manual map: run inline on the injector's thread. There is nothing to return
-    // to and no loader reference to release, so this thread owns the module for its
-    // lifetime and simply returns when the runtime stops. Injectors that wait on
-    // that thread will report a timeout - expected, not a failure.
-    RunOverlay(self, /*loaderMapped=*/false, /*crtReady=*/true);
-    Log("shim: done\r\n");
-    CloseLog();
-
-#if ARCTIC_SELF_UNMAP
-    // Only correct for a mapper that does not unmap on its own. The table has to go
-    // first: it points into the .pdata of the region we are about to release, and
-    // the dispatcher would walk it for the fault raised by returning into a dead
-    // page. That fault kills the thread; the process survives.
-    if (gExcTable) RtlDeleteFunctionTable(gExcTable);
-
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (VirtualQuery(self, &mbi, sizeof mbi) == sizeof mbi && mbi.Type == IMAGE_MEM_IMAGE)
-        UnmapViewOfFile(self);
-    else
-        VirtualFree(self, 0, MEM_RELEASE);
-#endif
-
+    // Both paths get their own thread. The loader path has to return so LoadLibrary
+    // does not block, and the manual and kernel paths need the entry thread to exit
+    // so the mapper can join it and unmap. Nothing runs inline on the mapper's
+    // thread, so an injector that waits on it sees a return instead of a timeout.
+    const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
+    gThread.store(thread, std::memory_order_release);
+    Log("shim: thread=%p\r\n", thread);
+    if (!thread) { CloseLog(); return FALSE; }
     return TRUE;
 }

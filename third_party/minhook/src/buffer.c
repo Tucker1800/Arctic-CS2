@@ -15,8 +15,8 @@
  *
  *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
  *  "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
- *  TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
- *  PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER
+ *  TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+ *  PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER
  *  OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
  *  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
  *  PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
@@ -27,7 +27,11 @@
  */
 
 #include <windows.h>
+#include "../../../src/runtime/HookMemory.h"
 #include "buffer.h"
+
+// ArcticLogText writes its argument verbatim.
+extern void ArcticLogText(const char *text);
 
 // Size of each memory block. (= page size of VirtualAlloc)
 #define MEMORY_BLOCK_SIZE 0x1000
@@ -79,7 +83,10 @@ VOID UninitializeBuffer(VOID)
     while (pBlock)
     {
         PMEMORY_BLOCK pNext = pBlock->pNext;
-        VirtualFree(pBlock, 0, MEM_RELEASE);
+        // Pool blocks are part of one reservation, so they cannot be released
+        // individually. The pool itself goes after this returns.
+        if (!ArcticHookPoolOwns(pBlock))
+            VirtualFree(pBlock, 0, MEM_RELEASE);
         pBlock = pNext;
     }
 }
@@ -150,7 +157,7 @@ static LPVOID FindNextFreeRegion(LPVOID pAddress, LPVOID pMaxAddr, DWORD dwAlloc
 //-------------------------------------------------------------------------
 static PMEMORY_BLOCK GetMemoryBlock(LPVOID pOrigin)
 {
-    PMEMORY_BLOCK pBlock;
+    PMEMORY_BLOCK pBlock = NULL;
 #if defined(_M_X64) || defined(__x86_64__)
     ULONG_PTR minAddr;
     ULONG_PTR maxAddr;
@@ -160,7 +167,7 @@ static PMEMORY_BLOCK GetMemoryBlock(LPVOID pOrigin)
     minAddr = (ULONG_PTR)si.lpMinimumApplicationAddress;
     maxAddr = (ULONG_PTR)si.lpMaximumApplicationAddress;
 
-    // pOrigin ± 512MB
+    // pOrigin ± 1024MB, comfortably inside the ±2GB a rel32 jump reaches.
     if ((ULONG_PTR)pOrigin > MAX_MEMORY_RANGE && minAddr < (ULONG_PTR)pOrigin - MAX_MEMORY_RANGE)
         minAddr = (ULONG_PTR)pOrigin - MAX_MEMORY_RANGE;
 
@@ -181,11 +188,19 @@ static PMEMORY_BLOCK GetMemoryBlock(LPVOID pOrigin)
 #endif
         // The block has at least one unused slot.
         if (pBlock->pFree != NULL)
+        {
+            // MakeExecutable may have hardened this page since it was last handed
+            // out, so re-open it before a trampoline is written into a free slot.
+            ArcticHookPoolMakeWritable(pBlock, MEMORY_BLOCK_SIZE);
             return pBlock;
+        }
     }
 
+    pBlock = NULL;
+
 #if defined(_M_X64) || defined(__x86_64__)
-    // Alloc a new block above if not found.
+    // Nothing reachable is registered: carve a block out of a free region near the
+    // target, below it first. This is what keeps the 5-byte patch in range.
     {
         LPVOID pAlloc = pOrigin;
         while ((ULONG_PTR)pAlloc >= minAddr)
@@ -201,7 +216,6 @@ static PMEMORY_BLOCK GetMemoryBlock(LPVOID pOrigin)
         }
     }
 
-    // Alloc a new block below if not found.
     if (pBlock == NULL)
     {
         LPVOID pAlloc = pOrigin;
@@ -217,11 +231,16 @@ static PMEMORY_BLOCK GetMemoryBlock(LPVOID pOrigin)
                 break;
         }
     }
-#else
-    // In x86 mode, a memory block can be placed anywhere.
-    pBlock = (PMEMORY_BLOCK)VirtualAlloc(
-        NULL, MEMORY_BLOCK_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
 #endif
+
+    // Last resort: the pool after our image. Its blocks are tracked like any other
+    // and are skipped by the range check above if they cannot be reached.
+    if (pBlock == NULL)
+    {
+        pBlock = (PMEMORY_BLOCK)ArcticHookAllocAligned(MEMORY_BLOCK_SIZE, MEMORY_BLOCK_SIZE);
+        if (pBlock != NULL)
+            ArcticLogText("buffer: no reachable region, fell back to the pool");
+    }
 
     if (pBlock != NULL)
     {
@@ -251,6 +270,10 @@ LPVOID AllocateBuffer(LPVOID pOrigin)
     if (pBlock == NULL)
         return NULL;
 
+    // The header and the free-list links live in this page and may have been
+    // hardened since the block was created, so re-open before touching either.
+    ArcticHookPoolMakeWritable(pBlock, MEMORY_BLOCK_SIZE);
+
     // Remove an unused slot from the list.
     pSlot = pBlock->pFree;
     pBlock->pFree = pSlot->pNext;
@@ -274,6 +297,9 @@ VOID FreeBuffer(LPVOID pBuffer)
         if ((ULONG_PTR)pBlock == pTargetBlock)
         {
             PMEMORY_SLOT pSlot = (PMEMORY_SLOT)pBuffer;
+            // Same reason as in AllocateBuffer: the links being written are inside
+            // the page, which may be read-only by now.
+            ArcticHookPoolMakeWritable(pBlock, MEMORY_BLOCK_SIZE);
 #ifdef _DEBUG
             // Clear the released slot for debugging.
             memset(pSlot, 0x00, sizeof(MEMORY_SLOT));
@@ -283,8 +309,8 @@ VOID FreeBuffer(LPVOID pBuffer)
             pBlock->pFree = pSlot;
             pBlock->usedCount--;
 
-            // Free if unused.
-            if (pBlock->usedCount == 0)
+            // Free if unused. Pool blocks stay linked so their slots are reused.
+            if (pBlock->usedCount == 0 && !ArcticHookPoolOwns(pBlock))
             {
                 if (pPrev)
                     pPrev->pNext = pBlock->pNext;

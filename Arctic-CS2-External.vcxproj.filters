@@ -373,6 +373,9 @@
     <ClCompile Include="resolver.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
+    <ClCompile Include="src\runtime\HookMemory.cpp">
+      <Filter>Runtime</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -402,6 +405,9 @@
     </ClInclude>
     <ClInclude Include="Strafe.hpp">
       <Filter>Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime\HookMemory.h">
+      <Filter>Runtime</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

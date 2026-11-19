@@ -35,12 +35,16 @@
 #include "src/runtime/ModuleQuiescence.hpp"
 #include "src/runtime/Performance.hpp"
 #include "src/runtime/XorStr.hpp"
+#include "src/runtime/HookMemory.h"
 #include "src/resources/EmbeddedResource.h"
 #include "src/resources/resource.h"
 #include <fstream>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
+// Wide variant for paths: the asset root and each font file. Kept separate from
+// ArcticLogText so the runtime does not have to narrow anything itself.
+extern "C" void WINAPI ArcticLogPath(const char* label, const wchar_t* path);
 bool SaveInternalScreenshot(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*, std::wstring&);
 std::atomic<bool> gArcticStopRequested{ false };
 namespace {
@@ -162,7 +166,7 @@ namespace {
         menuVisible = false;
     }
     bool Initialize(IDXGISwapChain* chain, HWND window) {
-        if (FAILED(chain->GetDevice(IID_PPV_ARGS(device.GetAddressOf())))) return false;
+        if (FAILED(chain->GetDevice(IID_PPV_ARGS(device.GetAddressOf())))) { ArcticLogText("init: GetDevice failed"); return false; }
         device->GetImmediateContext(context.GetAddressOf());
         gameWindow = window;
         auto previous = ImGui::GetCurrentContext();
@@ -172,30 +176,85 @@ namespace {
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+
+        // GetModuleFileNameW only resolves a loader-registered module. Under a manual
+        // map the handle is just a base, so fall back to the host executable's folder
+        // instead of failing the whole initialise and retrying every frame.
         wchar_t path[1024]{};
+        std::filesystem::path root;
         const auto length = GetModuleFileNameW(moduleHandle, path, 1024);
-        if (!length || length >= 1024) { Cleanup();return false; }
-        auto root = std::filesystem::path(path).parent_path();
-        // Resolve catalogue files before menu configuration can read saved selections.
-        catalogue_images::SetAssetRoot(root.u8string().c_str());
+        ArcticLogText("init: resolving root");
+        if (length && length < 1024) {
+            root = std::filesystem::path(path).parent_path();
+            ArcticLogPath("init: module dir", root.c_str());
+        }
+        else {
+            ArcticLogText("init: module path unavailable, using exe dir");
+            if (GetModuleFileNameW(nullptr, path, 1024)) {
+                root = std::filesystem::path(path).parent_path();
+                ArcticLogPath("init: exe dir", root.c_str());
+            }
+            else {
+                ArcticLogText("init: exe path unavailable too, root empty");
+            }
+        }
+
+        // One root is a guess, and a guess that is wrong is indistinguishable from a
+        // missing file. Build a candidate list from the root and every parent above
+        // it and let the font probe decide; whichever base works becomes the asset
+        // root, so the catalogue follows the same directory.
+        std::vector<std::filesystem::path> roots;
+        {
+            auto probe = root;
+            for (int i = 0; i < 5 && !probe.empty(); ++i) {
+                roots.push_back(probe);
+                if (!probe.has_parent_path()) break;
+                const auto parent = probe.parent_path();
+                if (parent == probe) break;
+                probe = parent;
+            }
+        }
+        ArcticLogText("init: probing roots");
+
         auto loadFont = [&](const char* name, float size)->ImFont* {
-            auto font = root / Lit(kFontsDir) / name;
-            std::error_code error;
-            return std::filesystem::exists(font, error) && !error ? io.Fonts->AddFontFromFileTTF(font.u8string().c_str(), size) : nullptr;
+            for (const auto& base : roots) {
+                auto font = base / Lit(kFontsDir) / name;
+                ArcticLogPath("init: font try", font.c_str());
+                std::error_code error;
+                if (!std::filesystem::exists(font, error) || error) continue;
+                if (auto* loaded = io.Fonts->AddFontFromFileTTF(font.u8string().c_str(), size)) {
+                    ArcticLogPath("init: font ok", font.c_str());
+                    root = base;                     // first hit wins for every later load
+                    return loaded;
+                }
+                ArcticLogPath("init: font exists but load failed", font.c_str());
+            }
+            ArcticLogText("init: font MISSING in every root");
+            return nullptr;
             };
         auto regular = loadFont(Lit(kFontRegular), 18.f);
         auto bold = loadFont(Lit(kFontBold), 20.f);
+
+        // Set after the fonts, because loadFont may have corrected the root.
+        ArcticLogPath("init: root", root.c_str());
+        catalogue_images::SetAssetRoot(root.u8string().c_str());
+
+        if (!regular) ArcticLogText("init: regular font missing, using default");
         ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
         csgo_icons::LoadFromResource(moduleHandle);
         win32Ready = ImGui_ImplWin32_Init(window);
-        dxReady = win32Ready && ImGui_ImplDX11_Init(device.Get(), context.Get());
-        texturesReady = dxReady && catalogue_images::InitializeDX11(device.Get(), root.u8string().c_str());
-        if (!texturesReady) { Cleanup();return false; }
+        if (!win32Ready) { ArcticLogText("init: win32 backend failed"); Cleanup(); return false; }
+        dxReady = ImGui_ImplDX11_Init(device.Get(), context.Get());
+        if (!dxReady) { ArcticLogText("init: dx11 backend failed"); Cleanup(); return false; }
+        texturesReady = catalogue_images::InitializeDX11(device.Get(), root.u8string().c_str());
+        // Not fatal: a menu with blank catalogue icons beats no menu at all.
+        if (!texturesReady) ArcticLogText("init: catalogue textures unavailable");
         SetLastError(0);
         oldWindowProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(WindowProc)));
-        if (!oldWindowProc) { Cleanup();return false; }
+        if (!oldWindowProc) { ArcticLogText("init: subclass failed"); Cleanup(); return false; }
         activeChain = chain;
         runtimeState = 2;
+        ArcticLogText("init: ok");
         return true;
     }
     // `focused` is computed once per Present by the caller; re-deriving it here
@@ -219,7 +278,7 @@ namespace {
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
-        if(arctic_menu::miscShowWatermark)base_ui::RenderWatermark(arctic_menu::miscShowFps);
+        if (arctic_menu::miscShowWatermark)base_ui::RenderWatermark(arctic_menu::miscShowFps);
         if (menuVisible) {
             runtime_perf::Measure(runtime_perf::Menu, [&] {GetArcticMenu()->OnRenderMenu(&menuVisible);});
         }
@@ -288,6 +347,8 @@ namespace {
         if (ExitRequested()) gArcticStopRequested = true;
     }
     HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags) {
+        static bool firstPresent = false;
+        if (!firstPresent) { firstPresent = true; ArcticLogText("present: first frame"); }
         runtime_perf::Scope presentTimer(runtime_perf::PresentHook);
         runtime_perf::presentSync = sync;runtime_perf::presentFlags = flags;
         static std::atomic<long long> previousPresent{ 0 };
@@ -349,6 +410,7 @@ namespace {
         return result;
     }
     HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags) {
+        ArcticLogText("resize: entered");
         std::lock_guard<std::recursive_mutex> lock(renderMutex);
         if (chain == activeChain) target.Reset();
         return originalResize(chain, count, width, height, format, flags);
@@ -413,16 +475,23 @@ bool RunArcticInternal(HMODULE module) {
     const bool scannedAtStartup = offsetModulesReady();
     if (scannedAtStartup) runtime_offsets::Refresh(offsets, offsetsBytes);
     if (!FindMethods() || MH_Initialize() != MH_OK) { runtimeState = 4;return false; }
-    if (MH_CreateHook(presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent)) != MH_OK ||
-        MH_CreateHook(resizeAddress, reinterpret_cast<void*>(OnResize), reinterpret_cast<void**>(&originalResize)) != MH_OK) {
-        MH_Uninitialize();runtimeState = 4;return false;
+    const MH_STATUS createPresent =
+        MH_CreateHook(presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));
+    const MH_STATUS createResize =
+        MH_CreateHook(resizeAddress, reinterpret_cast<void*>(OnResize), reinterpret_cast<void**>(&originalResize));
+    {
+        char created[48];
+        _snprintf_s(created, sizeof created, _TRUNCATE, "hook: create=%d/%d", createPresent, createResize);
+        ArcticLogText(created);
     }
+    if (createPresent != MH_OK || createResize != MH_OK) { MH_Uninitialize();runtimeState = 4;return false; }
     runtimeState = 1;
     if (MH_EnableHook(resizeAddress) != MH_OK) { MH_Uninitialize();runtimeState = 4;return false; }
     if (MH_EnableHook(presentAddress) != MH_OK) {
         MH_DisableHook(resizeAddress);runtimeState = 4;return true;
     }
     menu_input::Install();
+    ArcticLogText("hook: input installed");
     // Use the existing authenticated loopback GSI server for map identity.
     // Start() only binds the listener; ExportConfig() writes the .cfg that makes
     // the game send anything, without which every payload fails the token check.
@@ -436,6 +505,26 @@ bool RunArcticInternal(HMODULE module) {
         }
         ~GsiLifetime() { Gsi().Stop(); }
     } gsiLifetime;
+
+    // Hardening last, once every setup hook exists. Pages drop to RX only after
+    // nothing is going to write a trampoline into them until the tick.
+    //
+    // 1 = hardened, 2 = nothing new, 3 = pool not reserved, 0 = failed. The two
+    // inPool flags say whether the trampolines are actually in the hardened region;
+    // without them a 2 or 3 is indistinguishable from a pool that is never used.
+    {
+        char stats[112];
+        const int hardened = ArcticHookPoolMakeExecutable();
+        size_t used = 0, committed = 0;
+        ArcticHookPoolStats(&used, &committed);
+        _snprintf_s(stats, sizeof stats, _TRUNCATE,
+            "hook: protect=%d used=%zu comm=%zu presInPool=%d resInPool=%d",
+            hardened, used, committed,
+            ArcticHookPoolOwns(originalPresent), ArcticHookPoolOwns(originalResize));
+        ArcticLogText(stats);
+    }
+    ArcticLogText("hook: entering loop");
+
     ULONGLONG nextOffsetScan = scannedAtStartup ? GetTickCount64() + 1000 : 0;
     ULONGLONG nextPerformanceReport = 0;
     while (!gArcticStopRequested.load()) {
@@ -459,6 +548,9 @@ bool RunArcticInternal(HMODULE module) {
         esp_overlay::MaintainTriggerInput(); // Release any pending click while paused too.
         if (GetTickCount64() >= nextPerformanceReport) {
             nextPerformanceReport = GetTickCount64() + 5000;
+            // Chams and skin hooks install on their own schedule, so the pool keeps
+            // being re-hardened as new trampolines appear.
+            ArcticHookPoolMakeExecutable();
             wchar_t temp[MAX_PATH]{};
             if (GetTempPathW(MAX_PATH, temp))runtime_perf::Report(std::filesystem::path(temp) / LitW(kPerfFile));
         }
