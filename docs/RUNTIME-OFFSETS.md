@@ -1,4 +1,4 @@
-# Installed build audit — 19 November 2026
+# Installed build audit â€” 19 November 2026
 
 Installed `steam.inf`: patch `1.41.9.8`, source revision `11251667`, version date 17 November 2026. Added build 14198 alongside the existing build profiles.
 
@@ -26,7 +26,7 @@ Chams accepts the matching scene/material module pair: scenesystem timestamp `0x
 
 Existing skin-operation signatures resolve uniquely. Legacy build-14194 skin refresh bindings remain build/file restricted; they were not relabelled as compatible. Schema fields and skin-layout compatibility still require runtime discovery. No live game was running during this audit, so gameplay behavior and runtime schema compatibility are unverified.
 
-Release x64 build passed. Unrelated existing edits in `DllMain.cpp` and `InternalRuntime.cpp` were retained and are included in the build.
+Release x64 build and runtime-offset regression checks passed. Compiler warnings remain in unrelated existing code. Unrelated existing edits in `DllMain.cpp` and `InternalRuntime.cpp` were retained and are included in the build.
 
 ## Earlier runtime implementation notes
 

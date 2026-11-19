@@ -2,24 +2,47 @@
 #include <ntimage.h>
 #include "ArcticMapper.h"
 
-// ntddk.h does not carry KAPC_STATE. It lives in ntifs.h, which redefines PEPROCESS
-// if included alongside ntddk.h. The layout is fixed and documented by the OS.
+/* ntddk.h declares KeStackAttachProcess against PRKAPC_STATE but never defines
+   either name. Supply them before the first use. Layout is byte-identical to
+   wdm.h; the anonymous bitfield unions are flattened to plain bytes so this
+   compiles in C mode. */
 typedef struct _KAPC_STATE
 {
     LIST_ENTRY ApcListHead[2];
     struct _KPROCESS* Process;
-    BOOLEAN KernelApcInProgress;
+    UCHAR InProgressFlags;
     BOOLEAN KernelApcPending;
-    BOOLEAN UserApcPending;
-} KAPC_STATE, * PKAPC_STATE;
+    UCHAR UserApcPendingAll;
+} KAPC_STATE, * PKAPC_STATE, * PRKAPC_STATE;
 
-// Declared by ntoskrnl but not by ntddk.h.
+NTKERNELAPI
+VOID
+KeStackAttachProcess(
+    _Inout_ PEPROCESS Process,
+    _Out_ PRKAPC_STATE ApcState
+);
+
+NTKERNELAPI
+VOID
+KeUnstackDetachProcess(
+    _In_ PRKAPC_STATE ApcState
+);
+
 NTSYSAPI NTSTATUS NTAPI RtlCreateUserThread(HANDLE ProcessHandle,
     PSECURITY_DESCRIPTOR SecurityDescriptor, BOOLEAN CreateSuspended, ULONG StackZeroBits,
     SIZE_T MaximumStackSize, SIZE_T InitialStackSize, PVOID StartAddress, PVOID StartParameter,
     PHANDLE ThreadHandle, PCLIENT_ID ClientId);
 
 static PDEVICE_OBJECT gDevice;
+static ULONG_PTR gDriverPtr;
+
+// ---------------------------------------------------------------------------
+// Every reference in this file is RIP-relative, so the linker emits no .reloc
+// section at all, while the header still advertises DYNAMIC_BASE. The kernel
+// loader will not accept that combination. This table holds one absolute
+// address so at least one relocation has to exist.
+static VOID ArcticRelocAnchor(VOID) {}
+PVOID g_RelocAnchor[1] = { (PVOID)ArcticRelocAnchor };
 
 // ---------------------------------------------------------------------------
 // The mapped image only exists in the target's address space, so every header read
@@ -258,28 +281,71 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
     if (gDevice) IoDeleteDevice(gDevice);
 }
 
+// ---------------------------------------------------------------------------
+// Beacon for a load that dies before anything can log. The service key always
+// exists and is writable here, unlike a key we would have to create.
+static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
+{
+    HANDLE key = NULL;
+    OBJECT_ATTRIBUTES attributes;
+    UNICODE_STRING valueName;
+    ULONG_PTR pointer = gDriverPtr;
+
+    if (!keyPath) return;
+
+    InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
+        OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
+    if (!NT_SUCCESS(ZwOpenKey(&key, KEY_SET_VALUE, &attributes))) return;
+
+    RtlInitUnicodeString(&valueName, L"Step");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &step, sizeof(step));
+    RtlInitUnicodeString(&valueName, L"Status");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &status, sizeof(status));
+    RtlInitUnicodeString(&valueName, L"DriverPtr");
+    ZwSetValueKey(key, &valueName, 0, REG_QWORD, &pointer, sizeof(pointer));
+
+    ZwClose(key);
+}
+
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
 {
-    UNREFERENCED_PARAMETER(registryPath);
-
     UNICODE_STRING deviceName, symlinkName;
     NTSTATUS status;
+
+    // Keeps the relocation anchor referenced and therefore in the image.
+    g_RelocAnchor[0] = (PVOID)ArcticRelocAnchor;
+
+    gDriverPtr = (ULONG_PTR)driver;
+    Report(registryPath, 1, 0);
+    DbgPrint("ArcticMapper: DriverEntry driver=%p\n", driver);
 
     RtlInitUnicodeString(&deviceName, ARCTIC_DEVICE_NAME);
     RtlInitUnicodeString(&symlinkName, ARCTIC_SYMLINK_NAME);
 
+    Report(registryPath, 2, 0);
     status = IoCreateDevice(driver, 0, &deviceName, FILE_DEVICE_UNKNOWN, 0, FALSE, &gDevice);
+    Report(registryPath, 3, status);
     if (!NT_SUCCESS(status)) return status;
 
     gDevice->Flags |= DO_BUFFERED_IO;
     gDevice->Flags &= ~DO_DEVICE_INITIALIZING;
 
+    Report(registryPath, 4, 0);
     status = IoCreateSymbolicLink(&symlinkName, &deviceName);
-    if (!NT_SUCCESS(status)) { IoDeleteDevice(gDevice); gDevice = NULL; return status; }
+    Report(registryPath, 5, status);
+    if (!NT_SUCCESS(status))
+    {
+        IoDeleteDevice(gDevice);
+        gDevice = NULL;
+        return status;
+    }
 
     driver->MajorFunction[IRP_MJ_CREATE] = DispatchCreateClose;
     driver->MajorFunction[IRP_MJ_CLOSE] = DispatchCreateClose;
     driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = DispatchDeviceControl;
     driver->DriverUnload = DriverUnload;
+
+    Report(registryPath, 6, STATUS_SUCCESS);
+    DbgPrint("ArcticMapper: DriverEntry ok\n");
     return STATUS_SUCCESS;
 }

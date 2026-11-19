@@ -18,7 +18,9 @@
     <TargetVersion>Windows10</TargetVersion>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
-<ConfigurationType>DynamicLibrary</ConfigurationType>
+    <!-- Application, not DynamicLibrary: this is what keeps the DLL
+         characteristic bit clear, matching a real .sys image. -->
+    <ConfigurationType>Application</ConfigurationType>
     <DriverType>WDM</DriverType>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -63,6 +65,12 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EmbedManifest>false</EmbedManifest>
       <GenerateManifest>false</GenerateManifest>
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+      <DataExecutionPrevention>true</DataExecutionPrevention>
+      <!-- Native subsystem 10.00 and 0x1000 file alignment are what an inbox
+           driver actually carries; 6.00/0x200 is what the default toolset
+           produced. -->
+      <AdditionalOptions>/SUBSYSTEM:NATIVE,10.00 /FILEALIGN:0x1000 %(AdditionalOptions)</AdditionalOptions>
     </Link>
     <DriverSign>
       <FileDigestAlgorithm>sha256</FileDigestAlgorithm>
