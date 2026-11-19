@@ -241,7 +241,7 @@ namespace {
 
         if (!regular) ArcticLogText("init: regular font missing, using default");
         ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
-        csgo_icons::LoadFromResource(moduleHandle);
+        if (!csgo_icons::LoadFromResource(moduleHandle)) ArcticLogText("init: weapon icon font unavailable");
         win32Ready = ImGui_ImplWin32_Init(window);
         if (!win32Ready) { ArcticLogText("init: win32 backend failed"); Cleanup(); return false; }
         dxReady = ImGui_ImplDX11_Init(device.Get(), context.Get());
@@ -466,7 +466,11 @@ bool RunArcticInternal(HMODULE module) {
     if (gArcticStopRequested.load()) { runtimeState = 3;return false; }
     const void* offsetsData = nullptr;
     std::size_t offsetsBytes = 0;
-    const bool offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes);
+    // The embedded copy first; the file beside the executable when a mapper has
+    // stripped .rsrc and there is no resource to find.
+    const bool offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes,
+        L"Runtime-Offsets.json");
+    if (!offsetsLoaded) ArcticLogText("offsets: NOT loaded, resource and disk both failed");
     const auto* offsets = offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
     const auto offsetModulesReady = [] {
         return GetModuleHandleW(LitW(kClientDllW)) && GetModuleHandleW(LitW(kEngineDllW)) &&

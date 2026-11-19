@@ -6,6 +6,9 @@
 #include <string>
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
+#include <cwchar>
+#include <vector>
 
 // Self-contained DLL resource loader: embeds the user's font as RCDATA.
 // Add src/resources/CsgoFontResource.rc to the DLL project as a Resource Compiler item.
@@ -16,10 +19,64 @@ inline ImFont* font = nullptr;
 inline std::string lastError;
 inline void Reset() {font=nullptr;lastError.clear();}
 
+#ifdef _WIN32
+// Backing store for the disk fallback. The atlas does not own the data, so it has
+// to outlive the call and must not move.
+inline std::vector<std::uint8_t>& DiskBuffer() {
+    static std::vector<std::uint8_t> buffer;
+    return buffer;
+}
+
+// Reads 'leaf' from the directory holding the host executable. A mapper that strips
+// .rsrc leaves no resource to find, and the asset root is that same directory.
+inline bool ReadFromExeDir(const wchar_t* leaf, const void*& data, std::size_t& size) {
+    if (!leaf) return false;
+
+    wchar_t dir[MAX_PATH];
+    const DWORD len = GetModuleFileNameW(nullptr, dir, DWORD(std::size(dir)));
+    if (!len || len >= DWORD(std::size(dir))) return false;
+
+    wchar_t* slash = nullptr;
+    for (wchar_t* p = dir; *p; ++p)
+        if (*p == L'\\' || *p == L'/') slash = p;
+    if (!slash) return false;
+    slash[1] = 0;   // keep the separator
+
+    wchar_t path[MAX_PATH];
+    if (std::wcslen(dir) + std::wcslen(leaf) >= std::size(path)) return false;
+    wcscpy_s(path, dir);
+    wcscat_s(path, leaf);
+
+    const HANDLE file = CreateFileW(path, GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+
+    LARGE_INTEGER fileSize{};
+    if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart <= 0
+        || fileSize.QuadPart > 8 * 1024 * 1024) {
+        CloseHandle(file);
+        return false;
+    }
+
+    auto& buffer = DiskBuffer();
+    buffer.resize(std::size_t(fileSize.QuadPart));
+
+    DWORD read = 0;
+    const BOOL ok = ReadFile(file, buffer.data(), DWORD(buffer.size()), &read, nullptr);
+    CloseHandle(file);
+    if (!ok || read != buffer.size()) { buffer.clear(); return false; }
+
+    data = buffer.data();
+    size = buffer.size();
+    return true;
+}
+#endif
+
 // Call after ImGui::CreateContext(), before the first font-atlas build/upload.
 // 'module' must be the HMODULE of this DLL, NOT GetModuleHandle(nullptr).
 #ifdef _WIN32
-inline bool LoadFromResource(HMODULE module) {
+inline bool LoadFromResource(HMODULE module, const wchar_t* diskLeaf = nullptr) {
     if (font) return true;
     if (!ImGui::GetCurrentContext()) {
         lastError = "ImGui context is not ready";
@@ -29,20 +86,38 @@ inline bool LoadFromResource(HMODULE module) {
         lastError = "Missing DLL module handle";
         return false;
     }
-    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_CSGO_ICON_FONT), MAKEINTRESOURCEW(10));
-    if (!resource) {
-        lastError = "Embedded icon font resource not found";
-        return false;
+
+    const void* data = nullptr;
+    DWORD bytes = 0;
+    const HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(IDR_CSGO_ICON_FONT), MAKEINTRESOURCEW(10));
+    if (resource) {
+        const HGLOBAL loaded = LoadResource(module, resource);
+        bytes = SizeofResource(module, resource);
+        data = loaded ? LockResource(loaded) : nullptr;
     }
-    HGLOBAL loaded = LoadResource(module, resource);
-    const DWORD bytes = SizeofResource(module, resource);
-    const void* data = loaded ? LockResource(loaded) : nullptr;
+
     if (!data || !bytes) {
-        lastError = "Could not read embedded icon font";
-        return false;
+        // No .rsrc in the image: read the same font from beside the executable.
+        static const wchar_t* const candidates[] = {
+            L"csgo_icon_font.ttf", L"csgo_icons.ttf", L"icons.ttf", L"weapon_icons.ttf"
+        };
+        const void* diskData = nullptr;
+        std::size_t diskSize = 0;
+        bool fromDisk = diskLeaf ? ReadFromExeDir(diskLeaf, diskData, diskSize) : false;
+
+        for (std::size_t i = 0; !fromDisk && i < std::size(candidates); ++i)
+            fromDisk = ReadFromExeDir(candidates[i], diskData, diskSize);
+
+        if (!fromDisk) {
+            lastError = "Icon font not in resources and not on disk";
+            return false;
+        }
+        data = diskData;
+        bytes = DWORD(diskSize);
     }
+
     ImFontConfig config{};
-    // The resource data belongs to the module, not the ImGui font atlas.
+    // Neither the resource nor the disk buffer is owned by the atlas.
     config.FontDataOwnedByAtlas = false;
     config.OversampleH = 2;
     config.OversampleV = 2;
@@ -50,7 +125,7 @@ inline bool LoadFromResource(HMODULE module) {
     font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(
         const_cast<void*>(data), static_cast<int>(bytes), 20.f, &config, ranges);
     if (!font) {
-        lastError = "Failed to register embedded icon font";
+        lastError = "Failed to register icon font";
         return false;
     }
     lastError.clear();
@@ -108,4 +183,3 @@ inline char Glyph(std::string weapon) {
     return '\0'; // Fall back to text for anything not present in this font.
 }
 }
-

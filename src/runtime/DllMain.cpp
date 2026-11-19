@@ -245,7 +245,7 @@ namespace {
     // Probe by code address, not by the module handle: under a manual map the
     // handle is just the base the mapper handed us, and a base alone proves
     // nothing about who owns the region.
-    HMODULE SelfByAddress() {
+    [[maybe_unused]] HMODULE SelfByAddress() {
         return reinterpret_cast<HMODULE>(reinterpret_cast<void*>(&OverlayThread));
     }
 
@@ -359,9 +359,25 @@ namespace {
     // CFG is a loader-managed bitmap and a manual map never gets one registered, so
     // the first indirect call through a function pointer inside the image fast-fails
     // the process. An overlay is nothing but indirect calls. Mark the whole image
-    // valid. Works with .00cfg still present, and is a no-op when CFG is off.
+    // valid, region by region.
+    //
+    // Skipped entirely when the process is not instrumented: without a bitmap the
+    // call fails and indirect calls work anyway, so the failure is noise. CS2
+    // currently reports CFG off, so this is dormant, not dead: a mitigation flip
+    // would otherwise appear as an unexplained fast-fail after a game update.
     void MarkImageValidTarget(HMODULE self) {
         if (!self) return;
+
+        PROCESS_MITIGATION_CONTROL_FLOW_GUARD_POLICY policy{};
+        if (!GetProcessMitigationPolicy(GetCurrentProcess(), ProcessControlFlowGuardPolicy,
+            &policy, sizeof policy)) {
+            Log("shim: cfg policy unavailable\r\n");
+            return;
+        }
+        if (!policy.EnableControlFlowGuard) {
+            Log("shim: cfg off\r\n");
+            return;
+        }
 
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
@@ -370,10 +386,24 @@ namespace {
             reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE) return;
 
-        const DWORD imageSize = nt->OptionalHeader.SizeOfImage;
-        CFG_CALL_TARGET_INFO info{ reinterpret_cast<ULONG_PTR>(self), imageSize };
-        Log("shim: cfg mark=%d\r\n",
-            SetProcessValidCallTargets(GetCurrentProcess(), self, imageSize, 1, &info));
+        // The call takes one region at a time and needs page-aligned boundaries, so
+        // walk the image and mark each region as it is found. Every span here starts
+        // on a page because RegionSize is page-granular.
+        const std::size_t imageSize = nt->OptionalHeader.SizeOfImage;
+        const auto base = reinterpret_cast<ULONG_PTR>(self);
+        std::size_t offset = 0;
+        while (offset < imageSize) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (VirtualQuery(reinterpret_cast<LPCVOID>(base + offset), &mbi, sizeof mbi) != sizeof mbi) break;
+
+            const std::size_t span = mbi.RegionSize < imageSize - offset ? mbi.RegionSize : imageSize - offset;
+            CFG_CALL_TARGET_INFO info{ 0, span };   // Offset is relative to VirtualAddress
+            if (!SetProcessValidCallTargets(GetCurrentProcess(), reinterpret_cast<PVOID>(base + offset),
+                span, 1, &info))
+                Log("shim: cfg mark failed at +%zX error=%lu\r\n", offset, GetLastError());
+
+            offset += span;
+        }
     }
 
     // True only for the CS2 host. Module presence survives a renamed exe.
@@ -418,9 +448,9 @@ namespace {
         FreeLibraryAndExitThread(self, 0);
     }
 
-    // Manual and kernel paths only. Releases the mapping from the thread that is
-    // about to stop executing in it. Never returns when the mapping is released.
-    void ReleaseMappingAndExit(HMODULE self) {
+    // Manual and kernel paths only, and only with ARCTIC_SELF_UNMAP. Releases the
+    // mapping from the thread that is about to stop executing in it.
+    [[maybe_unused]] void ReleaseMappingAndExit(HMODULE self) {
         // The table has to go first: it points into the .pdata of the region we are
         // about to release, and the dispatcher would walk it for the fault raised by
         // returning into a dead page. Clear the attach guard too, so a reinject runs
@@ -538,6 +568,16 @@ void ArcticRemoveHooks() {
 // which never fires when there is no loader record.
 extern "C" __declspec(dllexport) void WINAPI ArcticStop() {
     gArcticStopRequested.store(true, std::memory_order_release);
+}
+
+// Sets the flag and waits for the worker to leave the image. Returns TRUE when the
+// thread is gone. Used by a kernel driver, which cannot see our thread handle and
+// must know when it is safe to unmap.
+extern "C" __declspec(dllexport) BOOL WINAPI ArcticWaitIdle() {
+    gArcticStopRequested.store(true, std::memory_order_release);
+    const HANDLE thread = gThread.load(std::memory_order_acquire);
+    if (!thread) return TRUE;
+    return WaitForSingleObject(thread, 10000u) == WAIT_OBJECT_0;
 }
 
 // Lets other translation units use the shim's log. The runtime lives in a different
