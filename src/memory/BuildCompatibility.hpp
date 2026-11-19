@@ -7,6 +7,7 @@ namespace build_compatibility {
     inline constexpr int fixedLayoutBuild = 14194;
     inline constexpr int schemaLayoutBuild = 14196;
     inline constexpr int updatedFrameStageBuild = 14197;
+    inline constexpr int novemberUpdateBuild = 14198;
     // Movement still uses a fixed button address verified only on the older build.
     inline constexpr int movementFrameBuild = 14195;
 
@@ -29,8 +30,11 @@ namespace build_compatibility {
     constexpr bool SupportsRuntimeLayout(int build) {
         return build == fixedLayoutBuild || build == schemaLayoutBuild;
     }
+    constexpr bool UsesGatherMovement(int build) {
+        return build == updatedFrameStageBuild || build == novemberUpdateBuild;
+    }
     constexpr bool UsesFrameMovement(int build) {
-        return build == movementFrameBuild || build == updatedFrameStageBuild;
+        return build == movementFrameBuild || UsesGatherMovement(build);
     }
     constexpr bool SupportsMovementLayout(int build) {
         return build == fixedLayoutBuild || UsesFrameMovement(build);
@@ -41,6 +45,7 @@ namespace build_compatibility {
     constexpr uintptr_t FrameStageOffset(int build) {
         if (build == schemaLayoutBuild) return schemaFrameStageOffset;
         if (build == updatedFrameStageBuild) return 0xb628b0;
+        if (build == novemberUpdateBuild) return 0xb63350;
         return 0;
     }
     constexpr bool SupportsNightMode(int build) {

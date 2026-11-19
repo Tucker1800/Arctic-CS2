@@ -94,7 +94,7 @@ inline void Maintain() {
     const auto offsets=runtime_offsets::Current();
     constexpr int updatedCameraBuild=14197;
     if(!offsets || (offsets->build!=build_compatibility::schemaLayoutBuild &&
-       offsets->build!=updatedCameraBuild) ||
+       offsets->build!=updatedCameraBuild && offsets->build!=build_compatibility::novemberUpdateBuild) ||
        offsets->client!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
        offsets->fields.find("C_CSPlayerPawn::m_bIsScoped")==offsets->fields.end()) {
         status="Camera: waiting for supported offsets";return;
@@ -102,11 +102,12 @@ inline void Maintain() {
     attempted=true;
     boundClient=offsets->client;
     boundBuild=offsets->build;
-    const bool updated=boundBuild==updatedCameraBuild;
-    const uintptr_t overrideRva=updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
-    const uintptr_t thirdRva=updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
-    const uintptr_t firstRva=updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
-    cameraInputSlot=updated ? 0x222e170 : build_compatibility::cameraInputSlot;
+    const bool november=boundBuild==build_compatibility::novemberUpdateBuild;
+    const bool updated=boundBuild==updatedCameraBuild || november;
+    const uintptr_t overrideRva=november ? 0xb929b0 : updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
+    const uintptr_t thirdRva=november ? 0xb59de0 : updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
+    const uintptr_t firstRva=november ? 0xb59d00 : updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
+    cameraInputSlot=november ? 0x2230210 : updated ? 0x222e170 : build_compatibility::cameraInputSlot;
     const auto target=M::FindPattern("client.dll",
         "4C 8B DC 49 89 4B 08 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 41 0F 29 73 A8 48 8B F1");
     constexpr unsigned char fovFieldRef[]={0x4c,0x8d,0xa3,0x98,0x04,0,0};
@@ -116,7 +117,7 @@ inline void Maintain() {
     }
     constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
     constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
-    const uintptr_t commandSlot=updated ? 0x254f4c0 : cameraInputSlot;
+    const uintptr_t commandSlot=november ? 0x2552b50 : updated ? 0x254f4c0 : cameraInputSlot;
     const auto referencesCommandSlot=[&](uintptr_t rva) {
         std::int32_t displacement=0;
         return Read(boundClient+rva+7,displacement) &&

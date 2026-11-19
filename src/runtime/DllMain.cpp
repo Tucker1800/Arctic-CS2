@@ -502,6 +502,12 @@ extern "C" __declspec(dllexport) void WINAPI ArcticStop() {
     gArcticStopRequested.store(true, std::memory_order_release);
 }
 
+// Lets other translation units use the shim's log. The runtime lives in a different
+// TU and cannot reach the anonymous-namespace Log.
+extern "C" __declspec(dllexport) void WINAPI ArcticLogText(const char* text) {
+    Log("%s\r\n", text);
+}
+
 // ---- entry ----------------------------------------------------------------
 // Three parameters so a real loader's DETACH still arrives, but nothing depends on
 // `reason` being valid on the way in, and nothing depends on `module` being present
@@ -620,7 +626,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
     if (gExcTable) RtlDeleteFunctionTable(gExcTable);
 
     MEMORY_BASIC_INFORMATION mbi{};
-    if (VirtualQuery(self, &mbi, sizeof mbi) == sizeof mbi && mbi.Type == MEM_IMAGE)
+    if (VirtualQuery(self, &mbi, sizeof mbi) == sizeof mbi && mbi.Type == IMAGE_MEM_IMAGE)
         UnmapViewOfFile(self);
     else
         VirtualFree(self, 0, MEM_RELEASE);

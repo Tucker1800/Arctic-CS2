@@ -70,10 +70,12 @@ bool Executable(uintptr_t p) {
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Keep the scene and material bindings paired with the matching tier0 build.
-    const auto updatedScene=CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
+    const auto novemberScene=CheckedModule(L"scenesystem.dll",0x6afcfdfc,0x978000);
+    const auto updatedScene=novemberScene ? novemberScene : CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
     const bool updated=updatedScene!=0;
     const auto scene=updated ? updatedScene : CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
-    const auto material=updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
+    const auto material=novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
+        : updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
         : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
     const auto tier=updated ? CheckedModule(L"tier0.dll",0x6af4a3e4,0x401000)
         : CheckedModule(L"tier0.dll",0x6ada3248,0x401000,0x6ae91cdb);

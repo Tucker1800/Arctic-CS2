@@ -14,6 +14,13 @@ int main() {
     static_assert(build_compatibility::SupportsRuntimeLayout(14196));
     static_assert(!build_compatibility::SupportsMovementLayout(14196));
     static_assert(build_compatibility::SupportsMovementLayout(14195));
+    static_assert(build_compatibility::UsesGatherMovement(14197));
+    static_assert(build_compatibility::UsesGatherMovement(14198));
+    static_assert(build_compatibility::SupportsMovementLayout(14198));
+    static_assert(build_compatibility::FrameStageOffset(14197) == 0xb628b0);
+    static_assert(build_compatibility::FrameStageOffset(14198) == 0xb63350);
+    static_assert(!build_compatibility::SupportsMovementLayout(14199));
+    static_assert(build_compatibility::FrameStageOffset(14199) == 0);
     // Head-sized geometry at long range must retain sub-unit miss distances.
     assert(trigger_core::RayHitsSphere({0,0,0},{1,0,0},{8192,3.9f,0},4));
     assert(!trigger_core::RayHitsSphere({0,0,0},{1,0,0},{8192,4.1f,0},4));

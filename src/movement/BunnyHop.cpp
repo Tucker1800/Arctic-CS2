@@ -36,8 +36,6 @@ namespace bunny_hop {
         void* strafeGatherAddress = nullptr;
         bool strafeInstalled = false;
 
-        constexpr uintptr_t currentMoveRva = 0xb5af90;
-        constexpr uintptr_t gatherMovementRva = 0xb558a0;
         // 0x48 is m_flForwardMove, 0x4C is m_flSideMove (left-positive).
         constexpr uintptr_t inputAxesOffset = 0x228 + 0x48;
         constexpr uintptr_t inputButtonsOffset = 0x228 + 0x30;
@@ -208,7 +206,7 @@ namespace bunny_hop {
             if (!input || !window || stopping.load() || !requested.load() || menuOpen.load() ||
                 runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
                 !(GetAsyncKeyState(VK_SPACE) & 0x8000) || !offsets ||
-                offsets->build != build_compatibility::updatedFrameStageBuild || !Supported(*offsets)) {
+                !build_compatibility::UsesGatherMovement(offsets->build) || !Supported(*offsets)) {
                 Reset();
                 return;
             }
@@ -401,7 +399,7 @@ namespace bunny_hop {
 
             const auto offsets = runtime_offsets::Current();
             if (!offsets || !CurrentModules(*offsets) ||
-                reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client + 0xb5b27c) {
+                reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client + (offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c)) {
                 ++wrongReturn;
                 originalGatherMovement(input, slot);
                 return;
@@ -457,18 +455,25 @@ namespace bunny_hop {
             if (strafeInstalled) return;
             const auto offsets = runtime_offsets::Current();
             const bool inputBhop = requested.load() && offsets &&
-                offsets->build == build_compatibility::updatedFrameStageBuild;
+                build_compatibility::UsesGatherMovement(offsets->build);
             if ((!airStrafeRequested.load() && !inputBhop) || stopping.load()) {
                 UninstallStrafe();
                 return;
             }
+            if (!offsets || !build_compatibility::UsesGatherMovement(offsets->build)) {
+                UninstallStrafe();
+                return;
+            }
+            const bool november = offsets->build == build_compatibility::novemberUpdateBuild;
+            const uintptr_t currentMoveRva = november ? 0xb5ba30 : 0xb5af90;
+            const uintptr_t gatherMovementRva = november ? 0xb56340 : 0xb558a0;
             const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
             IMAGE_DOS_HEADER dos{};
             IMAGE_NT_HEADERS64 nt{};
             if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
                 dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
-                nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != 0x6af4a59c ||
-                nt.OptionalHeader.SizeOfImage != 0x298a000) {
+                nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != (november ? 0x6afd14c1u : 0x6af4a59cu) ||
+                nt.OptionalHeader.SizeOfImage != (november ? 0x298d000u : 0x298a000u)) {
                 UninstallStrafe();
                 return;
             }
@@ -561,7 +566,7 @@ namespace bunny_hop {
         const auto offsets = runtime_offsets::Current();
         if (!offsets) { Reset(); return; }
         if (!build_compatibility::UsesFrameMovement(offsets->build)) return;
-        if (offsets->build == build_compatibility::updatedFrameStageBuild) return;
+        if (build_compatibility::UsesGatherMovement(offsets->build)) return;
         // This build uses the reference's frame-based input path.
         if (GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000) ||
             !Supported(*offsets)) {
@@ -605,7 +610,7 @@ namespace bunny_hop {
         if (!offsets || !Supported(*offsets)) {
             SetStatus("Bhop: waiting for supported movement offsets"); return;
         }
-        if (offsets->build == build_compatibility::updatedFrameStageBuild) {
+        if (build_compatibility::UsesGatherMovement(offsets->build)) {
             SetStatus(strafeInstalled ? "Bhop: input hook ready | hold Space" : "Bhop: waiting for input hook");
             return;
         }

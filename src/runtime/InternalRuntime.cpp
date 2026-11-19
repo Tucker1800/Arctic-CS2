@@ -40,6 +40,7 @@
 #include <fstream>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+extern "C" void WINAPI ArcticLogText(const char* text);
 bool SaveInternalScreenshot(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*, std::wstring&);
 std::atomic<bool> gArcticStopRequested{ false };
 namespace {
@@ -54,6 +55,8 @@ namespace {
     constexpr XorArr<sizeof("Fonts"), 'g'> kFontsDir{ "Fonts" };
     constexpr XorArr<sizeof("Ubuntu-Regular.ttf"), 'h'> kFontRegular{ "Ubuntu-Regular.ttf" };
     constexpr XorArr<sizeof("Ubuntu-Bold.ttf"), 'i'> kFontBold{ "Ubuntu-Bold.ttf" };
+
+
 
     template <class A>
     const char* Lit(const A& a) {
@@ -351,12 +354,17 @@ namespace {
         return originalResize(chain, count, width, height, format, flags);
     }
     bool FindMethods() {
-        // Derive the probe class from the module base so it differs per load.
+        // Salt with the tick count as well as the base: a previous run that crashed
+        // before UnregisterClassW leaves the base-derived name registered, and
+        // RegisterClassW then fails with ERROR_CLASS_ALREADY_EXISTS.
         wchar_t className[32]{};
-        swprintf_s(className, LitW(kClassFormat), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(moduleHandle)) & 0xFFFFFF);
+        const auto salt = static_cast<unsigned long long>(GetTickCount64()) ^
+            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(moduleHandle));
+        swprintf_s(className, LitW(kClassFormat), salt & 0xFFFFFF);
         WNDCLASSW cls{};cls.hInstance = moduleHandle;cls.lpfnWndProc = DefWindowProcW;cls.lpszClassName = className;
-        if (!RegisterClassW(&cls)) return false;
+        if (!RegisterClassW(&cls)) { ArcticLogText("find: RegisterClassW failed"); return false; }
         HWND window = CreateWindowW(cls.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 32, 32, nullptr, nullptr, moduleHandle, nullptr);
+        if (!window) ArcticLogText("find: CreateWindowW failed");
         DXGI_SWAP_CHAIN_DESC desc{};
         desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;desc.SampleDesc.Count = 1;
         desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;desc.BufferCount = 1;desc.OutputWindow = window;desc.Windowed = TRUE;
@@ -366,6 +374,10 @@ namespace {
         if (SUCCEEDED(hr)) {
             auto table = *reinterpret_cast<void***>(chain.Get());
             presentAddress = table[8];resizeAddress = table[13];
+            ArcticLogText("find: swapchain ok");
+        }
+        else {
+            ArcticLogText("find: D3D11CreateDeviceAndSwapChain failed");
         }
         probeContext.Reset();probeDevice.Reset();chain.Reset();
         if (window) DestroyWindow(window);
