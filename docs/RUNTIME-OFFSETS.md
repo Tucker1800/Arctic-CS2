@@ -1,3 +1,35 @@
+# Installed build audit — 19 November 2026
+
+Installed `steam.inf`: patch `1.41.9.8`, source revision `11251667`, version date 17 November 2026. Added build 14198 alongside the existing build profiles.
+
+`client.dll`: PE timestamp `0x6AFD14C1`, image size `0x0298D000`, SHA-256 `39de4a6d1881ebf9726a43ffcb1e05ce12d007750053afc52eed5a97b7d21c7d`.
+
+Verified against the installed module files:
+
+| Binding | RVA |
+|---|---|
+| FrameStageNotify (unique existing signature) | `0xB63350` |
+| Current input callback | `0xB5BA30` |
+| GatherMovement | `0xB56340` |
+| Gather call return address | `0xB5BD1C` |
+| OverrideView (unique existing signature) | `0xB929B0` |
+| Enter third person | `0xB59DE0` |
+| Enter first person | `0xB59D00` |
+| Camera input pointer | `0x2230210` |
+| Camera command interface pointer | `0x2552B50` |
+
+Disassembly confirms the input callback calls GatherMovement at `0xB5BD17`, its input block remains at `0x228`, button words at block+`0x30/0x38/0x40`, and movement axes at block+`0x48/0x4C`. OverrideView still references FOV at `0x498`; the camera commands reference the pointers above and third-person flag `0x229`. Runtime entry-byte checks remain enabled.
+
+The existing core global signatures still resolve uniquely in the installed client, engine and schema modules. Their current RVAs are discovered at runtime rather than copied into older fixed-build fallbacks. The legacy `dwCreateMove` signature does not match this build; build 14198 uses the separately verified gathered-input callback and does not enable that legacy path.
+
+Chams accepts the matching scene/material module pair: scenesystem timestamp `0x6AFCFDFC`, size `0x978000`; materialsystem2 timestamp `0x6AFCFDD8`, size `0x186000`. The scene vtable entry, draw-sort prefix and material function remain at the existing RVAs. Tier0 is unchanged at timestamp `0x6AF4A3E4`, size `0x401000`. Existing runtime validation remains enabled.
+
+Existing skin-operation signatures resolve uniquely. Legacy build-14194 skin refresh bindings remain build/file restricted; they were not relabelled as compatible. Schema fields and skin-layout compatibility still require runtime discovery. No live game was running during this audit, so gameplay behavior and runtime schema compatibility are unverified.
+
+Release x64 build passed. Unrelated existing edits in `DllMain.cpp` and `InternalRuntime.cpp` were retained and are included in the build.
+
+## Earlier runtime implementation notes
+
 # Runtime offset discovery
 
 The Windows internal DLL now discovers selected offsets from the loaded game.
