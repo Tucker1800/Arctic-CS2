@@ -1,0 +1,60 @@
+name: Update CS2 offset references
+
+on:
+  schedule:
+    # Every six hours (UTC). GitHub may delay scheduled workflows during load.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: cs2-offset-reference-updater
+  cancel-in-progress: false
+
+jobs:
+  check-offsets:
+    if: github.repository == 'Tucker1800/Arctic-CS2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Run offline regression tests
+        run: python3 -m unittest discover -s tests -p 'test_cs2_offset_updater.py' -v
+
+      - name: Fetch, validate and stage reference offsets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/update_cs2_offsets.py
+
+      - name: Open or update review pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ github.token }}
+          branch: automation/cs2-offsets
+          base: main
+          delete-branch: true
+          commit-message: "chore: refresh CS2 offset reference snapshot"
+          title: "chore: refresh CS2 offset references"
+          body: |
+            Automated CS2 reference update from sezzyaep/CS2-OFFSETS.
+
+            The updater checks the upstream commit, build number, metadata count,
+            required offsets and module consistency. Older builds are ignored.
+
+            This PR updates reference JSON, documentation and latestKnownBuild only.
+            It does NOT activate unverified native hooks, camera, movement, chams,
+            skin refresh or other build-specific code.
+
+            Please review the diff and test actual game compatibility separately.
+          add-paths: |
+            docs/CS2-OFFSETS-*.json
+            docs/RUNTIME-OFFSETS.md
+            src/memory/BuildCompatibility.hpp
