@@ -1,3 +1,11 @@
+## Latest published CS2 build — 19 November 2026 (14199)
+
+The current public CS2 patch is Steam build 26772654, released 19 November 2026. The newest independently accessible build-numbered offset snapshot was generated 2026-11-19 04:38 UTC for CS2 build 14199, and is recorded in [CS2-OFFSETS-14199.json](CS2-OFFSETS-14199.json). The [cs2-sdk.com](https://cs2-sdk.com/) website still serves a **build 14184** dump from 25 September 2026, so do not copy those globals into build 14199.
+
+**Runtime note:** The JSON snapshot is reference data only; Arctic's embedded `Runtime-Offsets.json` contains signatures that resolve globals and fields against the game's loaded binaries. The build 14198 native function RVAs and module verification in this document are not proven compatible with build 14199. Do not promote native hooks, chams or skin refresh to build 14199 without verifying their entry bytes/ABI against updated game modules. No build 14199 gameplay or DLL build verification was performed for this metadata update.
+
+---
+
 # Installed build audit â€” 19 November 2026
 
 Installed `steam.inf`: patch `1.41.9.8`, source revision `11251667`, version date 17 November 2026. Added build 14198 alongside the existing build profiles.
