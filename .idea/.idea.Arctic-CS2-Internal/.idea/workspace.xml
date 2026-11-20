@@ -26,7 +26,8 @@
     <setting file="file://$PROJECT_DIR$/src/aim/AimProfiles.hpp" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/aim/TriggerCore.hpp" root0="FORCE_HIGHLIGHTING" />
-    <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.c" root0="SKIP_HIGHLIGHTING" />
+    <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.c" root0="FORCE_HIGHLIGHTING" />
+    <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/build-mac/_deps/stb-src/tools/build_matrix.c" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/src/backend.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/src/detection_status.h" root0="SKIP_HIGHLIGHTING" />
