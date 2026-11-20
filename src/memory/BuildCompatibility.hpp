@@ -7,6 +7,11 @@ namespace build_compatibility {
     inline constexpr int fixedLayoutBuild = 14194;
     inline constexpr int schemaLayoutBuild = 14196;
     inline constexpr int updatedFrameStageBuild = 14197;
+    // Latest observed game build. This is informational only: runtime discovery
+    // reports the loaded build; native compatibility requires separate validation.
+    inline constexpr int latestKnownBuild = 14199;
+    // Build 14198 has its own verified input/camera RVAs. Do not retarget those
+    // native hooks to latestKnownBuild until the new binaries have been audited.
     inline constexpr int novemberUpdateBuild = 14198;
     // Movement still uses a fixed button address verified only on the older build.
     inline constexpr int movementFrameBuild = 14195;
