@@ -2,8 +2,7 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="738d0a1e-188e-435e-9734-d774b9e7e8de" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/src/driver/ArcticMapper.c" beforeDir="false" afterPath="$PROJECT_DIR$/src/driver/ArcticMapper.c" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/driver/ArcticMapper.h" beforeDir="false" afterPath="$PROJECT_DIR$/src/driver/ArcticMapper.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
