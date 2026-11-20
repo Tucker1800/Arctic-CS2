@@ -1,0 +1,49 @@
+{
+  "build_number": 14199,
+  "generated_at": "2026-11-19T04:38:44.229898800+00:00",
+  "source": "https://github.com/sezzyaep/CS2-OFFSETS",
+  "purpose": "Reference globals for the 19 November 2026 game update. Arctic resolves active globals and schema fields at runtime; this file is not loaded or used as a fallback, and native entry points remain unverified for build 14199.",
+  "offsets": {
+    "client.dll": {
+      "dwCSGOInput": 39243744,
+      "dwEntityList": 40945280,
+      "dwGameEntitySystem": 40945280,
+      "dwGameEntitySystem_highestEntityIndex": 8480,
+      "dwGameRules": 29025800,
+      "dwGlobalVars": 35797712,
+      "dwGlowManager": 39140240,
+      "dwLocalPlayerController": 38989176,
+      "dwLocalPlayerPawn": 39155000,
+      "dwPlantedC4": 38525416,
+      "dwPrediction": 39154752,
+      "dwSensitivity": 39143112,
+      "dwSensitivity_sensitivity": 88,
+      "dwViewAngles": 39245416,
+      "dwViewMatrix": 39177808,
+      "dwViewRender": 39180312,
+      "dwWeaponC4": 38516352
+    },
+    "engine2.dll": {
+      "dwBuildNumber": 7023900,
+      "dwNetworkGameClient": 10156944,
+      "dwNetworkGameClient_clientTickCount": 920,
+      "dwNetworkGameClient_deltaTick": 588,
+      "dwNetworkGameClient_localPlayer": 248,
+      "dwNetworkGameClient_maxClients": 576,
+      "dwNetworkGameClient_serverTickCount": 588,
+      "dwNetworkGameClient_signOnState": 560,
+      "dwWindowHeight": 10175212,
+      "dwWindowWidth": 10175208
+    },
+    "inputsystem.dll": {
+      "dwInputSystem": 289728
+    },
+    "matchmaking.dll": {
+      "dwGameTypes": 1765312
+    },
+    "soundsystem.dll": {
+      "dwSoundSystem": 5448816,
+      "dwSoundSystem_engineViewData": 108
+    }
+  }
+}
