@@ -77,6 +77,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="resolver.cpp" />
+    <ClCompile Include="src\loader\loader.cpp" />
     <ClCompile Include="src\memory\LocalMemory.cpp" />
     <ClCompile Include="src\movement\BunnyHop.cpp" />
     <ClCompile Include="src\misc\AutoAccept.cpp" />

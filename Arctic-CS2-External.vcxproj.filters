@@ -64,6 +64,9 @@
     <Filter Include="Visuals\ESP">
       <UniqueIdentifier>{bc2cc426-8039-480a-a0a3-0c46ed5c7b6a}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Loader">
+      <UniqueIdentifier>{56da08cb-103c-4a4a-b282-caf765a847f9}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\misc\AutoAccept.cpp">
@@ -375,6 +378,9 @@
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
     <ClCompile Include="src\runtime\HookMemory.cpp">
       <Filter>Runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="src\loader\loader.cpp">
+      <Filter>Loader</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
