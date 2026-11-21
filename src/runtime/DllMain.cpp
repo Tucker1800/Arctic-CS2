@@ -621,6 +621,8 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
             CloseHandle(thread);
         }
 
+
+
         // Backstop: the teardown may have faulted, or the runtime may never have
         // reached it. Idempotent, so a normal path gets a no-op here.
         ArcticRemoveHooks();
@@ -702,4 +704,13 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
     Log("shim: thread=%p\r\n", thread);
     if (!thread) { CloseLog(); return FALSE; }
     return TRUE;
+}
+
+// ---- kernel map entry -----------------------------------------------------
+// A kernel mapper maps with SEC_IMAGE and never runs an entry point, so there is no
+// loader to call ArcticShim. The driver resolves this by name and calls it on a
+// fresh thread with the image base as the argument. Forwards straight into the
+// attach path; the gAttached guard above makes a second call harmless.
+extern "C" __declspec(dllexport) DWORD WINAPI ArcticInit(HMODULE module) {
+    return ArcticShim(module, DLL_PROCESS_ATTACH, nullptr);
 }

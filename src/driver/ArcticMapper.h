@@ -22,24 +22,27 @@ typedef LONG NTSTATUS;
 #define IOCTL_ARCTIC_UNMAP  ARCTIC_IOCTL(0x801)
 
 #define ARCTIC_MAX_PATH_CHARS 260
+#define ARCTIC_MAX_BASES      128
 
-// Map request. Path is a fully-qualified NT path ("\??\C:\...\ArcticCS2Internal.dll")
-// and PathChars is its length in bytes, excluding the terminator.
+// Map request. Laid out as: this header, then BaseCount ULONG64 bases, then Path.
+// Path is a fully-qualified NT path ("\??\C:\...\ArcticCS2Internal.dll") and
+// PathChars is its length in bytes, excluding the terminator.
 //
-// The image is mapped with SEC_IMAGE, so the memory manager applies relocations but
-// the loader never runs. The kernel resolves the import table itself before the image
-// is used. DllMain does NOT run: the DLL must export ArcticInit, which is called once
-// immediately after mapping and is responsible for anything DllMain would have done.
-// If ArcticInit is absent the image is still usable as long as it needs no init.
+// Bases holds the resolved module base for each import descriptor, in descriptor
+// order, supplied by the loader. An api-ms-win-* name never enters the PEB module
+// list, so the driver cannot look one up by name; the loader already holds those
+// handles from its own LoadLibrary calls and passes them here. A zero entry means
+// "resolve this one yourself".
 typedef struct _ARCTIC_MAP_REQUEST
 {
-    ULONG  ProcessId;
-    ULONG  PathChars;
-    WCHAR  Path[1];
+    ULONG ProcessId;
+    ULONG PathChars;
+    ULONG BaseCount;
+    ULONG Reserved;
 } ARCTIC_MAP_REQUEST, * PARCTIC_MAP_REQUEST;
 
 // Output only. It shares the buffered IOCTL buffer with the request, so it is
-// written only after the path has been copied out.
+// written only after the path and bases have been copied out.
 typedef struct _ARCTIC_MAP_RESPONSE
 {
     NTSTATUS Status;

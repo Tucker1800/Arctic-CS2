@@ -34,6 +34,29 @@ NTSYSAPI NTSTATUS NTAPI RtlCreateUserThread(HANDLE ProcessHandle,
     PSECURITY_DESCRIPTOR SecurityDescriptor, BOOLEAN CreateSuspended, ULONG StackZeroBits,
     SIZE_T MaximumStackSize, SIZE_T InitialStackSize, PVOID StartAddress, PVOID StartParameter,
     PHANDLE ThreadHandle, PCLIENT_ID ClientId);
+
+NTSYSAPI PVOID NTAPI PsGetThreadTeb(PKTHREAD Thread);
+#endif
+
+// Process access rights live in winnt.h, which ntddk.h does not include. Values are
+// the documented user-mode ones; guard so a future include that does define them wins.
+#ifndef PROCESS_CREATE_THREAD
+#define PROCESS_CREATE_THREAD       0x0002
+#endif
+#ifndef PROCESS_VM_OPERATION
+#define PROCESS_VM_OPERATION        0x0008
+#endif
+#ifndef PROCESS_VM_READ
+#define PROCESS_VM_READ             0x0010
+#endif
+#ifndef PROCESS_VM_WRITE
+#define PROCESS_VM_WRITE            0x0020
+#endif
+#ifndef PROCESS_QUERY_INFORMATION
+#define PROCESS_QUERY_INFORMATION   0x0400
+#endif
+#ifndef SYNCHRONIZE
+#define SYNCHRONIZE                 0x00100000L
 #endif
 
 // Rights actually needed: read the export table, write the IAT, map the section,
@@ -44,8 +67,12 @@ NTSYSAPI NTSTATUS NTAPI RtlCreateUserThread(HANDLE ProcessHandle,
 
 #define ARCTIC_TAG 'cvAM'
 
-typedef PVOID (NTAPI* PFN_PS_GET_PEB)(PEPROCESS);
-typedef PVOID (NTAPI* PFN_PS_GET_WOW64)(PEPROCESS);
+typedef PVOID(NTAPI* PFN_PS_GET_PEB)(PEPROCESS);
+typedef PVOID(NTAPI* PFN_PS_GET_WOW64)(PEPROCESS);
+// LdrLoadDll lives in the target's ntdll and runs in its context while attached.
+// It is the fallback for anything the loader did not resolve for us.
+typedef NTSTATUS(NTAPI* PFN_LDR_LOAD_DLL)(PWSTR searchPath, PULONG flags,
+    PUNICODE_STRING name, PVOID* base);
 
 typedef struct _ARCTIC_VIEW
 {
@@ -61,6 +88,7 @@ static FAST_MUTEX gViewLock;
 
 static PFN_PS_GET_PEB g_pfnGetPeb;
 static PFN_PS_GET_WOW64 g_pfnWow64;
+static PFN_LDR_LOAD_DLL g_pfnLdrLoadDll;
 
 // ---------------------------------------------------------------------------
 // Every reference in this file is RIP-relative, so the linker emits no .reloc
@@ -220,8 +248,63 @@ static PVOID FindExportByOrdinal(PVOID image, ULONG ordinal)
     return (UCHAR*)image + functions[ordinal];
 }
 
+// ---------------------------------------------------------------------------
+// Import names are ANSI; LdrLoadDll wants a UNICODE_STRING.
+static VOID WidenAscii(const char* src, WCHAR* dst, ULONG cchMax)
+{
+    ULONG i = 0;
+    for (; src[i] && i + 1 < cchMax; ++i) dst[i] = (WCHAR)(UCHAR)src[i];
+    dst[i] = 0;
+}
+
+// Fallback for anything the loader did not hand us a base for. Caller must be
+// attached.
+static PVOID LoadInTarget(PVOID peb, const char* name)
+{
+    WCHAR wide[128];
+    UNICODE_STRING us;
+    PVOID base = NULL;
+    PVOID teb;
+    PVOID savedPeb = NULL;
+    ULONG flags = 0;
+
+    if (!peb) return NULL;
+
+    if (!g_pfnLdrLoadDll)
+    {
+        PVOID ntdll = FindModuleByBaseDllName(peb, "ntdll.dll");
+        if (!ntdll) return NULL;
+        g_pfnLdrLoadDll = (PFN_LDR_LOAD_DLL)FindExport(ntdll, "LdrLoadDll");
+        if (!g_pfnLdrLoadDll) return NULL;
+    }
+
+    WidenAscii(name, wide, RTL_NUMBER_OF(wide));
+    RtlInitUnicodeString(&us, wide);
+
+    // LdrLoadDll resolves everything through TEB->ProcessEnvironmentBlock. An
+    // attached system thread still carries the system TEB, whose PEB field points at
+    // the system PEB, so the loader would build a module list against the wrong
+    // process. Repoint the field for the duration of the call and restore it after.
+    // 0x60 is TEB->ProcessEnvironmentBlock on x64.
+    teb = PsGetThreadTeb(KeGetCurrentThread());
+    if (teb)
+    {
+        savedPeb = *(PVOID*)((PUCHAR)teb + 0x60);
+        *(PVOID*)((PUCHAR)teb + 0x60) = peb;
+    }
+
+    if (!NT_SUCCESS(g_pfnLdrLoadDll(NULL, &flags, &us, &base))) base = NULL;
+
+    if (teb) *(PVOID*)((PUCHAR)teb + 0x60) = savedPeb;
+
+    // An apiset load succeeds without the name ever entering the module list, so the
+    // returned base is the only usable answer; the PEB lookup is the fallback for
+    // the real-DLL case.
+    return base ? base : FindModuleByBaseDllName(peb, name);
+}
+
 // Caller must be attached and the view must be writable.
-static NTSTATUS ResolveImports(PVOID image, PVOID peb)
+static NTSTATUS ResolveImports(PVOID image, PVOID peb, const ULONG64* bases, ULONG baseCount)
 {
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
@@ -236,9 +319,14 @@ static NTSTATUS ResolveImports(PVOID image, PVOID peb)
     IMAGE_IMPORT_DESCRIPTOR* descriptor =
         (IMAGE_IMPORT_DESCRIPTOR*)((UCHAR*)image + dir->VirtualAddress);
 
-    for (; descriptor->Name; ++descriptor)
+    ULONG index = 0;
+    for (; descriptor->Name; ++descriptor, ++index)
     {
-        PVOID module = FindModuleByBaseDllName(peb, (const char*)image + descriptor->Name);
+        const char* moduleName = (const char*)image + descriptor->Name;
+
+        PVOID module = (index < baseCount && bases[index]) ? (PVOID)(ULONG_PTR)bases[index] : NULL;
+        if (!module) module = FindModuleByBaseDllName(peb, moduleName);
+        if (!module) module = LoadInTarget(peb, moduleName);
         if (!module) return STATUS_PROCEDURE_NOT_FOUND;
 
         // OriginalFirstThunk may be absent in bound/hand-built images; fall back to
@@ -263,10 +351,12 @@ static NTSTATUS ResolveImports(PVOID image, PVOID peb)
 }
 
 // ---------------------------------------------------------------------------
-// Path is passed separately because the response is written over the same buffered
-// IOCTL buffer the request came in on.
+static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG timeoutMs);
+
+// Path and bases are passed separately because the response is written over the same
+// buffered IOCTL buffer the request came in on.
 static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
-    PARCTIC_MAP_RESPONSE response)
+    const ULONG64* bases, ULONG baseCount, PARCTIC_MAP_RESPONSE response)
 {
     NTSTATUS status;
     HANDLE process = NULL, file = NULL, section = NULL;
@@ -329,9 +419,22 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         goto done;
     }
 
-    status = ResolveImports(base, GetPeb(target));
+    status = ResolveImports(base, GetPeb(target), bases, baseCount);
     DetachFromProcess(target, &apc);
     target = NULL;
+
+    if (!NT_SUCCESS(status))
+    {
+        ZwUnmapViewOfSection(process, base);
+        goto done;
+    }
+
+    // Nothing ran the entry point, so DllMain never ran. ArcticInit is the
+    // replacement and does everything DllMain would have. Only an absent export is
+    // tolerated, for an image that needs no init at all.
+    status = CallExport(process, base, "ArcticInit", 20000);
+    if (status == STATUS_PROCEDURE_NOT_FOUND)
+        status = STATUS_SUCCESS;
 
     if (!NT_SUCCESS(status))
     {
@@ -461,10 +564,20 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         PARCTIC_MAP_REQUEST request = (PARCTIC_MAP_REQUEST)input;
         ARCTIC_MAP_RESPONSE response = { 0 };
 
+        ULONG baseCount = request->BaseCount;
+        if (baseCount > ARCTIC_MAX_BASES) baseCount = ARCTIC_MAX_BASES;
+
+        const ULONG header = sizeof(ARCTIC_MAP_REQUEST);
+        const ULONG basesBytes = baseCount * sizeof(ULONG64);
+        if (inputLength < header + basesBytes)
+        {
+            status = STATUS_BUFFER_TOO_SMALL;
+            break;
+        }
+
         // Copy the path out before anything writes over the shared buffer, and never
         // read past the bytes the caller actually supplied.
-        const ULONG header = FIELD_OFFSET(ARCTIC_MAP_REQUEST, Path);
-        const ULONG available = (inputLength - header) / sizeof(WCHAR);
+        const ULONG available = (inputLength - header - basesBytes) / sizeof(WCHAR);
         ULONG chars = request->PathChars / sizeof(WCHAR);
 
         if (chars > ARCTIC_MAX_PATH_CHARS) chars = ARCTIC_MAX_PATH_CHARS;
@@ -475,11 +588,14 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
             break;
         }
 
+        const WCHAR* pathSrc = (const WCHAR*)((const UCHAR*)input + header + basesBytes);
         WCHAR path[ARCTIC_MAX_PATH_CHARS + 1];
-        RtlCopyMemory(path, request->Path, chars * sizeof(WCHAR));
+        RtlCopyMemory(path, pathSrc, chars * sizeof(WCHAR));
         path[chars] = 0;
 
-        response.Status = MapDll(request->ProcessId, path, chars * sizeof(WCHAR), &response);
+        response.Status = MapDll(request->ProcessId, path, chars * sizeof(WCHAR),
+            (const ULONG64*)((const UCHAR*)input + header), baseCount, &response);
+
         if (NT_SUCCESS(response.Status))
             TrackView(request->ProcessId, response.Base);
 
