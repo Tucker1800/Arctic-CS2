@@ -91,11 +91,6 @@ static FAST_MUTEX gViewLock;
 
 static PFN_PS_GET_PEB g_pfnGetPeb;
 static PFN_PS_GET_WOW64 g_pfnWow64;
-<<<<<<< HEAD
-static PFN_LDR_LOAD_DLL g_pfnLdrLoadDll;
-static UNICODE_STRING gServiceKey;
-=======
->>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
 
 // ---------------------------------------------------------------------------
 // Every reference in this file is RIP-relative, so the linker emits no .reloc
@@ -370,15 +365,6 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
         exports->AddressOfFunctions >= imageSize)
         return STATUS_INVALID_IMAGE_FORMAT;
 
-<<<<<<< HEAD
-    // Never trust BaseCount further than the image's own descriptor count: a layout
-    // disagreement between loader and driver then costs a fallback lookup instead of
-    // a wild pointer.
-    ULONG realCount = 0;
-    for (IMAGE_IMPORT_DESCRIPTOR* d = descriptor; d->Name; ++d) ++realCount;
-    if (baseCount > realCount) baseCount = realCount;
-
-=======
     if (byOrdinal)
     {
         if (ordinal < exports->Base) return STATUS_PROCEDURE_NOT_FOUND;
@@ -480,7 +466,6 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
     const IMAGE_NT_HEADERS64* nt;
     const IMAGE_DATA_DIRECTORY* dir;
     IMAGE_IMPORT_DESCRIPTOR* descriptor;
->>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
     ULONG index = 0;
 
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
@@ -560,7 +545,6 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
 
 // ---------------------------------------------------------------------------
 static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG timeoutMs);
-static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status);
 
 static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     const ULONG64* bases, ULONG baseCount, PARCTIC_MAP_RESPONSE response)
@@ -585,7 +569,6 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
 
     status = ZwOpenProcess(&process, ARCTIC_PROCESS_RIGHTS, &attributes, &clientId);
     if (!NT_SUCCESS(status)) return status;
-    Report(&gServiceKey, 10, status);
 
     // A 32-bit target needs a 32-bit image and vice versa.
     status = ObReferenceObjectByHandle(process, 0, *PsProcessType, KernelMode, (PVOID*)&target, NULL);
@@ -598,7 +581,6 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     }
     ObDereferenceObject(target);
     target = NULL;
-    Report(&gServiceKey, 11, 0);
 
     path.Buffer = (PWSTR)pathChars;
     path.Length = (USHORT)pathBytes;
@@ -612,18 +594,15 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
     if (!NT_SUCCESS(status)) goto done;
-    Report(&gServiceKey, 12, status);
 
     // SEC_IMAGE: the memory manager applies the relocations itself, which is why the
     // image must be built /FIXED:NO and left on disk.
     status = ZwCreateSection(&section, SECTION_ALL_ACCESS, NULL, NULL, PAGE_READONLY, SEC_IMAGE, file);
     if (!NT_SUCCESS(status)) goto done;
-    Report(&gServiceKey, 13, status);
 
     status = ZwMapViewOfSection(section, process, &base, 0, 0, NULL, &viewSize,
         ViewUnmap, 0, PAGE_EXECUTE_READWRITE);
     if (!NT_SUCCESS(status)) goto done;
-    Report(&gServiceKey, 14, status);
 
     status = AttachToProcess(process, &target, &apc);
     if (!NT_SUCCESS(status))
@@ -631,12 +610,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         ZwUnmapViewOfSection(process, base);
         goto done;
     }
-    Report(&gServiceKey, 15, 0);
 
-<<<<<<< HEAD
-    status = ResolveImports(base, GetPeb(target), bases, baseCount);
-    Report(&gServiceKey, 16, status);
-=======
     // Everything below touches target memory through raw pointers. None of it has a
     // handler above it, so a single bad read here is a 0x3B bugcheck rather than a
     // failed IOCTL.
@@ -668,7 +642,6 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
     }
 
->>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
     DetachFromProcess(target, &apc);
     target = NULL;
 
@@ -682,7 +655,6 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     // replacement and does everything DllMain would have. Only an absent export is
     // tolerated, for an image that needs no init at all.
     status = CallExport(process, base, "ArcticInit", 20000);
-    Report(&gServiceKey, 17, status);
     if (status == STATUS_PROCEDURE_NOT_FOUND)
         status = STATUS_SUCCESS;
 
@@ -692,7 +664,6 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         goto done;
     }
 
-    Report(&gServiceKey, 18, 0);
     response->Base = (ULONG64)base;
     response->MappedSize = (ULONG)viewSize;
 
@@ -856,8 +827,6 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         RtlCopyMemory(path, pathSrc, chars * sizeof(WCHAR));
         path[chars] = 0;
 
-        Report(&gServiceKey, 9, (NTSTATUS)baseCount);
-
         response.Status = MapDll(request->ProcessId, path, chars * sizeof(WCHAR),
             (const ULONG64*)((const UCHAR*)input + header), baseCount, &response);
 
@@ -913,15 +882,6 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
     IoDeleteSymbolicLink(&name);
 
     if (gDevice) IoDeleteDevice(gDevice);
-
-    // Last, in case anything above beacons.
-    if (gServiceKey.Buffer)
-    {
-        ExFreePoolWithTag(gServiceKey.Buffer, ARCTIC_TAG);
-        gServiceKey.Buffer = NULL;
-        gServiceKey.Length = 0;
-        gServiceKey.MaximumLength = 0;
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -932,7 +892,7 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
     UNICODE_STRING valueName;
     ULONG_PTR pointer = gDriverPtr;
 
-    if (!keyPath || !keyPath->Buffer) return;
+    if (!keyPath) return;
 
     InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
         OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
@@ -973,22 +933,6 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
 
     RtlInitUnicodeString(&deviceName, ARCTIC_DEVICE_NAME);
     RtlInitUnicodeString(&symlinkName, ARCTIC_SYMLINK_NAME);
-
-    // Kept so the dispatch path can beacon without a registry path of its own.
-    // registryPath->Buffer is freed once DriverEntry returns, so the dispatch path
-    // cannot hold a pointer to it. Take a private copy for the driver's lifetime.
-    if (registryPath && registryPath->Buffer && registryPath->Length)
-    {
-        const USHORT bytes = (USHORT)(registryPath->Length + sizeof(WCHAR));
-        gServiceKey.Buffer = ExAllocatePoolWithTag(NonPagedPool, bytes, ARCTIC_TAG);
-        if (gServiceKey.Buffer)
-        {
-            RtlCopyMemory(gServiceKey.Buffer, registryPath->Buffer, registryPath->Length);
-            gServiceKey.Buffer[registryPath->Length / sizeof(WCHAR)] = 0;
-            gServiceKey.Length = registryPath->Length;
-            gServiceKey.MaximumLength = bytes;
-        }
-    }
 
     Report(registryPath, 2, 0);
     status = IoCreateDevice(driver, 0, &deviceName, FILE_DEVICE_UNKNOWN, 0, FALSE, &gDevice);
