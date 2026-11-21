@@ -60,17 +60,20 @@ NTSYSAPI PVOID NTAPI PsGetThreadTeb(PKTHREAD Thread);
 #endif
 
 // Rights actually needed: read the export table, write the IAT, map the section,
-// create the handshake thread, wait on it.
+// create the handshake thread, wait on it, shadow the TEB.
 #define ARCTIC_PROCESS_RIGHTS \
     (PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ | \
      PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | SYNCHRONIZE)
 
 #define ARCTIC_TAG 'cvAM'
 
+// TEB is 0x1000-aligned and occupies two pages (TEB plus the TLS bitmap). Both are
+// shadowed together so a loader that touches the bitmap does not walk off.
+#define ARCTIC_TEB_SIZE 0x2000
+#define ARCTIC_TEB_PEB  0x60        // TEB->ProcessEnvironmentBlock on x64
+
 typedef PVOID(NTAPI* PFN_PS_GET_PEB)(PEPROCESS);
 typedef PVOID(NTAPI* PFN_PS_GET_WOW64)(PEPROCESS);
-// LdrLoadDll lives in the target's ntdll and runs in its context while attached.
-// It is the fallback for anything the loader did not resolve for us.
 typedef NTSTATUS(NTAPI* PFN_LDR_LOAD_DLL)(PWSTR searchPath, PULONG flags,
     PUNICODE_STRING name, PVOID* base);
 
@@ -88,8 +91,11 @@ static FAST_MUTEX gViewLock;
 
 static PFN_PS_GET_PEB g_pfnGetPeb;
 static PFN_PS_GET_WOW64 g_pfnWow64;
+<<<<<<< HEAD
 static PFN_LDR_LOAD_DLL g_pfnLdrLoadDll;
 static UNICODE_STRING gServiceKey;
+=======
+>>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
 
 // ---------------------------------------------------------------------------
 // Every reference in this file is RIP-relative, so the linker emits no .reloc
@@ -100,8 +106,6 @@ static VOID ArcticRelocAnchor(VOID) {}
 PVOID g_RelocAnchor[1] = { (PVOID)ArcticRelocAnchor };
 
 // ---------------------------------------------------------------------------
-// PsGetProcessPeb and PsGetProcessWow64Process are resolved by name so this file
-// needs no PPEB definition and cannot collide with whatever ntddk.h ships.
 static PVOID GetPeb(PEPROCESS process)
 {
     if (!g_pfnGetPeb)
@@ -156,8 +160,6 @@ static VOID UntrackView(ULONG processId, ULONG64 base)
 }
 
 // ---------------------------------------------------------------------------
-// The mapped image only exists in the target's address space, so every header read
-// has to happen attached to it.
 static NTSTATUS AttachToProcess(HANDLE process, PEPROCESS* out, KAPC_STATE* apc)
 {
     NTSTATUS status = ObReferenceObjectByHandle(process, 0, *PsProcessType, KernelMode, (PVOID*)out, NULL);
@@ -171,6 +173,61 @@ static VOID DetachFromProcess(PEPROCESS process, KAPC_STATE* apc)
 {
     KeUnstackDetachProcess(apc);
     ObDereferenceObject(process);
+}
+
+// ---------------------------------------------------------------------------
+// The current thread's TEB lives in the calling process and is not mapped once we
+// are attached to the target, so every TEB read - ours and ntdll's - faults. Map a
+// copy of it into the target at the same address: that address is free there, so the
+// unchanged pointer becomes valid again and points at a TEB whose PEB field is the
+// target's.
+typedef struct _ARCTIC_TEB_SHADOW
+{
+    PVOID   Address;
+    BOOLEAN Active;
+} ARCTIC_TEB_SHADOW;
+
+static NTSTATUS ShadowTeb(HANDLE process, PVOID peb, ARCTIC_TEB_SHADOW* shadow)
+{
+    PVOID teb = PsGetThreadTeb(KeGetCurrentThread());
+    NTSTATUS status;
+    PVOID at;
+    SIZE_T size = ARCTIC_TEB_SIZE;
+
+    shadow->Address = NULL;
+    shadow->Active = FALSE;
+    if (!teb) return STATUS_NOT_FOUND;
+
+    at = teb;
+    status = ZwAllocateVirtualMemory(process, &at, 0, &size,
+        MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!NT_SUCCESS(status)) return status;
+
+    if (at != teb)
+    {
+        size = 0;
+        ZwFreeVirtualMemory(process, &at, &size, MEM_RELEASE);
+        return STATUS_CONFLICTING_ADDRESSES;
+    }
+
+    // Now that the address resolves in the target, copy the real TEB into it and
+    // repoint the PEB. Reading the original here would read our own copy, so the
+    // contents are captured before the call by the caller.
+    *(PVOID*)((PUCHAR)teb + ARCTIC_TEB_PEB) = peb;
+    shadow->Address = teb;
+    shadow->Active = TRUE;
+    return STATUS_SUCCESS;
+}
+
+static VOID UnshadowTeb(HANDLE process, ARCTIC_TEB_SHADOW* shadow)
+{
+    PVOID at;
+    SIZE_T size = 0;
+
+    if (!shadow->Active) return;
+    at = shadow->Address;
+    ZwFreeVirtualMemory(process, &at, &size, MEM_RELEASE);
+    shadow->Active = FALSE;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,10 +259,7 @@ static PVOID FindExport(PVOID image, const char* name)
     return NULL;
 }
 
-// ---------------------------------------------------------------------------
-// SEC_IMAGE makes the memory manager relocate the image but does not invoke the
-// loader, so the IAT is still full of RVAs. Resolve it against the modules that
-// are already loaded in the target. Caller must be attached.
+// Caller must be attached.
 static PVOID FindModuleByBaseDllName(PVOID peb, const char* name)
 {
     if (!peb) return NULL;
@@ -233,24 +287,7 @@ static PVOID FindModuleByBaseDllName(PVOID peb, const char* name)
     return NULL;
 }
 
-static PVOID FindExportByOrdinal(PVOID image, ULONG ordinal)
-{
-    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
-    const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
-    const IMAGE_DATA_DIRECTORY* dir =
-        &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (!dir->VirtualAddress || !dir->Size) return NULL;
-
-    const IMAGE_EXPORT_DIRECTORY* exports =
-        (const IMAGE_EXPORT_DIRECTORY*)((const UCHAR*)image + dir->VirtualAddress);
-    if (ordinal >= exports->NumberOfFunctions) return NULL;
-
-    const ULONG* functions = (const ULONG*)((const UCHAR*)image + exports->AddressOfFunctions);
-    return (UCHAR*)image + functions[ordinal];
-}
-
 // ---------------------------------------------------------------------------
-// Import names are ANSI; LdrLoadDll wants a UNICODE_STRING.
 static VOID WidenAscii(const char* src, WCHAR* dst, ULONG cchMax)
 {
     ULONG i = 0;
@@ -259,44 +296,42 @@ static VOID WidenAscii(const char* src, WCHAR* dst, ULONG cchMax)
 }
 
 // Fallback for anything the loader did not hand us a base for. Caller must be
-// attached.
-static PVOID LoadInTarget(PVOID peb, const char* name)
+// attached. Resolved per call: ntdll's base differs between processes and a cached
+// pointer from a previous target is only valid by luck.
+static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name)
 {
     WCHAR wide[128];
     UNICODE_STRING us;
     PVOID base = NULL;
-    PVOID teb;
-    PVOID savedPeb = NULL;
+    PVOID ntdll;
+    PFN_LDR_LOAD_DLL load;
+    ARCTIC_TEB_SHADOW shadow;
+    UCHAR savedTeb[ARCTIC_TEB_SIZE];
     ULONG flags = 0;
 
     if (!peb) return NULL;
 
-    if (!g_pfnLdrLoadDll)
-    {
-        PVOID ntdll = FindModuleByBaseDllName(peb, "ntdll.dll");
-        if (!ntdll) return NULL;
-        g_pfnLdrLoadDll = (PFN_LDR_LOAD_DLL)FindExport(ntdll, "LdrLoadDll");
-        if (!g_pfnLdrLoadDll) return NULL;
-    }
+    ntdll = FindModuleByBaseDllName(peb, "ntdll.dll");
+    if (!ntdll) return NULL;
+    load = (PFN_LDR_LOAD_DLL)FindExport(ntdll, "LdrLoadDll");
+    if (!load) return NULL;
 
     WidenAscii(name, wide, RTL_NUMBER_OF(wide));
     RtlInitUnicodeString(&us, wide);
 
-    // LdrLoadDll resolves everything through TEB->ProcessEnvironmentBlock. An
-    // attached system thread still carries the system TEB, whose PEB field points at
-    // the system PEB, so the loader would build a module list against the wrong
-    // process. Repoint the field for the duration of the call and restore it after.
-    // 0x60 is TEB->ProcessEnvironmentBlock on x64.
-    teb = PsGetThreadTeb(KeGetCurrentThread());
-    if (teb)
+    // Capture the real TEB before the shadow is mapped over its address.
     {
-        savedPeb = *(PVOID*)((PUCHAR)teb + 0x60);
-        *(PVOID*)((PUCHAR)teb + 0x60) = peb;
+        PVOID teb = PsGetThreadTeb(KeGetCurrentThread());
+        if (teb) RtlCopyMemory(savedTeb, teb, ARCTIC_TEB_SIZE);
     }
 
-    if (!NT_SUCCESS(g_pfnLdrLoadDll(NULL, &flags, &us, &base))) base = NULL;
+    if (!NT_SUCCESS(ShadowTeb(process, peb, &shadow))) return NULL;
+    RtlCopyMemory(shadow.Address, savedTeb, ARCTIC_TEB_SIZE);
+    *(PVOID*)((PUCHAR)shadow.Address + ARCTIC_TEB_PEB) = peb;
 
-    if (teb) *(PVOID*)((PUCHAR)teb + 0x60) = savedPeb;
+    if (!NT_SUCCESS(load(NULL, &flags, &us, &base))) base = NULL;
+
+    UnshadowTeb(process, &shadow);
 
     // An apiset load succeeds without the name ever entering the module list, so the
     // returned base is the only usable answer; the PEB lookup is the fallback for
@@ -304,22 +339,38 @@ static PVOID LoadInTarget(PVOID peb, const char* name)
     return base ? base : FindModuleByBaseDllName(peb, name);
 }
 
-// Caller must be attached and the view must be writable.
-static NTSTATUS ResolveImports(PVOID image, PVOID peb, const ULONG64* bases, ULONG baseCount)
+// ---------------------------------------------------------------------------
+// One level of export lookup with forwarding followed. Every offset is bounded by
+// the image so a malformed table walks off into nothing rather than into an
+// unhandled fault.
+static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG imageSize,
+    const char* name, ULONG ordinal, BOOLEAN byOrdinal, ULONG depth, PVOID* out)
 {
-    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)module;
+    const IMAGE_NT_HEADERS64* nt;
+    const IMAGE_DATA_DIRECTORY* dir;
+    const IMAGE_EXPORT_DIRECTORY* exports;
+    ULONG rva = 0;
 
-    const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
+    *out = NULL;
+    if (depth > 8) return STATUS_TOO_MANY_LINKS;
+    if (!imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+    nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
 
-    const IMAGE_DATA_DIRECTORY* dir =
-        &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    if (!dir->VirtualAddress) return STATUS_SUCCESS;
+    dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir->VirtualAddress || !dir->Size) return STATUS_PROCEDURE_NOT_FOUND;
+    if (dir->VirtualAddress + dir->Size > imageSize) return STATUS_INVALID_IMAGE_FORMAT;
 
-    IMAGE_IMPORT_DESCRIPTOR* descriptor =
-        (IMAGE_IMPORT_DESCRIPTOR*)((UCHAR*)image + dir->VirtualAddress);
+    exports = (const IMAGE_EXPORT_DIRECTORY*)((const UCHAR*)module + dir->VirtualAddress);
+    if (exports->AddressOfNames >= imageSize ||
+        exports->AddressOfNameOrdinals >= imageSize ||
+        exports->AddressOfFunctions >= imageSize)
+        return STATUS_INVALID_IMAGE_FORMAT;
 
+<<<<<<< HEAD
     // Never trust BaseCount further than the image's own descriptor count: a layout
     // disagreement between loader and driver then costs a fallback lookup instead of
     // a wild pointer.
@@ -327,32 +378,181 @@ static NTSTATUS ResolveImports(PVOID image, PVOID peb, const ULONG64* bases, ULO
     for (IMAGE_IMPORT_DESCRIPTOR* d = descriptor; d->Name; ++d) ++realCount;
     if (baseCount > realCount) baseCount = realCount;
 
+=======
+    if (byOrdinal)
+    {
+        if (ordinal < exports->Base) return STATUS_PROCEDURE_NOT_FOUND;
+        if (ordinal - exports->Base >= exports->NumberOfFunctions) return STATUS_PROCEDURE_NOT_FOUND;
+        rva = ((const ULONG*)((const UCHAR*)module + exports->AddressOfFunctions))[ordinal - exports->Base];
+    }
+    else
+    {
+        const ULONG* names = (const ULONG*)((const UCHAR*)module + exports->AddressOfNames);
+        const USHORT* ords = (const USHORT*)((const UCHAR*)module + exports->AddressOfNameOrdinals);
+        const ULONG* funcs = (const ULONG*)((const UCHAR*)module + exports->AddressOfFunctions);
+        BOOLEAN found = FALSE;
+
+        for (ULONG i = 0; i < exports->NumberOfNames; ++i)
+        {
+            if (names[i] >= imageSize) continue;
+            if (strcmp((const char*)module + names[i], name) != 0) continue;
+            if (ords[i] >= exports->NumberOfFunctions) return STATUS_PROCEDURE_NOT_FOUND;
+            rva = funcs[ords[i]];
+            found = TRUE;
+            break;
+        }
+        if (!found) return STATUS_PROCEDURE_NOT_FOUND;
+    }
+    if (!rva || rva >= imageSize) return STATUS_PROCEDURE_NOT_FOUND;
+
+    // A forwarder is an RVA that lands inside the export directory. Almost all of
+    // kernel32 is one of these on current Windows, so this is the common case, not
+    // an edge: without it the IAT receives a pointer to the forwarder string.
+    if (rva >= dir->VirtualAddress && rva < dir->VirtualAddress + dir->Size)
+    {
+        const char* forward = (const char*)module + rva;
+        const char* dot = forward;
+        CHAR dllName[128];
+        ULONG n = 0;
+        PVOID next;
+        BOOLEAN fwdOrdinal;
+        ULONG fwdValue = 0;
+
+        while (*dot && *dot != '.') ++dot;
+        if (*dot != '.' || dot == forward) return STATUS_INVALID_IMAGE_FORMAT;
+
+        for (; forward + n < dot; ++n)
+        {
+            if (n + 5 >= RTL_NUMBER_OF(dllName)) return STATUS_BUFFER_TOO_SMALL;
+            dllName[n] = forward[n];
+        }
+
+        // Forwarders normally carry the extension already; add it when they do not.
+        if (n < 4 || _stricmp(dllName + n - 4, ".dll") != 0)
+        {
+            dllName[n++] = '.';
+            dllName[n++] = 'd';
+            dllName[n++] = 'l';
+            dllName[n++] = 'l';
+        }
+        dllName[n] = 0;
+
+        if (dot[1] == '#')
+        {
+            const char* digits = dot + 2;
+            fwdOrdinal = TRUE;
+            while (*digits >= '0' && *digits <= '9')
+                fwdValue = fwdValue * 10 + (ULONG)(*digits++ - '0');
+        }
+        else
+        {
+            fwdOrdinal = FALSE;
+        }
+
+        next = FindModuleByBaseDllName(peb, dllName);
+        if (!next) next = LoadInTarget(process, peb, dllName);
+        if (!next) return STATUS_DLL_NOT_FOUND;
+
+        {
+            const IMAGE_DOS_HEADER* nd = (const IMAGE_DOS_HEADER*)next;
+            const IMAGE_NT_HEADERS64* nn;
+            ULONG nextSize = 0;
+            if (nd->e_magic == IMAGE_DOS_SIGNATURE)
+            {
+                nn = (const IMAGE_NT_HEADERS64*)((const UCHAR*)next + nd->e_lfanew);
+                if (nn->Signature == IMAGE_NT_SIGNATURE) nextSize = nn->OptionalHeader.SizeOfImage;
+            }
+            if (!nextSize) return STATUS_INVALID_IMAGE_FORMAT;
+            return ResolveInModule(process, peb, next, nextSize,
+                fwdOrdinal ? NULL : dot + 1, fwdValue, fwdOrdinal, depth + 1, out);
+        }
+    }
+
+    *out = (UCHAR*)module + rva;
+    return STATUS_SUCCESS;
+}
+
+// Caller must be attached and the view must be writable.
+static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVOID peb,
+    const ULONG64* bases, ULONG baseCount)
+{
+    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
+    const IMAGE_NT_HEADERS64* nt;
+    const IMAGE_DATA_DIRECTORY* dir;
+    IMAGE_IMPORT_DESCRIPTOR* descriptor;
+>>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
     ULONG index = 0;
+
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+
+    nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+
+    dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir->VirtualAddress) return STATUS_SUCCESS;
+    if (dir->VirtualAddress + dir->Size > imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+
+    descriptor = (IMAGE_IMPORT_DESCRIPTOR*)((UCHAR*)image + dir->VirtualAddress);
+
     for (; descriptor->Name; ++descriptor, ++index)
     {
-        const char* moduleName = (const char*)image + descriptor->Name;
+        const char* moduleName;
+        PVOID module;
+        const ULONG64* names;
+        ULONG64* thunks;
 
-        PVOID module = (index < baseCount && bases[index]) ? (PVOID)(ULONG_PTR)bases[index] : NULL;
+        if (descriptor->Name >= imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+        moduleName = (const char*)image + descriptor->Name;
+
+        module = (index < baseCount && bases[index]) ? (PVOID)(ULONG_PTR)bases[index] : NULL;
         if (!module) module = FindModuleByBaseDllName(peb, moduleName);
-        if (!module) module = LoadInTarget(peb, moduleName);
+        if (!module) module = LoadInTarget(process, peb, moduleName);
         if (!module) return STATUS_PROCEDURE_NOT_FOUND;
 
         // OriginalFirstThunk may be absent in bound/hand-built images; fall back to
         // FirstThunk, which still holds the names until we overwrite it.
-        const ULONG* names = (const ULONG*)((UCHAR*)image +
-            (descriptor->OriginalFirstThunk ? descriptor->OriginalFirstThunk : descriptor->FirstThunk));
-        ULONG* thunks = (ULONG*)((UCHAR*)image + descriptor->FirstThunk);
+        {
+            const ULONG nameRva = descriptor->OriginalFirstThunk
+                ? descriptor->OriginalFirstThunk : descriptor->FirstThunk;
+            if (nameRva >= imageSize || descriptor->FirstThunk >= imageSize)
+                return STATUS_INVALID_IMAGE_FORMAT;
+            names = (const ULONG64*)((UCHAR*)image + nameRva);
+        }
+        // 64-bit thunks. Writing these as ULONG truncated every pointer to its low
+        // half, which is a low-memory address the target has nothing mapped at.
+        thunks = (ULONG64*)((UCHAR*)image + descriptor->FirstThunk);
 
         for (; *names; ++names, ++thunks)
         {
-            PVOID function;
-            if (*names & 0x80000000UL)
-                function = FindExportByOrdinal(module, *names & 0xFFFF);
-            else
-                function = FindExport(module, (const char*)image + *names);
+            PVOID function = NULL;
+            NTSTATUS status;
+            ULONG moduleSize;
 
-            if (!function) return STATUS_PROCEDURE_NOT_FOUND;
-            *thunks = (ULONG)(ULONG_PTR)function;
+            if ((ULONG_PTR)thunks + sizeof(*thunks) > (ULONG_PTR)image + imageSize)
+                return STATUS_INVALID_IMAGE_FORMAT;
+
+            {
+                const IMAGE_DOS_HEADER* md = (const IMAGE_DOS_HEADER*)module;
+                const IMAGE_NT_HEADERS64* mn;
+                if (md->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+                mn = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + md->e_lfanew);
+                if (mn->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+                moduleSize = mn->OptionalHeader.SizeOfImage;
+            }
+
+            if (*names & IMAGE_ORDINAL_FLAG64)
+                status = ResolveInModule(process, peb, module, moduleSize, NULL,
+                    (ULONG)(*names & 0xFFFF), TRUE, 0, &function);
+            else
+            {
+                const ULONG nameOffset = (ULONG)*names;
+                if (nameOffset >= imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+                status = ResolveInModule(process, peb, module, moduleSize,
+                    (const char*)image + nameOffset + sizeof(WORD), 0, FALSE, 0, &function);
+            }
+
+            if (!NT_SUCCESS(status)) return status;
+            *thunks = (ULONG64)(ULONG_PTR)function;
         }
     }
     return STATUS_SUCCESS;
@@ -362,8 +562,6 @@ static NTSTATUS ResolveImports(PVOID image, PVOID peb, const ULONG64* bases, ULO
 static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG timeoutMs);
 static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status);
 
-// Path and bases are passed separately because the response is written over the same
-// buffered IOCTL buffer the request came in on.
 static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     const ULONG64* bases, ULONG baseCount, PARCTIC_MAP_RESPONSE response)
 {
@@ -377,6 +575,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     OBJECT_ATTRIBUTES attributes;
     IO_STATUS_BLOCK ioStatus;
     CLIENT_ID clientId;
+    ULONG imageSize = 0;
 
     if (!processId || !pathBytes) return STATUS_INVALID_PARAMETER;
 
@@ -434,8 +633,42 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     }
     Report(&gServiceKey, 15, 0);
 
+<<<<<<< HEAD
     status = ResolveImports(base, GetPeb(target), bases, baseCount);
     Report(&gServiceKey, 16, status);
+=======
+    // Everything below touches target memory through raw pointers. None of it has a
+    // handler above it, so a single bad read here is a 0x3B bugcheck rather than a
+    // failed IOCTL.
+    __try
+    {
+        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)base;
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        {
+            status = STATUS_INVALID_IMAGE_FORMAT;
+        }
+        else
+        {
+            const IMAGE_NT_HEADERS64* nt =
+                (const IMAGE_NT_HEADERS64*)((const UCHAR*)base + dos->e_lfanew);
+            if (nt->Signature != IMAGE_NT_SIGNATURE)
+            {
+                status = STATUS_INVALID_IMAGE_FORMAT;
+            }
+            else
+            {
+                imageSize = nt->OptionalHeader.SizeOfImage;
+                status = ResolveImports(process, base, imageSize, GetPeb(target), bases, baseCount);
+            }
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        status = GetExceptionCode();
+        if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
+    }
+
+>>>>>>> e90d02495308ae5c26ec9f1a5a74a51a149d69d8
     DetachFromProcess(target, &apc);
     target = NULL;
 
@@ -495,6 +728,18 @@ static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG 
 
     timeout.QuadPart = -10000LL * timeoutMs;
     status = ZwWaitForSingleObject(thread, TRUE, &timeout);
+
+    // A thread that ran to completion still reports success from the wait, so the
+    // exit status is what distinguishes a clean return from a faulted or failed one.
+    if (NT_SUCCESS(status))
+    {
+        THREAD_BASIC_INFORMATION info;
+        ULONG got = 0;
+        NTSTATUS queried = ZwQueryInformationThread(thread, ThreadBasicInformation,
+            &info, sizeof(info), &got);
+        if (NT_SUCCESS(queried)) status = info.ExitStatus;
+    }
+
     ZwClose(thread);
 
     // A timeout means the worker is still inside the image, so the caller must not
@@ -651,7 +896,6 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
 }
 
 // ---------------------------------------------------------------------------
-// Unload only runs after the last handle closes, so no IOCTL can be in flight.
 static VOID DriverUnload(PDRIVER_OBJECT driver)
 {
     UNICODE_STRING name;
@@ -681,8 +925,6 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
 }
 
 // ---------------------------------------------------------------------------
-// Beacon for a load that dies before anything can log. The service key always
-// exists and is writable here, unlike a key we would have to create.
 static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
 {
     HANDLE key = NULL;
