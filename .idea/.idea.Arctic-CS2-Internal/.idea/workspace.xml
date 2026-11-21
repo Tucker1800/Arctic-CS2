@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="ChangeListManager">
-    <list default="true" id="738d0a1e-188e-435e-9734-d774b9e7e8de" name="Changes" comment="" />
+    <list default="true" id="738d0a1e-188e-435e-9734-d774b9e7e8de" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/src/driver/ArcticMapper.c" beforeDir="false" afterPath="$PROJECT_DIR$/src/driver/ArcticMapper.c" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/game-state/combined.txt" beforeDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -26,7 +29,7 @@
     <setting file="file://$PROJECT_DIR$/src/aim/AimProfiles.hpp" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/aim/TriggerCore.hpp" root0="FORCE_HIGHLIGHTING" />
-    <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.c" root0="FORCE_HIGHLIGHTING" />
+    <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.c" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/build-mac/_deps/stb-src/tools/build_matrix.c" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/src/backend.h" root0="SKIP_HIGHLIGHTING" />
