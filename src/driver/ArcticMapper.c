@@ -674,6 +674,10 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
 }
 
 // Caller must be attached and the view must be writable.
+static const struct { const char *from; const char *to; } gApisetRedirects[] = {
+    { "ext-ms-win-gdi-desktop-l1-1-0.dll", "gdi32full.dll" },
+    { "SHUNIMPL.dll",                      "shcore.dll"    },
+};
 static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVOID peb,
     const ULONG64* bases, ULONG baseCount, const ARCTIC_FWD_ENTRY* fwds, ULONG fwdCount,
     const UCHAR* tebSnapshot)
@@ -732,6 +736,22 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
             {
                 module = (PVOID)(ULONG_PTR)candidate;
                 source = 1;
+            }
+        }
+        for (ULONG r = 0; r < RTL_NUMBER_OF(gApisetRedirects); ++r)
+        {
+            if (_stricmp(moduleName, gApisetRedirects[r].from) == 0)
+            {
+                moduleName = gApisetRedirects[r].to;
+                break;
+            }
+        }
+        for (ULONG r = 0; r < RTL_NUMBER_OF(gApisetRedirects); ++r)
+        {
+            if (_stricmp(moduleName, gApisetRedirects[r].from) == 0)
+            {
+                moduleName = gApisetRedirects[r].to;
+                break;
             }
         }
         if (!module)
@@ -1068,6 +1088,34 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
         status = CallExport(process, (PVOID)base, "ArcticWaitIdle", 15000);
         if (status == STATUS_PROCEDURE_NOT_FOUND)
             status = STATUS_SUCCESS;
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        status = CallExport(process, (PVOID)base, "ArcticDetach", 15000);
+        if (status == STATUS_PROCEDURE_NOT_FOUND)
+            status = STATUS_SUCCESS;
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        LARGE_INTEGER delay;
+        delay.QuadPart = -2000 * 10000LL;
+        KeDelayExecutionThread(KernelMode, FALSE, &delay);
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        status = CallExport(process, (PVOID)base, "ArcticDetach", 15000);
+        if (status == STATUS_PROCEDURE_NOT_FOUND)
+            status = STATUS_SUCCESS;
+    }
+
+    if (NT_SUCCESS(status))
+    {
+        LARGE_INTEGER delay;
+        delay.QuadPart = -2000 * 10000LL;
+        KeDelayExecutionThread(KernelMode, FALSE, &delay);
     }
 
     if (!NT_SUCCESS(status))

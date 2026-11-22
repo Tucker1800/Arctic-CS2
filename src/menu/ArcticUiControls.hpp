@@ -48,6 +48,104 @@ inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
     }
 }
 
+// Draw this immediately before EndChild(). It adds a soft depth cue only while
+// more content exists below the visible child region, so complete lists remain
+// visually untouched and hidden scrollbars still feel intentional.
+inline void ScrollEndShadow(float scale, float height = 38.f) {
+    const float remaining = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
+    if (remaining <= .5f || ImGui::GetWindowSize().y <= 2.f) return;
+
+    float strength = std::clamp(remaining / std::max(1.f, 18.f * scale), 0.f, 1.f);
+    strength = strength * strength * (3.f - 2.f * strength);
+    const ImVec2 windowMin = ImGui::GetWindowPos();
+    const ImVec2 windowMax(windowMin.x + ImGui::GetWindowSize().x,
+        windowMin.y + ImGui::GetWindowSize().y);
+    const float inset = std::max(1.f, ImGui::GetStyle().ChildBorderSize);
+    const float bottom = windowMax.y - inset;
+    const float fadeHeight = std::min(height * scale, ImGui::GetWindowSize().y * .28f);
+    const float top = std::max(windowMin.y + inset, bottom - fadeHeight);
+    const float left = windowMin.x + inset, right = windowMax.x - inset;
+    const float rounding = std::clamp(ImGui::GetStyle().ChildRounding - inset,
+        0.f, (bottom - top) * .5f);
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(windowMin, windowMax, true);
+    const auto roundedFade = [&](ImVec4 topColour, ImVec4 middleColour, ImVec4 bottomColour) {
+        topColour.w *= strength;middleColour.w *= strength;bottomColour.w *= strength;
+        const int first = draw->VtxBuffer.Size;
+        draw->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), IM_COL32_WHITE, rounding);
+        for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+            auto& vertex = draw->VtxBuffer[i];
+            const float coverage = float((vertex.col >> IM_COL32_A_SHIFT) & 255) / 255.f;
+            const float t = std::clamp((vertex.pos.y - top) / std::max(1.f, bottom - top), 0.f, 1.f);
+            const float split = .56f;
+            const float local = t < split ? t / split : (t - split) / (1.f - split);
+            const ImVec4& from = t < split ? topColour : middleColour;
+            const ImVec4& to = t < split ? middleColour : bottomColour;
+            ImVec4 colour(from.x + (to.x - from.x) * local,
+                from.y + (to.y - from.y) * local,
+                from.z + (to.z - from.z) * local,
+                (from.w + (to.w - from.w) * local) * coverage);
+            vertex.col = ImGui::GetColorU32(colour);
+        }
+    };
+
+    // The surface fog dissolves clipped text into the panel. A second ambient
+    // pass adds depth while sharing the child's rounding at the lower corners.
+    const ImVec4 surface = arctic_theme::Tone(arctic_theme::Panel(), .72f);
+    roundedFade(ImVec4(surface.x, surface.y, surface.z, 0.f),
+        ImVec4(surface.x, surface.y, surface.z, .28f),
+        ImVec4(surface.x, surface.y, surface.z, .94f));
+    roundedFade(ImVec4(0, 0, 0, 0), ImVec4(0, 0, 0, .12f), ImVec4(0, 0, 0, .28f));
+    draw->PopClipRect();
+}
+
+// Call immediately after BeginChild() on children using NoScrollWithMouse.
+// Wheel input builds a destination and eases toward it, while direct navigation,
+// SetScrollHereY(), filtering and content-size changes remain authoritative.
+inline void SmoothChildScroll(float scale) {
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID base = ImGui::GetID("##arcticSmoothScroll");
+    const ImGuiID targetId = base ^ 0x51A9u;
+    const ImGuiID appliedId = base ^ 0x726Du;
+    const ImGuiID activeId = base ^ 0x93C1u;
+    const float current = ImGui::GetScrollY();
+    const float maximum = ImGui::GetScrollMaxY();
+    bool active = storage->GetBool(activeId, false);
+    float target = storage->GetFloat(targetId, current);
+    const float lastApplied = storage->GetFloat(appliedId, current);
+
+    // A scroll position that did not come from our previous command belongs to
+    // keyboard navigation or a widget's SetScrollHereY request. Adopt it.
+    if (active && std::abs(current - lastApplied) > 1.f * scale) {
+        target = current;
+        active = false;
+    }
+    target = std::clamp(target, 0.f, maximum);
+
+    const float wheel = ImGui::IsWindowHovered() && !ImGui::GetIO().KeyShift
+        ? ImGui::GetIO().MouseWheel : 0.f;
+    if (maximum > 0.f && wheel != 0.f) {
+        if (!active) target = current;
+        target = std::clamp(target - wheel * 72.f * scale, 0.f, maximum);
+        active = true;
+    }
+
+    float next = current;
+    if (active) {
+        const float response = 1.f - std::exp(-15.f * std::min(ImGui::GetIO().DeltaTime, .05f));
+        next = current + (target - current) * response;
+        if (std::abs(target - next) <= .35f * scale) {
+            next = target;
+            active = false;
+        }
+        ImGui::SetScrollY(next);
+    }
+    storage->SetFloat(targetId, target);
+    storage->SetFloat(appliedId, next);
+    storage->SetBool(activeId, active);
+}
+
 // Native button behaviour preserves pointer, keyboard and disabled-state handling.
 inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     ImGui::SetCursorScreenPos(position);

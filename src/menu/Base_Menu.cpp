@@ -1164,7 +1164,9 @@ namespace base_ui {
                     const auto cardFill = arctic_theme::Translucent(arctic_theme::Panel(), .92f);
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, floatingTitle ? ImVec4(0, 0, 0, 0) : cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border, floatingTitle ? ImVec4(0, 0, 0, 0) : arctic_theme::Border());
-                    ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+                    ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
+                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                    arctic_ui::SmoothChildScroll(scale);
                     ImGui::PopStyleColor(2);
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
@@ -1217,6 +1219,7 @@ namespace base_ui {
                     }
                 };
             auto endCard = [&]() {
+                arctic_ui::ScrollEndShadow(scale);
                 ImGui::EndChild();
                 ImGui::PopStyleColor(2);
                 ImGui::PopStyleVar(2);
@@ -1401,7 +1404,9 @@ namespace base_ui {
                         });
                     if (roster.size() != connected) ImGui::TextDisabled("%zu matching players", roster.size());
                     if (roster.empty()) ImGui::TextDisabled("No matching players.");
-                    if (ImGui::BeginChild("##playerRows")) {
+                    if (ImGui::BeginChild("##playerRows", {}, ImGuiChildFlags_None,
+                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                        arctic_ui::SmoothChildScroll(scale);
                         ImGuiListClipper clipper;
                         clipper.Begin(static_cast<int>(roster.size()), 34.f * scale + ImGui::GetStyle().ItemSpacing.y);
                         while (clipper.Step()) {
@@ -1415,14 +1420,16 @@ namespace base_ui {
                                 ImGui::PushStyleColor(ImGuiCol_Header, tint(.14f));
                                 ImGui::PushStyleColor(ImGuiCol_HeaderHovered, tint(.20f));
                                 ImGui::PushStyleColor(ImGuiCol_HeaderActive, tint(.27f));
+                                ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 7.f * scale);
                                 if (ImGui::Selectable("##playerRow", rowId == selectedRow, 0, ImVec2(0, rowH)))
                                     selectedRow = rowId;
+                                ImGui::PopStyleVar();
                                 ImGui::PopStyleColor(3);
                                 ImDrawList* list = ImGui::GetWindowDrawList();
                                 const float right = ImGui::GetItemRectMax().x - 7.f * scale;
                                 if (rowId == selectedRow)
                                     list->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                                        tint(.50f), 5.f * scale);
+                                        tint(.50f), 7.f * scale);
                                 const ImVec2 iconMin(at.x + 5.f * scale, at.y + 3.f * scale);
                                 const ImVec2 iconMax(iconMin.x + 28.f * scale, iconMin.y + 28.f * scale);
                                 ImTextureID avatar = ImTextureID();
@@ -1458,6 +1465,7 @@ namespace base_ui {
                             }
                         }
                     }
+                    arctic_ui::ScrollEndShadow(scale);
                     ImGui::EndChild();
                 }
                 endCard();
@@ -1532,7 +1540,9 @@ namespace base_ui {
                         actionHeight - ImGui::GetStyle().ItemSpacing.y);
                     const char* bodyIds[] = {"##playerControls", "##playerVisuals", "##playerStats"};
                     ImGui::PushID(selectedRow.c_str());
-                    if (ImGui::BeginChild(bodyIds[playerDetailTab], {0, bodyHeight})) {
+                    if (ImGui::BeginChild(bodyIds[playerDetailTab], {0, bodyHeight}, ImGuiChildFlags_None,
+                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                        arctic_ui::SmoothChildScroll(scale);
                         if (playerDetailTab == 2 && !steamId) {
                             ImGui::TextDisabled("Public stats unavailable");
                         } else if (playerDetailTab == 2) {
@@ -1595,6 +1605,7 @@ namespace base_ui {
                                 ImGui::TextWrapped("Player tags use the global colours and styles in Visuals.");
                         }
                     }
+                    arctic_ui::ScrollEndShadow(scale);
                     ImGui::EndChild();
                     const float actionWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - 2.f * gap);
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, tint(.20f));
@@ -1889,11 +1900,14 @@ namespace base_ui {
             else if (activeTab == 2) {
                 const float skinWidth = contentWidth * (644.f / 816.f);
                 ImGui::SetCursorScreenPos(p(contentLeft + (contentWidth - skinWidth) * .5f, contentTop));
-                ImGui::BeginChild("##skinsBody", ImVec2(skinWidth * scale, (contentBottom - contentTop) * scale), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+                ImGui::BeginChild("##skinsBody", ImVec2(skinWidth * scale, (contentBottom - contentTop) * scale), 0,
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+                arctic_ui::SmoothChildScroll(scale);
                 const float skinScale = scale * skinWidth / 827.f;
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 skin_changer::Render(ImGui::GetWindowDrawList(), at, skinScale, &profileSaved);
                 ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 566 * skinScale));ImGui::Dummy(ImVec2(1, 1));
+                arctic_ui::ScrollEndShadow(scale);
                 ImGui::EndChild();
             }
             else if (activeTab == 1) {
@@ -2109,8 +2123,12 @@ ImGui::EndDisabled();
                         if (sounds.empty()) ImGui::TextDisabled("%s", hit_sounds::Status().c_str());
                         else {
                             const float listHeight = std::min<size_t>(sounds.size(), 6) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
-                            if (ImGui::BeginChild("##soundFiles", ImVec2(0, listHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar))
+                            if (ImGui::BeginChild("##soundFiles", ImVec2(0, listHeight), ImGuiChildFlags_None,
+                                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                                arctic_ui::SmoothChildScroll(scale);
                                 for (const auto& file : sounds) chooseSound(file.first.c_str(), file.first, file.second);
+                            }
+                            arctic_ui::ScrollEndShadow(scale);
                             ImGui::EndChild();
                             ImGui::TextDisabled("%s", hit_sounds::Status().c_str());
                         }

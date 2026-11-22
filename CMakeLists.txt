@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(Arctic_CS2_Internal LANGUAGES C CXX RC)
 set(ARCTIC_TAG "" CACHE STRING "Build tag; empty means random per configure")
 include(cmake/rotate.cmake)
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ARCTIC_DIAGNOSTIC_NO_GSI "Diagnostic build: omit GSI server startup and config export" OFF)
 

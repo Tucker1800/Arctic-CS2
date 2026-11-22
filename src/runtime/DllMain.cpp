@@ -26,7 +26,6 @@ extern "C" {
     // CRT DLL init, normally called by dllmain_dispatch. We call it ourselves
     // because the CRT startup is not the entry point any more. Statically linked
     // under /MT.
-    BOOL WINAPI _CRT_INIT(HINSTANCE hDllHandle, DWORD dwReason, LPVOID lpreserved);
 }
 
 // Take the entry point away from the CRT startup. dllmain_dispatch expects a
@@ -36,7 +35,7 @@ extern "C" {
 // recovered and validated below if it never arrived or arrived wrong.
 //
 // Delete this if the project already sets /ENTRY in its properties.
-#pragma comment(linker, "/ENTRY:ArcticShim")
+// #pragma comment(linker, "/ENTRY:ArcticShim")
 
 // CFG is handled at runtime in MarkImageValidTarget, not here: this toolset rejects
 // a "/GUARD:NO" linker pragma, and the build system is left to own that flag.
@@ -605,7 +604,7 @@ extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, co
 //
 // The return value is a BOOL, because this is the DLL entry point. TRUE on every
 // success path, or the loader unloads the module immediately after attach.
-extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD reason, LPVOID reserved) {
+extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_DETACH) {
         if (reserved) return TRUE;                  // process is terminating
         gArcticStopRequested.store(true, std::memory_order_release);
@@ -626,7 +625,6 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
         // Backstop: the teardown may have faulted, or the runtime may never have
         // reached it. Idempotent, so a normal path gets a no-op here.
         ArcticRemoveHooks();
-        _CRT_INIT(module, DLL_PROCESS_DETACH, reserved);
         CloseLog();
         return TRUE;
     }
@@ -640,13 +638,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
         LogEarly("shim: already attached");
         return TRUE;
     }
-
-    if (!_CRT_INIT(module, DLL_PROCESS_ATTACH, reserved)) {
-        LogEarly("shim: _CRT_INIT failed");
-        return FALSE;
-    }
-    LogEarly("shim: crt ok");
-    gAttached = true;
+        gAttached = true;
 
     // Recover the base if the injector did not pass one, then normalise and check
     // it. Everything below uses the validated value, never the raw parameter.
@@ -711,6 +703,21 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticShim(HMODULE module, DWORD r
 // loader to call ArcticShim. The driver resolves this by name and calls it on a
 // fresh thread with the image base as the argument. Forwards straight into the
 // attach path; the gAttached guard above makes a second call harmless.
+static BOOL ArcticEntry(HMODULE module, DWORD reason) {
+    const auto dos = (const IMAGE_DOS_HEADER *)module;
+    if (!dos || dos->e_magic != IMAGE_DOS_SIGNATURE) return FALSE;
+    const auto nt = (const IMAGE_NT_HEADERS *)((const BYTE *)module + dos->e_lfanew);
+    if (!nt || nt->Signature != IMAGE_NT_SIGNATURE) return FALSE;
+    const DWORD rva = nt->OptionalHeader.AddressOfEntryPoint;
+    if (!rva || rva >= nt->OptionalHeader.SizeOfImage) return FALSE;
+    using PFN = BOOL (WINAPI *)(HMODULE, DWORD, LPVOID);
+    return ((PFN)((const BYTE *)module + rva))(module, reason, nullptr);
+}
+
 extern "C" __declspec(dllexport) DWORD WINAPI ArcticInit(HMODULE module) {
-    return ArcticShim(module, DLL_PROCESS_ATTACH, nullptr);
+    return ArcticEntry(module, DLL_PROCESS_ATTACH) ? TRUE : FALSE;
+}
+
+extern "C" __declspec(dllexport) DWORD WINAPI ArcticDetach(HMODULE module) {
+    return ArcticEntry(module, DLL_PROCESS_DETACH) ? TRUE : FALSE;
 }

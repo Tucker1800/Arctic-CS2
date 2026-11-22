@@ -403,7 +403,9 @@ void Render(const PanelContext& context) {
     const auto& check=context.check;const auto& section=context.section;const auto& reveal=context.reveal;
                 beginCard("##configCard","Configurations",0);
                 ImGui::TextDisabled("Saved settings");
-                if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,ImGuiWindowFlags_NoScrollbar)) {
+                if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
+                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                    arctic_ui::SmoothChildScroll(scale);
                     if(configNames.empty())ImGui::TextDisabled("No saved configs yet.");
                     std::string deleteName;
                     for(const auto& name:configNames) {
@@ -440,7 +442,9 @@ void Render(const PanelContext& context) {
                         ImGui::PopID();
                     }
                     if(!deleteName.empty())DeleteConfig(deleteName);
-                }ImGui::EndChild();
+                }
+                arctic_ui::ScrollEndShadow(scale);
+                ImGui::EndChild();
                 ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##configName","Config name",configName,sizeof(configName));
                 if(arctic_ui::Button("Save",ImVec2(158*scale,28*scale))) {
                     const auto name=SafeConfigName(configName);

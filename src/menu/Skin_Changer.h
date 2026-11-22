@@ -498,7 +498,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 names.push_back(name);
         }
         std::sort(names.begin(),names.end());
-        if(ImGui::BeginChild("##studioSavedList",ImVec2(0,170*scale),true)) {
+        if(ImGui::BeginChild("##studioSavedList",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            arctic_ui::SmoothChildScroll(scale);
             if(names.empty())ImGui::TextDisabled("No matching loadouts.");
             for(const auto& name:names)
                 if (ImGui::Selectable(name.c_str(), studioSelected == name)) {
@@ -507,6 +509,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                     studioStatus.clear();
                 }
         }
+        arctic_ui::ScrollEndShadow(scale);
         ImGui::EndChild();
         ImGui::BeginDisabled(studioSelected.empty());
         if(ImGui::Button("Load",ImVec2(90*scale,0))) {
@@ -568,7 +571,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         text(18,64,"Music Kits",white);
         text(18,88,"Choose a kit to add to the local inventory",muted);
         ImGui::SetCursorScreenPos(P(16,122));
-        if(ImGui::BeginChild("##musicKitList",ImVec2(457*scale,368*scale),true,ImGuiWindowFlags_NoBackground)) {
+        if(ImGui::BeginChild("##musicKitList",ImVec2(457*scale,368*scale),ImGuiChildFlags_Borders,
+            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            arctic_ui::SmoothChildScroll(scale);
             for(const auto& kit:music_kits::Catalogue) {
                 if(!cs2_catalogue::ContainsInsensitive(kit.name,st.musicSearch))continue;
                 ImGui::PushID(kit.id);
@@ -577,6 +582,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 ImGui::PopID();
             }
         }
+        arctic_ui::ScrollEndShadow(scale);
         ImGui::EndChild();
         const music_kits::Kit* selectedKit=nullptr;
         for(const auto& kit:music_kits::Catalogue)
@@ -633,13 +639,17 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     if(arctic_ui::DropdownButton("##weapon",weapon?weapon->name.c_str():"Select weapon",230*scale,scale))ImGui::OpenPopup("##weapons");
     if(arctic_ui::BeginDropdownPopup("##weapons",weaponAt,230*scale,fieldHeight,scale)) {
         ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##weaponSearch","Search weapons...",st.weaponSearch,sizeof(st.weaponSearch));
-        if(ImGui::BeginChild("##weaponChoices",ImVec2(0,230*scale),ImGuiChildFlags_AlwaysUseWindowPadding,ImGuiWindowFlags_NoScrollbar))
+        if(ImGui::BeginChild("##weaponChoices",ImVec2(0,230*scale),ImGuiChildFlags_AlwaysUseWindowPadding,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            arctic_ui::SmoothChildScroll(scale);
             for(int idx:weapons){const auto& w=db.weapons[idx];if(!cs2_catalogue::ContainsInsensitive(w.name,st.weaponSearch))continue;
                 if(ImGui::Selectable(w.name.c_str(),st.weaponId==w.id)){
                     st.weaponId=w.id;weapon=&w;st.skinSearch[0]=0;st.scrollSkin=true;
                     if(profileSaved)*profileSaved=false;
                     ImGui::CloseCurrentPopup();
                 }}
+        }
+        arctic_ui::ScrollEndShadow(scale);
         ImGui::EndChild();arctic_ui::EndDropdownPopup();
     }
     at(380,0,447);ImGui::InputTextWithHint("##finishSearch","Search finishes...",st.skinSearch,sizeof(st.skinSearch));
@@ -669,7 +679,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
     const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
     ImGui::SetCursorScreenPos(P(12, panelTop + 12));
     if (ImGui::BeginChild("##finishGallery", ImVec2((galleryRight - 24) * scale, (panelBottom - panelTop - 24) * scale),
-            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar)) {
+            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        arctic_ui::SmoothChildScroll(scale);
         constexpr int columns = 3;
         const float gap = 8 * scale;
         const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * gap) / columns;
@@ -725,6 +736,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         }
         if (tile == 0) ImGui::TextDisabled("No matching finishes.");
     }
+    arctic_ui::ScrollEndShadow(scale);
     ImGui::EndChild();
 
     const std::string title = skin ? ShortName(skin->name) :
