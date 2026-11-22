@@ -119,6 +119,10 @@ static ULONG_PTR gDriverPtr;
 static LIST_ENTRY gViews;
 static FAST_MUTEX gViewLock;
 
+static KMUTEX gIoctlLock;
+static HANDLE gReportKey;
+static BOOLEAN gReportTried;
+
 static PFN_PS_GET_PEB g_pfnGetPeb;
 static PFN_PS_GET_WOW64 g_pfnWow64;
 static UNICODE_STRING gServiceKey;
@@ -280,6 +284,7 @@ static PVOID FindExport(PVOID image, const char* name)
     ULONG size;
 
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return NULL;
+    if (dos->e_lfanew < 0 || dos->e_lfanew > 0x1000) return NULL;
 
     nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return NULL;
@@ -314,6 +319,19 @@ static PVOID FindExport(PVOID image, const char* name)
         }
     }
     return NULL;
+}
+
+// Called from the unmap and unload paths, where nothing above has a handler.
+static PVOID FindExportSafe(PVOID image, const char* name)
+{
+    __try
+    {
+        return FindExport(image, name);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return NULL;
+    }
 }
 
 static WCHAR UpperW(WCHAR c)
@@ -414,7 +432,7 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status);
 // not mapped in the target.
 static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name, const UCHAR* tebSnapshot)
 {
-    WCHAR wide[128];
+    static WCHAR wide[128];
     UNICODE_STRING us;
     PVOID base = NULL;
     PVOID ntdll;
@@ -439,16 +457,26 @@ static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name, const UCH
     if (status == STATUS_CONFLICTING_ADDRESSES)
     {
         PVOID borrowBase = PsGetThreadTeb(KeGetCurrentThread());
-        SIZE_T borrowSize = 0x1000;
+        PVOID at = borrowBase;
+        SIZE_T borrowSize = 0x2000;
         ULONG borrowOld = 0;
 
         if (!borrowBase) return NULL;
 
+        // The borrow address is ours and unmapped in the target, so protecting
+        // it first fails. Reserve, then protect.
+        gDbg[10] = (ULONG)ZwAllocateVirtualMemory(process, &at, 0, &borrowSize,
+            MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!NT_SUCCESS(gDbg[10]) || at != borrowBase) return NULL;
+
+        borrowSize = 0x2000;
+        borrowOld = 0;
+        if (!NT_SUCCESS(ZwProtectVirtualMemory(process, &at, &borrowSize,
+            PAGE_READWRITE, &borrowOld))) return NULL;
+
         shadow.Address = borrowBase;
-        shadow.Active = FALSE;
+        shadow.Active = TRUE;
         copySize = 0x1000;
-        gDbg[10] = (ULONG)ZwProtectVirtualMemory(process, &borrowBase, &borrowSize,
-            PAGE_READWRITE, &borrowOld);
     }
     else if (!NT_SUCCESS(status))
     {
@@ -487,10 +515,11 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
     Report(&gServiceKey, 30, (NTSTATUS)depth);
 
     *out = NULL;
-    if (depth > 32) return STATUS_TOO_MANY_LINKS;
+    if (depth > 8) return STATUS_TOO_MANY_LINKS;
     if (!imageSize) return STATUS_INVALID_IMAGE_FORMAT;
 
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+    if (dos->e_lfanew < 0 || dos->e_lfanew > 0x1000) return STATUS_INVALID_IMAGE_FORMAT;
     nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
     Report(&gServiceKey, 31, 0);
@@ -549,7 +578,7 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
     {
         const char* forward;
         const char* dot;
-        CHAR dllName[128];
+        static CHAR dllName[128];
         ULONG n = 0;
         PVOID next;
         BOOLEAN fwdOrdinal;
@@ -645,7 +674,8 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
             const IMAGE_DOS_HEADER* nd = (const IMAGE_DOS_HEADER*)next;
             const IMAGE_NT_HEADERS64* nn;
             ULONG nextSize = 0;
-            if (nd->e_magic == IMAGE_DOS_SIGNATURE)
+            if (nd->e_magic == IMAGE_DOS_SIGNATURE &&
+                nd->e_lfanew >= 0 && nd->e_lfanew <= 0x1000)
             {
                 nn = (const IMAGE_NT_HEADERS64*)((const UCHAR*)next + nd->e_lfanew);
                 if (nn->Signature == IMAGE_NT_SIGNATURE) nextSize = nn->OptionalHeader.SizeOfImage;
@@ -701,7 +731,10 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
 
     descriptor = (IMAGE_IMPORT_DESCRIPTOR*)((UCHAR*)image + dir->VirtualAddress);
 
-    for (; descriptor->Name; ++descriptor, ++index)
+    // Without a terminator this walks off the view.
+    const ULONG maxDesc = dir->Size / sizeof(IMAGE_IMPORT_DESCRIPTOR);
+
+    for (; descriptor->Name && index < maxDesc; ++descriptor, ++index)
     {
         const char* moduleName;
         PVOID module = NULL;
@@ -736,14 +769,6 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
             {
                 module = (PVOID)(ULONG_PTR)candidate;
                 source = 1;
-            }
-        }
-        for (ULONG r = 0; r < RTL_NUMBER_OF(gApisetRedirects); ++r)
-        {
-            if (_stricmp(moduleName, gApisetRedirects[r].from) == 0)
-            {
-                moduleName = gApisetRedirects[r].to;
-                break;
             }
         }
         for (ULONG r = 0; r < RTL_NUMBER_OF(gApisetRedirects); ++r)
@@ -993,14 +1018,32 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     // Nothing ran the entry point, so DllMain never ran. ArcticInit is the
     // replacement and does everything DllMain would have. Only an absent export is
     // tolerated, for an image that needs no init at all.
-    status = CallExport(process, base, "ArcticInit", 20000);
+    __try
+    {
+        status = CallExport(process, base, "ArcticInit", 20000);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        status = GetExceptionCode();
+        if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
+    }
     Report(&gServiceKey, 17, status);
     if (status == STATUS_PROCEDURE_NOT_FOUND)
         status = STATUS_SUCCESS;
 
     if (!NT_SUCCESS(status))
     {
-        ZwUnmapViewOfSection(process, base);
+        // A timeout leaves the worker inside the image; hand the base back.
+        if (status != STATUS_TIMEOUT)
+        {
+            __try { ZwUnmapViewOfSection(process, base); }
+            __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+        else
+        {
+            response->Base = (ULONG64)base;
+            response->MappedSize = (ULONG)viewSize;
+        }
         goto done;
     }
 
@@ -1032,7 +1075,7 @@ static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG 
     status = AttachToProcess(process, &target, &apc);
     if (!NT_SUCCESS(status)) return status;
 
-    function = FindExport(image, name);
+    function = FindExportSafe(image, name);
     DetachFromProcess(target, &apc);
     if (!function) return STATUS_PROCEDURE_NOT_FOUND;
 
@@ -1077,6 +1120,9 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     status = ZwOpenProcess(&process, ARCTIC_PROCESS_RIGHTS, &attributes, &clientId);
     if (!NT_SUCCESS(status)) return status;
 
+    // Every step below walks user memory; the base may already be gone.
+    __try
+    {
     // Stop the worker and let it leave the image before the view goes. A missing
     // ArcticInit/ArcticStop is tolerated: the image may need no init at all.
     status = CallExport(process, (PVOID)base, "ArcticStop", 5000);
@@ -1104,27 +1150,16 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
         KeDelayExecutionThread(KernelMode, FALSE, &delay);
     }
 
-    if (NT_SUCCESS(status))
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        status = CallExport(process, (PVOID)base, "ArcticDetach", 15000);
-        if (status == STATUS_PROCEDURE_NOT_FOUND)
-            status = STATUS_SUCCESS;
+        status = GetExceptionCode();
+        if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
     }
 
     if (NT_SUCCESS(status))
-    {
-        LARGE_INTEGER delay;
-        delay.QuadPart = -2000 * 10000LL;
-        KeDelayExecutionThread(KernelMode, FALSE, &delay);
-    }
+        status = ZwUnmapViewOfSection(process, (PVOID)base);
 
-    if (!NT_SUCCESS(status))
-    {
-        ZwClose(process);
-        return status;
-    }
-
-    status = ZwUnmapViewOfSection(process, (PVOID)base);
     ZwClose(process);
     return status;
 }
@@ -1152,6 +1187,10 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
 
     Report(&gServiceKey, 7, (NTSTATUS)inputLength);
 
+    // gPath, gName, gFwd, gFunc and gDbg are single-copy.
+    KeWaitForMutexObject(&gIoctlLock, Executive, KernelMode, FALSE, NULL);
+    __try
+    {
     switch (stack->Parameters.DeviceIoControl.IoControlCode)
     {
     case IOCTL_ARCTIC_MAP:
@@ -1236,6 +1275,14 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
     default:
         break;
     }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        status = GetExceptionCode();
+        if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
+        information = 0;
+    }
+    KeReleaseMutex(&gIoctlLock, FALSE);
 
     irp->IoStatus.Status = status;
     irp->IoStatus.Information = information;
@@ -1249,11 +1296,22 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
     UNICODE_STRING name;
     UNREFERENCED_PARAMETER(driver);
 
-    while (!IsListEmpty(&gViews))
+    // Popped under the lock, unmapped outside it: UnmapDll blocks for seconds.
+    for (;;)
     {
-        LIST_ENTRY* entry = RemoveHeadList(&gViews);
-        ARCTIC_VIEW* view = CONTAINING_RECORD(entry, ARCTIC_VIEW, Link);
-        UnmapDll(view->ProcessId, view->Base);
+        ARCTIC_VIEW* view;
+
+        ExAcquireFastMutex(&gViewLock);
+        if (IsListEmpty(&gViews))
+        {
+            ExReleaseFastMutex(&gViewLock);
+            break;
+        }
+        view = CONTAINING_RECORD(RemoveHeadList(&gViews), ARCTIC_VIEW, Link);
+        ExReleaseFastMutex(&gViewLock);
+
+        __try { UnmapDll(view->ProcessId, view->Base); }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
         ExFreePoolWithTag(view, ARCTIC_TAG);
     }
 
@@ -1261,6 +1319,12 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
     IoDeleteSymbolicLink(&name);
 
     if (gDevice) IoDeleteDevice(gDevice);
+
+    if (gReportKey)
+    {
+        ZwClose(gReportKey);
+        gReportKey = NULL;
+    }
 
     // Last, in case anything above beacons.
     if (gServiceKey.Buffer)
@@ -1275,16 +1339,26 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
 // ---------------------------------------------------------------------------
 static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
 {
-    HANDLE key = NULL;
+    HANDLE key;
+
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return;
     OBJECT_ATTRIBUTES attributes;
     UNICODE_STRING valueName;
     ULONG_PTR pointer = gDriverPtr;
 
     if (!keyPath || !keyPath->Buffer) return;
 
-    InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
-        OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
-    if (!NT_SUCCESS(ZwOpenKey(&key, KEY_SET_VALUE, &attributes))) return;
+    if (!gReportKey && !gReportTried)
+    {
+        gReportTried = TRUE;
+        InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
+            OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
+        if (!NT_SUCCESS(ZwOpenKey(&gReportKey, KEY_SET_VALUE, &attributes)))
+            gReportKey = NULL;
+    }
+
+    key = gReportKey;
+    if (!key) return;
 
     RtlInitUnicodeString(&valueName, L"Prev");
     ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gPrevStep, sizeof(gPrevStep));
@@ -1353,8 +1427,6 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
     RtlInitUnicodeString(&valueName, L"Name");
     ZwSetValueKey(key, &valueName, 0, REG_SZ, gName,
         (ULONG)(wcslen(gName) + 1) * sizeof(WCHAR));
-
-    ZwClose(key);
 }
 
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
@@ -1367,6 +1439,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
 
     InitializeListHead(&gViews);
     ExInitializeFastMutex(&gViewLock);
+    KeInitializeMutex(&gIoctlLock, 0);
 
     gDriverPtr = (ULONG_PTR)driver;
     gName[0] = 0;
