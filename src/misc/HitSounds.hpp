@@ -116,7 +116,7 @@ namespace hit_sounds {
 
         std::error_code ec;
         if (!std::filesystem::is_directory(state.folder, ec) || ec) {
-            state.status = "Hit sounds: folder missing (" + state.folder.u8string() + ")";
+            state.status = "Hit sounds: folder missing (" + state.folder.string() + ")";
             return;
         }
 
@@ -125,7 +125,7 @@ namespace hit_sounds {
             !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
             std::error_code typeError;
             if (!it->is_regular_file(typeError) || typeError) continue;
-            const auto name = it->path().filename().u8string();
+            const auto name = it->path().filename().string();
             if (!IsWaveFile(name)) continue;
             const bool playable = detail::IsPlayableWave(it->path());
             if (!playable) ++skipped;
@@ -134,11 +134,11 @@ namespace hit_sounds {
 
         // Unplayable files stay in the list so the menu can show them greyed out.
         std::sort(state.files.begin(), state.files.end(), [](const detail::Entry& a, const detail::Entry& b) {
-            return a.path.filename().u8string() < b.path.filename().u8string();
+            return a.path.filename().string() < b.path.filename().string();
             });
 
         if (state.files.empty()) {
-            state.status = "Hit sounds: no .wav files in " + state.folder.u8string();
+            state.status = "Hit sounds: no .wav files in " + state.folder.string();
         }
         else {
             state.status = "Hit sounds: " + std::to_string(state.files.size() - skipped) + " playable";
@@ -159,7 +159,7 @@ namespace hit_sounds {
         for (std::size_t i = 0; i < state.files.size(); ++i)
             if (state.files[i].playable) playable.push_back(i);
         if (playable.empty()) {
-            state.status = "Hit sounds: nothing playable in " + state.folder.u8string();
+            state.status = "Hit sounds: nothing playable in " + state.folder.string();
             return false;
         }
 
@@ -199,7 +199,7 @@ namespace hit_sounds {
 #ifdef _WIN32
         std::lock_guard<std::mutex> guard(detail::Lock());
         for (const auto& entry : detail::Current().files)
-            files.emplace_back(entry.path.filename().u8string(), entry.playable);
+            files.emplace_back(entry.path.filename().string(), entry.playable);
 #endif
         return files;
     }

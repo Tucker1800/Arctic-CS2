@@ -304,14 +304,14 @@ int RunArcticOverlay(HINSTANCE instance) {
     // Missing fonts are not fatal any more: the default font is used instead.
     gArcticOverlayStage = kStageFonts;
     const auto uiRoot = ResolveUiRoot(instance);
-    const auto uiRootUtf8 = uiRoot.u8string();
+    const auto uiRootUtf8 = uiRoot.string();
     ImFont* regular = nullptr;
     ImFont* bold = nullptr;
     const auto loadFont = [&](const char* file, float size) -> ImFont* {
         const auto path = uiRoot / "Fonts" / file;
         std::error_code ec;
         if (!std::filesystem::exists(path, ec) || ec) return nullptr;
-        return io.Fonts->AddFontFromFileTTF(path.u8string().c_str(), size);
+        return io.Fonts->AddFontFromFileTTF(path.string().c_str(), size);
         };
     regular = loadFont("Ubuntu-Regular.ttf", 18.f);
     bold = loadFont("Ubuntu-Bold.ttf", 20.f);

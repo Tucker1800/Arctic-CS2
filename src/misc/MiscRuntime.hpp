@@ -129,7 +129,7 @@ namespace misc_runtime {
             const auto given = std::filesystem::u8path(selected);
             // Accept a bare file name or a full path straight from the menu.
             path = given.has_parent_path() ? given : hit_sounds::Folder() / given;
-            if (!hit_sounds::IsWaveFile(path.filename().u8string())) path.clear();
+            if (!hit_sounds::IsWaveFile(path.filename().string())) path.clear();
         }
 
         static std::string cachedName;
@@ -156,8 +156,8 @@ namespace misc_runtime {
             cachedName = selected;cachedVolume = gain;cachedStamp = stamp;
             hitPlayStatus = fallback
                 ? (path.empty() ? "Hit sound: fallback beep (no file selected)"
-                    : "Hit sound: fallback beep (" + path.filename().u8string() + " unusable)")
-                : "Hit sound: " + path.filename().u8string();
+                    : "Hit sound: fallback beep (" + path.filename().string() + " unusable)")
+                : "Hit sound: " + path.filename().string();
         }
         if (PlaySoundW(reinterpret_cast<LPCWSTR>(hitSoundBuffer.data()), nullptr,
             SND_MEMORY | SND_ASYNC | SND_NODEFAULT))

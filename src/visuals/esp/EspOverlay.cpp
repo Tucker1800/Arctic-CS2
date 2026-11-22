@@ -300,10 +300,10 @@ namespace {
                 collisionMesh.reset();
                 collisionError = "geometry requires absolute local paths / a registered module";return;
             }
-            const auto stamp = path.u8string() + "|" + gr::CollisionFileStamp(path) + "|" +
+            const auto stamp = path.string() + "|" + gr::CollisionFileStamp(path) + "|" +
                 gr::CollisionFileStamp(std::filesystem::path(path.wstring() + L".json")) + "|" +
                 gr::CollisionFileStamp(std::filesystem::path(path.wstring() + L".bvh")) + "|" +
-                source.u8string() + "|" + gr::CollisionFileStamp(source);
+                source.string() + "|" + gr::CollisionFileStamp(source);
             if (stamp != collisionStamp) {
                 collisionMesh.reset();collisionStamp = stamp;++collisionGeneration;
             }

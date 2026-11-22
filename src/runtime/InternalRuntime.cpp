@@ -222,7 +222,7 @@ namespace {
                 ArcticLogPath("init: font try", font.c_str());
                 std::error_code error;
                 if (!std::filesystem::exists(font, error) || error) continue;
-                if (auto* loaded = io.Fonts->AddFontFromFileTTF(font.u8string().c_str(), size)) {
+                if (auto* loaded = io.Fonts->AddFontFromFileTTF(font.string().c_str(), size)) {
                     ArcticLogPath("init: font ok", font.c_str());
                     root = base;                     // first hit wins for every later load
                     return loaded;
@@ -237,7 +237,7 @@ namespace {
 
         // Set after the fonts, because loadFont may have corrected the root.
         ArcticLogPath("init: root", root.c_str());
-        catalogue_images::SetAssetRoot(root.u8string().c_str());
+        catalogue_images::SetAssetRoot(root.string().c_str());
 
         if (!regular) ArcticLogText("init: regular font missing, using default");
         ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
@@ -246,7 +246,7 @@ namespace {
         if (!win32Ready) { ArcticLogText("init: win32 backend failed"); Cleanup(); return false; }
         dxReady = ImGui_ImplDX11_Init(device.Get(), context.Get());
         if (!dxReady) { ArcticLogText("init: dx11 backend failed"); Cleanup(); return false; }
-        texturesReady = catalogue_images::InitializeDX11(device.Get(), root.u8string().c_str());
+        texturesReady = catalogue_images::InitializeDX11(device.Get(), root.string().c_str());
         // Not fatal: a menu with blank catalogue icons beats no menu at all.
         if (!texturesReady) ArcticLogText("init: catalogue textures unavailable");
         SetLastError(0);
