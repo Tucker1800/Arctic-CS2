@@ -366,31 +366,18 @@ namespace {
     }
     // Filter expression, not the handler body: this toolset rejects
     // GetExceptionInformation() outside a filter (C2707).
-    extern "C" IMAGE_DOS_HEADER __ImageBase;
-    // __ImageBase is the link-time base, so it is useless for a mapped image.
-    // Walk down from our own address to the MZ header instead.
-    uintptr_t SelfBase() {
-        uintptr_t a = (uintptr_t)&SelfBase & ~0xFFFFull;
-        for (int i = 0; i < 0x200; ++i, a -= 0x10000)
-            if (a > 0x10000 && *(const USHORT*)a == 0x5A4D) return a;
-        return 0;
-    }
     int CaptureException(EXCEPTION_POINTERS* ep) {
-        const uintptr_t base = SelfBase();
-        const uintptr_t* sp = (const uintptr_t*)ep->ContextRecord->Rsp;
-        char buf[768];
-        int used = _snprintf_s(buf, sizeof buf, _TRUNCATE,
-            "present: exc code=0x%08lX base=%p sp=%p",
-            ep->ExceptionRecord->ExceptionCode, (void*)base, (void*)sp);
-        if (ep->ExceptionRecord->ExceptionCode == 0xE06D7363 &&
-            ep->ExceptionRecord->NumberParameters >= 2) {
-            const uintptr_t obj = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
-            const uintptr_t w = obj ? *(const uintptr_t*)(obj + 8) : 0;
-            if (w) used += _snprintf_s(buf + used, sizeof buf - used, _TRUNCATE,
-                " what=%.150s", (const char*)w);
+        const auto& record = *ep->ExceptionRecord;
+        char buf[192];
+        if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
+            _snprintf_s(buf, sizeof buf, _TRUNCATE,
+                "runtime: access violation rip=%p operation=%llu address=%p",
+                record.ExceptionAddress, static_cast<unsigned long long>(record.ExceptionInformation[0]),
+                reinterpret_cast<void*>(record.ExceptionInformation[1]));
+        } else {
+            _snprintf_s(buf, sizeof buf, _TRUNCATE, "runtime: exception code=0x%08lX rip=%p",
+                record.ExceptionCode, record.ExceptionAddress);
         }
-        for (int i = 0; used > 0 && i < 12 && used < (int)sizeof buf - 24; ++i)
-            used += _snprintf_s(buf + used, sizeof buf - used, _TRUNCATE, " %p", (void*)sp[i]);
         ArcticLogText(buf);
         return EXCEPTION_EXECUTE_HANDLER;
     }
