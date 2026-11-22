@@ -52,6 +52,7 @@ extern "C" {
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
+extern "C" void ArcticShutdownUi();
 void ArcticRemoveHooks();
 
 namespace {
@@ -348,11 +349,20 @@ namespace {
 
         const auto table = reinterpret_cast<PRUNTIME_FUNCTION>(
             reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
-        if (!RtlAddFunctionTable(table, dir.Size / sizeof(RUNTIME_FUNCTION),
-            reinterpret_cast<DWORD64>(self)))
+        const unsigned long entries = dir.Size / sizeof(RUNTIME_FUNCTION);
+        if (!RtlAddFunctionTable(table, entries, reinterpret_cast<DWORD64>(self)))
             return false;
 
         gExcTable = table;
+
+        // Self-test: if the dispatcher cannot find a known entry the table is
+        // registered but unusable, and every catch in the image is dead.
+        DWORD64 owner = 0;
+        const auto probe = RtlLookupFunctionEntry(
+            reinterpret_cast<DWORD64>(self) + table[0].BeginAddress, &owner, nullptr);
+        Log("shim: pdata rva=0x%lX entries=%lu first=0x%lX probe=%p owner=%p\r\n",
+            dir.VirtualAddress, entries, table[0].BeginAddress, probe, (void*)owner);
+        try { throw 1; } catch (int) { LogEarly("probe: eh ok after reg"); }
         return true;
     }
 
@@ -578,7 +588,10 @@ extern "C" __declspec(dllexport) BOOL WINAPI ArcticWaitIdle() {
     gArcticStopRequested.store(true, std::memory_order_release);
     const HANDLE thread = gThread.load(std::memory_order_acquire);
     if (!thread) return TRUE;
-    return WaitForSingleObject(thread, 10000u) == WAIT_OBJECT_0;
+    // A timeout must not look like success: FALSE is exit code 0, which NT_SUCCESS
+    // accepts, and the driver would unmap under a live thread.
+    return WaitForSingleObject(thread, 25000u) == WAIT_OBJECT_0
+        ? TRUE : (BOOL)0xC00000B5;
 }
 
 // Lets other translation units use the shim's log. The runtime lives in a different
@@ -624,9 +637,20 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 
 
 
+        // Restore the window procedure first: it is the one thing that keeps being
+        // called after the view is gone.
+        ArcticShutdownUi();
+
         // Backstop: the teardown may have faulted, or the runtime may never have
         // reached it. Idempotent, so a normal path gets a no-op here.
         ArcticRemoveHooks();
+
+        // The registered function table points into our .pdata. The driver unmaps
+        // the view as soon as this returns, so the dispatcher must not still be able
+        // to reach it.
+        if (gExcTable) { RtlDeleteFunctionTable(gExcTable); gExcTable = nullptr; }
+        gAttached = false;
+
         CloseLog();
         return TRUE;
     }

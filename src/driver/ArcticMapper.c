@@ -1116,6 +1116,7 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     CLIENT_ID clientId;
 
     if (!processId || !base) return STATUS_INVALID_PARAMETER;
+    NTSTATUS stopStatus = 0;
 
     clientId.UniqueProcess = (HANDLE)(ULONG_PTR)processId;
     clientId.UniqueThread = NULL;
@@ -1131,13 +1132,14 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     // Stop the worker and let it leave the image before the view goes. A missing
     // ArcticInit/ArcticStop is tolerated: the image may need no init at all.
     status = CallExport(process, (PVOID)base, "ArcticStop", 5000);
+    stopStatus = status;
     if (status == STATUS_PROCEDURE_NOT_FOUND)
         status = STATUS_SUCCESS;
     Report(&gServiceKey, 51, status);
 
     if (NT_SUCCESS(status))
     {
-        status = CallExport(process, (PVOID)base, "ArcticWaitIdle", 15000);
+        status = CallExport(process, (PVOID)base, "ArcticWaitIdle", 30000);
         if (status == STATUS_PROCEDURE_NOT_FOUND)
             status = STATUS_SUCCESS;
         Report(&gServiceKey, 52, status);
@@ -1165,6 +1167,8 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
         if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
         Report(&gServiceKey, 55, status);
     }
+
+    Report(&gServiceKey, 60, stopStatus);
 
     if (NT_SUCCESS(status))
     {

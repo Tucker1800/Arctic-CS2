@@ -146,7 +146,7 @@ namespace {
     // loop actually looked at, chosen counts those that resolved a selection.
     std::atomic<std::uint32_t> applyExamined{ 0 }, applyChosen{ 0 };
     bool inventoryWaitReported = false;
-    std::mutex mutex;
+    std::recursive_mutex mutex;
     std::deque<skin_runtime::ItemRequest> pending;
     // [PERF] Counters let the frame hook test for work without taking `mutex`.
     std::atomic<std::size_t> pendingCount{ 0 };
@@ -207,7 +207,7 @@ namespace {
     template<class T> bool Write(uintptr_t at, const T& value) { return local_memory::Write(at, &value, sizeof(value)); }
     // Assumes `mutex` is already held.
     void SetStatusLocked(std::string text) { status = std::move(text);statusVersion.fetch_add(1, std::memory_order_relaxed); }
-    void SetStatus(std::string text) { std::lock_guard<std::mutex> lock(mutex);SetStatusLocked(std::move(text)); }
+    void SetStatus(std::string text) { std::lock_guard<std::recursive_mutex> lock(mutex);SetStatusLocked(std::move(text)); }
 
     std::uint16_t Definition(std::string id) {
         if (id.rfind("weapon_", 0) == 0)id.erase(0, 7);
@@ -596,7 +596,7 @@ namespace {
                 }
             }
         }
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<std::recursive_mutex> lock(mutex);
         currentItem = std::move(result);
         currentVersion.fetch_add(1, std::memory_order_relaxed);
     }
@@ -763,7 +763,7 @@ namespace {
         inventoryWaitReported = false;
         if (!inventoryLoaded)LoadSaved();
         std::deque<skin_runtime::ItemRequest> requests;
-        { std::lock_guard<std::mutex> lock(mutex);requests.swap(pending);pendingCount.store(0, std::memory_order_relaxed); }
+        { std::lock_guard<std::recursive_mutex> lock(mutex);requests.swap(pending);pendingCount.store(0, std::memory_order_relaxed); }
         for (const auto& request : requests) {
             if (request.action == skin_runtime::Action::MusicAdd || request.action == skin_runtime::Action::MusicRemove) {
                 if (!music_kits::Valid(request.musicKit)) { SetStatus(Lit(kStKitUnknown));continue; }
@@ -859,7 +859,7 @@ namespace {
             SetStatus(item.equip ? Lit(kStEquipped) : Lit(kStAdded));
         }
         std::deque<EquipEvent> events;
-        { std::lock_guard<std::mutex> lock(mutex);events.swap(equipEvents);equipCount.store(0, std::memory_order_relaxed); }
+        { std::lock_guard<std::recursive_mutex> lock(mutex);events.swap(equipEvents);equipCount.store(0, std::memory_order_relaxed); }
         for (const auto& event : events) {
             const auto key = std::make_pair(event.team, event.slot);
             const auto previous = equippedSlots.find(key);
@@ -877,7 +877,7 @@ namespace {
         const bool result = originalEquip(api, team, id, slot);
         if (result && team && id && slot) {
             const int side = std::strcmp(team, "ct") == 0 ? 3 : std::strcmp(team, "t") == 0 ? 2 : 0;
-            if (side) { std::lock_guard<std::mutex> lock(mutex);if (equipEvents.size() < 128) { equipEvents.push_back({ side,_strtoui64(id,nullptr,10),std::string(slot).substr(0,64) });equipCount.fetch_add(1, std::memory_order_relaxed); }applyRequested.store(true, std::memory_order_relaxed); }
+            if (side) { std::lock_guard<std::recursive_mutex> lock(mutex);if (equipEvents.size() < 128) { equipEvents.push_back({ side,_strtoui64(id,nullptr,10),std::string(slot).substr(0,64) });equipCount.fetch_add(1, std::memory_order_relaxed); }applyRequested.store(true, std::memory_order_relaxed); }
         }
         return result;
     }
@@ -964,14 +964,14 @@ namespace {
     }
 }
 namespace skin_runtime {
-    CurrentItem Current() { std::lock_guard<std::mutex> lock(mutex);return currentItem; }
+    CurrentItem Current() { std::lock_guard<std::recursive_mutex> lock(mutex);return currentItem; }
     std::uint64_t CurrentVersion() { return currentVersion.load(std::memory_order_relaxed); }
     std::uint32_t ApplyExamined() { return applyExamined.load(std::memory_order_relaxed); }
     std::uint32_t ApplyChosen() { return applyChosen.load(std::memory_order_relaxed); }
     void RequestInspect() { inspectRequested.store(true, std::memory_order_relaxed); }
     std::uint16_t DefinitionIndex(const std::string& id) { return Definition(id); }
     void Queue(ItemRequest request) {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::lock_guard<std::recursive_mutex> lock(mutex);
         const bool music = request.action == Action::MusicAdd || request.action == Action::MusicRemove;
         if (music && !music_kits::Valid(request.musicKit)) {
             SetStatusLocked(Lit(kStKitUnknown));return;
@@ -1017,7 +1017,7 @@ namespace skin_runtime {
 
         if (attempted || skinBindingsReady.load())return;
         bool requested = inspectRequested.load(std::memory_order_relaxed);
-        { std::lock_guard<std::mutex> lock(mutex);requested = requested || !pending.empty(); }
+        { std::lock_guard<std::recursive_mutex> lock(mutex);requested = requested || !pending.empty(); }
         if (!requested) { std::error_code error;requested = std::filesystem::exists(ConfigDirectory() / "local-inventory.txt", error) && !error; }
         requested = requested || frameExtras;
         if (!requested)return;
@@ -1092,7 +1092,7 @@ namespace skin_runtime {
         ResetCaches();
         return (result == MH_OK || result == MH_ERROR_DISABLED) && (equip == MH_OK || equip == MH_ERROR_DISABLED);
     }
-    std::string Status() { std::lock_guard<std::mutex> lock(mutex);return status; }
+    std::string Status() { std::lock_guard<std::recursive_mutex> lock(mutex);return status; }
     std::uint64_t StatusVersion() { return statusVersion.load(std::memory_order_relaxed); }
     void BindCallbacks() { submit = Queue;statusProvider = Status; }
 }

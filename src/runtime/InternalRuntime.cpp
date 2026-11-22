@@ -113,7 +113,9 @@ namespace {
         if (foreground)GetWindowThreadProcessId(foreground, &foregroundPid);
         return foregroundPid == GetCurrentProcessId();
     }
-    LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+    int CaptureException(EXCEPTION_POINTERS* ep);
+    __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+        try {
         runtime_perf::Scope messageTimer(runtime_perf::WindowMessages);
         // SDL mouse-mode changes may synchronize with rendering. Never perform
         // them while holding the lock needed by Present.
@@ -137,6 +139,22 @@ namespace {
         }
         if (consume) return 0;
         return forward ? CallWindowProcW(forward, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp);
+        }
+        catch (const std::exception& e) {
+            char buf[320];
+            _snprintf_s(buf, sizeof buf, _TRUNCATE, "wnd: cxx msg=0x%X %s", msg, e.what());
+            ArcticLogText(buf);
+        }
+        catch (...) { ArcticLogText("wnd: cxx unknown"); }
+        return DefWindowProcW(window, msg, wp, lp);
+    }
+
+    // The window thread has no handler either. Anything that faults here takes
+    // the process down with no record, so capture the address and fall back.
+    LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+        __try { return WindowProcInner(window, msg, wp, lp); }
+        __except (CaptureException(GetExceptionInformation())) { }
+        return DefWindowProcW(window, msg, wp, lp);
     }
     void Cleanup() {
         if (gameWindow && oldWindowProc && IsWindow(gameWindow)) {
@@ -348,21 +366,53 @@ namespace {
     }
     // Filter expression, not the handler body: this toolset rejects
     // GetExceptionInformation() outside a filter (C2707).
+    extern "C" IMAGE_DOS_HEADER __ImageBase;
+    // __ImageBase is the link-time base, so it is useless for a mapped image.
+    // Walk down from our own address to the MZ header instead.
+    uintptr_t SelfBase() {
+        uintptr_t a = (uintptr_t)&SelfBase & ~0xFFFFull;
+        for (int i = 0; i < 0x200; ++i, a -= 0x10000)
+            if (a > 0x10000 && *(const USHORT*)a == 0x5A4D) return a;
+        return 0;
+    }
     int CaptureException(EXCEPTION_POINTERS* ep) {
-        char buf[192];
-        _snprintf_s(buf, sizeof buf, _TRUNCATE,
-            "present: AV code=0x%08lX rip=%p",
-            ep->ExceptionRecord->ExceptionCode,
-            ep->ExceptionRecord->ExceptionAddress);
+        const uintptr_t base = SelfBase();
+        const uintptr_t* sp = (const uintptr_t*)ep->ContextRecord->Rsp;
+        char buf[768];
+        int used = _snprintf_s(buf, sizeof buf, _TRUNCATE,
+            "present: exc code=0x%08lX base=%p sp=%p",
+            ep->ExceptionRecord->ExceptionCode, (void*)base, (void*)sp);
+        if (ep->ExceptionRecord->ExceptionCode == 0xE06D7363 &&
+            ep->ExceptionRecord->NumberParameters >= 2) {
+            const uintptr_t obj = (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
+            const uintptr_t w = obj ? *(const uintptr_t*)(obj + 8) : 0;
+            if (w) used += _snprintf_s(buf + used, sizeof buf - used, _TRUNCATE,
+                " what=%.150s", (const char*)w);
+        }
+        for (int i = 0; used > 0 && i < 12 && used < (int)sizeof buf - 24; ++i)
+            used += _snprintf_s(buf + used, sizeof buf - used, _TRUNCATE, " %p", (void*)sp[i]);
         ArcticLogText(buf);
         return EXCEPTION_EXECUTE_HANDLER;
     }
     // The render thread has no handler of its own: try/catch only catches C++
     // exceptions, so an access violation in the menu takes the whole process
     // down with no record. Guard it and log the fault address instead.
+    // C++ exceptions are separate from access violations and carry a message.
+    // Split so the try/catch does not force C2712 on the __try wrapper.
+    // noinline: inlined into the __try wrapper the C++ handler gets lost and the
+    // catch never runs, so destructors are skipped and mutexes stay locked.
+    __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool focused) {
+        try { if (ui || Initialize(chain, window)) Draw(chain, focused); }
+        catch (const std::exception& e) {
+            char buf[320];
+            _snprintf_s(buf, sizeof buf, _TRUNCATE, "present: cxx %s", e.what());
+            ArcticLogText(buf);
+        }
+        catch (...) { ArcticLogText("present: cxx unknown"); }
+    }
     bool GuardedDraw(IDXGISwapChain* chain, HWND window, bool focused) {
         __try {
-            if (ui || Initialize(chain, window)) Draw(chain, focused);
+            DrawInner(chain, window, focused);
             return true;
         }
         __except (CaptureException(GetExceptionInformation())) {
@@ -681,5 +731,14 @@ bool RunArcticInternal(HMODULE module) {
     HMODULE pinned = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         reinterpret_cast<LPCWSTR>(&RunArcticInternal), &pinned);
-    for (;;) Sleep(1000);
+    // Wait here rather than parking in a one-second sleep: the worker has to notice
+    // the stop and return so the detach path runs and the driver can unmap safely.
+    while (!gArcticStopRequested.load(std::memory_order_acquire)) Sleep(25);
+    return true;
+}
+extern "C" __declspec(dllexport) void ArcticShutdownUi() {
+    // Restore the subclassed window procedure and tear the UI down while the image
+    // is still mapped. Without this the game WndProc points into freed memory and
+    // the first message after the unmap kills the process.
+    Cleanup();
 }
