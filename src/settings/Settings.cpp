@@ -474,7 +474,7 @@ void Render(const PanelContext& context) {
                 if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
                 beginCard("##visualCard","Interface & session",1);
-                section("INTERFACE");
+                section("MENU THEME");
                 ImGui::PushID(0);
                 check("interface","Enable animations",settingsLeft[0]);
                 ImGui::PopID();

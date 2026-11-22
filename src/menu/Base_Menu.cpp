@@ -108,7 +108,8 @@ namespace {
             { 4,"Configurations","Set Default","startup config profile" },{ 4,"Configurations","Export to Clipboard","json config copy" },
             { 4,"Configurations","Import from Clipboard","json config paste" },
             { 4,"Interface","Enable animations","" },
-            { 4,"Interface","Modify menu colour","theme accent color pink" },
+            { 4,"Menu Theme","Modify menu colour","theme accent color pink" },
+            { 4,"Menu Theme","Enable RGB","theme gradient rainbow accent" },
             { 4,"Session","Unload","close exit quit" }
         };
         std::string lowered = query;

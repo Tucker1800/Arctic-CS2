@@ -5,7 +5,7 @@
 namespace base_ui {
 inline constexpr float WatermarkInset = 18.f;
 
-inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, float height, ImVec4 accent) {
+inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, float height, ImVec4 accent = arctic_theme::Accent()) {
     const ImVec2 bottomRight(topLeft.x + width, topLeft.y + height);
     draw->AddRectFilled(ImVec2(topLeft.x + 2.f, topLeft.y + 4.f),
                         ImVec2(bottomRight.x + 2.f, bottomRight.y + 4.f),
@@ -21,10 +21,10 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
 inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent(), bool rgb = arctic_theme::rgbEnabled) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     char fpsText[64]{};
-    const char* text = "Arctic | Internal";
-    if(showFps) {
-        std::snprintf(fpsText,sizeof(fpsText),"Arctic | Internal  |  %.0f FPS",ImGui::GetIO().Framerate);
-        text=fpsText;
+    const char* text = "Arctic Internal";
+    if (showFps) {
+        std::snprintf(fpsText, sizeof(fpsText), "%s  %.0f FPS", text, ImGui::GetIO().Framerate);
+        text = fpsText;
     }
     const ImVec2 textSize = ImGui::CalcTextSize(text);
     const float width = textSize.x + 38.f;
@@ -33,12 +33,8 @@ inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent()
                         viewport->Pos.y + WatermarkInset);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     DrawWatermarkPanel(draw, topLeft, width, height, rgb ? arctic_theme::Spectrum(topLeft) : accent);
-    ImVec2 pen(topLeft.x + 23.f, topLeft.y + 11.f);
+    const ImVec2 pen(topLeft.x + 23.f, topLeft.y + 11.f);
     const ImU32 white = ImGui::ColorConvertFloat4ToU32(arctic_theme::Text());
-    draw->AddText(pen,white,"Arctic ");
-    pen.x += ImGui::CalcTextSize("Arctic ").x;
-    draw->AddText(pen,ImGui::ColorConvertFloat4ToU32(rgb ? arctic_theme::Spectrum(pen) : accent),"|");
-    pen.x += ImGui::CalcTextSize("|").x;
-    draw->AddText(pen,white,text + sizeof("Arctic |") - 1);
+    draw->AddText(pen, white, text);
 }
 }
