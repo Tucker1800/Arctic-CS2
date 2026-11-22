@@ -70,40 +70,48 @@ namespace {
     uintptr_t kWeaponServices = 4848, kActiveWeapon = 96, kItemServices = 4856, kHasDefuser = 72;
     std::shared_ptr<const runtime_offsets::Snapshot> attachedOffsets;
     void SelectOffsets(const std::shared_ptr<const runtime_offsets::Snapshot>& snapshot) {
-        struct Binding { uintptr_t* target; uintptr_t fallback; const char* name; bool global; };
-        static const Binding bindings[]{
-            { &kBuildNumber, kBuildNumber, "dwBuildNumber", true },
-            { &kEntityList, kEntityList, "dwEntityList", true },
-            { &kLocalPawn, kLocalPawn, "dwLocalPlayerPawn", true },
-            { &kViewMatrix, kViewMatrix, "dwViewMatrix", true },
-            { &kViewAngles, kViewAngles, "dwViewAngles", true },
-            { &kHighestEntityIndex, kHighestEntityIndex, "dwGameEntitySystem_highestEntityIndex", true },
-            { &kHealth, kHealth, "C_BaseEntity::m_iHealth", false },
-            { &kTeam, kTeam, "C_BaseEntity::m_iTeamNum", false },
-            { &kScene, kScene, "C_BaseEntity::m_pGameSceneNode", false },
-            { &kOrigin, kOrigin, "CGameSceneNode::m_vecAbsOrigin", false },
-            { &kDormant, kDormant, "CGameSceneNode::m_bDormant", false },
-            { &kPawnHandle, kPawnHandle, "CCSPlayerController::m_hPlayerPawn", false },
-            { &kPlayerName, kPlayerName, "CBasePlayerController::m_iszPlayerName", false },
-            { &kIdentity, kIdentity, "CEntityInstance::m_pEntity", false },
-            { &kDesignerName, kDesignerName, "CEntityIdentity::m_designerName", false },
-            { &kOwner, kOwner, "C_BaseEntity::m_hOwnerEntity", false },
-            { &kRenderColour, kRenderColour, "C_BaseModelEntity::m_clrRender", false },
-            { &kCollision, kCollision, "C_BaseEntity::m_pCollision", false },
-            { &kBoundsMin, kBoundsMin, "CCollisionProperty::m_vecMins", false },
-            { &kBoundsMax, kBoundsMax, "CCollisionProperty::m_vecMaxs", false },
-            { &kRotation, kRotation, "CGameSceneNode::m_angAbsRotation", false },
-            { &kWeaponServices, kWeaponServices, "C_BasePlayerPawn::m_pWeaponServices", false },
-            { &kActiveWeapon, kActiveWeapon, "CPlayer_WeaponServices::m_hActiveWeapon", false },
-            { &kItemServices, kItemServices, "C_BasePlayerPawn::m_pItemServices", false },
-            { &kHasDefuser, kHasDefuser, "CCSPlayer_ItemServices::m_bHasDefuser", false },
-        };
-        for (const auto& binding : bindings)
-            *binding.target = snapshot ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name)) : binding.fallback;
+    struct Binding { uintptr_t* target; uintptr_t fallback; const char* name; bool global; };
+    // Namespace scope and constexpr on purpose: a function-local static with a
+    // runtime initialiser lives in .data and depends on the CRT guard machinery,
+    // which leaves it zeroed in this image. Constant data is emitted pre-filled.
+    constexpr Binding kBindings[]{
+        { &kBuildNumber, kBuildNumber, "dwBuildNumber", true },
+        { &kEntityList, kEntityList, "dwEntityList", true },
+        { &kLocalPawn, kLocalPawn, "dwLocalPlayerPawn", true },
+        { &kViewMatrix, kViewMatrix, "dwViewMatrix", true },
+        { &kViewAngles, kViewAngles, "dwViewAngles", true },
+        { &kHighestEntityIndex, kHighestEntityIndex, "dwGameEntitySystem_highestEntityIndex", true },
+        { &kHealth, kHealth, "C_BaseEntity::m_iHealth", false },
+        { &kTeam, kTeam, "C_BaseEntity::m_iTeamNum", false },
+        { &kScene, kScene, "C_BaseEntity::m_pGameSceneNode", false },
+        { &kOrigin, kOrigin, "CGameSceneNode::m_vecAbsOrigin", false },
+        { &kDormant, kDormant, "CGameSceneNode::m_bDormant", false },
+        { &kPawnHandle, kPawnHandle, "CCSPlayerController::m_hPlayerPawn", false },
+        { &kPlayerName, kPlayerName, "CBasePlayerController::m_iszPlayerName", false },
+        { &kIdentity, kIdentity, "CEntityInstance::m_pEntity", false },
+        { &kDesignerName, kDesignerName, "CEntityIdentity::m_designerName", false },
+        { &kOwner, kOwner, "C_BaseEntity::m_hOwnerEntity", false },
+        { &kRenderColour, kRenderColour, "C_BaseModelEntity::m_clrRender", false },
+        { &kCollision, kCollision, "C_BaseEntity::m_pCollision", false },
+        { &kBoundsMin, kBoundsMin, "CCollisionProperty::m_vecMins", false },
+        { &kBoundsMax, kBoundsMax, "CCollisionProperty::m_vecMaxs", false },
+        { &kRotation, kRotation, "CGameSceneNode::m_angAbsRotation", false },
+        { &kWeaponServices, kWeaponServices, "C_BasePlayerPawn::m_pWeaponServices", false },
+        { &kActiveWeapon, kActiveWeapon, "CPlayer_WeaponServices::m_hActiveWeapon", false },
+        { &kItemServices, kItemServices, "C_BasePlayerPawn::m_pItemServices", false },
+        { &kHasDefuser, kHasDefuser, "CCSPlayer_ItemServices::m_bHasDefuser", false },
+    };
+    void SelectOffsets(const std::shared_ptr<const runtime_offsets::Snapshot>& snapshot) {
+        for (const auto& binding : kBindings) {
+            // Canary: a zeroed row degrades to its fallback instead of faulting.
+            if (!binding.target || !binding.name) continue;
+            *binding.target = snapshot
+                ? (binding.global ? snapshot->Global(binding.name) : snapshot->Field(binding.name))
+                : binding.fallback;
+        }
         // Optional identity field: no raw offset fallback on unknown builds.
         kSteamId = snapshot ? snapshot->OptionalField("CBasePlayerController::m_steamID") : 0;
         kConnected = snapshot ? snapshot->OptionalField("CBasePlayerController::m_iConnected") : 0;
-    }
 
     // In-process reads go straight to the address; the guard page fault path is
     // handled by __try. Leaf function with no C++ objects, so it is safe to use

@@ -21,9 +21,9 @@ namespace runtime_offsets {
         std::vector<std::string> skinMismatch;
         std::map<std::string, uintptr_t> globals, fields;
         uintptr_t Global(const char* name) const { return globals.at(name); }
-        uintptr_t Field(const char* name) const { return fields.at(name); }
+        uintptr_t Field(const char* name) const { return name ? fields.at(name) : 0; }
         uintptr_t OptionalField(const char* name) const {
-            const auto it = fields.find(name);
+            const auto it = name ? fields.find(name) : fields.end();
             return it == fields.end() ? 0 : it->second;
         }
     };
