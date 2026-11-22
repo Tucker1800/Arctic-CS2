@@ -1119,6 +1119,7 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
 
     status = ZwOpenProcess(&process, ARCTIC_PROCESS_RIGHTS, &attributes, &clientId);
     if (!NT_SUCCESS(status)) return status;
+    Report(&gServiceKey, 50, status);
 
     // Every step below walks user memory; the base may already be gone.
     __try
@@ -1128,12 +1129,14 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     status = CallExport(process, (PVOID)base, "ArcticStop", 5000);
     if (status == STATUS_PROCEDURE_NOT_FOUND)
         status = STATUS_SUCCESS;
+    Report(&gServiceKey, 51, status);
 
     if (NT_SUCCESS(status))
     {
         status = CallExport(process, (PVOID)base, "ArcticWaitIdle", 15000);
         if (status == STATUS_PROCEDURE_NOT_FOUND)
             status = STATUS_SUCCESS;
+        Report(&gServiceKey, 52, status);
     }
 
     if (NT_SUCCESS(status))
@@ -1141,6 +1144,7 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
         status = CallExport(process, (PVOID)base, "ArcticDetach", 15000);
         if (status == STATUS_PROCEDURE_NOT_FOUND)
             status = STATUS_SUCCESS;
+        Report(&gServiceKey, 53, status);
     }
 
     if (NT_SUCCESS(status))
@@ -1155,10 +1159,14 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     {
         status = GetExceptionCode();
         if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
+        Report(&gServiceKey, 55, status);
     }
 
     if (NT_SUCCESS(status))
+    {
         status = ZwUnmapViewOfSection(process, (PVOID)base);
+        Report(&gServiceKey, 54, status);
+    }
 
     ZwClose(process);
     return status;
