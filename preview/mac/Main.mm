@@ -177,7 +177,7 @@ bool SaveScreenshot(id<MTLTexture> texture) {
         ImGui_ImplMetal_NewFrame(pass);
         ImGui_ImplOSX_NewFrame(view);
         ImGui::NewFrame();
-        if (ImGui::IsKeyPressed(ImGuiKey_Insert)) menuVisible = !menuVisible;
+        if (ImGui::IsKeyPressed(ImGuiKey_Insert, false)) menuVisible = !menuVisible;
         GetArcticMenu()->OnRenderMenu(&menuVisible);
         ImGui::Render();
         id<MTLCommandBuffer> buffer = [self.queue commandBuffer];

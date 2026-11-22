@@ -147,28 +147,30 @@ inline void SmoothChildScroll(float scale) {
 }
 
 // Native button behaviour preserves pointer, keyboard and disabled-state handling.
-inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
-    ImGui::SetCursorScreenPos(position);
-    const bool changed=ImGui::InvisibleButton(id,ImVec2(36*scale,18*scale),ImGuiButtonFlags_EnableNav);
-    if(changed)*value=!*value;
-    const bool hovered=ImGui::IsItemHovered();
-    const ImVec2 min=ImGui::GetItemRectMin(),max=ImGui::GetItemRectMax();
+inline void DrawSwitch(ImVec2 min, ImVec2 max, bool value, float scale) {
+    const bool hovered = ImGui::IsItemHovered();
     ImDrawList* draw=ImGui::GetWindowDrawList();
-    ImVec4 left=*value?arctic_theme::Tone(arctic_theme::Toggle(),.75f):arctic_theme::Surface(2.f);
-    ImVec4 right=*value?arctic_theme::Toggle():arctic_theme::Surface(3.f);
+    ImVec4 left=value?arctic_theme::Tone(arctic_theme::Toggle(),.75f):arctic_theme::Surface(2.f);
+    ImVec4 right=value?arctic_theme::Toggle():arctic_theme::Surface(3.f);
     if(hovered){left.x+=.035f;left.y+=.035f;left.z+=.035f;right.x+=.035f;right.y+=.035f;right.z+=.035f;}
     GradientRect(draw,min,max,(max.y-min.y)*.5f,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
     draw->AddRect(min,max,ImGui::GetColorU32(arctic_theme::Border()),9*scale,0,scale);
     auto* storage=ImGui::GetStateStorage();
-    const ImGuiID animationId=ImGui::GetID(id)^0x7139u;
-    const float target=*value?1.f:0.f;
+    const ImGuiID animationId=ImGui::GetItemID()^0x7139u;
+    const float target=value?1.f:0.f;
     float progress=storage->GetFloat(animationId,target);
     progress=animationsEnabled?progress+(target-progress)*std::min(1.f,ImGui::GetIO().DeltaTime*18.f):target;
     storage->SetFloat(animationId,progress);
     const ImVec2 knob(min.x+(9+18*progress)*scale,min.y+9*scale);
     draw->AddCircleFilled(ImVec2(knob.x,knob.y+scale),6.5f*scale,ImGui::GetColorU32(IM_COL32(0,0,0,80)));
-    draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(*value?arctic_theme::Text():arctic_theme::Muted()),24);
+    draw->AddCircleFilled(knob,6.5f*scale,ImGui::GetColorU32(value?arctic_theme::Text():arctic_theme::Muted()),24);
     if(ImGui::IsItemFocused())draw->AddRect(ImVec2(min.x-2*scale,min.y-2*scale),ImVec2(max.x+2*scale,max.y+2*scale),ImGui::GetColorU32(arctic_theme::HoverAccent()),11*scale,0,scale);
+}
+inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
+    ImGui::SetCursorScreenPos(position);
+    const bool changed=ImGui::InvisibleButton(id,ImVec2(36*scale,18*scale),ImGuiButtonFlags_EnableNav);
+    if(changed)*value=!*value;
+    DrawSwitch(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), *value, scale);
     return changed;
 }
 inline bool MoreButton(const char* id,ImVec2 position,float scale) {

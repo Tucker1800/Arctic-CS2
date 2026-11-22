@@ -113,32 +113,68 @@ namespace {
         if (foreground)GetWindowThreadProcessId(foreground, &foregroundPid);
         return foregroundPid == GetCurrentProcessId();
     }
-    int CaptureException(EXCEPTION_POINTERS* ep);
+    int CaptureException(EXCEPTION_POINTERS* ep) {
+        const auto& record = *ep->ExceptionRecord;
+        char buf[224];
+        if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
+            _snprintf_s(buf, sizeof buf, _TRUNCATE,
+                "runtime: access violation rip=%p operation=%llu address=%p rsp=%p menu=%d tab=%d",
+                record.ExceptionAddress, static_cast<unsigned long long>(record.ExceptionInformation[0]),
+                reinterpret_cast<void*>(record.ExceptionInformation[1]),
+                reinterpret_cast<void*>(ep->ContextRecord->Rsp),
+                menuVisible ? 1 : 0, arctic_menu::activeTab);
+        }
+        else {
+            _snprintf_s(buf, sizeof buf, _TRUNCATE,
+                "runtime: exception code=0x%08lX rip=%p rsp=%p menu=%d tab=%d",
+                record.ExceptionCode, record.ExceptionAddress,
+                reinterpret_cast<void*>(ep->ContextRecord->Rsp),
+                menuVisible ? 1 : 0, arctic_menu::activeTab);
+        }
+        ArcticLogText(buf);
+        // The exception context is still live inside the filter, so the faulting
+        // frame can be read straight off RSP. RtlCaptureStackBackTrace would start
+        // from this filter's own frame and depends on the unwind tables resolving
+        // under a manual map; raw qwords are enough to fix up with `ln`.
+        const auto* stack = reinterpret_cast<const uintptr_t*>(ep->ContextRecord->Rsp);
+        char line[400];
+        int used = _snprintf_s(line, sizeof line, _TRUNCATE, "runtime: bt");
+        if (used > 0) {
+            for (unsigned i = 0; i < 20 && used + 20 < static_cast<int>(sizeof line); ++i) {
+                const int wrote = _snprintf_s(line + used, sizeof line - used, _TRUNCATE, " %p",
+                    reinterpret_cast<void*>(stack[i]));
+                if (wrote <= 0) break;
+                used += wrote;
+            }
+            ArcticLogText(line);
+        }
+        return EXCEPTION_EXECUTE_HANDLER;
+    }
     __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         try {
-        runtime_perf::Scope messageTimer(runtime_perf::WindowMessages);
-        // SDL mouse-mode changes may synchronize with rendering. Never perform
-        // them while holding the lock needed by Present.
-        if (msg != WM_INPUT && menu_input::HandleMessage(msg)) return 0;
-        WNDPROC forward = nullptr;
-        bool consume = false;
-        {
-            std::lock_guard<std::recursive_mutex> lock(renderMutex);
-            forward = oldWindowProc;
-            // WM_INPUT must always reach DefWindowProc so raw-input registration is
-            // cleaned up, so the SDL menu layer is not allowed to swallow it.
-            if (ui && win32Ready && !gArcticStopRequested.load() && !runtime_diagnostics::Bypassed()) {
-                ContextScope current(ui);
-                ImGui_ImplWin32_WndProcHandler(window, msg, wp, lp);
-                if (menuVisible) {
-                    consume = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
-                        (msg >= WM_KEYFIRST && msg <= WM_KEYLAST && wp != VK_INSERT && wp != VK_END);
-                    if (msg == WM_INPUT) return DefWindowProcW(window, msg, wp, lp);
+            runtime_perf::Scope messageTimer(runtime_perf::WindowMessages);
+            // SDL mouse-mode changes may synchronize with rendering. Never perform
+            // them while holding the lock needed by Present.
+            if (msg != WM_INPUT && menu_input::HandleMessage(msg)) return 0;
+            WNDPROC forward = nullptr;
+            bool consume = false;
+            {
+                std::lock_guard<std::recursive_mutex> lock(renderMutex);
+                forward = oldWindowProc;
+                // WM_INPUT must always reach DefWindowProc so raw-input registration is
+                // cleaned up, so the SDL menu layer is not allowed to swallow it.
+                if (ui && win32Ready && !gArcticStopRequested.load() && !runtime_diagnostics::Bypassed()) {
+                    ContextScope current(ui);
+                    ImGui_ImplWin32_WndProcHandler(window, msg, wp, lp);
+                    if (menuVisible) {
+                        consume = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
+                            (msg >= WM_KEYFIRST && msg <= WM_KEYLAST && wp != VK_INSERT && wp != VK_END);
+                        if (msg == WM_INPUT) return DefWindowProcW(window, msg, wp, lp);
+                    }
                 }
             }
-        }
-        if (consume) return 0;
-        return forward ? CallWindowProcW(forward, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp);
+            if (consume) return 0;
+            return forward ? CallWindowProcW(forward, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp);
         }
         catch (const std::exception& e) {
             char buf[320];
@@ -153,7 +189,7 @@ namespace {
     // the process down with no record, so capture the address and fall back.
     LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         __try { return WindowProcInner(window, msg, wp, lp); }
-        __except (CaptureException(GetExceptionInformation())) { }
+        __except (CaptureException(GetExceptionInformation())) {}
         return DefWindowProcW(window, msg, wp, lp);
     }
     void Cleanup() {
@@ -240,7 +276,11 @@ namespace {
                 ArcticLogPath("init: font try", font.c_str());
                 std::error_code error;
                 if (!std::filesystem::exists(font, error) || error) continue;
-                if (auto* loaded = io.Fonts->AddFontFromFileTTF(font.string().c_str(), size)) {
+                // Hold the narrow form once: an empty path yields an empty string,
+                // and the TTF loader measures whatever pointer it is handed.
+                const std::string fontText = font.string();
+                if (fontText.empty()) continue;
+                if (auto* loaded = io.Fonts->AddFontFromFileTTF(fontText.c_str(), size)) {
                     ArcticLogPath("init: font ok", font.c_str());
                     root = base;                     // first hit wins for every later load
                     return loaded;
@@ -255,7 +295,9 @@ namespace {
 
         // Set after the fonts, because loadFont may have corrected the root.
         ArcticLogPath("init: root", root.c_str());
-        catalogue_images::SetAssetRoot(root.string().c_str());
+        const std::string rootText = root.string();
+        if (!rootText.empty()) catalogue_images::SetAssetRoot(rootText.c_str());
+        else ArcticLogText("init: root empty, asset root unchanged");
 
         if (!regular) ArcticLogText("init: regular font missing, using default");
         ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
@@ -264,7 +306,7 @@ namespace {
         if (!win32Ready) { ArcticLogText("init: win32 backend failed"); Cleanup(); return false; }
         dxReady = ImGui_ImplDX11_Init(device.Get(), context.Get());
         if (!dxReady) { ArcticLogText("init: dx11 backend failed"); Cleanup(); return false; }
-        texturesReady = catalogue_images::InitializeDX11(device.Get(), root.string().c_str());
+        texturesReady = catalogue_images::InitializeDX11(device.Get(), rootText.empty() ? nullptr : rootText.c_str());
         // Not fatal: a menu with blank catalogue icons beats no menu at all.
         if (!texturesReady) ArcticLogText("init: catalogue textures unavailable");
         SetLastError(0);
@@ -298,7 +340,12 @@ namespace {
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
         if (arctic_menu::miscShowWatermark)base_ui::RenderWatermark(arctic_menu::miscShowFps);
         if (menuVisible) {
-            runtime_perf::Measure(runtime_perf::Menu, [&] {GetArcticMenu()->OnRenderMenu(&menuVisible);});
+            // A null here would fault on the call rather than inside the tab body,
+            // and the log would then point at Draw instead of the real culprit.
+            if (auto* menu = GetArcticMenu())
+                runtime_perf::Measure(runtime_perf::Menu, [&] {menu->OnRenderMenu(&menuVisible);});
+            else
+                ArcticLogText("draw: menu object null");
         }
         // Explicitly clear roster polling when the menu is hidden.
         player_list::SetPageVisible(menuVisible && arctic_menu::activeTab == 6);
@@ -363,23 +410,6 @@ namespace {
         lastScreenshot = screenshot;
         ++frames;
         if (ExitRequested()) gArcticStopRequested = true;
-    }
-    // Filter expression, not the handler body: this toolset rejects
-    // GetExceptionInformation() outside a filter (C2707).
-    int CaptureException(EXCEPTION_POINTERS* ep) {
-        const auto& record = *ep->ExceptionRecord;
-        char buf[192];
-        if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
-            _snprintf_s(buf, sizeof buf, _TRUNCATE,
-                "runtime: access violation rip=%p operation=%llu address=%p",
-                record.ExceptionAddress, static_cast<unsigned long long>(record.ExceptionInformation[0]),
-                reinterpret_cast<void*>(record.ExceptionInformation[1]));
-        } else {
-            _snprintf_s(buf, sizeof buf, _TRUNCATE, "runtime: exception code=0x%08lX rip=%p",
-                record.ExceptionCode, record.ExceptionAddress);
-        }
-        ArcticLogText(buf);
-        return EXCEPTION_EXECUTE_HANDLER;
     }
     // The render thread has no handler of its own: try/catch only catches C++
     // exceptions, so an access violation in the menu takes the whole process

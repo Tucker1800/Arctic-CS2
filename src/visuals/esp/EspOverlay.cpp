@@ -339,13 +339,13 @@ namespace {
 
     std::string tintStatus = "Model tint: off";
 
-    std::mutex stateMutex;
+    std::recursive_mutex stateMutex;
     // Guards tintBackups/tintProcess/tintStatus only. Held by the tint worker
     // for the duration of a write pass, never by the render thread except in
     // clearTint, so the render loop is not stalled behind tint writes.
-    std::mutex tintMutex;
+    std::recursive_mutex tintMutex;
 
-    std::condition_variable tintWake;
+    std::condition_variable_any tintWake;
 
     std::thread tintWorker;
 
@@ -361,7 +361,7 @@ namespace {
 
     void disconnect() {
         ClearAreas();
-        { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+        { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
         if (process) CloseHandle(process);
         process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();player_list::ClearPlayers();ClearWeapons();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
@@ -594,7 +594,7 @@ namespace {
         int localHealth = 0;
         std::uint8_t team = 0;
         if (!read(client + kEntityList, list) || !list) {
-            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
         }
         // The roster does not depend on a live local pawn, so it is published
@@ -603,11 +603,11 @@ namespace {
         if (!read(client + kLocalPawn, local) || !local || !read(client + kViewMatrix, view) ||
             !read(local + kTeam, team) || !read(local + kHealth, localHealth) ||
             (team != 2 && team != 3) || localHealth < 0 || localHealth>100) {
-                { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+                { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
                 players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";return;
         }
         for (float v : view) if (!std::isfinite(v)) {
-            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";return;
         }
 
@@ -623,7 +623,7 @@ namespace {
                 }
             }
             if (!localPawnResolved) {
-                { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+                { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
                 players.clear();
                 localNode = entityList = 0;
                 status = "ESP: schema entity layout check pending";
@@ -1098,16 +1098,16 @@ namespace {
             base_ui::LiveEspSettings settings;
             bool enabled = false;
             {
-                std::lock_guard<std::mutex> lock(stateMutex);
+                std::lock_guard<std::recursive_mutex> lock(stateMutex);
                 settings = tintSettings;
                 enabled = settings.experimentalTint && process != nullptr;
                 if (enabled) { snapshot = players; team = localTeam; }
             }
             if (enabled) {
-                std::lock_guard<std::mutex> tint(tintMutex);
+                std::lock_guard<std::recursive_mutex> tint(tintMutex);
                 updateTint(settings, snapshot, team);
             }
-            std::unique_lock<std::mutex> lock(stateMutex);
+            std::unique_lock<std::recursive_mutex> lock(stateMutex);
             tintWake.wait_for(lock, std::chrono::milliseconds(settings.experimentalTint ? 2 : 100),
                 [] {return tintWorkerStop;});
             if (tintWorkerStop)break;
@@ -1117,7 +1117,7 @@ namespace {
 
 namespace esp_overlay {
     std::string AimStatus() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return aimPaused ? "Paused | " + aimStatus : aimStatus;
     }
 
@@ -1127,7 +1127,7 @@ namespace esp_overlay {
         const bool validKey = settings.key >= ImGuiKey_NamedKey_BEGIN && settings.key <= ImGuiKey_MouseX2 &&
             !(settings.key >= ImGuiKey_GamepadStart && settings.key < ImGuiKey_MouseLeft);
         const bool held = validKey && ImGui::IsKeyDown(settings.key);
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         auto stop = [&](const char* reason) {aimGate.Reset(held);aimLocalPawn = 0;aimStatus = reason;};
         if (!settings.enabled) { stop("Aimbot: disabled");return; }
         if (inputBlocked) { aimGate.Reset(held);aimLocalPawn = 0;return; }
@@ -1276,7 +1276,7 @@ namespace esp_overlay {
         aim_core::Angles view{}, punch{};
         float projection[16]{};
         {
-            std::lock_guard<std::mutex> lock(stateMutex);
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
             if (!attach(game, GetTickCount64()) || !attachedOffsets)return;
             uintptr_t pawn = 0;
             int health = 0;
@@ -1402,14 +1402,14 @@ namespace esp_overlay {
 #endif
 
     std::string TriggerStatus() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return triggerPaused ? "Paused | " + triggerStatus : triggerStatus;
     }
 
     // Release the click even if frame presentation pauses after a press.
     void MaintainTriggerInput() {
 #ifdef _WIN32
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         if (triggerReleaseAt && GetTickCount64() >= triggerReleaseAt)ReleaseTriggerInput();
 #endif
     }
@@ -1422,7 +1422,7 @@ namespace esp_overlay {
             !(settings.key >= ImGuiKey_GamepadStart && settings.key < ImGuiKey_MouseLeft);
         const bool held = validKey && ImGui::IsKeyDown(settings.key);
         const ULONGLONG now = GetTickCount64();
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         auto stop = [&](const char* reason) {
             triggerGate.Reset(held);triggerLocalPawn = 0;triggerStatus = reason;
             };
@@ -1526,7 +1526,7 @@ namespace esp_overlay {
 
     bool ChamsTargets(std::vector<ChamsTarget>& output) {
         const auto settings = base_ui::GetLiveEspSettings();
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         output.clear();
         if (!process || !settings.enabled || !entityList || !localNode) return false;
         Vec3 local{};
@@ -1573,7 +1573,7 @@ namespace esp_overlay {
         static int previousSource = 0;
         const int source = base_ui::AimConfigurationSource();
         if (previousWeapon != (resolved ? weapon : 0) || previousHandle != (resolved ? handle : 0) || previousSource != source) {
-            std::lock_guard<std::mutex> lock(stateMutex);
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
             aimGate.Reset(false);triggerGate.Reset(false);aimLocalPawn = triggerLocalPawn = 0;
             ReleaseTriggerInput();
             previousWeapon = resolved ? weapon : 0;previousHandle = resolved ? handle : 0;previousSource = source;
@@ -1704,9 +1704,9 @@ namespace esp_overlay {
             GetForegroundWindow() == game && (GetAsyncKeyState(VK_TAB) & 0x8000);
         native_radar::Configure(settings.radar);
         if (!settings.enabled) {
-            std::lock_guard<std::mutex> lock(stateMutex);
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
             tintSettings.experimentalTint = false;
-            { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";
             if (showSpectators || showScoreboard || player_list::PageVisible()) {
                 const bool attached = attach(game, now);
@@ -1730,11 +1730,11 @@ namespace esp_overlay {
         if (previousFrame && now >= previousFrame) frameMs = float(now - previousFrame);
         previousFrame = now;
         {
-            std::lock_guard<std::mutex> lock(stateMutex);
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
             if (!attach(game, now)) { tintSettings.experimentalTint = false;return; }
             if (now >= renderPollAt) { renderPollAt = now + 50;update(); }
             tintSettings = settings;
-            if (!settings.experimentalTint && tintProcess) { std::lock_guard<std::mutex> tint(tintMutex); clearTint(); }
+            if (!settings.experimentalTint && tintProcess) { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             if ((settings.experimentalTint) && !tintWorker.joinable()) {
                 tintWorkerStop = false;
                 tintWorker = std::thread(runTintWorker);
@@ -2377,27 +2377,27 @@ namespace esp_overlay {
     }
 
     std::string Status() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return status;
     }
 
     std::string Diagnostics() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return diagnostics;
     }
 
     std::string TrajectoryStatus() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return trajectoryStatus;
     }
 
     std::string TintStatus() {
         // tintStatus is written by the worker under tintMutex, not stateMutex.
-        std::lock_guard<std::mutex> tint(tintMutex);
+        std::lock_guard<std::recursive_mutex> tint(tintMutex);
         return tintStatus;
     }
     std::string RadarStatus() {
-        std::lock_guard<std::mutex> lock(stateMutex);
+        std::lock_guard<std::recursive_mutex> lock(stateMutex);
         return native_radar::Status();
     }
 
@@ -2411,7 +2411,7 @@ namespace esp_overlay {
         player_stats::Shutdown();
         player_list::SetPageVisible(false);
         native_radar::Configure(false);
-        { std::lock_guard<std::mutex> lock(stateMutex);tintWorkerStop = true; }
+        { std::lock_guard<std::recursive_mutex> lock(stateMutex);tintWorkerStop = true; }
         tintWake.notify_one();
         if (tintWorker.joinable()) tintWorker.join();
         // Do not unload our DLL while an async OBJ parse is still running.
@@ -2419,7 +2419,7 @@ namespace esp_overlay {
         collisionLoading = {};
         ResetCollision();collisionMap.clear();
         {
-            std::lock_guard<std::mutex> lock(stateMutex);aimGate.Reset();aimStatus = "Aimbot: stopped";
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);aimGate.Reset();aimStatus = "Aimbot: stopped";
 #ifdef _WIN32
             ReleaseTriggerInput();
 #endif

@@ -1,3 +1,4 @@
+#include "MenuRgb.hpp"
 #include "src/settings/Environment.hpp"
 #include "ColourPicker.hpp"
 #include "src/menu/VisualEnhancements.hpp"
@@ -253,6 +254,7 @@ namespace {
         for (bool& enabled : miscLogEvents)enabled = false;
         espRange = 50.f;
         nightModeEnabled = false;nightExposure = 0.18f;
+        arctic_theme::rgbEnabled = false;
         arctic_theme::MenuColour() = arctic_theme::Rgb(0xE91E63);
         skin_changer::Reset();
         profileSaved = false;
@@ -2301,6 +2303,7 @@ ImGui::EndDisabled();
             ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }
+    arctic_theme::ApplyMenuRgb(arctic_theme::rgbEnabled);
         ImGui::End();ImGui::PopStyleVar();
         if (characterPreviewOpen && *visible && !aimMovementVisible) {
             const ImVec2 initialSize(264.f * scale, 440.f * scale);

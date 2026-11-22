@@ -56,6 +56,7 @@ using namespace arctic_menu;
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
         for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
         auto& menuColour = arctic_theme::MenuColour();
+        visit("menuRgb",arctic_theme::rgbEnabled);
         visit("menuColour.r",menuColour.x);
         visit("menuColour.g",menuColour.y);
         visit("menuColour.b",menuColour.z);
@@ -219,6 +220,7 @@ using namespace arctic_menu;
                 if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
             }
             const auto defaultMenuColour = arctic_theme::Rgb(0xE91E63);
+            if (!values.contains("menuRgb")) values["menuRgb"] = false;
             if (!values.contains("menuColour.r")) values["menuColour.r"] = defaultMenuColour.x;
             if (!values.contains("menuColour.g")) values["menuColour.g"] = defaultMenuColour.y;
             if (!values.contains("menuColour.b")) values["menuColour.b"] = defaultMenuColour.z;
@@ -499,6 +501,7 @@ void Render(const PanelContext& context) {
                         ImGui::EndPopup();
                     }
                 }
+                check("menuRgb","Enable RGB",arctic_theme::rgbEnabled);
                 section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
                 if(arctic_ui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
                 reveal("Unload");endCard();

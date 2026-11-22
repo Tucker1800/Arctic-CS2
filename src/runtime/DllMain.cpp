@@ -362,7 +362,6 @@ namespace {
             reinterpret_cast<DWORD64>(self) + table[0].BeginAddress, &owner, nullptr);
         Log("shim: pdata rva=0x%lX entries=%lu first=0x%lX probe=%p owner=%p\r\n",
             dir.VirtualAddress, entries, table[0].BeginAddress, probe, (void*)owner);
-        try { throw 1; } catch (...) { LogEarly("probe: eh any ok"); }
         return true;
     }
 
