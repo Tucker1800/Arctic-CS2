@@ -77,7 +77,7 @@ if(MSVC)
  # /DEBUG:NONE keeps the PDB path out of the image; /Brepro replaces the
  # build timestamp with a hash.
  target_link_options(ArcticCS2Overlay PRIVATE
-         $<$<CONFIG:Release>:/Brepro /OPT:REF /OPT:ICF /DEBUG:NONE>
+         $<$<CONFIG:Release>:/Brepro /OPT:REF /OPT:ICF /DEBUG>
          /MANIFEST:NO /GUARD:NO /DYNAMICBASE /HIGHENTROPYVA)
 endif()
 

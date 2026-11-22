@@ -346,6 +346,17 @@ namespace {
         ++frames;
         if (ExitRequested()) gArcticStopRequested = true;
     }
+    // Filter expression, not the handler body: this toolset rejects
+    // GetExceptionInformation() outside a filter (C2707).
+    int CaptureException(EXCEPTION_POINTERS* ep) {
+        char buf[192];
+        _snprintf_s(buf, sizeof buf, _TRUNCATE,
+            "present: AV code=0x%08lX rip=%p",
+            ep->ExceptionRecord->ExceptionCode,
+            ep->ExceptionRecord->ExceptionAddress);
+        ArcticLogText(buf);
+        return EXCEPTION_EXECUTE_HANDLER;
+    }
     // The render thread has no handler of its own: try/catch only catches C++
     // exceptions, so an access violation in the menu takes the whole process
     // down with no record. Guard it and log the fault address instead.
@@ -354,14 +365,7 @@ namespace {
             if (ui || Initialize(chain, window)) Draw(chain, focused);
             return true;
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) {
-            EXCEPTION_POINTERS* ep = GetExceptionInformation();
-            char buf[192];
-            _snprintf_s(buf, sizeof buf, _TRUNCATE,
-                "present: AV code=0x%08lX rip=%p",
-                ep->ExceptionRecord->ExceptionCode,
-                ep->ExceptionRecord->ExceptionAddress);
-            ArcticLogText(buf);
+        __except (CaptureException(GetExceptionInformation())) {
             return false;
         }
     }

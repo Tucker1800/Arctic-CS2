@@ -29,7 +29,8 @@ struct State {
     bool onlySelectedEsp = false;
     bool pageVisible = false;
 };
-inline State& Data() { static State state; return state; }
+inline State* g_playerListState = nullptr;
+inline State& Data() { if (!g_playerListState) g_playerListState = new State(); return *g_playerListState; }
 inline void Publish(std::vector<PlayerInfo> players) {
     auto& state = Data();
     std::lock_guard<std::mutex> lock(state.mutex);

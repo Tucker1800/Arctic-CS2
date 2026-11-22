@@ -75,7 +75,8 @@ struct State {
     char musicSearch[80] = {};
 };
 
-inline State& Get() { static State state; return state; }
+inline State* g_skinState = nullptr;
+inline State& Get() { if (!g_skinState) g_skinState = new State(); return *g_skinState; }
 inline void Reset() { Get() = State(); }
 inline const char* FileName(int profile) {
     return profile == 1 ? "catalogue-preview-alternate.cfg" : "catalogue-preview-default.cfg";

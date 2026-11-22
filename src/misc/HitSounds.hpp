@@ -100,7 +100,8 @@ namespace hit_sounds {
             std::size_t last = static_cast<std::size_t>(-1);
         };
 
-        inline State& Current() { static State state; return state; }
+        inline State* g_hitSoundState = nullptr;
+        inline State& Current() { if (!g_hitSoundState) g_hitSoundState = new State(); return *g_hitSoundState; }
 
     } // namespace detail
 #endif
