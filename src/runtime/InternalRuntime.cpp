@@ -346,6 +346,25 @@ namespace {
         ++frames;
         if (ExitRequested()) gArcticStopRequested = true;
     }
+    // The render thread has no handler of its own: try/catch only catches C++
+    // exceptions, so an access violation in the menu takes the whole process
+    // down with no record. Guard it and log the fault address instead.
+    bool GuardedDraw(IDXGISwapChain* chain, HWND window, bool focused) {
+        __try {
+            if (ui || Initialize(chain, window)) Draw(chain, focused);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            EXCEPTION_POINTERS* ep = GetExceptionInformation();
+            char buf[192];
+            _snprintf_s(buf, sizeof buf, _TRUNCATE,
+                "present: AV code=0x%08lX rip=%p",
+                ep->ExceptionRecord->ExceptionCode,
+                ep->ExceptionRecord->ExceptionAddress);
+            ArcticLogText(buf);
+            return false;
+        }
+    }
     HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags) {
         static bool firstPresent = false;
         if (!firstPresent) { firstPresent = true; ArcticLogText("present: first frame"); }
@@ -385,13 +404,13 @@ namespace {
                     // The swapchain description is only needed until the chain is
                     // identified; GetDesc is a COM call, so it leaves the steady path.
                     if (activeChain == chain) {
-                        if (ui || Initialize(chain, gameWindow)) Draw(chain, focused);
+                        GuardedDraw(chain, gameWindow, focused);
                     }
                     else if (!activeChain) {
                         DXGI_SWAP_CHAIN_DESC desc{};
                         if (SUCCEEDED(chain->GetDesc(&desc)) && desc.OutputWindow &&
                             desc.OutputWindow == LocateGame()) {
-                            if (ui || Initialize(chain, desc.OutputWindow)) Draw(chain, focused);
+                            GuardedDraw(chain, desc.OutputWindow, focused);
                         }
                     }
                 }

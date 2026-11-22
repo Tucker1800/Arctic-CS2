@@ -4,6 +4,8 @@ set(ARCTIC_TAG "" CACHE STRING "Build tag; empty means random per configure")
 include(cmake/rotate.cmake)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Release>:ProgramDatabase>")
+set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE} /DEBUG")
 option(ARCTIC_DIAGNOSTIC_NO_GSI "Diagnostic build: omit GSI server startup and config export" OFF)
 
 # /MT: the image then carries no msvcp140 / ucrtbase imports at all.
@@ -97,3 +99,7 @@ add_custom_command(TARGET ArcticCS2Overlay POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/games8th-reference/LICENSE"
         "$<TARGET_FILE_DIR:ArcticCS2Overlay>/GAMES8TH-REFERENCE-LICENSE.txt")
 
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /Zi")
+set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /DEBUG")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /Zi")
+set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /DEBUG")
