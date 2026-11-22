@@ -52,7 +52,7 @@ inline bool Draw(float* rgba, float scale, bool opacity, const float* defaults =
     ImGui::SeparatorText("Accent presets");
     struct Preset { const char* name; unsigned rgb; };
     constexpr Preset presets[] = {
-        {"Arctic Pink", 0xE91E63}, {"Rose", 0xD76A8B}, {"Violet", 0xA078D6},
+        {"Arctic Pink", 0xFF0066}, {"Rose", 0xD76A8B}, {"Violet", 0xA078D6},
         {"Ice", 0x78B8D8}, {"Mint", 0x62BFA5}
     };
     for (const auto& preset : presets) {

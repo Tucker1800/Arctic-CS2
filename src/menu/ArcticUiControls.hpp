@@ -24,11 +24,13 @@ inline void GlassRect(ImDrawList* draw,ImVec2 min,ImVec2 max,float radius,ImVec4
 }
 inline void SelectionGlow(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale, float intensity = 1.f) {
     const ImU32 colour = ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, .045f * intensity));
+    const int first = draw->VtxBuffer.Size;
     for (int ring = 5; ring > 0; --ring) {
         const float pad = float(ring) * .6f;
         draw->AddRect(ImVec2(min.x - pad * scale, min.y - pad * scale),
             ImVec2(max.x + pad * scale, max.y + pad * scale), colour, (8.f + pad) * scale, 0, 2.f * scale);
     }
+    if (arctic_theme::rgbEnabled) arctic_theme::ShadeAccent(draw, first, 3.f);
 }
 inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, ImU32 left, ImU32 right) {
     const int first = draw->VtxBuffer.Size;
@@ -153,7 +155,9 @@ inline void DrawSwitch(ImVec2 min, ImVec2 max, bool value, float scale) {
     ImVec4 left=value?arctic_theme::Tone(arctic_theme::Toggle(),.75f):arctic_theme::Surface(2.f);
     ImVec4 right=value?arctic_theme::Toggle():arctic_theme::Surface(3.f);
     if(hovered){left.x+=.035f;left.y+=.035f;left.z+=.035f;right.x+=.035f;right.y+=.035f;right.z+=.035f;}
+    const int trackStart = draw->VtxBuffer.Size;
     GradientRect(draw,min,max,(max.y-min.y)*.5f,ImGui::GetColorU32(left),ImGui::GetColorU32(right));
+    if (value && arctic_theme::rgbEnabled) arctic_theme::ShadeAccent(draw, trackStart);
     draw->AddRect(min,max,ImGui::GetColorU32(arctic_theme::Border()),9*scale,0,scale);
     auto* storage=ImGui::GetStateStorage();
     const ImGuiID animationId=ImGui::GetItemID()^0x7139u;
@@ -250,12 +254,14 @@ inline void EndSliderStyle(float progress, float scale) {
     const float x = left + (right - left) * progress;
     draw->AddRectFilled(ImVec2(left, y - 2.f * scale), ImVec2(right, y + 2.f * scale),
         ImGui::GetColorU32(arctic_theme::Surface(3.f)), 2.f * scale);
+    const int fillStart = draw->VtxBuffer.Size;
     if (progress > 0.f)
         GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale),
             2.f * scale, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.85f)), ImGui::GetColorU32(arctic_theme::Accent()));
 
+    if (arctic_theme::rgbEnabled) arctic_theme::ShadeAccent(draw, fillStart, 2.f);
     draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
-    draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(IM_COL32(242, 246, 255, 255)));
+    draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale, (arctic_theme::rgbEnabled ? ImGui::GetColorU32(arctic_theme::Spectrum({x,y})) : ImGui::GetColorU32(IM_COL32(242, 246, 255, 255))));
     draw->AddCircle(ImVec2(x, y), 5.5f * scale, ImGui::GetColorU32(hovered || active ? arctic_theme::HoverAccent() : arctic_theme::Accent()), 0, scale);
 }
 

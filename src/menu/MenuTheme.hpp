@@ -1,5 +1,5 @@
 #pragma once
-#include "imgui.h"
+#include "MenuRgb.hpp"
 #include <algorithm>
 
 namespace arctic_theme {
@@ -7,11 +7,11 @@ inline bool rgbEnabled = false;
 inline ImVec4 Rgb(unsigned hex) {
     return {float((hex >> 16) & 255)/255.f,float((hex >> 8) & 255)/255.f,float(hex & 255)/255.f,1.f};
 }
-inline ImVec4& MenuColour() {
-    static ImVec4 colour = Rgb(0xE91E63);
-    return colour;
-}
-inline ImVec4 Accent() { return MenuColour(); }
+// Brace-initialised at namespace scope: constant-initialised into .data, so the
+// value is correct even when CRT initialisers never run in this image.
+inline ImVec4 menuColour{ 1.f, 0.f, .4f, 1.f }; // 0xFF0066
+inline ImVec4& MenuColour() { return menuColour; }
+inline ImVec4 Accent() { return rgbEnabled ? Spectrum() : MenuColour(); }
 inline ImVec4 HoverAccent() {
     const auto colour = Accent();
     return {colour.x + (1.f - colour.x) * .12f,colour.y + (1.f - colour.y) * .12f,

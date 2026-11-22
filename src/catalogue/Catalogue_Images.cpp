@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
+extern "C" void WINAPI ArcticLogText(const char*);
 namespace {
 catalogue_images::TextureLoader loader = nullptr;
 void* loaderData = nullptr;
@@ -42,7 +43,10 @@ void SetAssetRoot(const char* directory) {
 ImTextureID Get(const char* url) {
     if(!url || !*url) return ImTextureID();
     std::string source=cachedFile(url);
-    if(!std::ifstream(source,std::ios::binary)) source=url;
+    std::ifstream probe(source,std::ios::binary);
+    static int logged=0;
+    if(logged<8){++logged;ArcticLogText(("cat: "+source+(probe?" open":" MISS")).c_str());}
+    if(!probe) source=url;
     return load(url,source,false,true);
 }
 bool GetSize(const char* url,float* width,float* height) {

@@ -255,7 +255,7 @@ namespace {
         espRange = 50.f;
         nightModeEnabled = false;nightExposure = 0.18f;
         arctic_theme::rgbEnabled = false;
-        arctic_theme::MenuColour() = arctic_theme::Rgb(0xE91E63);
+        arctic_theme::MenuColour() = arctic_theme::Rgb(0xFF0066);
         skin_changer::Reset();
         profileSaved = false;
     }
@@ -919,7 +919,7 @@ namespace base_ui {
             const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
             draw->AddRectFilled(p(1, 1), p(859, 60), ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header())), 11 * scale, ImDrawFlags_RoundCornersTop);
             draw->AddRect(p(0, 0), p(860, 640), border, 12 * scale);
-            draw->AddLine(p(1, 60), p(859, 60), ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .8f, .65f)), scale);
+            arctic_theme::AccentLine(draw, p(1, 60), p(859, 60), ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .8f, .65f)), scale, arctic_theme::rgbEnabled);
             draw->AddLine(p(1, 604), p(859, 604), border, scale);
             bool pageEnabled = false;
             const char* feature = "ESP";
@@ -1918,6 +1918,13 @@ namespace base_ui {
                 const ImVec2 previewButton = p(718, 78);
                 if (arctic_ui::Button("   Preview", ImVec2(120 * scale, 36 * scale)))
                     characterPreviewOpen = !characterPreviewOpen;
+                if (arctic_theme::rgbEnabled) {
+                    const auto end = ImGui::GetItemRectMax();
+                    arctic_ui::SelectionGlow(draw, previewButton, end, scale, .55f);
+                    const int first = draw->VtxBuffer.Size;
+                    draw->AddRect(previewButton,end,ImGui::GetColorU32(arctic_theme::Accent()),7*scale,0,scale);
+                    arctic_theme::ShadeAccent(draw, first, 3.f);
+                }
                 draw->AddCircle(ImVec2(previewButton.x + 14 * scale, previewButton.y + 14 * scale), 3 * scale, ThemeText(), 12, scale);
                 draw->AddBezierCubic(ImVec2(previewButton.x + 8 * scale, previewButton.y + 25 * scale),
                     ImVec2(previewButton.x + 8 * scale, previewButton.y + 17 * scale),
@@ -2303,7 +2310,6 @@ ImGui::EndDisabled();
             ImGui::PopStyleVar(); // Page fade.
             ImGui::PopStyleVar(3);ImGui::PopFont();
         }
-    arctic_theme::ApplyMenuRgb(arctic_theme::rgbEnabled);
         ImGui::End();ImGui::PopStyleVar();
         if (characterPreviewOpen && *visible && !aimMovementVisible) {
             const ImVec2 initialSize(264.f * scale, 440.f * scale);

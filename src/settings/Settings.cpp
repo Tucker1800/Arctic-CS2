@@ -219,7 +219,7 @@ using namespace arctic_menu;
                 if(!values.contains(enemyKey))values[enemyKey]=(&enemyDefault.x)[i];
                 if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
             }
-            const auto defaultMenuColour = arctic_theme::Rgb(0xE91E63);
+            const auto defaultMenuColour = arctic_theme::Rgb(0xFF0066);
             if (!values.contains("menuRgb")) values["menuRgb"] = false;
             if (!values.contains("menuColour.r")) values["menuColour.r"] = defaultMenuColour.x;
             if (!values.contains("menuColour.g")) values["menuColour.g"] = defaultMenuColour.y;
@@ -496,7 +496,7 @@ void Render(const PanelContext& context) {
                     arctic_colour::PopupStyle pickerStyle(scale);
                     if (ImGui::BeginPopup("##menuColourPicker")) {
                         auto& colour = arctic_theme::MenuColour();
-                        constexpr float defaults[]{233.f/255.f, 30.f/255.f, 99.f/255.f, 1.f};
+                        constexpr float defaults[]{1.f, 0.f, .4f, 1.f};
                         if (arctic_colour::Draw(&colour.x, scale, false, defaults)) profileSaved = false;
                         ImGui::EndPopup();
                     }
