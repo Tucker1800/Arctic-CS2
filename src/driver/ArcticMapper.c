@@ -1093,7 +1093,11 @@ static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG 
         ULONG got = 0;
         NTSTATUS queried = ZwQueryInformationThread(thread, ThreadBasicInformation,
             &info, sizeof(info), &got);
-        if (NT_SUCCESS(queried)) status = info.ExitStatus;
+        if (NT_SUCCESS(queried))
+        {
+            const ULONG code = (ULONG)info.ExitStatus;
+            status = (code >= 0xC0000000UL && code < 0xD0000000UL) ? info.ExitStatus : STATUS_SUCCESS;
+        }
     }
 
     ZwClose(thread);

@@ -131,19 +131,22 @@ namespace runtime_offsets {
         // table may never be walked, leaving _Myhead null and the first lookup faulting.
         // A function-local static is constructed on first use and does not depend on it.
         const std::set<std::string>& MiscFields() {
-            static const std::set<std::string> fields{
+            static const std::set<std::string>* p;
+            if (!p) p = new std::set<std::string>{
                 "C_BaseEntity::m_iHealth", "C_CSPlayerPawn::m_pBulletServices", "CCSPlayer_BulletServices::m_totalHitsOnServer"
             };
-            return fields;
+            return *p;
         }
         const std::set<std::string>& BhopFields() {
-            static const std::set<std::string> fields{
+            static const std::set<std::string>* p;
+            if (!p) p = new std::set<std::string>{
                 "C_BaseEntity::m_iHealth", "C_BaseEntity::m_fFlags", "C_BaseEntity::m_MoveType"
             };
-            return fields;
+            return *p;
         }
         const std::set<std::string>& EspFields() {
-            static const std::set<std::string> fields{
+            static const std::set<std::string>* p;
+            if (!p) p = new std::set<std::string>{
                 "C_BaseEntity::m_iHealth", "C_BaseEntity::m_iTeamNum", "C_BaseEntity::m_pGameSceneNode",
                 "CGameSceneNode::m_vecAbsOrigin", "CGameSceneNode::m_bDormant", "CGameSceneNode::m_angAbsRotation",
                 "CCSPlayerController::m_hPlayerPawn", "CBasePlayerController::m_iszPlayerName",
@@ -153,29 +156,31 @@ namespace runtime_offsets {
                 "C_BasePlayerPawn::m_pWeaponServices", "CPlayer_WeaponServices::m_hActiveWeapon",
                 "C_BasePlayerPawn::m_pItemServices", "CCSPlayer_ItemServices::m_bHasDefuser"
             };
-            return fields;
+            return *p;
         }
         // Optional live-grenade fields never gate the existing ESP/trajectory features.
         // Night Mode fields are optional: unsupported game builds must not disable ESP.
         const std::set<std::string>& ExposureFields() {
-            static const std::set<std::string> fields{
+            static const std::set<std::string>* p;
+            if (!p) p = new std::set<std::string>{
                 "C_BasePlayerPawn::m_pCameraServices",
                 "CPlayer_CameraServices::m_PostProcessingVolumes",
                 "C_PostProcessingVolume::m_flMinExposure",
                 "C_PostProcessingVolume::m_flMaxExposure",
                 "C_PostProcessingVolume::m_bExposureControl"
             };
-            return fields;
+            return *p;
         }
         const std::set<std::string>& EffectFields() {
-            static const std::set<std::string> fields{
+            static const std::set<std::string>* p;
+            if (!p) p = new std::set<std::string>{
                 "C_SmokeGrenadeProjectile::m_bDidSmokeEffect", "C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",
                 "C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",
                 "C_Inferno::m_fireCount", "C_Inferno::m_firePositions", "C_Inferno::m_bFireIsBurning",
                 "C_Inferno::m_nFireEffectTickBegin", "C_Inferno::m_nFireLifetime",
                 "C_Inferno::m_bInPostEffectTime", "C_Inferno::m_maxFireHalfWidth"
             };
-            return fields;
+            return *p;
         }
         // Native skin calls still consume fixed item structures. Check their exposed
         // fields against the loaded schema before allowing the schema-build backend.
@@ -235,28 +240,47 @@ namespace runtime_offsets {
             return p;
         }
     }
+    struct State {
+        std::string cachedKey, publishedKey, sectionsKey, globalsKey, reportedKey;
+        bool completeForKey = false;
+        Image cachedClient, cachedEngine, cachedSchema;
+        std::map<std::string, uintptr_t> cachedGlobals, cachedFields;
+        uintptr_t cachedSchemaRoot = 0;
+        std::chrono::steady_clock::time_point nextAttempt{};
+        std::chrono::steady_clock::time_point nextValidation{};
+        std::chrono::milliseconds retryDelay{ 1000 };
+    };
+
+    // Reached through a constant-initialised pointer, so no static-init guard is
+    // involved. The guarded function-local statics came up zeroed under a kernel
+    // map and the first cachedGlobals.emplace() hit a null _Myhead.
+    static State* g_state;
+    static State& S() { if (!g_state) g_state = new State(); return *g_state; }
     std::string Status() { std::lock_guard<std::mutex> lock(statusMutex); return status; }
 
     void Refresh(const char* begin, std::size_t bytes) {
-        // This function is serialized by its only caller, the DLL worker.
-        static std::string cachedKey;
-        static bool completeForKey = false;
-        static std::string publishedKey;
+        // Serialized by the only caller. State lives in the heap object.
+        State& s = S();
+        auto& cachedKey = s.cachedKey;
+        auto& completeForKey = s.completeForKey;
+        auto& publishedKey = s.publishedKey;
         // Copied executable regions are expensive (tens of MB per module) and only
         // change when a module reloads, so they outlive a single call.
-        static std::string sectionsKey;
-        static Image cachedClient, cachedEngine, cachedSchema;
+        auto& sectionsKey = s.sectionsKey;
+        Image& cachedClient = s.cachedClient;
+        Image& cachedEngine = s.cachedEngine;
+        Image& cachedSchema = s.cachedSchema;
         // Resolved globals and schema fields depend only on module bytes, so they are
         // keyed the same way. A retry after an incomplete pass reuses them and only
         // looks up the field names still missing.
-        static std::string globalsKey;
-        static std::map<std::string, uintptr_t> cachedGlobals;
-        static std::map<std::string, uintptr_t> cachedFields;
-        static uintptr_t cachedSchemaRoot = 0;
-        static std::string reportedKey;
-        static std::chrono::steady_clock::time_point nextAttempt{};
-        static std::chrono::steady_clock::time_point nextValidation{};
-        static std::chrono::milliseconds retryDelay{ 1000 };
+        auto& globalsKey = s.globalsKey;
+        auto& cachedGlobals = s.cachedGlobals;
+        auto& cachedFields = s.cachedFields;
+        uintptr_t& cachedSchemaRoot = s.cachedSchemaRoot;
+        auto& reportedKey = s.reportedKey;
+        auto& nextAttempt = s.nextAttempt;
+        auto& nextValidation = s.nextValidation;
+        auto& retryDelay = s.retryDelay;
         if (std::chrono::steady_clock::now() < nextAttempt) return;
         Trace("rt-enter");
         // size() is a bare _Mysize read, so it cannot fault. Zero here means the

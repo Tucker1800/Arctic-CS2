@@ -565,8 +565,9 @@ void ArcticRemoveHooks() {
 
 // Sets the stop flag from a thread the mapper controls. Used instead of DETACH,
 // which never fires when there is no loader record.
-extern "C" __declspec(dllexport) void WINAPI ArcticStop() {
+extern "C" __declspec(dllexport) DWORD WINAPI ArcticStop() {
     gArcticStopRequested.store(true, std::memory_order_release);
+    return TRUE;
 }
 
 // Sets the flag and waits for the worker to leave the image. Returns TRUE when the
