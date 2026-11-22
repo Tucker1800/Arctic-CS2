@@ -84,6 +84,7 @@ namespace {
     HMODULE moduleHandle = nullptr;
     std::recursive_mutex renderMutex;
     std::atomic<unsigned> runtimeState{ 0 }; // starting, waiting, rendering, stopped, failed
+    std::atomic<unsigned> workerStage{ 0 };
     std::atomic<unsigned> frames{ 0 };
     std::atomic<unsigned> vertices{ 0 };
     std::atomic<int> requestedMenu{ -1 };
@@ -118,18 +119,18 @@ namespace {
         char buf[224];
         if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
             _snprintf_s(buf, sizeof buf, _TRUNCATE,
-                "runtime: access violation rip=%p operation=%llu address=%p rsp=%p menu=%d tab=%d",
+                "runtime: access violation rip=%p operation=%llu address=%p rsp=%p menu=%d tab=%d stage=%u",
                 record.ExceptionAddress, static_cast<unsigned long long>(record.ExceptionInformation[0]),
                 reinterpret_cast<void*>(record.ExceptionInformation[1]),
                 reinterpret_cast<void*>(ep->ContextRecord->Rsp),
-                menuVisible ? 1 : 0, arctic_menu::activeTab);
+                menuVisible ? 1 : 0, arctic_menu::activeTab, workerStage.load());
         }
         else {
             _snprintf_s(buf, sizeof buf, _TRUNCATE,
-                "runtime: exception code=0x%08lX rip=%p rsp=%p menu=%d tab=%d",
+                "runtime: exception code=0x%08lX rip=%p rsp=%p menu=%d tab=%d stage=%u",
                 record.ExceptionCode, record.ExceptionAddress,
                 reinterpret_cast<void*>(ep->ContextRecord->Rsp),
-                menuVisible ? 1 : 0, arctic_menu::activeTab);
+                menuVisible ? 1 : 0, arctic_menu::activeTab, workerStage.load());
         }
         ArcticLogText(buf);
         // The exception context is still live inside the filter, so the faulting
@@ -456,8 +457,8 @@ namespace {
         if (focused && (GetAsyncKeyState(VK_END) & 0x8000))gArcticStopRequested = true;
         {
             std::unique_lock<std::recursive_mutex> lock(renderMutex, std::defer_lock);
-            runtime_perf::Measure(runtime_perf::PresentLock, [&] {lock.lock();});
             try {
+                runtime_perf::Measure(runtime_perf::PresentLock, [&] {lock.lock();});
                 if (gArcticStopRequested.load()) {
                     // Save once, then wait for the SDL input layer to release before
                     // tearing down ImGui and COM state on this thread.
@@ -537,6 +538,48 @@ namespace {
         UnregisterClassW(cls.lpszClassName, moduleHandle);
         return SUCCEEDED(hr);
     }
+    bool OffsetModulesReady() {
+        if (!GetModuleHandleW(LitW(kClientDllW))) { ArcticLogText("rt: no client"); return false; }
+        if (!GetModuleHandleW(LitW(kEngineDllW))) { ArcticLogText("rt: no engine"); return false; }
+        if (!GetModuleHandleW(LitW(kSchemaDllW))) { ArcticLogText("rt: no schema"); return false; }
+        return true;
+    }
+    // The worker loop has no handler of its own, so a fault there takes the
+    // process down with no record. Split from the __try wrapper so C2712 does
+    // not fire on the objects in the body.
+    __declspec(noinline) void WorkerBody(const char* offsets, std::size_t offsetsBytes,
+        ULONGLONG& nextOffsetScan, ULONGLONG& nextPerformanceReport) {
+        if (!runtime_diagnostics::Bypassed()) {
+            workerStage = 1;
+            if (GetTickCount64() >= nextOffsetScan) {
+                runtime_perf::Measure(runtime_perf::OffsetRefresh, [&] {runtime_offsets::Refresh(offsets, offsetsBytes);});
+                nextOffsetScan = GetTickCount64() + (OffsetModulesReady() ? 1000 : 100);
+            }
+            workerStage = 2;auto_accept::Maintain();
+            workerStage = 3;bunny_hop::Maintain();
+            workerStage = 4;camera_runtime::Maintain();
+            workerStage = 5;runtime_perf::Measure(runtime_perf::WorkerSetup, [] {skin_runtime::Update();});
+        }
+        workerStage = 6;
+        esp_overlay::MaintainTriggerInput(); // Release any pending click while paused too.
+        if (GetTickCount64() >= nextPerformanceReport) {
+            nextPerformanceReport = GetTickCount64() + 5000;
+            // Chams and skin hooks install on their own schedule, so the pool keeps
+            // being re-hardened as new trampolines appear.
+            ArcticHookPoolMakeExecutable();
+            wchar_t temp[MAX_PATH]{};
+            if (GetTempPathW(MAX_PATH, temp)) {
+                workerStage = 7;
+                runtime_perf::Report(std::filesystem::path(temp) / LitW(kPerfFile));
+            }
+        }
+        workerStage = 0;
+    }
+    void WorkerGuard(const char* offsets, std::size_t offsetsBytes,
+        ULONGLONG& nextOffsetScan, ULONGLONG& nextPerformanceReport) {
+        __try { WorkerBody(offsets, offsetsBytes, nextOffsetScan, nextPerformanceReport); }
+        __except (CaptureException(GetExceptionInformation())) { Sleep(50); }
+    }
 }
 
 extern "C" __declspec(noinline) unsigned ArcticRuntimeState() { return runtimeState.load(); }
@@ -566,14 +609,8 @@ bool RunArcticInternal(HMODULE module) {
         L"Runtime-Offsets.json");
     ArcticLogText(offsetsLoaded ? "rt: offsets ok" : "rt: offsets missing");
     const auto* offsets = offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
-    const auto offsetModulesReady = [] {
-        if (!GetModuleHandleW(LitW(kClientDllW))) { ArcticLogText("rt: no client"); return false; }
-        if (!GetModuleHandleW(LitW(kEngineDllW))) { ArcticLogText("rt: no engine"); return false; }
-        if (!GetModuleHandleW(LitW(kSchemaDllW))) { ArcticLogText("rt: no schema"); return false; }
-        return true;
-        };
     ArcticLogText("rt: modready");
-    const bool scannedAtStartup = offsetModulesReady();
+    const bool scannedAtStartup = OffsetModulesReady();
     ArcticLogText(scannedAtStartup ? "rt: modules ready" : "rt: modules missing");
     if (scannedAtStartup) {
         ArcticLogText("rt: refresh");
@@ -634,32 +671,7 @@ bool RunArcticInternal(HMODULE module) {
     ULONGLONG nextOffsetScan = scannedAtStartup ? GetTickCount64() + 1000 : 0;
     ULONGLONG nextPerformanceReport = 0;
     while (!gArcticStopRequested.load()) {
-        if (!runtime_diagnostics::Bypassed()) {
-            if (GetTickCount64() >= nextOffsetScan) {
-                if (offsetModulesReady()) {
-                    runtime_perf::Measure(runtime_perf::OffsetRefresh, [&] {runtime_offsets::Refresh(offsets, offsetsBytes);});
-                    nextOffsetScan = GetTickCount64() + 1000;
-                }
-                else {
-                    // Let Refresh invalidate the published snapshot on module unload.
-                    runtime_perf::Measure(runtime_perf::OffsetRefresh, [&] {runtime_offsets::Refresh(offsets, offsetsBytes);});
-                    nextOffsetScan = GetTickCount64() + 100;
-                }
-            }
-            auto_accept::Maintain();
-            bunny_hop::Maintain();
-            camera_runtime::Maintain();
-            runtime_perf::Measure(runtime_perf::WorkerSetup, [] {skin_runtime::Update();});
-        }
-        esp_overlay::MaintainTriggerInput(); // Release any pending click while paused too.
-        if (GetTickCount64() >= nextPerformanceReport) {
-            nextPerformanceReport = GetTickCount64() + 5000;
-            // Chams and skin hooks install on their own schedule, so the pool keeps
-            // being re-hardened as new trampolines appear.
-            ArcticHookPoolMakeExecutable();
-            wchar_t temp[MAX_PATH]{};
-            if (GetTempPathW(MAX_PATH, temp))runtime_perf::Report(std::filesystem::path(temp) / LitW(kPerfFile));
-        }
+        WorkerGuard(offsets, offsetsBytes, nextOffsetScan, nextPerformanceReport);
         Sleep(20);
     }
     const bool soundRemoved = sound_esp::Stop();
