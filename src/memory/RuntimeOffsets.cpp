@@ -6,15 +6,38 @@
 #include "third_party/json.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <stdexcept>
+#include <string>
 #include <tuple>
+#include <vector>
 
 namespace runtime_offsets {
     namespace {
         std::mutex statusMutex;
         std::string status = "Offsets: waiting for runtime scan";
         void SetStatus(std::string value) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(value); }
+        // Deliberately CRT-light: only GetTempPathW, CreateFileW and WriteFile, so a
+        // probe still lands if the runtime never ran its initialiser table.
+        void Trace(const char* tag, unsigned long a = 0, unsigned long b = 0) {
+            wchar_t path[MAX_PATH]{};
+            if (!GetTempPathW(MAX_PATH, path)) return;
+            if (wcslen(path) + 16 >= MAX_PATH) return;
+            wcscat_s(path, L"arctic_rt.log");
+            HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return;
+            char line[128]{};
+            const int count = wsprintfA(line, "[%lu] %s %lu %lu\r\n", GetCurrentThreadId(), tag, a, b);
+            DWORD written = 0;
+            WriteFile(file, line, static_cast<DWORD>(count), &written, nullptr);
+            CloseHandle(file);
+        }
         bool Read(uintptr_t address, void* output, std::size_t size) {
             return local_memory::Read(address, output, size);
         }
@@ -103,40 +126,60 @@ namespace runtime_offsets {
             }
             return !image.sections.empty();
         }
-        const std::set<std::string> miscFields{
-            "C_BaseEntity::m_iHealth", "C_CSPlayerPawn::m_pBulletServices", "CCSPlayer_BulletServices::m_totalHitsOnServer"
-        };
-        const std::set<std::string> bhopFields{
-            "C_BaseEntity::m_iHealth", "C_BaseEntity::m_fFlags", "C_BaseEntity::m_MoveType"
-        };
-        const std::set<std::string> espFields{
-            "C_BaseEntity::m_iHealth", "C_BaseEntity::m_iTeamNum", "C_BaseEntity::m_pGameSceneNode",
-            "CGameSceneNode::m_vecAbsOrigin", "CGameSceneNode::m_bDormant", "CGameSceneNode::m_angAbsRotation",
-            "CCSPlayerController::m_hPlayerPawn", "CBasePlayerController::m_iszPlayerName",
-            "CEntityInstance::m_pEntity", "CEntityIdentity::m_designerName", "C_BaseEntity::m_hOwnerEntity",
-            "C_BaseModelEntity::m_clrRender", "C_BaseEntity::m_pCollision",
-            "CCollisionProperty::m_vecMins", "CCollisionProperty::m_vecMaxs",
-            "C_BasePlayerPawn::m_pWeaponServices", "CPlayer_WeaponServices::m_hActiveWeapon",
-            "C_BasePlayerPawn::m_pItemServices", "CCSPlayer_ItemServices::m_bHasDefuser"
-        };
+        // These live behind accessors rather than as file-scope constants. A file-scope
+        // std::set needs a dynamic initialiser in .CRT$XCU; under a manual map that
+        // table may never be walked, leaving _Myhead null and the first lookup faulting.
+        // A function-local static is constructed on first use and does not depend on it.
+        const std::set<std::string>& MiscFields() {
+            static const std::set<std::string> fields{
+                "C_BaseEntity::m_iHealth", "C_CSPlayerPawn::m_pBulletServices", "CCSPlayer_BulletServices::m_totalHitsOnServer"
+            };
+            return fields;
+        }
+        const std::set<std::string>& BhopFields() {
+            static const std::set<std::string> fields{
+                "C_BaseEntity::m_iHealth", "C_BaseEntity::m_fFlags", "C_BaseEntity::m_MoveType"
+            };
+            return fields;
+        }
+        const std::set<std::string>& EspFields() {
+            static const std::set<std::string> fields{
+                "C_BaseEntity::m_iHealth", "C_BaseEntity::m_iTeamNum", "C_BaseEntity::m_pGameSceneNode",
+                "CGameSceneNode::m_vecAbsOrigin", "CGameSceneNode::m_bDormant", "CGameSceneNode::m_angAbsRotation",
+                "CCSPlayerController::m_hPlayerPawn", "CBasePlayerController::m_iszPlayerName",
+                "CEntityInstance::m_pEntity", "CEntityIdentity::m_designerName", "C_BaseEntity::m_hOwnerEntity",
+                "C_BaseModelEntity::m_clrRender", "C_BaseEntity::m_pCollision",
+                "CCollisionProperty::m_vecMins", "CCollisionProperty::m_vecMaxs",
+                "C_BasePlayerPawn::m_pWeaponServices", "CPlayer_WeaponServices::m_hActiveWeapon",
+                "C_BasePlayerPawn::m_pItemServices", "CCSPlayer_ItemServices::m_bHasDefuser"
+            };
+            return fields;
+        }
         // Optional live-grenade fields never gate the existing ESP/trajectory features.
         // Night Mode fields are optional: unsupported game builds must not disable ESP.
-        const std::set<std::string> exposureFields{
-            "C_BasePlayerPawn::m_pCameraServices",
-            "CPlayer_CameraServices::m_PostProcessingVolumes",
-            "C_PostProcessingVolume::m_flMinExposure",
-            "C_PostProcessingVolume::m_flMaxExposure",
-            "C_PostProcessingVolume::m_bExposureControl"
-        };
-        const std::set<std::string> effectFields{
-            "C_SmokeGrenadeProjectile::m_bDidSmokeEffect", "C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",
-            "C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",
-            "C_Inferno::m_fireCount", "C_Inferno::m_firePositions", "C_Inferno::m_bFireIsBurning",
-            "C_Inferno::m_nFireEffectTickBegin", "C_Inferno::m_nFireLifetime",
-            "C_Inferno::m_bInPostEffectTime", "C_Inferno::m_maxFireHalfWidth"
-        };
+        const std::set<std::string>& ExposureFields() {
+            static const std::set<std::string> fields{
+                "C_BasePlayerPawn::m_pCameraServices",
+                "CPlayer_CameraServices::m_PostProcessingVolumes",
+                "C_PostProcessingVolume::m_flMinExposure",
+                "C_PostProcessingVolume::m_flMaxExposure",
+                "C_PostProcessingVolume::m_bExposureControl"
+            };
+            return fields;
+        }
+        const std::set<std::string>& EffectFields() {
+            static const std::set<std::string> fields{
+                "C_SmokeGrenadeProjectile::m_bDidSmokeEffect", "C_SmokeGrenadeProjectile::m_nSmokeEffectTickBegin",
+                "C_SmokeGrenadeProjectile::m_vSmokeDetonationPos",
+                "C_Inferno::m_fireCount", "C_Inferno::m_firePositions", "C_Inferno::m_bFireIsBurning",
+                "C_Inferno::m_nFireEffectTickBegin", "C_Inferno::m_nFireLifetime",
+                "C_Inferno::m_bInPostEffectTime", "C_Inferno::m_maxFireHalfWidth"
+            };
+            return fields;
+        }
         // Native skin calls still consume fixed item structures. Check their exposed
         // fields against the loaded schema before allowing the schema-build backend.
+        // Plain pairs, so this one is constant-initialised already.
         const std::pair<const char*, uintptr_t> skinLayout[] = {
             { "CGameSceneNode::m_pChild", 0x40 },
             { "CGameSceneNode::m_pNextSibling", 0x48 },
@@ -215,10 +258,15 @@ namespace runtime_offsets {
         static std::chrono::steady_clock::time_point nextValidation{};
         static std::chrono::milliseconds retryDelay{ 1000 };
         if (std::chrono::steady_clock::now() < nextAttempt) return;
+        Trace("rt-enter");
+        // size() is a bare _Mysize read, so it cannot fault. Zero here means the
+        // file-scope containers were never constructed.
+        Trace("rt-sets", static_cast<unsigned long>(EspFields().size()), static_cast<unsigned long>(MiscFields().size()));
         try {
             Image clientHeader, engineHeader, schemaHeader;
             if (!Header(L"client.dll", clientHeader) || !Header(L"engine2.dll", engineHeader) || !Header(L"schemasystem.dll", schemaHeader))
                 throw std::runtime_error("waiting for client/engine/schema modules");
+            Trace("rt-headers");
             // Compare module identity as scalars so the common path costs a
             // handful of integer compares instead of nine string allocations.
             const bool sameModules =
@@ -238,6 +286,7 @@ namespace runtime_offsets {
             if (!begin || !bytes || bytes > 65536) throw std::runtime_error("embedded offsets missing or invalid");
             const auto data = nlohmann::json::parse(begin, begin + bytes, nullptr, false);
             if (data.is_discarded()) throw std::runtime_error("invalid embedded offsets JSON");
+            Trace("rt-json");
             const auto& modules = data.at("modules");
             if (!modules.is_array() || modules.size() != 3) throw std::runtime_error("expected client/engine/schema config");
             // Re-copy code only when the module set actually changed. A retry that
@@ -251,6 +300,7 @@ namespace runtime_offsets {
                     throw std::runtime_error("unreadable executable code in client/engine/schema");
                 sectionsKey = key;
             }
+            Trace("rt-sections");
             Image& client = cachedClient;
             Image& engine = cachedEngine;
             Image& schema = cachedSchema;
@@ -289,13 +339,16 @@ namespace runtime_offsets {
                 cachedSchemaRoot = schemaRoot;
                 globalsKey = key;
             }
+            Trace("rt-scan", static_cast<unsigned long>(cachedGlobals.size()), static_cast<unsigned long>(cachedFields.size()));
             Snapshot next;
             next.client = client.base; next.engine = engine.base; next.schema = schema.base;
             next.globals = cachedGlobals;
             const uintptr_t schemaRoot = cachedSchemaRoot;
             if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
                 next.build < 10000 || next.build > 1000000) throw std::runtime_error("build signature missing or invalid");
-            auto wanted = espFields;
+            Trace("rt-build", next.build);
+            auto wanted = EspFields();
+            Trace("rt-wanted", static_cast<unsigned long>(wanted.size()));
             // Optional player identity for Player List; does not gate ESP readiness.
             wanted.insert("CBasePlayerController::m_steamID");
             wanted.insert("CBasePlayerController::m_iConnected");
@@ -328,10 +381,10 @@ namespace runtime_offsets {
             wanted.insert("C_CSPlayerPawnBase::m_entitySpottedState");
             wanted.insert("CCSPlayerPawnBase::m_entitySpottedState");
             wanted.insert("EntitySpottedState_t::m_bSpotted");
-            wanted.insert(miscFields.begin(), miscFields.end());
-            wanted.insert(bhopFields.begin(), bhopFields.end());
-            wanted.insert(effectFields.begin(), effectFields.end());
-            wanted.insert(exposureFields.begin(), exposureFields.end());
+            wanted.insert(MiscFields().begin(), MiscFields().end());
+            wanted.insert(BhopFields().begin(), BhopFields().end());
+            wanted.insert(EffectFields().begin(), EffectFields().end());
+            wanted.insert(ExposureFields().begin(), ExposureFields().end());
             wanted.insert("C_CSPlayerPawn::m_EconGloves");
             for (const auto& field : skinLayout) wanted.insert(field.first);
             // Only walk the schema for names not already found, so each retry is
@@ -345,6 +398,7 @@ namespace runtime_offsets {
                 }
             }
             next.fields = cachedFields;
+            Trace("rt-schema", static_cast<unsigned long>(next.fields.size()));
             // Only the verified fixed build may use fixed bone/native layouts.
             // A missing signature alone cannot establish a native calling convention.
             next.schemaLayout = next.build != build_compatibility::fixedLayoutBuild;
@@ -358,34 +412,34 @@ namespace runtime_offsets {
             }
             next.skinLayoutReady = next.globals.count("dwEntityList") &&
                 next.globals.count("dwLocalPlayerPawn") && next.skinMismatch.empty();
-            next.miscReady = next.globals.count("dwLocalPlayerPawn") && Has(next.fields, miscFields);
-            next.espReady = Has(next.globals, { "dwEntityList", "dwLocalPlayerPawn", "dwViewMatrix", "dwViewAngles", "dwGameEntitySystem_highestEntityIndex" }) && Has(next.fields, espFields);
+            next.miscReady = next.globals.count("dwLocalPlayerPawn") && Has(next.fields, MiscFields());
+            next.espReady = Has(next.globals, { "dwEntityList", "dwLocalPlayerPawn", "dwViewMatrix", "dwViewAngles", "dwGameEntitySystem_highestEntityIndex" }) && Has(next.fields, EspFields());
             // Schema layout uses frame input. The fixed layout uses CreateMove.
             // Count checks, not Global(): at() throws and would hide the real
             // reason behind a map::at message.
             if (build_compatibility::UsesFrameMovement(next.build) && next.globals.contains("dwButtonList")) {
                 // KeyButton layout from a2x/cs2-dumper's source2/client/input.rs.
-                uintptr_t node=0;
-                Read(client.base+next.Global("dwButtonList"),node);
-                for (unsigned i=0; i<128 && node>=client.base && node-client.base+0x90<=client.size; ++i) {
-                    uintptr_t name=0, following=0;
+                uintptr_t node = 0;
+                Read(client.base + next.Global("dwButtonList"), node);
+                for (unsigned i = 0; i < 128 && node >= client.base && node - client.base + 0x90 <= client.size; ++i) {
+                    uintptr_t name = 0, following = 0;
                     char text[6]{};
-                    if(!Read(node+8,name) || !Read(node+0x88,following))break;
-                    if(name && Read(name,text,sizeof(text)) && std::memcmp(text,"jump",5)==0) {
+                    if (!Read(node + 8, name) || !Read(node + 0x88, following))break;
+                    if (name && Read(name, text, sizeof(text)) && std::memcmp(text, "jump", 5) == 0) {
                         next.globals["dwJumpButton"] = node - client.base + 0x30;
                         break;
                     }
-                    if(following==node)break;
-                    node=following;
+                    if (following == node)break;
+                    node = following;
                 }
             }
             const bool frameMovement = build_compatibility::UsesFrameMovement(next.build);
             const bool jumpAddressReady = frameMovement
                 ? next.globals.contains("dwJumpButton") &&
-                    Mapped(client, next.Global("dwJumpButton"), 3 * sizeof(std::uint64_t))
+                Mapped(client, next.Global("dwJumpButton"), 3 * sizeof(std::uint64_t))
                 : Mapped(client, build_compatibility::jumpButtonOffset, sizeof(std::uint64_t));
             const bool jumpDataReady = jumpAddressReady &&
-                next.globals.count("dwLocalPlayerPawn") && Has(next.fields, bhopFields);
+                next.globals.count("dwLocalPlayerPawn") && Has(next.fields, BhopFields());
             next.bhopReady = jumpDataReady && build_compatibility::SupportsMovementLayout(next.build) &&
                 (frameMovement || Has(next.globals,
                     { "dwCreateMove", "dwNetworkGameClient", "dwNetworkGameClient_clientTickCount" }));
@@ -404,7 +458,7 @@ namespace runtime_offsets {
             const bool coreComplete = next.miscReady && next.espReady && aimFieldsReady;
             const bool complete = coreComplete &&
                 (!build_compatibility::SupportsMovementLayout(next.build) || next.bhopReady);
-            const auto attemptDelay = coreComplete ? std::chrono::milliseconds{500} : retryDelay;
+            const auto attemptDelay = coreComplete ? std::chrono::milliseconds{ 500 } : retryDelay;
             message += " | complete " + std::to_string(complete ? 1 : 0) +
                 " retry " + std::to_string(attemptDelay.count()) + "ms" +
                 " keymatch " + std::to_string(key == cachedKey ? 1 : 0) +
@@ -438,7 +492,7 @@ namespace runtime_offsets {
                     }
                 }
                 for (const auto& name : wanted)
-                    resolver::Bind(name.c_str(), next.fields.count(name), espFields.count(name) || miscFields.count(name));
+                    resolver::Bind(name.c_str(), next.fields.count(name), EspFields().count(name) || MiscFields().count(name));
                 for (const auto& name : next.skinMismatch)
                     resolver::Bind(("Skin layout mismatch: " + name).c_str(), 0, false);
                 resolver::Bind("Misc", next.miscReady, true);
@@ -448,6 +502,7 @@ namespace runtime_offsets {
                 resolver::Bind("Skin native layout", next.skinLayoutReady, false);
                 resolver::Report(reinterpret_cast<HMODULE>(next.client), next.build);
                 reportedKey = key;
+                Trace("rt-report");
             }
             if (!next.miscReady && !next.espReady && !next.bhopReady)
                 throw std::runtime_error("required signatures or schema fields unresolved");
@@ -456,15 +511,18 @@ namespace runtime_offsets {
                 cachedKey = key;
                 nextAttempt = std::chrono::steady_clock::now() + attemptDelay;
                 nextValidation = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-                retryDelay = std::chrono::milliseconds{1000};
-            } else {
+                retryDelay = std::chrono::milliseconds{ 1000 };
+            }
+            else {
                 cachedKey.clear();
                 nextAttempt = std::chrono::steady_clock::now() + attemptDelay;
-                retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{8000});
+                retryDelay = std::min(retryDelay * 2, std::chrono::milliseconds{ 8000 });
             }
             SetStatus(std::move(message));
+            Trace("rt-done", complete ? 1 : 0);
         }
         catch (const std::exception& error) {
+            Trace("rt-catch");
             resolver::Reset();
             resolver::Bind(error.what(), 0, true);
             resolver::Report(nullptr);

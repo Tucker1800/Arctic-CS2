@@ -4,6 +4,7 @@
 #include <tlhelp32.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #include <vector>
 #include "..\driver\ArcticMapper.h"
@@ -57,21 +58,47 @@ static HMODULE RemoteLoadLibrary(HANDLE proc, const char* name)
     if (!pfn) return NULL;
 
     const SIZE_T len = strlen(name) + 1;
-    void* remote = VirtualAllocEx(proc, NULL, len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    BYTE* remote = (BYTE*)VirtualAllocEx(proc, NULL, len + 8 + 64,
+        MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!remote) return NULL;
 
+    BYTE* remoteName = remote;
+    BYTE* remoteOut = remote + len;
+    BYTE* code = remote + len + 8;
+
     HMODULE base = NULL;
-    if (WriteProcessMemory(proc, remote, name, len, NULL))
+    if (WriteProcessMemory(proc, remoteName, name, len, NULL))
     {
-        HANDLE th = CreateRemoteThread(proc, NULL, 0,
-            (LPTHREAD_START_ROUTINE)pfn, remote, 0, NULL);
-        if (th)
+        // mov rax,pfn ; sub rsp,0x28 ; mov rcx,remoteName ; call rax ;
+        // mov rcx,remoteOut ; mov [rcx],rax ; add rsp,0x28 ; xor eax,eax ; ret
+        BYTE stub[64];
+        SIZE_T n = 0;
+
+        stub[n++] = 0x48; stub[n++] = 0xB8;
+        memcpy(stub + n, &pfn, 8); n += 8;
+        stub[n++] = 0x48; stub[n++] = 0x83; stub[n++] = 0xEC; stub[n++] = 0x28;
+        stub[n++] = 0x48; stub[n++] = 0xB9;
+        memcpy(stub + n, &remoteName, 8); n += 8;
+        stub[n++] = 0xFF; stub[n++] = 0xD0;
+        stub[n++] = 0x48; stub[n++] = 0xB9;
+        memcpy(stub + n, &remoteOut, 8); n += 8;
+        stub[n++] = 0x48; stub[n++] = 0x89; stub[n++] = 0x01;
+        stub[n++] = 0x48; stub[n++] = 0x83; stub[n++] = 0xC4; stub[n++] = 0x28;
+        stub[n++] = 0x31; stub[n++] = 0xC0;
+        stub[n++] = 0xC3;
+
+        if (WriteProcessMemory(proc, code, stub, n, NULL))
         {
-            WaitForSingleObject(th, 15000);
-            DWORD code = 0;
-            GetExitCodeThread(th, &code);
-            base = (HMODULE)(ULONG_PTR)code;
-            CloseHandle(th);
+            HANDLE th = CreateRemoteThread(proc, NULL, 0,
+                (LPTHREAD_START_ROUTINE)code, NULL, 0, NULL);
+            if (th)
+            {
+                WaitForSingleObject(th, 15000);
+                ULONG64 value = 0;
+                if (ReadProcessMemory(proc, remoteOut, &value, sizeof(value), NULL))
+                    base = (HMODULE)(ULONG_PTR)value;
+                CloseHandle(th);
+            }
         }
     }
 
@@ -79,10 +106,98 @@ static HMODULE RemoteLoadLibrary(HANDLE proc, const char* name)
     return base;
 }
 
-// Walks the DLL's import table, loads every descriptor into the target and records
-// the base each one produced, in descriptor order. SEC_IMAGE mapping here means RVAs
-// are directly valid and no DllMain runs.
-static int PreloadImports(HANDLE proc, const wchar_t* dllPath, std::vector<ULONG64>& bases)
+// Takes one forwarder string ("DLL.Func" or "DLL.#123"), extracts the DLL part,
+// dedupes it and preloads it into the target under its own name.
+static void AddForwarder(HANDLE proc, const char* fwdString, std::vector<ARCTIC_FWD_ENTRY>& fwds)
+{
+    char dll[ARCTIC_FWD_NAME];
+    size_t n = 0;
+
+    while (fwdString[n] && fwdString[n] != '.' && n + 1 < sizeof(dll))
+    {
+        dll[n] = fwdString[n];
+        ++n;
+    }
+    if (!fwdString[n] || fwdString[n] != '.') return;
+
+    if (n < 4 || _stricmp(dll + n - 4, ".dll") != 0)
+    {
+        if (n + 5 >= sizeof(dll)) return;
+        dll[n++] = '.'; dll[n++] = 'd'; dll[n++] = 'l'; dll[n++] = 'l';
+    }
+    dll[n] = 0;
+
+    for (size_t k = 0; k < fwds.size(); ++k)
+        if (!_stricmp(fwds[k].Name, dll)) return;
+    if (fwds.size() >= ARCTIC_MAX_FWD) return;
+
+    ARCTIC_FWD_ENTRY entry;
+    memset(&entry, 0, sizeof(entry));
+    strncpy_s(entry.Name, sizeof(entry.Name), dll, _TRUNCATE);
+    entry.Base = (ULONG64)(ULONG_PTR)RemoteLoadLibrary(proc, dll);
+    fwds.push_back(entry);
+
+    if (!entry.Base)
+        wprintf(L"  forwarder FAILED: %S\n", dll);
+}
+
+// A forwarder is an export whose RVA lands inside its own module's export
+// directory. The forwarder strings live in the *imported* modules, not in the DLL
+// being mapped, so each import has to be opened from disk and walked.
+static void PreloadForwardersOf(HANDLE proc, const char* moduleName,
+    std::vector<ARCTIC_FWD_ENTRY>& fwds)
+{
+    wchar_t wname[MAX_PATH];
+    wchar_t path[MAX_PATH];
+
+    if (!MultiByteToWideChar(CP_ACP, 0, moduleName, -1, wname, MAX_PATH)) return;
+    if (!SearchPathW(NULL, wname, L".dll", MAX_PATH, path, NULL)) return;
+
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+
+    HANDLE m = CreateFileMappingW(f, NULL, PAGE_READONLY | SEC_IMAGE, 0, 0, NULL);
+    const BYTE* img = m ? (const BYTE*)MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0) : NULL;
+
+    if (img)
+    {
+        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)img;
+        if (dos->e_magic == IMAGE_DOS_SIGNATURE)
+        {
+            const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(img + dos->e_lfanew);
+            if (nt->Signature == IMAGE_NT_SIGNATURE)
+            {
+                const IMAGE_DATA_DIRECTORY& edir =
+                    nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+
+                if (edir.VirtualAddress && edir.Size)
+                {
+                    const IMAGE_EXPORT_DIRECTORY* ex =
+                        (const IMAGE_EXPORT_DIRECTORY*)(img + edir.VirtualAddress);
+                    const ULONG* funcs = (const ULONG*)(img + ex->AddressOfFunctions);
+
+                    for (ULONG i = 0; i < ex->NumberOfFunctions; ++i)
+                    {
+                        const ULONG rva = funcs[i];
+                        if (!rva) continue;
+                        if (rva < edir.VirtualAddress || rva >= edir.VirtualAddress + edir.Size) continue;
+                        AddForwarder(proc, (const char*)img + rva, fwds);
+                    }
+                }
+            }
+        }
+        UnmapViewOfFile(img);
+    }
+
+    if (m) CloseHandle(m);
+    CloseHandle(f);
+}
+
+// Walks the DLL's import table and loads every descriptor into the target, then
+// preloads every forwarder target those modules name. SEC_IMAGE mapping here means
+// RVAs are directly valid and no DllMain runs.
+static int PreloadImports(HANDLE proc, const wchar_t* dllPath,
+    std::vector<ULONG64>& bases, std::vector<ARCTIC_FWD_ENTRY>& fwds)
 {
     HANDLE f = CreateFileW(dllPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE)
@@ -127,6 +242,8 @@ static int PreloadImports(HANDLE proc, const wchar_t* dllPath, std::vector<ULONG
                     ++failed;
                     wprintf(L"  preload FAILED: %S\n", name);
                 }
+
+                PreloadForwardersOf(proc, name, fwds);
             }
         }
     }
@@ -135,7 +252,8 @@ static int PreloadImports(HANDLE proc, const wchar_t* dllPath, std::vector<ULONG
     CloseHandle(m);
     CloseHandle(f);
 
-    wprintf(L"preloaded %zu descriptors, %d failed\n", bases.size(), failed);
+    wprintf(L"preloaded %zu descriptors, %d failed, %zu forwarders\n",
+        bases.size(), failed, fwds.size());
     return failed;
 }
 
@@ -164,7 +282,8 @@ static int DoMap(HANDLE dev, const wchar_t* dll, const wchar_t* target)
     }
 
     std::vector<ULONG64> bases;
-    if (PreloadImports(proc, full, bases) < 0)
+    std::vector<ARCTIC_FWD_ENTRY> fwds;
+    if (PreloadImports(proc, full, bases, fwds) < 0)
     {
         CloseHandle(proc);
         return 5;
@@ -173,22 +292,35 @@ static int DoMap(HANDLE dev, const wchar_t* dll, const wchar_t* target)
 
     if (bases.size() > ARCTIC_MAX_BASES)
         bases.resize(ARCTIC_MAX_BASES);
+    if (fwds.size() > ARCTIC_MAX_FWD)
+        fwds.resize(ARCTIC_MAX_FWD);
 
     const ULONG pathChars = (ULONG)(wcslen(nt) * sizeof(WCHAR));
     const ULONG baseCount = (ULONG)bases.size();
+    const ULONG fwdCount = (ULONG)fwds.size();
 
-    const ULONG inSize = (ULONG)sizeof(ARCTIC_MAP_REQUEST) +
-        baseCount * (ULONG)sizeof(ULONG64) + pathChars + 2;
+    const ULONG basesBytes = baseCount * (ULONG)sizeof(ULONG64);
+    const ULONG fwdsBytes = fwdCount * (ULONG)sizeof(ARCTIC_FWD_ENTRY);
+
+    const ULONG inSize = (ULONG)sizeof(ARCTIC_MAP_REQUEST) + basesBytes + fwdsBytes +
+        pathChars + 2;
 
     BYTE* in = (BYTE*)calloc(1, inSize);
     if (!in) return 5;
+
+    BYTE* pBases = in + sizeof(ARCTIC_MAP_REQUEST);
+    BYTE* pFwds = pBases + basesBytes;
+    BYTE* pPath = pFwds + fwdsBytes;
 
     PARCTIC_MAP_REQUEST req = (PARCTIC_MAP_REQUEST)in;
     req->ProcessId = pid;
     req->PathChars = pathChars;
     req->BaseCount = baseCount;
-    memcpy(in + sizeof(ARCTIC_MAP_REQUEST), bases.data(), baseCount * sizeof(ULONG64));
-    memcpy(in + sizeof(ARCTIC_MAP_REQUEST) + baseCount * sizeof(ULONG64), nt, pathChars);
+    req->FwdCount = fwdCount;
+
+    memcpy(pBases, bases.data(), basesBytes);
+    memcpy(pFwds, fwds.data(), fwdsBytes);
+    memcpy(pPath, nt, pathChars);
 
     ARCTIC_MAP_RESPONSE resp;
     memset(&resp, 0, sizeof(resp));
@@ -204,7 +336,7 @@ static int DoMap(HANDLE dev, const wchar_t* dll, const wchar_t* target)
         resp.MappedSize, ok, gle);
 
     if (!ok) return 6;
-    if (resp.Status != 0) return 7;
+    if (resp.Status < 0) return 7;
     wprintf(L"mapped ok\n");
     return 0;
 }
@@ -240,7 +372,7 @@ int wmain(int argc, wchar_t** argv)
         return 2;
     }
 
-    int rc = (argc >= 5 && !_wcsicmp(argv[1], L"--unmap"))
+    int rc = (argc >= 4 && !_wcsicmp(argv[1], L"--unmap"))
         ? DoUnmap(dev, argv[2], argv[3])
         : DoMap(dev, argv[1], argv[2]);
 

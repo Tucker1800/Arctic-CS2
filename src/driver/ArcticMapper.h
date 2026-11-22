@@ -23,26 +23,33 @@ typedef LONG NTSTATUS;
 
 #define ARCTIC_MAX_PATH_CHARS 260
 #define ARCTIC_MAX_BASES      128
+#define ARCTIC_MAX_FWD        64
+#define ARCTIC_FWD_NAME       64
 
-// Map request. Laid out as: this header, then BaseCount ULONG64 bases, then Path.
-// Path is a fully-qualified NT path ("\??\C:\...\ArcticCS2Internal.dll") and
-// PathChars is its length in bytes, excluding the terminator.
+// One forwarder target. An api-ms-win-* name never enters the PEB module list, so
+// the driver cannot look one up by name; the loader preloads it and passes the
+// base back under the exact forwarder name.
+typedef struct _ARCTIC_FWD_ENTRY
+{
+    CHAR    Name[ARCTIC_FWD_NAME];
+    ULONG64 Base;
+} ARCTIC_FWD_ENTRY, * PARCTIC_FWD_ENTRY;
+
+// Map request. Laid out as: this header, then BaseCount ULONG64 bases, then
+// FwdCount ARCTIC_FWD_ENTRY forwarder targets, then Path.
 //
 // Bases holds the resolved module base for each import descriptor, in descriptor
-// order, supplied by the loader. An api-ms-win-* name never enters the PEB module
-// list, so the driver cannot look one up by name; the loader already holds those
-// handles from its own LoadLibrary calls and passes them here. A zero entry means
-// "resolve this one yourself".
+// order, supplied by the loader. A zero entry means "resolve this one yourself".
 typedef struct _ARCTIC_MAP_REQUEST
 {
     ULONG ProcessId;
     ULONG PathChars;
     ULONG BaseCount;
-    ULONG Reserved;
+    ULONG FwdCount;
 } ARCTIC_MAP_REQUEST, * PARCTIC_MAP_REQUEST;
 
 // Output only. It shares the buffered IOCTL buffer with the request, so it is
-// written only after the path and bases have been copied out.
+// written only after the path, bases and forwarders have been copied out.
 typedef struct _ARCTIC_MAP_RESPONSE
 {
     NTSTATUS Status;

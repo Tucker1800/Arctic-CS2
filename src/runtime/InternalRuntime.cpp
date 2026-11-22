@@ -416,6 +416,7 @@ namespace {
         return originalResize(chain, count, width, height, format, flags);
     }
     bool FindMethods() {
+        ArcticLogText("rt: findmethods");
         // Salt with the tick count as well as the base: a previous run that crashed
         // before UnregisterClassW leaves the base-derived name registered, and
         // RegisterClassW then fails with ERROR_CLASS_ALREADY_EXISTS.
@@ -460,24 +461,35 @@ extern "C" __declspec(noinline) void Dx11Refl() {}
 // True conservatively retains the DLL if outstanding callbacks cannot be ruled
 // out; the module is pinned so the still-running worker is never unmapped.
 bool RunArcticInternal(HMODULE module) {
+    ArcticLogText("rt: enter");
     moduleHandle = module;
+    ArcticLogText("rt: config");
     LoadConfig();
+    ArcticLogText("rt: hitsound");
     misc_runtime::EnsureHitSoundFolder();
-    if (gArcticStopRequested.load()) { runtimeState = 3;return false; }
+    ArcticLogText("rt: stopcheck");
+    ArcticLogText(gArcticStopRequested.load() ? "rt: stopping" : "rt: go");
     const void* offsetsData = nullptr;
     std::size_t offsetsBytes = 0;
-    // The embedded copy first; the file beside the executable when a mapper has
-    // stripped .rsrc and there is no resource to find.
+    ArcticLogText("rt: offsets");
     const bool offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes,
         L"Runtime-Offsets.json");
-    if (!offsetsLoaded) ArcticLogText("offsets: NOT loaded, resource and disk both failed");
+    ArcticLogText(offsetsLoaded ? "rt: offsets ok" : "rt: offsets missing");
     const auto* offsets = offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
     const auto offsetModulesReady = [] {
-        return GetModuleHandleW(LitW(kClientDllW)) && GetModuleHandleW(LitW(kEngineDllW)) &&
-            GetModuleHandleW(LitW(kSchemaDllW));
+        if (!GetModuleHandleW(LitW(kClientDllW))) { ArcticLogText("rt: no client"); return false; }
+        if (!GetModuleHandleW(LitW(kEngineDllW))) { ArcticLogText("rt: no engine"); return false; }
+        if (!GetModuleHandleW(LitW(kSchemaDllW))) { ArcticLogText("rt: no schema"); return false; }
+        return true;
         };
+    ArcticLogText("rt: modready");
     const bool scannedAtStartup = offsetModulesReady();
-    if (scannedAtStartup) runtime_offsets::Refresh(offsets, offsetsBytes);
+    ArcticLogText(scannedAtStartup ? "rt: modules ready" : "rt: modules missing");
+    if (scannedAtStartup) {
+        ArcticLogText("rt: refresh");
+        runtime_offsets::Refresh(offsets, offsetsBytes);
+        ArcticLogText("rt: refreshed");
+    }
     if (!FindMethods() || MH_Initialize() != MH_OK) { runtimeState = 4;return false; }
     const MH_STATUS createPresent =
         MH_CreateHook(presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));

@@ -36,6 +36,18 @@ NTSYSAPI NTSTATUS NTAPI RtlCreateUserThread(HANDLE ProcessHandle,
     PHANDLE ThreadHandle, PCLIENT_ID ClientId);
 
 NTSYSAPI PVOID NTAPI PsGetThreadTeb(PKTHREAD Thread);
+
+NTSYSAPI NTSTATUS NTAPI ZwWaitForSingleObject(HANDLE Handle, BOOLEAN Alertable,
+    PLARGE_INTEGER Timeout);
+NTSYSAPI NTSTATUS NTAPI ZwAllocateVirtualMemory(HANDLE ProcessHandle, PVOID* BaseAddress,
+    ULONG_PTR ZeroBits, PSIZE_T RegionSize, ULONG AllocationType, ULONG Protect);
+NTSYSAPI NTSTATUS NTAPI ZwFreeVirtualMemory(HANDLE ProcessHandle, PVOID* BaseAddress,
+    PSIZE_T RegionSize, ULONG FreeType);
+NTSYSAPI NTSTATUS NTAPI ZwQueryInformationThread(HANDLE ThreadHandle,
+    ULONG ThreadInformationClass, PVOID ThreadInformation, ULONG ThreadInformationLength,
+    PULONG ReturnLength);
+NTSYSAPI NTSTATUS NTAPI ZwProtectVirtualMemory(HANDLE ProcessHandle, PVOID* BaseAddress,
+    PSIZE_T RegionSize, ULONG NewProtect, PULONG OldProtect);
 #endif
 
 // Process access rights live in winnt.h, which ntddk.h does not include. Values are
@@ -72,6 +84,24 @@ NTSYSAPI PVOID NTAPI PsGetThreadTeb(PKTHREAD Thread);
 #define ARCTIC_TEB_SIZE 0x2000
 #define ARCTIC_TEB_PEB  0x60        // TEB->ProcessEnvironmentBlock on x64
 
+// Highest address a user-mode image base can occupy.
+#define ARCTIC_MAX_USER_ADDR 0x00007FFFFFFFFFFFULL
+
+#ifndef _WINNT_
+typedef unsigned short WORD;
+#endif
+
+// ntddk.h has no THREAD_BASIC_INFORMATION; only ExitStatus is used here.
+typedef struct _ARCTIC_THREAD_BASIC_INFORMATION
+{
+    NTSTATUS  ExitStatus;
+    PVOID     TebBaseAddress;
+    CLIENT_ID ClientId;
+    KAFFINITY AffinityMask;
+    KPRIORITY Priority;
+    KPRIORITY BasePriority;
+} ARCTIC_THREAD_BASIC_INFORMATION;
+
 typedef PVOID(NTAPI* PFN_PS_GET_PEB)(PEPROCESS);
 typedef PVOID(NTAPI* PFN_PS_GET_WOW64)(PEPROCESS);
 typedef NTSTATUS(NTAPI* PFN_LDR_LOAD_DLL)(PWSTR searchPath, PULONG flags,
@@ -91,6 +121,19 @@ static FAST_MUTEX gViewLock;
 
 static PFN_PS_GET_PEB g_pfnGetPeb;
 static PFN_PS_GET_WOW64 g_pfnWow64;
+static UNICODE_STRING gServiceKey;
+static ULONG gPrevStep;
+static ULONG gSrc;
+static ULONG gIdx;
+static ULONG_PTR gMod;
+static WCHAR gName[128];
+static ULONG gDbg[12];
+static WCHAR gFwd[160];
+static WCHAR gFunc[128];
+
+// Kept off the kernel stack: the dispatch frame is already the deepest in the driver
+// and the build uses /Gs-, so a 522-byte array there is not free.
+static WCHAR gPath[ARCTIC_MAX_PATH_CHARS + 1];
 
 // ---------------------------------------------------------------------------
 // Every reference in this file is RIP-relative, so the linker emits no .reloc
@@ -189,6 +232,8 @@ static NTSTATUS ShadowTeb(HANDLE process, PVOID peb, ARCTIC_TEB_SHADOW* shadow)
     PVOID at;
     SIZE_T size = ARCTIC_TEB_SIZE;
 
+    UNREFERENCED_PARAMETER(peb);
+
     shadow->Address = NULL;
     shadow->Active = FALSE;
     if (!teb) return STATUS_NOT_FOUND;
@@ -205,10 +250,6 @@ static NTSTATUS ShadowTeb(HANDLE process, PVOID peb, ARCTIC_TEB_SHADOW* shadow)
         return STATUS_CONFLICTING_ADDRESSES;
     }
 
-    // Now that the address resolves in the target, copy the real TEB into it and
-    // repoint the PEB. Reading the original here would read our own copy, so the
-    // contents are captured before the call by the caller.
-    *(PVOID*)((PUCHAR)teb + ARCTIC_TEB_PEB) = peb;
     shadow->Address = teb;
     shadow->Active = TRUE;
     return STATUS_SUCCESS;
@@ -230,54 +271,130 @@ static VOID UnshadowTeb(HANDLE process, ARCTIC_TEB_SHADOW* shadow)
 static PVOID FindExport(PVOID image, const char* name)
 {
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
+    const IMAGE_NT_HEADERS64* nt;
+    const IMAGE_DATA_DIRECTORY* dir;
+    const IMAGE_EXPORT_DIRECTORY* exports;
+    const ULONG* names;
+    const USHORT* ordinals;
+    const ULONG* functions;
+    ULONG size;
+
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return NULL;
 
-    const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
+    nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)image + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return NULL;
 
-    const IMAGE_DATA_DIRECTORY* dir =
-        &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (!dir->VirtualAddress || !dir->Size) return NULL;
+    size = nt->OptionalHeader.SizeOfImage;
+    if (!size) return NULL;
 
-    const IMAGE_EXPORT_DIRECTORY* exports =
-        (const IMAGE_EXPORT_DIRECTORY*)((const UCHAR*)image + dir->VirtualAddress);
-    const ULONG* names = (const ULONG*)((const UCHAR*)image + exports->AddressOfNames);
-    const USHORT* ordinals = (const USHORT*)((const UCHAR*)image + exports->AddressOfNameOrdinals);
-    const ULONG* functions = (const ULONG*)((const UCHAR*)image + exports->AddressOfFunctions);
+    dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir->VirtualAddress || !dir->Size) return NULL;
+    if (dir->VirtualAddress + dir->Size > size) return NULL;
+
+    exports = (const IMAGE_EXPORT_DIRECTORY*)((const UCHAR*)image + dir->VirtualAddress);
+    if (exports->AddressOfNames >= size ||
+        exports->AddressOfNameOrdinals >= size ||
+        exports->AddressOfFunctions >= size)
+        return NULL;
+
+    names = (const ULONG*)((const UCHAR*)image + exports->AddressOfNames);
+    ordinals = (const USHORT*)((const UCHAR*)image + exports->AddressOfNameOrdinals);
+    functions = (const ULONG*)((const UCHAR*)image + exports->AddressOfFunctions);
 
     for (ULONG i = 0; i < exports->NumberOfNames; ++i)
     {
-        const char* candidate = (const char*)image + names[i];
+        const char* candidate;
+        if (names[i] >= size) continue;
+        candidate = (const char*)image + names[i];
         if (strcmp(candidate, name) == 0)
+        {
+            if (ordinals[i] >= exports->NumberOfFunctions) return NULL;
+            if (functions[ordinals[i]] >= size) return NULL;
             return (UCHAR*)image + functions[ordinals[i]];
+        }
     }
     return NULL;
+}
+
+static WCHAR UpperW(WCHAR c)
+{
+    return (c >= L'a' && c <= L'z') ? (WCHAR)(c - 32) : c;
 }
 
 // Caller must be attached.
 static PVOID FindModuleByBaseDllName(PVOID peb, const char* name)
 {
+    LIST_ENTRY* head;
+    LIST_ENTRY* it;
+    ULONG guard = 0;
+
     if (!peb) return NULL;
 
-    PVOID ldr = *(PVOID*)((PUCHAR)peb + 0x18);
-    if (!ldr) return NULL;
+    {
+        PVOID ldr = *(PVOID*)((PUCHAR)peb + 0x18);
+        if (!ldr) return NULL;
+        head = (LIST_ENTRY*)((PUCHAR)ldr + 0x10);
+    }
 
-    LIST_ENTRY* head = (LIST_ENTRY*)((PUCHAR)ldr + 0x10);
-    for (LIST_ENTRY* it = head->Flink; it != head && it != NULL; it = it->Flink)
+    // A half-torn loader list can point at itself; cap the walk so a corrupt entry
+    // returns NULL instead of spinning.
+    for (it = head->Flink; it != head && it != NULL && guard < 4096; it = it->Flink, ++guard)
     {
         const UNICODE_STRING* baseName = (const UNICODE_STRING*)((PUCHAR)it + 0x58);
         const PVOID dllBase = *(PVOID*)((PUCHAR)it + 0x30);
-        const char* candidate = name;
         const WCHAR* wide = baseName->Buffer;
+        const ULONG cch = baseName->Length / sizeof(WCHAR);
+        ULONG n = 0;
 
         if (!wide || !dllBase) continue;
 
-        while (*candidate && *wide && (WCHAR)*candidate == *wide)
-        {
-            ++candidate;
-            ++wide;
-        }
-        if (!*candidate && !*wide) return dllBase;
+        // Length-bounded so an unterminated BaseDllName cannot run off the page.
+        while (n < cch && name[n] &&
+            UpperW((WCHAR)(UCHAR)name[n]) == UpperW(wide[n])) ++n;
+        if (n == cch && !name[n]) return (PVOID)dllBase;
+    }
+    return NULL;
+}
+
+// A base below 4 GB in an x64 target is almost certainly the low half of a pointer
+// that went through a DWORD somewhere. Recover the high half by matching the module
+// list on the low 32 bits.
+static PVOID RepairTruncatedBase(PVOID peb, ULONG64 candidate)
+{
+    LIST_ENTRY* head;
+    LIST_ENTRY* it;
+    ULONG guard = 0;
+
+    if (!peb || candidate >= 0x100000000ULL) return NULL;
+
+    {
+        PVOID ldr = *(PVOID*)((PUCHAR)peb + 0x18);
+        if (!ldr) return NULL;
+        head = (LIST_ENTRY*)((PUCHAR)ldr + 0x10);
+    }
+
+    for (it = head->Flink; it != head && it != NULL && guard < 4096; it = it->Flink, ++guard)
+    {
+        const PVOID dllBase = *(PVOID*)((PUCHAR)it + 0x30);
+        if (dllBase &&
+            ((ULONG64)(ULONG_PTR)dllBase & 0xFFFFFFFFULL) == candidate &&
+            (ULONG64)(ULONG_PTR)dllBase > 0xFFFFFFFFULL)
+            return (PVOID)dllBase;
+    }
+    return NULL;
+}
+
+// Case-insensitive lookup in the loader-supplied forwarder table.
+static PVOID LookupForwarder(const ARCTIC_FWD_ENTRY* fwds, ULONG fwdCount, const char* name)
+{
+    for (ULONG i = 0; i < fwdCount; ++i)
+    {
+        const char* a = fwds[i].Name;
+        const char* b = name;
+
+        if (!fwds[i].Base) continue;
+        while (*a && *b && UpperW((WCHAR)(UCHAR)*a) == UpperW((WCHAR)(UCHAR)*b)) { ++a; ++b; }
+        if (!*a && !*b) return (PVOID)(ULONG_PTR)fwds[i].Base;
     }
     return NULL;
 }
@@ -290,10 +407,12 @@ static VOID WidenAscii(const char* src, WCHAR* dst, ULONG cchMax)
     dst[i] = 0;
 }
 
+static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status);
+
 // Fallback for anything the loader did not hand us a base for. Caller must be
-// attached. Resolved per call: ntdll's base differs between processes and a cached
-// pointer from a previous target is only valid by luck.
-static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name)
+// attached. tebSnapshot was taken before the attach, because our own TEB address is
+// not mapped in the target.
+static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name, const UCHAR* tebSnapshot)
 {
     WCHAR wide[128];
     UNICODE_STRING us;
@@ -301,8 +420,9 @@ static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name)
     PVOID ntdll;
     PFN_LDR_LOAD_DLL load;
     ARCTIC_TEB_SHADOW shadow;
-    UCHAR savedTeb[ARCTIC_TEB_SIZE];
     ULONG flags = 0;
+    SIZE_T copySize = ARCTIC_TEB_SIZE;
+    NTSTATUS status;
 
     if (!peb) return NULL;
 
@@ -314,17 +434,33 @@ static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name)
     WidenAscii(name, wide, RTL_NUMBER_OF(wide));
     RtlInitUnicodeString(&us, wide);
 
-    // Capture the real TEB before the shadow is mapped over its address.
+    status = ShadowTeb(process, peb, &shadow);
+    gDbg[10] = (ULONG)status;
+    if (status == STATUS_CONFLICTING_ADDRESSES)
     {
-        PVOID teb = PsGetThreadTeb(KeGetCurrentThread());
-        if (teb) RtlCopyMemory(savedTeb, teb, ARCTIC_TEB_SIZE);
+        PVOID borrowBase = PsGetThreadTeb(KeGetCurrentThread());
+        SIZE_T borrowSize = 0x1000;
+        ULONG borrowOld = 0;
+
+        if (!borrowBase) return NULL;
+
+        shadow.Address = borrowBase;
+        shadow.Active = FALSE;
+        copySize = 0x1000;
+        gDbg[10] = (ULONG)ZwProtectVirtualMemory(process, &borrowBase, &borrowSize,
+            PAGE_READWRITE, &borrowOld);
+    }
+    else if (!NT_SUCCESS(status))
+    {
+        return NULL;
     }
 
-    if (!NT_SUCCESS(ShadowTeb(process, peb, &shadow))) return NULL;
-    RtlCopyMemory(shadow.Address, savedTeb, ARCTIC_TEB_SIZE);
+    if (tebSnapshot) RtlCopyMemory(shadow.Address, tebSnapshot, copySize);
     *(PVOID*)((PUCHAR)shadow.Address + ARCTIC_TEB_PEB) = peb;
 
-    if (!NT_SUCCESS(load(NULL, &flags, &us, &base))) base = NULL;
+    status = load(NULL, &flags, &us, &base);
+    gDbg[11] = (ULONG)status;
+    if (!NT_SUCCESS(status)) base = NULL;
 
     UnshadowTeb(process, &shadow);
 
@@ -339,7 +475,8 @@ static PVOID LoadInTarget(HANDLE process, PVOID peb, const char* name)
 // the image so a malformed table walks off into nothing rather than into an
 // unhandled fault.
 static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG imageSize,
-    const char* name, ULONG ordinal, BOOLEAN byOrdinal, ULONG depth, PVOID* out)
+    const char* name, ULONG ordinal, BOOLEAN byOrdinal, ULONG depth, const UCHAR* tebSnapshot,
+    const ARCTIC_FWD_ENTRY* fwds, ULONG fwdCount, PVOID* out)
 {
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)module;
     const IMAGE_NT_HEADERS64* nt;
@@ -347,23 +484,28 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
     const IMAGE_EXPORT_DIRECTORY* exports;
     ULONG rva = 0;
 
+    Report(&gServiceKey, 30, (NTSTATUS)depth);
+
     *out = NULL;
-    if (depth > 8) return STATUS_TOO_MANY_LINKS;
+    if (depth > 32) return STATUS_TOO_MANY_LINKS;
     if (!imageSize) return STATUS_INVALID_IMAGE_FORMAT;
 
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
     nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+    Report(&gServiceKey, 31, 0);
 
     dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
     if (!dir->VirtualAddress || !dir->Size) return STATUS_PROCEDURE_NOT_FOUND;
     if (dir->VirtualAddress + dir->Size > imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+    Report(&gServiceKey, 32, 0);
 
     exports = (const IMAGE_EXPORT_DIRECTORY*)((const UCHAR*)module + dir->VirtualAddress);
     if (exports->AddressOfNames >= imageSize ||
         exports->AddressOfNameOrdinals >= imageSize ||
         exports->AddressOfFunctions >= imageSize)
         return STATUS_INVALID_IMAGE_FORMAT;
+    Report(&gServiceKey, 33, 0);
 
     if (byOrdinal)
     {
@@ -389,22 +531,38 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
         }
         if (!found) return STATUS_PROCEDURE_NOT_FOUND;
     }
+
+    gDbg[0] = imageSize;
+    gDbg[1] = dir->VirtualAddress;
+    gDbg[2] = dir->Size;
+    gDbg[3] = rva;
+    gDbg[4] = 0;
+
+    Report(&gServiceKey, 34, (NTSTATUS)rva);
+
     if (!rva || rva >= imageSize) return STATUS_PROCEDURE_NOT_FOUND;
 
-    // A forwarder is an RVA that lands inside the export directory. Almost all of
-    // kernel32 is one of these on current Windows, so this is the common case, not
-    // an edge: without it the IAT receives a pointer to the forwarder string.
+    Report(&gServiceKey, 38, 0);
+    Report(&gServiceKey, 39, 0);
+
     if (rva >= dir->VirtualAddress && rva < dir->VirtualAddress + dir->Size)
     {
-        const char* forward = (const char*)module + rva;
-        const char* dot = forward;
+        const char* forward;
+        const char* dot;
         CHAR dllName[128];
         ULONG n = 0;
         PVOID next;
         BOOLEAN fwdOrdinal;
         ULONG fwdValue = 0;
 
+        gDbg[4] = 1;
+        forward = (const char*)module + rva;
+        dot = forward;
+
         while (*dot && *dot != '.') ++dot;
+        gDbg[4] = 3;
+        Report(&gServiceKey, 40, 0);
+
         if (*dot != '.' || dot == forward) return STATUS_INVALID_IMAGE_FORMAT;
 
         for (; forward + n < dot; ++n)
@@ -413,7 +571,6 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
             dllName[n] = forward[n];
         }
 
-        // Forwarders normally carry the extension already; add it when they do not.
         if (n < 4 || _stricmp(dllName + n - 4, ".dll") != 0)
         {
             dllName[n++] = '.';
@@ -435,9 +592,54 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
             fwdOrdinal = FALSE;
         }
 
-        next = FindModuleByBaseDllName(peb, dllName);
-        if (!next) next = LoadInTarget(process, peb, dllName);
+        WidenAscii(dllName, gFwd, RTL_NUMBER_OF(gFwd));
+        if (fwdOrdinal)
+        {
+            WCHAR tmp[16];
+            ULONG k = 1, v = fwdValue, d = 0;
+            gFunc[0] = L'#';
+            if (!v)
+            {
+                gFunc[k++] = L'0';
+            }
+            else
+            {
+                while (v) { tmp[d++] = (WCHAR)(L'0' + (v % 10)); v /= 10; }
+                while (d) gFunc[k++] = tmp[--d];
+            }
+            gFunc[k] = 0;
+        }
+        else
+        {
+            WidenAscii(dot + 1, gFunc, RTL_NUMBER_OF(gFunc));
+        }
+
+        Report(&gServiceKey, 36, 0);
+
+        next = LookupForwarder(fwds, fwdCount, dllName);
+        gDbg[8] = (ULONG)(ULONG_PTR)next;
+        if (!next)
+        {
+            next = FindModuleByBaseDllName(peb, dllName);
+            if (!next)
+            {
+                next = LoadInTarget(process, peb, dllName, tebSnapshot);
+                gDbg[9] = (ULONG)(ULONG_PTR)next;
+            }
+        }
+
+        // kernel32 forwards apiset functions straight back to the apiset it was just
+        // resolved from, so a table hit there re-enters the same module forever. The
+        // real implementation lives in kernelbase.
+        if (next && next == module)
+        {
+            PVOID kb = FindModuleByBaseDllName(peb, "kernelbase.dll");
+            if (kb && kb != module) next = kb;
+        }
+
         if (!next) return STATUS_DLL_NOT_FOUND;
+
+        Report(&gServiceKey, 37, (NTSTATUS)(ULONG_PTR)next);
 
         {
             const IMAGE_DOS_HEADER* nd = (const IMAGE_DOS_HEADER*)next;
@@ -449,24 +651,40 @@ static NTSTATUS ResolveInModule(HANDLE process, PVOID peb, PVOID module, ULONG i
                 if (nn->Signature == IMAGE_NT_SIGNATURE) nextSize = nn->OptionalHeader.SizeOfImage;
             }
             if (!nextSize) return STATUS_INVALID_IMAGE_FORMAT;
+            gDbg[9] = (ULONG)(ULONG_PTR)next;
+            gDbg[10] = depth;
+            gDbg[11] = (ULONG)(ULONG_PTR)module;
+
             return ResolveInModule(process, peb, next, nextSize,
-                fwdOrdinal ? NULL : dot + 1, fwdValue, fwdOrdinal, depth + 1, out);
+                fwdOrdinal ? NULL : dot + 1, fwdValue, fwdOrdinal, depth + 1, tebSnapshot,
+                fwds, fwdCount, out);
         }
     }
 
+    gDbg[4] = 2;
+    gDbg[5] = (ULONG)(ULONG_PTR)out;
+    gDbg[6] = (ULONG)(ULONG_PTR)&rva;
+
+    Report(&gServiceKey, 41, 0);
+
     *out = (UCHAR*)module + rva;
+
+    Report(&gServiceKey, 42, 0);
     return STATUS_SUCCESS;
 }
 
 // Caller must be attached and the view must be writable.
 static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVOID peb,
-    const ULONG64* bases, ULONG baseCount)
+    const ULONG64* bases, ULONG baseCount, const ARCTIC_FWD_ENTRY* fwds, ULONG fwdCount,
+    const UCHAR* tebSnapshot)
 {
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)image;
     const IMAGE_NT_HEADERS64* nt;
     const IMAGE_DATA_DIRECTORY* dir;
     IMAGE_IMPORT_DESCRIPTOR* descriptor;
     ULONG index = 0;
+
+    Report(&gServiceKey, 20, 0);
 
     if (dos->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
 
@@ -482,62 +700,120 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
     for (; descriptor->Name; ++descriptor, ++index)
     {
         const char* moduleName;
-        PVOID module;
+        PVOID module = NULL;
         const ULONG64* names;
         ULONG64* thunks;
+        const IMAGE_DOS_HEADER* md;
+        const IMAGE_NT_HEADERS64* mn;
+        ULONG moduleSize;
+        ULONG nameRva;
+        ULONG source = 0;
 
         if (descriptor->Name >= imageSize) return STATUS_INVALID_IMAGE_FORMAT;
         moduleName = (const char*)image + descriptor->Name;
 
-        module = (index < baseCount && bases[index]) ? (PVOID)(ULONG_PTR)bases[index] : NULL;
-        if (!module) module = FindModuleByBaseDllName(peb, moduleName);
-        if (!module) module = LoadInTarget(process, peb, moduleName);
+        gIdx = index;
+        WidenAscii(moduleName, gName, RTL_NUMBER_OF(gName));
+
+        Report(&gServiceKey, 21, (NTSTATUS)index);
+
+        // A base handed over by the loader is only trusted if it could plausibly be
+        // a user-mode image base; anything else falls through to the PEB walk.
+        if (index < baseCount && bases[index])
+        {
+            ULONG64 candidate = bases[index];
+
+            if (candidate < 0x100000000ULL)
+            {
+                PVOID repaired = RepairTruncatedBase(peb, candidate);
+                if (repaired) candidate = (ULONG64)(ULONG_PTR)repaired;
+            }
+            if ((candidate & 0xFFF) == 0 && candidate < ARCTIC_MAX_USER_ADDR)
+            {
+                module = (PVOID)(ULONG_PTR)candidate;
+                source = 1;
+            }
+        }
+        if (!module)
+        {
+            module = FindModuleByBaseDllName(peb, moduleName);
+            if (module) source = 2;
+        }
+        if (!module)
+        {
+            module = LoadInTarget(process, peb, moduleName, tebSnapshot);
+            if (module) source = 3;
+        }
         if (!module) return STATUS_PROCEDURE_NOT_FOUND;
+
+        gSrc = source;
+        gMod = (ULONG_PTR)module;
+
+        Report(&gServiceKey, 22, (NTSTATUS)(ULONG_PTR)module);
+        Report(&gServiceKey, 25, (NTSTATUS)index);
+        Report(&gServiceKey, 24, (NTSTATUS)source);
+
+        // Validate the module headers once, here, so a bogus base fails as a status
+        // instead of faulting on the first thunk.
+        md = (const IMAGE_DOS_HEADER*)module;
+        if (md->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+        mn = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + md->e_lfanew);
+        if (mn->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
+        moduleSize = mn->OptionalHeader.SizeOfImage;
+        if (!moduleSize) return STATUS_INVALID_IMAGE_FORMAT;
+        Report(&gServiceKey, 26, (NTSTATUS)moduleSize);
 
         // OriginalFirstThunk may be absent in bound/hand-built images; fall back to
         // FirstThunk, which still holds the names until we overwrite it.
-        {
-            const ULONG nameRva = descriptor->OriginalFirstThunk
-                ? descriptor->OriginalFirstThunk : descriptor->FirstThunk;
-            if (nameRva >= imageSize || descriptor->FirstThunk >= imageSize)
-                return STATUS_INVALID_IMAGE_FORMAT;
-            names = (const ULONG64*)((UCHAR*)image + nameRva);
-        }
+        nameRva = descriptor->OriginalFirstThunk
+            ? descriptor->OriginalFirstThunk : descriptor->FirstThunk;
+        if (nameRva >= imageSize || descriptor->FirstThunk >= imageSize)
+            return STATUS_INVALID_IMAGE_FORMAT;
+
+        names = (const ULONG64*)((UCHAR*)image + nameRva);
         // 64-bit thunks. Writing these as ULONG truncated every pointer to its low
         // half, which is a low-memory address the target has nothing mapped at.
         thunks = (ULONG64*)((UCHAR*)image + descriptor->FirstThunk);
+        Report(&gServiceKey, 27, (NTSTATUS)nameRva);
 
-        for (; *names; ++names, ++thunks)
         {
-            PVOID function = NULL;
-            NTSTATUS status;
-            ULONG moduleSize;
+            const ULONG_PTR end = (ULONG_PTR)image + imageSize;
+            const ULONG_PTR namesStart = (ULONG_PTR)names;
 
-            if ((ULONG_PTR)thunks + sizeof(*thunks) > (ULONG_PTR)image + imageSize)
-                return STATUS_INVALID_IMAGE_FORMAT;
-
+            for (;; ++names, ++thunks)
             {
-                const IMAGE_DOS_HEADER* md = (const IMAGE_DOS_HEADER*)module;
-                const IMAGE_NT_HEADERS64* mn;
-                if (md->e_magic != IMAGE_DOS_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
-                mn = (const IMAGE_NT_HEADERS64*)((const UCHAR*)module + md->e_lfanew);
-                if (mn->Signature != IMAGE_NT_SIGNATURE) return STATUS_INVALID_IMAGE_FORMAT;
-                moduleSize = mn->OptionalHeader.SizeOfImage;
-            }
+                PVOID function = NULL;
+                NTSTATUS status;
 
-            if (*names & IMAGE_ORDINAL_FLAG64)
-                status = ResolveInModule(process, peb, module, moduleSize, NULL,
-                    (ULONG)(*names & 0xFFFF), TRUE, 0, &function);
-            else
-            {
-                const ULONG nameOffset = (ULONG)*names;
-                if (nameOffset >= imageSize) return STATUS_INVALID_IMAGE_FORMAT;
-                status = ResolveInModule(process, peb, module, moduleSize,
-                    (const char*)image + nameOffset + sizeof(WORD), 0, FALSE, 0, &function);
-            }
+                // Both arrays are bounded now; the name array previously was not, so
+                // the loop condition itself could read past the view.
+                if ((ULONG_PTR)names + sizeof(*names) > end) return STATUS_INVALID_IMAGE_FORMAT;
+                if (!*names) break;
+                if ((ULONG_PTR)thunks + sizeof(*thunks) > end) return STATUS_INVALID_IMAGE_FORMAT;
 
-            if (!NT_SUCCESS(status)) return status;
-            *thunks = (ULONG64)(ULONG_PTR)function;
+                Report(&gServiceKey, 28,
+                    (NTSTATUS)(((ULONG_PTR)names - namesStart) / sizeof(*names)));
+
+                if (*names & IMAGE_ORDINAL_FLAG64)
+                    status = ResolveInModule(process, peb, module, moduleSize, NULL,
+                        (ULONG)(*names & 0xFFFF), TRUE, 0, tebSnapshot, fwds, fwdCount, &function);
+                else
+                {
+                    const ULONG nameOffset = (ULONG)*names;
+                    if (nameOffset >= imageSize) return STATUS_INVALID_IMAGE_FORMAT;
+                    status = ResolveInModule(process, peb, module, moduleSize,
+                        (const char*)image + nameOffset + sizeof(WORD), 0, FALSE, 0,
+                        tebSnapshot, fwds, fwdCount, &function);
+                }
+
+                gDbg[5] = (ULONG)(ULONG_PTR)thunks;
+                gDbg[6] = (ULONG)(ULONG_PTR)function;
+                Report(&gServiceKey, 43, status);
+
+                if (!NT_SUCCESS(status)) return status;
+                *thunks = (ULONG64)(ULONG_PTR)function;
+                Report(&gServiceKey, 44, 0);
+            }
         }
     }
     return STATUS_SUCCESS;
@@ -547,7 +823,8 @@ static NTSTATUS ResolveImports(HANDLE process, PVOID image, ULONG imageSize, PVO
 static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG timeoutMs);
 
 static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
-    const ULONG64* bases, ULONG baseCount, PARCTIC_MAP_RESPONSE response)
+    const ULONG64* bases, ULONG baseCount, const ARCTIC_FWD_ENTRY* fwds, ULONG fwdCount,
+    PARCTIC_MAP_RESPONSE response)
 {
     NTSTATUS status;
     HANDLE process = NULL, file = NULL, section = NULL;
@@ -560,6 +837,9 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     IO_STATUS_BLOCK ioStatus;
     CLIENT_ID clientId;
     ULONG imageSize = 0;
+    UCHAR* tebSnapshot = NULL;
+    const IMAGE_DOS_HEADER* dos;
+    const IMAGE_NT_HEADERS64* nt;
 
     if (!processId || !pathBytes) return STATUS_INVALID_PARAMETER;
 
@@ -569,6 +849,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
 
     status = ZwOpenProcess(&process, ARCTIC_PROCESS_RIGHTS, &attributes, &clientId);
     if (!NT_SUCCESS(status)) return status;
+    Report(&gServiceKey, 10, status);
 
     // A 32-bit target needs a 32-bit image and vice versa.
     status = ObReferenceObjectByHandle(process, 0, *PsProcessType, KernelMode, (PVOID*)&target, NULL);
@@ -581,6 +862,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     }
     ObDereferenceObject(target);
     target = NULL;
+    Report(&gServiceKey, 11, 0);
 
     path.Buffer = (PWSTR)pathChars;
     path.Length = (USHORT)pathBytes;
@@ -594,15 +876,47 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_OPEN,
         FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
     if (!NT_SUCCESS(status)) goto done;
+    Report(&gServiceKey, 12, status);
 
-    // SEC_IMAGE: the memory manager applies the relocations itself, which is why the
-    // image must be built /FIXED:NO and left on disk.
-    status = ZwCreateSection(&section, SECTION_ALL_ACCESS, NULL, NULL, PAGE_READONLY, SEC_IMAGE, file);
+    // PAGE_EXECUTE_READWRITE here, not PAGE_READONLY: an image section caps the view
+    // at the section's own protection, so a read-only section yields a read-only
+    // view and the first IAT write faults.
+    status = ZwCreateSection(&section, SECTION_ALL_ACCESS, NULL, NULL,
+        PAGE_EXECUTE_READWRITE, SEC_IMAGE, file);
     if (!NT_SUCCESS(status)) goto done;
+    Report(&gServiceKey, 13, status);
 
     status = ZwMapViewOfSection(section, process, &base, 0, 0, NULL, &viewSize,
         ViewUnmap, 0, PAGE_EXECUTE_READWRITE);
     if (!NT_SUCCESS(status)) goto done;
+    Report(&gServiceKey, 14, status);
+
+    // Force the whole view writable. The section protection above is a cap, not a
+    // guarantee, and the image's own section headers still mark .rdata read-only.
+    {
+        PVOID protBase = base;
+        SIZE_T protSize = viewSize;
+        ULONG oldProtect = 0;
+        status = ZwProtectVirtualMemory(process, &protBase, &protSize,
+            PAGE_EXECUTE_READWRITE, &oldProtect);
+        gDbg[7] = (ULONG)status;
+        Report(&gServiceKey, 45, status);
+        if (!NT_SUCCESS(status)) goto done;
+    }
+
+    // Must happen before the attach: afterwards our TEB address is not mapped in the
+    // target, so reading it faults.
+    tebSnapshot = ExAllocatePoolWithTag(NonPagedPool, ARCTIC_TEB_SIZE, ARCTIC_TAG);
+    if (tebSnapshot)
+    {
+        PVOID teb = PsGetThreadTeb(KeGetCurrentThread());
+        if (teb) RtlCopyMemory(tebSnapshot, teb, ARCTIC_TEB_SIZE);
+        else
+        {
+            ExFreePoolWithTag(tebSnapshot, ARCTIC_TAG);
+            tebSnapshot = NULL;
+        }
+    }
 
     status = AttachToProcess(process, &target, &apc);
     if (!NT_SUCCESS(status))
@@ -610,21 +924,23 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         ZwUnmapViewOfSection(process, base);
         goto done;
     }
+    Report(&gServiceKey, 15, 0);
 
     // Everything below touches target memory through raw pointers. None of it has a
     // handler above it, so a single bad read here is a 0x3B bugcheck rather than a
     // failed IOCTL.
     __try
     {
-        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)base;
+        Report(&gServiceKey, 19, 0);
+
+        dos = (const IMAGE_DOS_HEADER*)base;
         if (dos->e_magic != IMAGE_DOS_SIGNATURE)
         {
             status = STATUS_INVALID_IMAGE_FORMAT;
         }
         else
         {
-            const IMAGE_NT_HEADERS64* nt =
-                (const IMAGE_NT_HEADERS64*)((const UCHAR*)base + dos->e_lfanew);
+            nt = (const IMAGE_NT_HEADERS64*)((const UCHAR*)base + dos->e_lfanew);
             if (nt->Signature != IMAGE_NT_SIGNATURE)
             {
                 status = STATUS_INVALID_IMAGE_FORMAT;
@@ -632,7 +948,9 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
             else
             {
                 imageSize = nt->OptionalHeader.SizeOfImage;
-                status = ResolveImports(process, base, imageSize, GetPeb(target), bases, baseCount);
+                Report(&gServiceKey, 23, imageSize);
+                status = ResolveImports(process, base, imageSize, GetPeb(target), bases, baseCount,
+                    fwds, fwdCount, tebSnapshot);
             }
         }
     }
@@ -641,6 +959,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         status = GetExceptionCode();
         if (NT_SUCCESS(status)) status = STATUS_UNSUCCESSFUL;
     }
+    Report(&gServiceKey, 16, status);
 
     DetachFromProcess(target, &apc);
     target = NULL;
@@ -655,6 +974,7 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
     // replacement and does everything DllMain would have. Only an absent export is
     // tolerated, for an image that needs no init at all.
     status = CallExport(process, base, "ArcticInit", 20000);
+    Report(&gServiceKey, 17, status);
     if (status == STATUS_PROCEDURE_NOT_FOUND)
         status = STATUS_SUCCESS;
 
@@ -664,10 +984,12 @@ static NTSTATUS MapDll(ULONG processId, PCWSTR pathChars, ULONG pathBytes,
         goto done;
     }
 
+    Report(&gServiceKey, 18, 0);
     response->Base = (ULONG64)base;
     response->MappedSize = (ULONG)viewSize;
 
 done:
+    if (tebSnapshot) ExFreePoolWithTag(tebSnapshot, ARCTIC_TAG);
     if (target) ObDereferenceObject(target);
     if (section) ZwClose(section);
     if (file) ZwClose(file);
@@ -704,7 +1026,7 @@ static NTSTATUS CallExport(HANDLE process, PVOID image, const char* name, ULONG 
     // exit status is what distinguishes a clean return from a faulted or failed one.
     if (NT_SUCCESS(status))
     {
-        THREAD_BASIC_INFORMATION info;
+        ARCTIC_THREAD_BASIC_INFORMATION info;
         ULONG got = 0;
         NTSTATUS queried = ZwQueryInformationThread(thread, ThreadBasicInformation,
             &info, sizeof(info), &got);
@@ -780,6 +1102,8 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
     NTSTATUS status = STATUS_INVALID_DEVICE_REQUEST;
     ULONG information = 0;
 
+    Report(&gServiceKey, 7, (NTSTATUS)inputLength);
+
     switch (stack->Parameters.DeviceIoControl.IoControlCode)
     {
     case IOCTL_ARCTIC_MAP:
@@ -801,9 +1125,13 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         ULONG baseCount = request->BaseCount;
         if (baseCount > ARCTIC_MAX_BASES) baseCount = ARCTIC_MAX_BASES;
 
+        ULONG fwdCount = request->FwdCount;
+        if (fwdCount > ARCTIC_MAX_FWD) fwdCount = ARCTIC_MAX_FWD;
+
         const ULONG header = sizeof(ARCTIC_MAP_REQUEST);
         const ULONG basesBytes = baseCount * sizeof(ULONG64);
-        if (inputLength < header + basesBytes)
+        const ULONG fwdsBytes = fwdCount * sizeof(ARCTIC_FWD_ENTRY);
+        if (inputLength < header + basesBytes + fwdsBytes)
         {
             status = STATUS_BUFFER_TOO_SMALL;
             break;
@@ -811,7 +1139,7 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
 
         // Copy the path out before anything writes over the shared buffer, and never
         // read past the bytes the caller actually supplied.
-        const ULONG available = (inputLength - header - basesBytes) / sizeof(WCHAR);
+        const ULONG available = (inputLength - header - basesBytes - fwdsBytes) / sizeof(WCHAR);
         ULONG chars = request->PathChars / sizeof(WCHAR);
 
         if (chars > ARCTIC_MAX_PATH_CHARS) chars = ARCTIC_MAX_PATH_CHARS;
@@ -822,13 +1150,16 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
             break;
         }
 
-        const WCHAR* pathSrc = (const WCHAR*)((const UCHAR*)input + header + basesBytes);
-        WCHAR path[ARCTIC_MAX_PATH_CHARS + 1];
-        RtlCopyMemory(path, pathSrc, chars * sizeof(WCHAR));
-        path[chars] = 0;
+        const WCHAR* pathSrc = (const WCHAR*)((const UCHAR*)input + header + basesBytes + fwdsBytes);
+        RtlCopyMemory(gPath, pathSrc, chars * sizeof(WCHAR));
+        gPath[chars] = 0;
 
-        response.Status = MapDll(request->ProcessId, path, chars * sizeof(WCHAR),
-            (const ULONG64*)((const UCHAR*)input + header), baseCount, &response);
+        Report(&gServiceKey, 9, (NTSTATUS)baseCount);
+
+        response.Status = MapDll(request->ProcessId, gPath, chars * sizeof(WCHAR),
+            (const ULONG64*)((const UCHAR*)input + header), baseCount,
+            (const ARCTIC_FWD_ENTRY*)((const UCHAR*)input + header + basesBytes), fwdCount,
+            &response);
 
         if (NT_SUCCESS(response.Status))
             TrackView(request->ProcessId, response.Base);
@@ -882,6 +1213,15 @@ static VOID DriverUnload(PDRIVER_OBJECT driver)
     IoDeleteSymbolicLink(&name);
 
     if (gDevice) IoDeleteDevice(gDevice);
+
+    // Last, in case anything above beacons.
+    if (gServiceKey.Buffer)
+    {
+        ExFreePoolWithTag(gServiceKey.Buffer, ARCTIC_TAG);
+        gServiceKey.Buffer = NULL;
+        gServiceKey.Length = 0;
+        gServiceKey.MaximumLength = 0;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -892,12 +1232,15 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
     UNICODE_STRING valueName;
     ULONG_PTR pointer = gDriverPtr;
 
-    if (!keyPath) return;
+    if (!keyPath || !keyPath->Buffer) return;
 
     InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
         OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
     if (!NT_SUCCESS(ZwOpenKey(&key, KEY_SET_VALUE, &attributes))) return;
 
+    RtlInitUnicodeString(&valueName, L"Prev");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gPrevStep, sizeof(gPrevStep));
+    gPrevStep = step;
     RtlInitUnicodeString(&valueName, L"Step");
     ZwSetValueKey(key, &valueName, 0, REG_DWORD, &step, sizeof(step));
     RtlInitUnicodeString(&valueName, L"Status");
@@ -912,6 +1255,56 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
         ZwSetValueKey(key, &valueName, 0, REG_DWORD, &truncated, sizeof(truncated));
     }
 #endif
+
+    // Durable copies of the resolution state: Status is overwritten by the exception
+    // code, so it cannot carry the source on its own.
+    RtlInitUnicodeString(&valueName, L"Src");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gSrc, sizeof(gSrc));
+    RtlInitUnicodeString(&valueName, L"Idx");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gIdx, sizeof(gIdx));
+    RtlInitUnicodeString(&valueName, L"Mod");
+#ifdef _WIN64
+    ZwSetValueKey(key, &valueName, 0, REG_QWORD, &gMod, sizeof(gMod));
+#else
+    {
+        ULONG truncatedMod = (ULONG)gMod;
+        ZwSetValueKey(key, &valueName, 0, REG_DWORD, &truncatedMod, sizeof(truncatedMod));
+    }
+#endif
+
+    RtlInitUnicodeString(&valueName, L"D0");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[0], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D1");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[1], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D2");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[2], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D3");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[3], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D4");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[4], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D5");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[5], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D6");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[6], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D7");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[7], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D8");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[8], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D9");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[9], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D10");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[10], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"D11");
+    ZwSetValueKey(key, &valueName, 0, REG_DWORD, &gDbg[11], sizeof(ULONG));
+    RtlInitUnicodeString(&valueName, L"Fwd");
+    ZwSetValueKey(key, &valueName, 0, REG_SZ, gFwd,
+        (ULONG)(wcslen(gFwd) + 1) * sizeof(WCHAR));
+    RtlInitUnicodeString(&valueName, L"Func");
+    ZwSetValueKey(key, &valueName, 0, REG_SZ, gFunc,
+        (ULONG)(wcslen(gFunc) + 1) * sizeof(WCHAR));
+    RtlInitUnicodeString(&valueName, L"Name");
+    ZwSetValueKey(key, &valueName, 0, REG_SZ, gName,
+        (ULONG)(wcslen(gName) + 1) * sizeof(WCHAR));
 
     ZwClose(key);
 }
@@ -928,11 +1321,27 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
     ExInitializeFastMutex(&gViewLock);
 
     gDriverPtr = (ULONG_PTR)driver;
+    gName[0] = 0;
     Report(registryPath, 1, 0);
     DbgPrint("ArcticMapper: DriverEntry driver=%p\n", driver);
 
     RtlInitUnicodeString(&deviceName, ARCTIC_DEVICE_NAME);
     RtlInitUnicodeString(&symlinkName, ARCTIC_SYMLINK_NAME);
+
+    // registryPath->Buffer is freed once DriverEntry returns, so the dispatch path
+    // cannot hold a pointer to it. Take a private copy for the driver's lifetime.
+    if (registryPath && registryPath->Buffer && registryPath->Length)
+    {
+        const USHORT bytes = (USHORT)(registryPath->Length + sizeof(WCHAR));
+        gServiceKey.Buffer = ExAllocatePoolWithTag(NonPagedPool, bytes, ARCTIC_TAG);
+        if (gServiceKey.Buffer)
+        {
+            RtlCopyMemory(gServiceKey.Buffer, registryPath->Buffer, registryPath->Length);
+            gServiceKey.Buffer[registryPath->Length / sizeof(WCHAR)] = 0;
+            gServiceKey.Length = registryPath->Length;
+            gServiceKey.MaximumLength = bytes;
+        }
+    }
 
     Report(registryPath, 2, 0);
     status = IoCreateDevice(driver, 0, &deviceName, FILE_DEVICE_UNKNOWN, 0, FALSE, &gDevice);
