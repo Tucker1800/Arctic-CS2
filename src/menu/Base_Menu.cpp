@@ -259,6 +259,24 @@ namespace {
             const auto& skin = catalogue.skins[i];
             add({ 2,"Finishes",skin.name,skin.phase + " " + skin.collections,-1,i });
         }
+        // Exact feature names (including navigation pages) should be the first
+        // result, before a long list of skins which merely mention the query.
+        const auto rank = [&](const MenuSearchResult& item) {
+            std::string label = item.label;
+            std::transform(label.begin(),label.end(),label.begin(),
+                [](unsigned char c){return char(std::tolower(c));});
+            if(label==lowered)return 0;
+            if(label.rfind(lowered,0)==0)return 1;
+            if(label.find(lowered)!=std::string::npos)return 2;
+            std::string section=item.section;
+            std::transform(section.begin(),section.end(),section.begin(),
+                [](unsigned char c){return char(std::tolower(c));});
+            return section.find(lowered)!=std::string::npos?3:4;
+        };
+        std::stable_sort(response.results.begin(),response.results.end(),
+            [&](const MenuSearchResult& lhs,const MenuSearchResult& rhs){
+                return rank(lhs)<rank(rhs);
+            });
         return response;
     }
 
