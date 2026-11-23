@@ -1196,8 +1196,16 @@ namespace base_ui {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 14 * scale));
             ImGui::SetCursorScreenPos(p(590,16));ImGui::SetNextItemWidth((frameWidth-618)*scale);
             if (!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K, false))ImGui::SetKeyboardFocusHere();
-            const bool submitSearch = ImGui::InputTextWithHint("##settingsSearch", "Search entire menu...", settingsSearch, sizeof(settingsSearch), ImGuiInputTextFlags_EnterReturnsTrue);
-            if (settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape, false))settingsSearch[0] = 0;
+            // InputText returns an edit event on each keystroke. Do not use
+            // EnterReturnsTrue: that delays the normal change notification
+            // and makes the global search appear non-responsive.
+            const bool searchEdited=ImGui::InputTextWithHint("##settingsSearch",
+                "Search all ARCTIC features...",settingsSearch,sizeof(settingsSearch));
+            const bool searchFocused=ImGui::IsItemActive();
+            const bool submitSearch=searchFocused &&
+                ImGui::IsKeyPressed(ImGuiKey_Enter,false);
+            if(settingsSearch[0] && searchFocused &&
+                ImGui::IsKeyPressed(ImGuiKey_Escape,false))settingsSearch[0]=0;
             draw->AddCircle(p(610,32),6.f*scale,ThemeMuted(),32,1.6f*scale);
             draw->AddLine(p(614.5f,36.5f),p(619,41),ThemeMuted(),1.6f*scale);
             ImGui::PopStyleVar(2);ImGui::PopFont();
@@ -1209,8 +1217,14 @@ namespace base_ui {
                 };
             static std::string cachedSearch;
             static MenuSearchResponse searchResponse;
-            if (cachedSearch != settingsSearch) { cachedSearch = settingsSearch;searchResponse = SearchEntireMenu(cachedSearch); }
-            if (submitSearch && !searchResponse.results.empty())NavigateSearchResult(searchResponse.results.front());
+            if(searchEdited || cachedSearch!=settingsSearch){
+                cachedSearch=settingsSearch;
+                searchResponse=SearchEntireMenu(cachedSearch);
+            }
+            if(submitSearch && !searchResponse.results.empty()){
+                NavigateSearchResult(searchResponse.results.front());
+                cachedSearch.clear();
+            }
             auto reveal = [&](const char* title) {
                 if (activeTab != searchRevealTab || searchRevealLabel != title || ImGui::GetTime() > searchHighlightUntil)return;
                 if (searchNeedsScroll) { ImGui::SetScrollHereY(.35f);searchNeedsScroll = false; }
@@ -1755,23 +1769,55 @@ namespace base_ui {
                 };
             if (settingsSearch[0]) {
                 beginCard("##menuSearchResults", "Entire menu", -1);
-                if (searchResponse.results.empty())ImGui::TextDisabled("No matches. Try a feature, weapon or finish name.");
-                else {
-                    ImGui::TextDisabled("%d matches", searchResponse.total);
-                    ImGui::Spacing();
-                    for (int i = 0;i<int(searchResponse.results.size());++i) {
-                        const auto& result = searchResponse.results[i];
-                        ImGui::PushID(i);
-                        const ImVec2 at = ImGui::GetCursorScreenPos();
-                        const bool selected = ImGui::Selectable("##result", false, 0, ImVec2(0, 44 * scale));
-                        ImDrawList* list = ImGui::GetWindowDrawList();
-                        list->AddText(ImGui::GetFont(), 13 * scale, ImVec2(at.x + 8 * scale, at.y + 5 * scale), ThemeText(), result.label.c_str());
-                        const std::string path = std::string(tabs[result.tab]) + " / " + result.section;
-                        list->AddText(ImGui::GetFont(), 11 * scale, ImVec2(at.x + 8 * scale, at.y + 25 * scale), ThemeMuted(), path.c_str());
-                        ImGui::PopID();
-                        if (selected) { NavigateSearchResult(result);break; }
+                if(searchResponse.results.empty()){
+                    ImGui::TextDisabled("No matches. Search Aimbot, Visuals, World, Radar, Misc, Players or Skins.");
+                }else{
+                    ImGui::TextDisabled("%d matching features, weapons and finishes. Click a result or press Enter.",
+                        searchResponse.total);
+                    ImGui::Separator();
+                    // Clip the complete index to visible rows: large skin searches
+                    // no longer draw 200 off-screen widgets each frame.
+                    const float rowHeight=46.f*scale;
+                    const float rowSpacing=ImGui::GetStyle().ItemSpacing.y;
+                    ImGuiListClipper resultClipper;
+                    resultClipper.Begin(static_cast<int>(searchResponse.results.size()),
+                        rowHeight+rowSpacing);
+                    bool navigated=false;
+                    while(resultClipper.Step() && !navigated){
+                        for(int i=resultClipper.DisplayStart;i<resultClipper.DisplayEnd;++i){
+                            const auto& result=searchResponse.results[i];
+                            ImGui::PushID(i);
+                            const ImVec2 at=ImGui::GetCursorScreenPos();
+                            const bool selected=ImGui::Selectable("##result",false,0,
+                                ImVec2(0,rowHeight));
+                            ImDrawList* list=ImGui::GetWindowDrawList();
+                            list->AddText(ImGui::GetFont(),14.f*scale,
+                                {at.x+10.f*scale,at.y+5.f*scale},
+                                ThemeText(),result.label.c_str());
+                            const std::string path=std::string(tabs[result.tab])+
+                                "  /  "+result.section;
+                            list->AddText(ImGui::GetFont(),11.f*scale,
+                                {at.x+10.f*scale,at.y+26.f*scale},
+                                ThemeMuted(),path.c_str());
+                            if(ImGui::IsItemHovered()){
+                                list->AddLine({at.x+1.f,at.y+4.f*scale},
+                                    {at.x+1.f,at.y+rowHeight-4.f*scale},
+                                    ImGui::GetColorU32(arctic_theme::Accent()),
+                                    2.f*scale);
+                            }
+                            ImGui::PopID();
+                            if(selected){
+                                // Copy before navigation clears the search buffer.
+                                const MenuSearchResult chosen=result;
+                                NavigateSearchResult(chosen);
+                                cachedSearch.clear();
+                                navigated=true;
+                                break;
+                            }
+                        }
                     }
-                    if (searchResponse.total > int(searchResponse.results.size()))ImGui::TextDisabled("Showing the first 200 matches. Refine your search for more.");
+                    if(searchResponse.total>int(searchResponse.results.size()))
+                        ImGui::TextDisabled("Showing 200 results. Type more to refine your search.");
                 }
                 endCard();
             }
