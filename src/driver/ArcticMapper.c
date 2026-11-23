@@ -112,6 +112,7 @@ typedef struct _ARCTIC_VIEW
     LIST_ENTRY Link;
     ULONG      ProcessId;
     ULONG64    Base;
+    PVOID      Peb;
 } ARCTIC_VIEW;
 
 static PDEVICE_OBJECT gDevice;
@@ -171,19 +172,21 @@ static BOOLEAN IsWow64(PEPROCESS process)
 }
 
 // ---------------------------------------------------------------------------
-static BOOLEAN HasView(ULONG processId);
+static BOOLEAN HasLiveView(ULONG processId);
+static PVOID LookupPebOf(ULONG processId);
 
 static VOID TrackView(ULONG processId, ULONG64 base)
 {
     // Idempotent: a second success for a process must not leave a second entry, or
     // unmap can only ever clear one of them.
-    if (HasView(processId)) return;
+    if (HasLiveView(processId)) return;
 
     ARCTIC_VIEW* view = ExAllocatePoolWithTag(NonPagedPool, sizeof(*view), ARCTIC_TAG);
     if (!view) return;
 
     view->ProcessId = processId;
     view->Base = base;
+    view->Peb = LookupPebOf(processId);
 
     ExAcquireFastMutex(&gViewLock);
     InsertTailList(&gViews, &view->Link);
@@ -212,18 +215,49 @@ static VOID UntrackView(ULONG processId)
     ExReleaseFastMutex(&gViewLock);
 }
 
-// One mapping per process. A second map would install a second hook set and a
-// second worker while the first still owns its base, and unmap only knows the base
-// it is handed, so the first would be stranded.
-static BOOLEAN HasView(ULONG processId)
+// Resolves a pid to its PEB. NULL means the pid is gone.
+static PVOID LookupPebOf(ULONG processId)
+{
+    PEPROCESS process = NULL;
+    PVOID peb = NULL;
+
+    if (NT_SUCCESS(PsLookupProcessByProcessId((HANDLE)(ULONG_PTR)processId, &process)))
+    {
+        peb = GetPeb(process);
+        ObDereferenceObject(process);
+    }
+    return peb;
+}
+
+// One mapping per process, and only while that process is still the same one. A
+// recycled pid resolves to a different PEB and a dead pid to nothing, so either way
+// the stale entry is dropped here rather than blocking the new map. A second live map
+// would install a second hook set and worker over the first, which unmap cannot reach.
+static BOOLEAN HasLiveView(ULONG processId)
 {
     BOOLEAN found = FALSE;
+    PVOID peb;
+    LIST_ENTRY* it;
+
+    peb = LookupPebOf(processId);
 
     ExAcquireFastMutex(&gViewLock);
-    for (LIST_ENTRY* it = gViews.Flink; it != &gViews; it = it->Flink)
+    it = gViews.Flink;
+    while (it != &gViews)
     {
-        const ARCTIC_VIEW* view = CONTAINING_RECORD(it, ARCTIC_VIEW, Link);
-        if (view->ProcessId == processId) { found = TRUE; break; }
+        LIST_ENTRY* next = it->Flink;
+        ARCTIC_VIEW* view = CONTAINING_RECORD(it, ARCTIC_VIEW, Link);
+        if (view->ProcessId == processId)
+        {
+            // A NULL peb means the pid is gone, so nothing stored here can be live.
+            if (peb && view->Peb == peb) found = TRUE;
+            else
+            {
+                RemoveEntryList(it);
+                ExFreePoolWithTag(view, ARCTIC_TAG);
+            }
+        }
+        it = next;
     }
     ExReleaseFastMutex(&gViewLock);
     return found;
@@ -1286,7 +1320,7 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         RtlCopyMemory(gPath, pathSrc, chars * sizeof(WCHAR));
         gPath[chars] = 0;
 
-        if (HasView(request->ProcessId))
+        if (HasLiveView(request->ProcessId))
         {
             status = STATUS_ALREADY_COMMITTED;
             information = 0;
