@@ -682,7 +682,6 @@ bool RunArcticInternal(HMODULE module) {
         Sleep(20);
     }
     const bool soundRemoved = sound_esp::Stop();
-    input_utilities::Reset();
     const bool autoAcceptRemoved = auto_accept::Stop();
     const bool bhopRemoved = bunny_hop::Stop();
     const bool cameraRemoved = camera_runtime::Stop();
