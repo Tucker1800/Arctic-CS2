@@ -84,6 +84,8 @@ namespace {
             { 5,"World entities","Hostages","" },
             { 5,"World entities","Other entities","" },{ 1,"Chams","Style","chams material flat glow metallic matte outlines" },
             { 1,"Chams","Visible","chams in view colour" },{ 1,"Chams","Behind walls","chams occluded colour" },
+            { 1,"Player visuals","Visual effects","box glow health-based box colour skeleton joints" },
+            { 1,"Player indicators","Off-screen indicators","directional player arrows distance size" },
             { 1,"Player visuals","Box outline thickness","box outline width" },
             { 1,"Player indicators","Snap line origin","bottom centre top source" },
             { 3,"HUD & camera","Crosshair size","custom crosshair scale" },
@@ -2015,6 +2017,28 @@ if (espHeadCircle && matches("Head circle")) {
     ImGui::SetNextItemWidth(-1);
     if (arctic_ui::SliderFloat("##headCircleSize",&espHeadCircleSize,.5f,2.f,scale))profileSaved = false;
 }
+if (matches("Visual effects")) {
+    const ImVec2 at=ImGui::GetCursorScreenPos();
+    const float width=ImGui::GetContentRegionAvail().x, height=ImGui::GetFrameHeight();
+    if (arctic_ui::DropdownButton("visualEffects","Visual effects",width,scale))
+        ImGui::OpenPopup("##visualEffectsPopup");
+    if (arctic_ui::BeginDropdownPopup("##visualEffectsPopup",at,width,height,scale)) {
+        ImGui::BeginDisabled(!(espLeft[0]||espLeft[3]));
+        check("healthBoxColour","Health-based box colour",espHealthBoxColour);
+        check("softBoxGlow","Soft box glow",espBoxGlow);
+        if (espBoxGlow) {
+            ImGui::TextUnformatted("Glow intensity");
+            ImGui::SetNextItemWidth(-1);
+            if (arctic_ui::SliderFloat("##boxGlowStrength",&espBoxGlowStrength,.1f,1.f,scale))profileSaved=false;
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!espExtras[1]);
+        check("skeletonJoints","Skeleton joint dots",espSkeletonJoints);
+        ImGui::EndDisabled();
+        arctic_ui::EndDropdownPopup();
+    }
+    reveal("Visual effects");
+}
 
 ImGui::EndDisabled();
     } },
@@ -2028,6 +2052,23 @@ const char* snapStyles[] = { "Solid","Dashed" };
 select("snapStyle","Snap line style",snapStyles,2,espSnapStyle,nullptr,false);
 const char* snapOrigins[] = { "Bottom", "Centre", "Top" };
 select("snapOrigin","Snap line origin",snapOrigins,3,espSnapOrigin,nullptr,false);
+if (matches("Off-screen indicators")) {
+    const ImVec2 at=ImGui::GetCursorScreenPos();
+    const float width=ImGui::GetContentRegionAvail().x, height=ImGui::GetFrameHeight();
+    if (arctic_ui::DropdownButton("offscreenIndicators","Off-screen indicators",width,scale))
+        ImGui::OpenPopup("##offscreenIndicatorsPopup");
+    if (arctic_ui::BeginDropdownPopup("##offscreenIndicatorsPopup",at,width,height,scale)) {
+        check("offscreenArrows","Off-screen arrows",espOffscreenArrows,&espPalette.offscreen);
+        ImGui::BeginDisabled(!espOffscreenArrows);
+        check("offscreenDistance","Show distance",espOffscreenDistance);
+        ImGui::TextUnformatted("Arrow size");
+        ImGui::SetNextItemWidth(-1);
+        if (arctic_ui::SliderFloat("##offscreenArrowSize",&espOffscreenArrowSize,8.f,24.f,scale))profileSaved=false;
+        ImGui::EndDisabled();
+        arctic_ui::EndDropdownPopup();
+    }
+    reveal("Off-screen indicators");
+}
 const char* weapons[] = { "Off","Text","Icons" };
 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2] = weaponLabelMode != 0;
 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
