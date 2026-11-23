@@ -335,8 +335,10 @@ static int DoMap(HANDLE dev, const wchar_t* dll, const wchar_t* target)
         pid, (unsigned)resp.Status, (unsigned long long)resp.Base,
         resp.MappedSize, ok, gle);
 
-    if (!ok) return 6;
+    // Check the NTSTATUS first: a rejected map fails the IRP, so !ok is true for
+    // a clean rejection too and would otherwise be reported as an ioctl fault.
     if (resp.Status < 0) return 7;
+    if (!ok) return 6;
     wprintf(L"mapped ok\n");
     return 0;
 }
