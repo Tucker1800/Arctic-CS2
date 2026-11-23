@@ -84,18 +84,35 @@ inline void Armor(ImDrawList* draw,ImVec2 a,ImVec2 b,int armor,ImU32 color,int s
         esp_style::OutlinedLabel(draw,font,size,text,b.x+5*scale+width*.5f,b.y,color,scale);
     }
 }
+// Draw both the filled bar and its number from the same animated value.
+// The label tracks the leading edge of the fill for every snapped orientation:
+// bottom-to-top for vertical bars, left-to-right for horizontal bars.
 inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge,
-    int value, ImU32 colour, int style, bool number, float scale) {
-    Bar(draw,rect.min,rect.max,value/100.f,esp_layout::Vertical(edge),colour,style,scale);
+    float value, ImU32 colour, int style, bool number, float scale) {
+    if (!draw || !RectValid(rect.min,rect.max) || !std::isfinite(value) ||
+        !std::isfinite(scale) || scale<=0.f)return;
+    const float fraction=std::clamp(value/100.f,0.f,1.f);
+    const bool vertical=esp_layout::Vertical(edge);
+    Bar(draw,rect.min,rect.max,fraction,vertical,colour,style,scale);
     if(!number)return;
+
     char text[12];
-    std::snprintf(text,sizeof(text),"%d",std::clamp(value,0,100));
-    auto* font=ImGui::GetFont();
+    std::snprintf(text,sizeof(text),"%d",
+        std::clamp(int(std::lround(value)),0,100));
+    ImFont* font=ImGui::GetFont();
     const float size=10.f*scale;
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
-    const bool vertical=esp_layout::Vertical(edge);
-    const float x=vertical ? (rect.min.x+rect.max.x)*.5f : rect.max.x+measured.x*.5f+4.f*scale;
-    const float y=vertical ? rect.min.y-size-3.f*scale : (rect.min.y+rect.max.y-measured.y)*.5f;
+    const float x=vertical
+        ? (edge==esp_layout::Left
+            ? rect.min.x-measured.x*.5f-4.f*scale
+            : rect.max.x+measured.x*.5f+4.f*scale)
+        : rect.min.x+(rect.max.x-rect.min.x)*fraction;
+    const float y=vertical
+        ? std::clamp(rect.max.y-(rect.max.y-rect.min.y)*fraction-measured.y*.5f,
+            rect.min.y-measured.y*.5f,rect.max.y-measured.y*.5f)
+        : (edge==esp_layout::Bottom
+            ? rect.max.y+3.f*scale
+            : rect.min.y-measured.y-3.f*scale);
     esp_style::OutlinedLabel(draw,font,size,text,x,y,colour,scale);
 }
 
