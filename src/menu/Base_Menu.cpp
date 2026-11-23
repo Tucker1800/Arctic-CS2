@@ -84,6 +84,11 @@ namespace {
             { 5,"World entities","Hostages","" },
             { 5,"World entities","Other entities","" },{ 1,"Chams","Style","chams material flat glow metallic matte outlines" },
             { 1,"Chams","Visible","chams in view colour" },{ 1,"Chams","Behind walls","chams occluded colour" },
+            { 1,"Player visuals","Box outline thickness","box outline width" },
+            { 1,"Player indicators","Snap line origin","bottom centre top source" },
+            { 3,"HUD & camera","Crosshair size","custom crosshair scale" },
+            { 3,"HUD & camera","Crosshair thickness","custom crosshair width" },
+            { 3,"HUD & camera","Clock on watermark","time overlay" },
             { 1,"Player visuals","Box style","full corners rounded" },{ 1,"Player visuals","Bar style","solid gradient segmented" },{ 1,"Player visuals","Bar values","health armour numbers" },{ 1,"Player indicators","Snap line style","solid dashed" },{ 1,"Player indicators","Snap lines","" },{ 1,"Player indicators","Weapon","text icons weapon label" },
             { 5,"Grenades & environment","Grenade prediction","trajectory" },
             { 5,"World entities","In-game radar","radar minimap" },
@@ -223,7 +228,7 @@ namespace {
     void ResetValues() {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
-        espBoxStyle = espBarStyle = espSnapStyle = 0;espBarValues = false;
+        espBoxStyle = espBarStyle = espSnapStyle = espSnapOrigin = 0;espBoxThickness = 1.f;espBarValues = false;
         espLayout = {};
         espHeadCircle = false; espHeadCircleSize = 1.f;
         espHeadCircleColour = ImVec4(1.f, 1.f, 1.f, 1.f);
@@ -233,7 +238,7 @@ namespace {
         miscPreserveKillfeed = miscDynamicLight = false;
         miscSpeedCounter = miscSpeedGraph = false;
         miscSpeedHudX = 1.f; miscSpeedHudY = 0.f;
-        espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
+        espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = miscShowClock = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode = droppedBombLabelMode = 0;
         worldModesSynced = false;
@@ -258,6 +263,7 @@ namespace {
         for (int i = 0;i < 5;++i) { espExtras[i] = extraDefaults[i]; espDetails[i] = detailDefaults[i]; }
         for (bool& enabled : miscMovement)enabled = false;
         miscCrosshair = 0;
+        miscCrosshairSize = 5.f; miscCrosshairThickness = 1.5f;
         miscPreviewName.clear();
         miscPreviewTag.clear();
         miscAnimatePreviewTag = false;
@@ -839,7 +845,7 @@ namespace base_ui {
             ImGui::ColorConvertFloat4ToU32(espPalette.distanceBackground),
             ImGui::ColorConvertFloat4ToU32(espPalette.kitBackground),
             ImGui::ColorConvertFloat4ToU32(espPalette.droppedWeaponBackground),
-            ImGui::ColorConvertFloat4ToU32(espPalette.bombBackground) };
+            ImGui::ColorConvertFloat4ToU32(espPalette.bombBackground),espSnapOrigin,espBoxThickness };
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
@@ -850,7 +856,8 @@ namespace base_ui {
     LiveMiscSettings GetLiveMiscSettings() {
         return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
             miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],
-            miscUntrustedMode && miscMovement[1],miscCrosshair,miscSpeedCounter,miscSpeedGraph,miscBrowserRadar,miscPreserveKillfeed,miscDynamicLight };
+            miscUntrustedMode && miscMovement[1],miscCrosshair,miscSpeedCounter,miscSpeedGraph,miscBrowserRadar,miscPreserveKillfeed,miscDynamicLight,
+            miscCrosshairSize,miscCrosshairThickness };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -1979,6 +1986,12 @@ namespace base_ui {
                         select("boxStyle", "Box style", boxStyles, 3, espBoxStyle, nullptr, false);
                     }
                     check("boxFill", "Box fill", espBoxFill, &espBoxFillColour);
+                    if (matches("Box outline thickness")) {
+                        ImGui::Text("Box outline thickness  %.1f px", espBoxThickness);
+                        ImGui::SetNextItemWidth(-1);
+                        if (arctic_ui::SliderFloat("##espBoxThickness", &espBoxThickness, .5f, 4.f, scale)) profileSaved = false;
+                        reveal("Box outline thickness");
+                    }
                 }
  else {
   espLeft[0] = espLeft[3] = false;
@@ -2007,6 +2020,8 @@ check("distance","Distance label",espExtras[3],&espPalette.distance);
 check("snap","Snap lines",espExtras[0],&espPalette.snap);
 const char* snapStyles[] = { "Solid","Dashed" };
 select("snapStyle","Snap line style",snapStyles,2,espSnapStyle,nullptr,false);
+const char* snapOrigins[] = { "Bottom", "Centre", "Top" };
+select("snapOrigin","Snap line origin",snapOrigins,3,espSnapOrigin,nullptr,false);
 const char* weapons[] = { "Off","Text","Icons" };
 select("weapon","Weapon",weapons,3,weaponLabelMode,&espPalette.weapon);espExtras[2] = weaponLabelMode != 0;
 check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
@@ -2268,6 +2283,18 @@ ImGui::EndDisabled();
                 beginCard("##miscHud", "HUD & camera", 1, 1, 2);
                 const char* crosshairStyles[] = { "Off", "Dot", "Cross", "Ring" };
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles), miscCrosshair);
+                if (miscCrosshair && matches("Crosshair size")) {
+                    ImGui::Text("Crosshair size  %.1f px", miscCrosshairSize);
+                    ImGui::SetNextItemWidth(-1);
+                    if (arctic_ui::SliderFloat("##crosshairSize", &miscCrosshairSize, 2.f, 16.f, scale)) profileSaved = false;
+                    reveal("Crosshair size");
+                }
+                if (miscCrosshair && matches("Crosshair thickness")) {
+                    ImGui::Text("Crosshair thickness  %.1f px", miscCrosshairThickness);
+                    ImGui::SetNextItemWidth(-1);
+                    if (arctic_ui::SliderFloat("##crosshairThickness", &miscCrosshairThickness, .5f, 4.f, scale)) profileSaved = false;
+                    reveal("Crosshair thickness");
+                }
                 check("speedCounter", "Speed counter", miscSpeedCounter);
                 check("speedHistory", "Speed history", miscSpeedGraph);
                 check("preserveKillfeed", "Preserve killfeed", miscPreserveKillfeed);
@@ -2285,6 +2312,7 @@ ImGui::EndDisabled();
                 check("showWatermark", "Show watermark", miscShowWatermark);
                 ImGui::BeginDisabled(!miscShowWatermark);
                 check("showFps", "FPS on watermark", miscShowFps);
+                check("showClock", "Clock on watermark", miscShowClock);
                 ImGui::EndDisabled();
                 if (matches("Camera options")) {
                     const auto at = ImGui::GetCursorScreenPos();
