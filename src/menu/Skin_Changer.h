@@ -180,7 +180,9 @@ inline bool LoadStudio(const std::string& name) {
 // Publish the complete saved profile even while the skin page is closed.
 inline void SyncLiveSelections() {
     if(!skin_runtime::submit)return;
-    static std::map<std::string,std::string> published;
+    static std::map<std::string,std::string>* publishedPtr = nullptr;
+if (!publishedPtr) publishedPtr = new std::map<std::string,std::string>();
+auto& published = *publishedPtr;
     const auto& selections=Get().perWeapon;
     // Get() synchronously loads/parses the catalogue on its first call. An
     // empty profile has nothing to publish or clear; keep that I/O off Present.
