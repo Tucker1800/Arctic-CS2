@@ -1366,7 +1366,7 @@ namespace base_ui {
                 };
             auto select = [&](const char* id, const char* title, const char* const* options, int count, int& value, ImVec4* colour = nullptr, bool showMore = true) {
                 if (!matches(title))return;
-                { static int n=0; if(n++<14){ char b[176]; _snprintf_s(b,sizeof b,_TRUNCATE,"sel: t=%s opt=%p n=%d v=%d c=%p", title?title:"(null)", (void*)options, count, value?*value:-1, (void*)colour); ArcticLogText(b);} }
+                { static int n=0; if(n++<14){ char b[176]; _snprintf_s(b,sizeof b,_TRUNCATE,"sel: t=%s opt=%p n=%d v=%d c=%p", title?title:"(null)", (void*)options, count, value, (void*)colour); ArcticLogText(b);} }
                 ImGui::PushID(id);
                 ImGui::AlignTextToFramePadding();ImGui::TextUnformatted(title);
                 ImGui::SameLine(ImGui::GetWindowWidth() * .49f);
