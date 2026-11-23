@@ -55,6 +55,15 @@ namespace {
         std::vector<MenuSearchResult> results;
         int total = 0;
     };
+    // Trivial, constant-initialised search index. The DLL may be manually
+    // mapped, so avoid global/function-static std::string construction for
+    // menu feature definitions. Convert to owned strings only for matches.
+    struct MenuSearchDefinition {
+        int tab;
+        const char* section;
+        const char* label;
+        const char* keywords;
+    };
     arctic_sidebar::Navigation sidebar;
     int visualSubtab = 0; // Players / World (includes dropped items) / Radar / Chams
     char menuSearchQuery[96]{};
@@ -66,7 +75,7 @@ namespace {
     double searchHighlightUntil = 0;
 
     MenuSearchResponse SearchEntireMenu(const std::string& query) {
-        static const MenuSearchResult settings[] = {
+        static constexpr MenuSearchDefinition settings[] = {
             { 0,"Triggerbot","Enable Triggerbot","automatic fire trigger" },
             { 0,"Triggerbot","Trigger Key","trigger bind hotkey" },
             { 0,"Triggerbot","Trigger Mode","trigger hold toggle" },
@@ -137,7 +146,7 @@ namespace {
 
         // Supplement the original index with controls from every menu page,
         // including nested options, the live player list, World, Radar and Settings.
-        static const MenuSearchResult additionalFeatures[] = {
+        static constexpr MenuSearchDefinition additionalFeatures[] = {
             { 0, "Navigation", "Aimbot", "aim aimlock targeting aim key crosshair combat" },
             { 0, "Navigation", "Triggerbot", "Navigation features options settings" },
             { 0, "Aim movement", "Strength", "Aim movement features options settings" },
@@ -240,29 +249,48 @@ namespace {
         std::istringstream words(lowered);std::string token;
         while (words >> token)tokens.push_back(token);
         MenuSearchResponse response;
-        if (tokens.empty())return response;
-        auto add = [&](const MenuSearchResult& result) {
-            std::string text = std::string(tabs[result.tab]) + " " + result.section + " " + result.label + " " + result.keywords;
-            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {return char(std::tolower(c));});
-            for (const auto& word : tokens)if (text.find(word) == std::string::npos)return;
+        if(tokens.empty())return response;
+        constexpr std::size_t maxVisible=200;
+        // Collect feature results and skin-catalogue results separately.
+        // Otherwise a broad search can reach the result limit with skins
+        // before the user ever sees the menu settings they searched for.
+        std::vector<MenuSearchResult> featureMatches;
+        std::vector<MenuSearchResult> catalogueMatches;
+        featureMatches.reserve(192);
+        auto matchesQuery=[&](const MenuSearchResult& result) {
+            if(result.tab<0 || result.tab>=IM_ARRAYSIZE(tabs))return false;
+            std::string text=std::string(tabs[result.tab])+" "+
+                result.section+" "+result.label+" "+result.keywords;
+            std::transform(text.begin(),text.end(),text.begin(),
+                [](unsigned char c){return char(std::tolower(c));});
+            for(const auto& word:tokens)if(text.find(word)==std::string::npos)
+                return false;
+            return true;
+        };
+        auto add=[&](MenuSearchResult result,bool catalogueItem) {
+            if(!matchesQuery(result))return;
             ++response.total;
-            if (response.results.size() < 200)response.results.push_back(result);
-            };
-        for (const auto& setting : settings)add(setting);
-        for (const auto& feature : additionalFeatures)add(feature);
-        const auto& catalogue = cs2_catalogue::Get();
-        for (int i = 0;i<int(catalogue.weapons.size());++i) {
-            const auto& weapon = catalogue.weapons[i];
-            add({ 2,"Weapons",weapon.name,weapon.category,i,-1 });
+            if(catalogueItem)catalogueMatches.push_back(std::move(result));
+            else featureMatches.push_back(std::move(result));
+        };
+        for(const auto& definition:settings)
+            add({definition.tab,definition.section,definition.label,
+                definition.keywords},false);
+        for(const auto& definition:additionalFeatures)
+            add({definition.tab,definition.section,definition.label,
+                definition.keywords},false);
+        const auto& catalogue=cs2_catalogue::Get();
+        for(int i=0;i<int(catalogue.weapons.size());++i){
+            const auto& weapon=catalogue.weapons[i];
+            add({2,"Weapons",weapon.name,weapon.category,i,-1},true);
         }
-        for (int i = 0;i<int(catalogue.skins.size());++i) {
-            const auto& skin = catalogue.skins[i];
-            add({ 2,"Finishes",skin.name,skin.phase + " " + skin.collections,-1,i });
+        for(int i=0;i<int(catalogue.skins.size());++i){
+            const auto& skin=catalogue.skins[i];
+            add({2,"Finishes",skin.name,
+                skin.phase+" "+skin.collections,-1,i},true);
         }
-        // Exact feature names (including navigation pages) should be the first
-        // result, before a long list of skins which merely mention the query.
-        const auto rank = [&](const MenuSearchResult& item) {
-            std::string label = item.label;
+        const auto rank=[&](const MenuSearchResult& item) {
+            std::string label=item.label;
             std::transform(label.begin(),label.end(),label.begin(),
                 [](unsigned char c){return char(std::tolower(c));});
             if(label==lowered)return 0;
@@ -273,10 +301,29 @@ namespace {
                 [](unsigned char c){return char(std::tolower(c));});
             return section.find(lowered)!=std::string::npos?3:4;
         };
-        std::stable_sort(response.results.begin(),response.results.end(),
-            [&](const MenuSearchResult& lhs,const MenuSearchResult& rhs){
-                return rank(lhs)<rank(rhs);
-            });
+        const auto compare=[&](const MenuSearchResult& a,
+            const MenuSearchResult& b){return rank(a)<rank(b);};
+        std::stable_sort(featureMatches.begin(),featureMatches.end(),compare);
+        std::stable_sort(catalogueMatches.begin(),catalogueMatches.end(),compare);
+        // Remove duplicate feature entries in the manually maintained index.
+        // The two tables intentionally overlap for backwards-compatible terms.
+        std::vector<std::string> seenFeatures;
+        seenFeatures.reserve(featureMatches.size());
+        response.results.reserve(std::min<std::size_t>(
+            maxVisible,featureMatches.size()+catalogueMatches.size()));
+        for(auto& item:featureMatches){
+            const std::string key=std::to_string(item.tab)+"|"+
+                item.section+"|"+item.label;
+            if(std::find(seenFeatures.begin(),seenFeatures.end(),key)!=
+                seenFeatures.end())continue;
+            seenFeatures.push_back(key);
+            if(response.results.size()<maxVisible)
+                response.results.push_back(std::move(item));
+        }
+        for(auto& item:catalogueMatches){
+            if(response.results.size()>=maxVisible)break;
+            response.results.push_back(std::move(item));
+        }
         return response;
     }
 
