@@ -2185,7 +2185,9 @@ namespace esp_overlay {
 
             if (!project(position, size, feet)) continue;
             if (settings.snapLines && (settings.snapColour & IM_COL32_A_MASK)) {
-                const ImVec2 start(size.x * .5f, size.y - 1.f);
+                const float originY = settings.snapOrigin == 1 ? size.y * .5f :
+                    (settings.snapOrigin == 2 ? 1.f : size.y - 1.f);
+                const ImVec2 start(size.x * .5f, originY);
                 visual_enhancements::Line(draw, start, feet, IM_COL32(0, 0, 0, 180), settings.snapStyle, 3.f);
                 visual_enhancements::Line(draw, start, feet, settings.snapColour, settings.snapStyle);
             }
@@ -2208,7 +2210,8 @@ namespace esp_overlay {
             const ImU32 accent = settings.boxColour;
 
             if (settings.box2d) {
-                visual_enhancements::Box(draw, a, b, accent, settings.boxStyle, 1.f, settings.boxFill ? settings.boxFillColour : 0);
+                visual_enhancements::Box(draw, a, b, accent, settings.boxStyle,
+                    std::clamp(settings.boxThickness, .5f, 4.f), settings.boxFill ? settings.boxFillColour : 0);
             }
 
             ImFont* labelFont = ImGui::GetFont();
@@ -2241,8 +2244,9 @@ namespace esp_overlay {
                 static constexpr int edges[][2] = { { 0,1 },{ 0,2 },{ 1,3 },{ 2,3 },
                     { 4,5 },{ 4,6 },{ 5,7 },{ 6,7 },{ 0,4 },{ 1,5 },{ 2,6 },{ 3,7 } };
                 for (const auto& edge : edges) if (valid[edge[0]] && valid[edge[1]]) {
-                    draw->AddLine(corners[edge[0]], corners[edge[1]], IM_COL32(0, 0, 0, 220), 3.f);
-                    draw->AddLine(corners[edge[0]], corners[edge[1]], settings.boxColour, 1.f);
+                    const float width = std::clamp(settings.boxThickness, .5f, 4.f);
+                    draw->AddLine(corners[edge[0]], corners[edge[1]], IM_COL32(0, 0, 0, 220), width + 2.f);
+                    draw->AddLine(corners[edge[0]], corners[edge[1]], settings.boxColour, width);
                 }
             }
 
