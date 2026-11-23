@@ -2127,6 +2127,7 @@ namespace base_ui {
                         ? std::to_string(std::bitset<5>(aimSettings.hitboxes).count()) + " selected" : selected;
                     if (arctic_ui::DropdownButton("aimHitboxes", summary.c_str(), width, scale))
                         ImGui::OpenPopup("##aimHitboxOptions");
+                    openSearchedPopup("##aimHitboxOptions",{"Hitboxes"});
                     if (arctic_ui::BeginDropdownPopup("##aimHitboxOptions", at, width, height, scale)) {
                         ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
                         for (int i = 0;i < IM_ARRAYSIZE(bones);++i) {
@@ -2699,6 +2700,7 @@ ImGui::EndDisabled();
                     ImGui::OpenPopup("##miscNamePreview");
                 reveal("Name / Clan Tag");
                 ImGui::SetNextWindowSize(ImVec2(330 * scale, 0), ImGuiCond_Appearing);
+                openSearchedPopup("##miscNamePreview",{"Name / Clan Tag","Animate clan tag"});
                 if (ImGui::BeginPopup("##miscNamePreview")) {
                     const auto previewInput = [&](const char* id, const char* hint, std::string& value) {
                         char buffer[namePreviewTextCapacity];
