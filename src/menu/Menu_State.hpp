@@ -28,6 +28,8 @@ namespace arctic_menu {
     inline bool espDetails[5] = { false, false, false, false, false };
     inline float espRange = 50.f;
     inline int espBoxStyle=0,espBarStyle=0,espSnapStyle=0;
+    inline int espSnapOrigin=0; // Bottom, centre, top.
+    inline float espBoxThickness=1.f;
     inline bool espBarValues=false;
     inline bool soundEspEnabled=false,soundEspEnemies=false,soundEspFriendly=false,soundEspTeammatesEnemies=false;
     inline ImVec4 soundEspEnemyColour{1.f,55.f/255.f,55.f/255.f,100.f/255.f};
@@ -163,8 +165,9 @@ namespace arctic_menu {
     inline bool miscSpeedCounter=false, miscSpeedGraph=false;
     inline float miscSpeedHudX=1.f, miscSpeedHudY=0.f; // Top-right, inset like watermark.
     inline int miscCrosshair=0;
+    inline float miscCrosshairSize=5.f, miscCrosshairThickness=1.5f;
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
-    inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
+    inline bool miscShowFps=false,miscShowClock=false,miscFovEnabled=false,miscThirdPerson=false;
     inline float miscCameraFov=90.f;
     inline constexpr std::size_t namePreviewTextCapacity = 65;
     inline std::string miscPreviewName;
