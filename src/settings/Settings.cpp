@@ -83,6 +83,7 @@ using namespace arctic_menu;
         visit("miscSuperToss",miscSuperToss);
         visit("miscPreserveKillfeed",miscPreserveKillfeed);visit("miscDynamicLight",miscDynamicLight);
         visit("miscSpeedCounter",miscSpeedCounter);visit("miscSpeedGraph",miscSpeedGraph);
+        visit("miscSpeedHudX",miscSpeedHudX);visit("miscSpeedHudY",miscSpeedHudY);
         for (int i=0; i<esp_layout::Count; ++i) {
             const std::string prefix=std::string("espLayout.")+esp_layout::keys[i]+".";
             visit(prefix+"x",espLayout[i].x);
@@ -180,6 +181,8 @@ using namespace arctic_menu;
             if(!values.contains("miscShowWatermark"))values["miscShowWatermark"]=true;
             if(!values.contains("miscSpeedCounter"))values["miscSpeedCounter"]=false;
             if(!values.contains("miscSpeedGraph"))values["miscSpeedGraph"]=false;
+            if(!values.contains("miscSpeedHudX"))values["miscSpeedHudX"]=1.f;
+            if(!values.contains("miscSpeedHudY"))values["miscSpeedHudY"]=0.f;
             if(!values.contains("miscPreserveKillfeed"))values["miscPreserveKillfeed"]=false;
             if(!values.contains("miscDynamicLight"))values["miscDynamicLight"]=false;
             if(!values.contains("miscSuperToss"))values["miscSuperToss"]=false;
