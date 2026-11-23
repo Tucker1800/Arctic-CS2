@@ -4,7 +4,7 @@
 
 namespace arctic_theme {
 inline bool rgbEnabled = false;
-inline ImVec4 Rgb(unsigned hex) {
+inline constexpr ImVec4 Rgb(unsigned hex) {
     return {float((hex >> 16) & 255)/255.f,float((hex >> 8) & 255)/255.f,float(hex & 255)/255.f,1.f};
 }
 // Brace-initialised at namespace scope: constant-initialised into .data, so the

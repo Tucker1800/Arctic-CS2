@@ -112,8 +112,6 @@ inline bool DeleteStudio(const std::string& name) {
     return std::filesystem::remove(path,ec) && !ec;
 }
 inline bool SaveStudio(const std::string& name) {
-    { static int n = 0; if (n++ < 8) ArcticLogText(("skin: savestudio " + name).c_str()); }
-    { static int n = 0; if (n++ < 8) ArcticLogText(("skin: savestudio " + name).c_str()); }
     if(name.empty() || arctic_settings::SafeConfigName(name)!=name)return false;
     const auto& state=Get();
     arctic_settings::ConfigJson j={{"format","arctic-skin-studio"},{"version",1},
@@ -391,8 +389,6 @@ inline BaseArtwork FindBaseArtwork(const cs2_catalogue::Data& db,const cs2_catal
 inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                    bool* profileSaved) {
     ImGui::PushID("ArcticIntegratedGallery");
-    { static int n = 0; if (n++ < 8) ArcticLogText("skin: render"); }
-    { static int n = 0; if (n++ < 8) ArcticLogText("skin: render"); }
     auto& db=cs2_catalogue::Get();auto& st=Get();
     const auto held=skin_runtime::Current();
     if(st.group!=4 && held.valid && held.definition!=st.lastObservedDefinition && !db.weapons.empty()) {

@@ -18,6 +18,7 @@ std::string SafeConfigName(std::string name);
 bool WriteConfigFile(const std::filesystem::path& path,const ConfigJson& json);
 bool ReadConfigFile(const std::filesystem::path& path);
 void RefreshConfigs();
+bool SaveConfig(const std::string& name);
 bool LoadConfig(const std::string& name);
 bool DeleteConfig(const std::string& name);
 void InitializeConfigs();
@@ -25,6 +26,7 @@ struct PanelContext {
     float scale;
     bool* stopRequested;
     bool revealConfig;
+    bool showTheme;
     std::string revealLabel;
     std::function<void(const char*,const char*,int)> beginCard;
     std::function<void()> endCard;

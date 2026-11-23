@@ -98,18 +98,15 @@ struct Data {
         std::ifstream wf, sf;
         std::string folder;
         for (const auto& candidate : candidates) {
-            ArcticLogText(("cat-load: try=" + candidate).c_str());
             wf.open(candidate + "/weapons.tsv", std::ios::binary);
             sf.open(candidate + "/skins.tsv", std::ios::binary);
             if (wf && sf) { folder = candidate; break; }
             wf.close(); sf.close(); wf.clear(); sf.clear();
         }
         if (!wf || !sf) {
-            ArcticLogText("cat-load: open failed in every candidate");
             status = "Catalogue missing: run python3 tools/update_catalogue.py";
             return false;
         }
-        ArcticLogText(("cat-load: using=" + folder).c_str());
         std::vector<Weapon> newWeapons;
         std::vector<Skin> newSkins;
         std::map<std::string, std::vector<int> > newIndex;
@@ -119,7 +116,6 @@ struct Data {
             const auto v = SplitTabs(line);
             if (v.size() != 4 || v[0].empty() || v[1].empty()) {
                 status = "Invalid weapons.tsv"; return false;
-                ArcticLogText(("cat-load: bad weapons row " + line).c_str());
             }
             Weapon w; w.id=v[0]; w.name=v[1]; w.category=v[2]; w.image=v[3];
             newWeapons.push_back(std::move(w));
@@ -129,7 +125,6 @@ struct Data {
             const auto v = SplitTabs(line);
             if (v.size() != 14 || v[0].empty() || v[1].empty()) {
                 status = "Invalid skins.tsv"; return false;
-                ArcticLogText(("cat-load: bad skins row " + line).c_str());
             }
             Skin s;
             s.id=v[0]; s.weaponId=v[1]; s.name=v[2]; s.paintIndex=v[3];
@@ -146,7 +141,6 @@ struct Data {
         // If the catalogue is empty, do not replace the existing data. This prevents accidental loss of data if the catalogue files are missing or corrupted. The status message indicates that the catalogue is empty and refuses to replace the cached data.
         if (newWeapons.empty() || newSkins.empty()) {
             status = "Empty catalogue; refusing to replace cached data";
-            ArcticLogText(("cat-load: empty w=" + std::to_string(newWeapons.size()) + " s=" + std::to_string(newSkins.size())).c_str());
             return false;
         }
         weapons.swap(newWeapons);

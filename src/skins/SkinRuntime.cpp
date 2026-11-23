@@ -213,8 +213,8 @@ namespace {
     std::uint16_t Definition(std::string id) {
         if (id.rfind("weapon_", 0) == 0)id.erase(0, 7);
         if (id == "base_weapon-weapon_knife")id = "knife";
-        if (id == "sfui_wpnhud_knifebayonet")id = "bayonet";
-        static const std::map<std::string, std::uint16_t> ids{
+        static std::map<std::string, std::uint16_t>* idsPtr = nullptr;
+        if (!idsPtr) idsPtr = new std::map<std::string, std::uint16_t>{
             { "deagle",1 },{ "elite",2 },{ "fiveseven",3 },{ "glock",4 },{ "ak47",7 },{ "aug",8 },{ "awp",9 },
             { "famas",10 },{ "g3sg1",11 },{ "galilar",13 },{ "m249",14 },{ "m4a1",16 },{ "mac10",17 },{ "p90",19 },
             { "mp5sd",23 },{ "ump45",24 },{ "xm1014",25 },{ "bizon",26 },{ "mag7",27 },{ "negev",28 },{ "sawedoff",29 },
@@ -228,6 +228,7 @@ namespace {
             { "knife_kukri",526 },{ "studded_bloodhound_gloves",5027 },{ "t_gloves",5028 },{ "ct_gloves",5029 },
             { "sporty_gloves",5030 },{ "slick_gloves",5031 },{ "leather_handwraps",5032 },{ "motorcycle_gloves",5033 },
             { "specialist_gloves",5034 },{ "studded_hydra_gloves",5035 },{ "studded_brokenfang_gloves",4725 } };
+        const std::map<std::string, std::uint16_t>& ids = *idsPtr;
         auto found = ids.find(id);return found == ids.end() ? 0 : found->second;
     }
     std::uint16_t SkinSelectionKey(std::uint16_t definition) {

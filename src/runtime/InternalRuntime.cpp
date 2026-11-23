@@ -101,7 +101,8 @@ namespace {
     bool menuVisible = false;
     bool win32Ready = false, dxReady = false, texturesReady = false;
     bool windowCallbackRetained = false;
-    bool lastInsert = false;
+    std::atomic<bool> menuShown{ false };
+    std::atomic<bool> saveOnClose{ false };
     bool lastScreenshot = false;
     bool stopBegun = false;
     std::string screenshotStatus;
@@ -336,11 +337,9 @@ namespace {
         const int show = requestedMenu.exchange(-1);
         if (show >= 0) menuVisible = show != 0;
         if (focused)++runtime_perf::foregroundFrames;else ++runtime_perf::backgroundFrames;
-        const bool insert = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
-        if (focused && insert && !lastInsert) { menuVisible = !menuVisible;if (!menuVisible) SaveConfig(); }
-        lastInsert = insert;
+        menuShown.store(menuVisible, std::memory_order_relaxed);
+        if (saveOnClose.exchange(false)) SaveConfig();
         menu_input::Request(gameWindow, menuVisible && focused);
-        if (focused && (GetAsyncKeyState(VK_END) & 0x8000)) gArcticStopRequested = true;
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
@@ -569,6 +568,18 @@ namespace {
     // not fire on the objects in the body.
     __declspec(noinline) void WorkerBody(const char* offsets, std::size_t offsetsBytes,
         ULONGLONG& nextOffsetScan, ULONGLONG& nextPerformanceReport) {
+        {
+            static bool lastInsertKey = false;
+            const bool insertKey = (GetAsyncKeyState(VK_INSERT) & 0x8000) != 0;
+            if (insertKey && !lastInsertKey) {
+                const bool next = !menuShown.load(std::memory_order_relaxed);
+                menuShown.store(next, std::memory_order_relaxed);
+                requestedMenu = next ? 1 : 0;
+                if (!next) saveOnClose.store(true, std::memory_order_relaxed);
+            }
+            lastInsertKey = insertKey;
+            if (GetAsyncKeyState(VK_END) & 0x8000) gArcticStopRequested = true;
+        }
         if (!runtime_diagnostics::Bypassed()) {
             workerStage = 1;
             if (GetTickCount64() >= nextOffsetScan) {

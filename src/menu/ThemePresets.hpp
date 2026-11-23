@@ -12,7 +12,7 @@ struct ThemePreset {
 // Keep the existing pink-and-charcoal appearance as the default.
 // These presets only change the accent, never ESP colours or host ImGui state.
 inline const std::array<ThemePreset, 5>& Presets() {
-    static const std::array<ThemePreset, 5> presets{{
+    static constexpr std::array<ThemePreset, 5> presets{{
         {"Arctic Pink", Rgb(0xFF0066)},
         {"Rose", Rgb(0xD76A8B)},
         {"Violet", Rgb(0xA078D6)},

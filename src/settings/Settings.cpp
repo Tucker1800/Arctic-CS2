@@ -399,6 +399,16 @@ using namespace arctic_menu;
             std::ifstream input(path);return ApplyConfig(ConfigJson::parse(input));
         }catch(const std::exception&){configStatus="Could not read config JSON.";return false;}
     }
+    bool SaveConfig(const std::string& requested) {
+        const auto name = SafeConfigName(requested);
+        if (name.empty()) { configStatus = "Use letters, numbers, spaces, - or _."; return false; }
+        if (!WriteConfigFile(ConfigDirectory() / (name + ".json"), CaptureConfig())) return false;
+        selectedConfig = name;
+        std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+        RefreshConfigs();
+        configStatus = "Config saved.";
+        return true;
+    }
     bool LoadConfig(const std::string& name) {
         if(name.empty() || SafeConfigName(name)!=name){configStatus="Invalid config name.";return false;}
         if(!ReadConfigFile(ConfigDirectory()/(name+".json")))return false;
@@ -449,7 +459,8 @@ void Render(const PanelContext& context) {
     bool* stopRequested=context.stopRequested;
     const auto& beginCard=context.beginCard;const auto& endCard=context.endCard;
     const auto& check=context.check;const auto& section=context.section;const auto& reveal=context.reveal;
-                beginCard("##configCard","Configurations",0);
+            if (!context.showTheme) {
+                beginCard("##configCard","Configurations",-1);
                 ImGui::TextDisabled("Saved settings");
                 if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -494,11 +505,7 @@ void Render(const PanelContext& context) {
                 arctic_ui::ScrollEndShadow(scale);
                 ImGui::EndChild();
                 ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##configName","Config name",configName,sizeof(configName));
-                if(arctic_ui::Button("Save",ImVec2(158*scale,28*scale))) {
-                    const auto name=SafeConfigName(configName);
-                    if(name.empty())configStatus="Use letters, numbers, spaces, - or _.";
-                    else if(WriteConfigFile(ConfigDirectory()/(name+".json"),CaptureConfig())){selectedConfig=name;RefreshConfigs();configStatus="Config saved.";}
-                }
+                if(arctic_ui::Button("Save",ImVec2(158*scale,28*scale))) SaveConfig(configName);
                 ImGui::SameLine();ImGui::BeginDisabled(selectedConfig.empty());
                 if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
                 ImGui::EndDisabled();
@@ -519,7 +526,9 @@ void Render(const PanelContext& context) {
                 }
                 if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
-                beginCard("##visualCard","Interface & session",1);
+                return;
+            }
+                beginCard("##visualCard","Interface & session",-1);
                 section("MENU THEME");
                 ImGui::PushID(0);
                 check("interface","Enable animations",settingsLeft[0]);
