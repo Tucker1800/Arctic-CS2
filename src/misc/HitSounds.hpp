@@ -164,7 +164,12 @@ namespace hit_sounds {
             return false;
         }
 
-        static std::mt19937 rng{ std::random_device{}() };
+        // Constant-initialised pointer: the guard on a function-local mt19937 can
+        // report constructed while its 624-word state is still zeroed, which yields
+        // a fixed sequence. The heap indirection removes the initialiser dependency.
+        static std::mt19937* rngPtr = nullptr;
+        if (!rngPtr) rngPtr = new std::mt19937(std::random_device{}());
+        std::mt19937& rng = *rngPtr;
         std::uniform_int_distribution<std::size_t> pick(0, playable.size() - 1);
         std::size_t chosen = playable[pick(rng)];
         // Avoid the same sample twice in a row when there is a choice.
