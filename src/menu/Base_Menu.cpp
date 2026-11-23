@@ -131,6 +131,106 @@ namespace {
             { 4,"Menu Theme","Enable RGB","theme gradient rainbow accent" },
             { 4,"Session","Unhook","unload detach close exit quit" }
         };
+
+        // Supplement the original index with controls from every menu page,
+        // including nested options, the live player list, World, Radar and Settings.
+        static const MenuSearchResult additionalFeatures[] = {
+            { 0, "Navigation", "Aimbot", "aim aimlock targeting aim key crosshair combat" },
+            { 0, "Navigation", "Triggerbot", "Navigation features options settings" },
+            { 0, "Aim movement", "Strength", "Aim movement features options settings" },
+            { 0, "Aim movement", "Humanisation", "Aim movement features options settings" },
+            { 0, "Aim movement", "Off", "Aim movement features options settings" },
+            { 0, "Aim movement", "Subtle", "Aim movement features options settings" },
+            { 0, "Aim movement", "Natural", "Aim movement features options settings" },
+            { 0, "Aim movement", "Sloppy", "Aim movement features options settings" },
+            { 0, "Aim movement", "Overshoot", "Aim movement features options settings" },
+            { 0, "Aim movement", "First-shot whiff", "Aim movement features options settings" },
+            { 0, "Aim movement", "Hand shake", "Aim movement features options settings" },
+            { 0, "Aim movement", "Correction damping", "Aim movement features options settings" },
+            { 0, "Aim movement", "Deadzone", "Aim movement features options settings" },
+            { 0, "Aim movement", "Pitch looseness", "Aim movement features options settings" },
+            { 0, "Aim movement", "Max turn speed", "Aim movement features options settings" },
+            { 0, "Aim movement", "Reaction jitter", "Aim movement features options settings" },
+            { 0, "Aim movement", "Recoil visual", "Aim movement features options settings" },
+            { 0, "Aim movement", "Recoil control", "Aim movement features options settings" },
+            { 0, "Aim movement", "Recoil X", "horizontal recoil compensation" },
+            { 0, "Aim movement", "Recoil Y", "vertical recoil compensation" },
+            { 1, "Navigation", "Visuals", "Navigation features options settings" },
+            { 1, "Navigation", "Players", "esp overlay player visuals name skeleton boxes" },
+            { 1, "Navigation", "Chams", "materials highlight visible hidden model" },
+            { 1, "Player visuals", "Box", "esp outline player rectangle" },
+            { 1, "Player visuals", "Box type", "Player visuals features options settings" },
+            { 1, "Player visuals", "Armor bar", "Player visuals features options settings" },
+            { 1, "Player visuals", "Head circle", "Player visuals features options settings" },
+            { 1, "Player visuals", "Head circle size", "Player visuals features options settings" },
+            { 1, "Visual effects", "Health-based box colour", "Visual effects features options settings" },
+            { 1, "Visual effects", "Soft box glow", "Visual effects features options settings" },
+            { 1, "Visual effects", "Glow intensity", "Visual effects features options settings" },
+            { 1, "Visual effects", "Skeleton joint dots", "Visual effects features options settings" },
+            { 1, "Player indicators", "Off-screen arrows", "Player indicators features options settings" },
+            { 1, "Player indicators", "Show distance", "Player indicators features options settings" },
+            { 1, "Player indicators", "Arrow size", "Player indicators features options settings" },
+            { 1, "Player details", "Player status", "Player details features options settings" },
+            { 5, "Navigation", "World", "entities items dropped weapons c4 loot grenade hostages" },
+            { 5, "Navigation", "Radar", "ingame minimap live browser" },
+            { 5, "World entities", "ESP enabled", "master visuals toggle" },
+            { 5, "Grenades & environment", "Exposure", "Grenades & environment features options settings" },
+            { 5, "Radar", "Live browser radar", "browser radar live overlay" },
+            { 3, "Navigation", "Misc", "Navigation features options settings" },
+            { 3, "Navigation", "Movement", "Navigation features options settings" },
+            { 3, "Navigation", "HUD & camera", "Navigation features options settings" },
+            { 3, "Navigation", "Match utilities", "Navigation features options settings" },
+            { 3, "Combat feedback", "Hit sound volume", "Combat feedback features options settings" },
+            { 3, "Combat feedback", "Hits", "Combat feedback features options settings" },
+            { 3, "Combat feedback", "Misses", "Combat feedback features options settings" },
+            { 3, "Combat feedback", "Damage", "Combat feedback features options settings" },
+            { 3, "Combat feedback", "Purchases", "Combat feedback features options settings" },
+            { 3, "Combat feedback", "Round Events", "Combat feedback features options settings" },
+            { 3, "Match utilities", "Animate clan tag", "Match utilities features options settings" },
+            { 3, "HUD & camera", "Preserve killfeed", "HUD & camera features options settings" },
+            { 3, "HUD & camera", "Local dynamic light", "HUD & camera features options settings" },
+            { 3, "HUD & camera", "Live browser radar", "browser radar live overlay" },
+            { 3, "HUD & camera", "Open live radar", "HUD & camera features options settings" },
+            { 3, "HUD & camera", "FOV Changer", "camera field of view" },
+            { 3, "HUD & camera", "Camera FOV", "HUD & camera features options settings" },
+            { 2, "Navigation", "Skin Studio", "skins finish glove knife weapon skin changer" },
+            { 2, "Navigation", "Skins", "Navigation features options settings" },
+            { 2, "Navigation", "Skin changer", "Navigation features options settings" },
+            { 6, "Navigation", "Player List", "players roster steamid statistics profile prioritize ignore" },
+            { 6, "Navigation", "Connected players", "Navigation features options settings" },
+            { 6, "Navigation", "Selected player", "Navigation features options settings" },
+            { 6, "Connected players", "Search name or SteamID", "Connected players features options settings" },
+            { 6, "Connected players", "Sort by name", "Connected players features options settings" },
+            { 6, "Connected players", "Group by team", "Connected players features options settings" },
+            { 6, "Connected players", "Select player", "Connected players features options settings" },
+            { 6, "Connected players", "SteamID", "Connected players features options settings" },
+            { 6, "Selected player", "Controls", "Selected player features options settings" },
+            { 6, "Selected player", "Visuals", "Selected player features options settings" },
+            { 6, "Selected player", "Stats", "Selected player features options settings" },
+            { 6, "Selected player", "Ignore for targeting", "Selected player features options settings" },
+            { 6, "Selected player", "Prioritise for targeting", "Selected player features options settings" },
+            { 6, "Selected player", "ESP: selected players only", "Selected player features options settings" },
+            { 6, "Selected player", "Include in selected-only ESP", "Selected player features options settings" },
+            { 6, "Selected player", "Hide this player from ESP", "Selected player features options settings" },
+            { 6, "Selected player", "Reset to Global", "Selected player features options settings" },
+            { 6, "Selected player", "Copy SteamID", "Selected player features options settings" },
+            { 6, "Selected player", "Open Steam Profile", "Selected player features options settings" },
+            { 6, "Selected player", "Steam profile", "Selected player features options settings" },
+            { 6, "Stats", "Community reputation", "trust network player rating" },
+            { 6, "Stats", "Community bans", "Stats features options settings" },
+            { 6, "Stats", "Premier rating", "Stats features options settings" },
+            { 6, "Stats", "Aim rating", "Stats features options settings" },
+            { 6, "Stats", "Pre-aim", "Stats features options settings" },
+            { 6, "Stats", "Reaction time", "Stats features options settings" },
+            { 6, "Stats", "Leetify", "Stats features options settings" },
+            { 6, "Stats", "Public stats", "Stats features options settings" },
+            { 4, "Navigation", "Settings", "configuration options theme rgb session" },
+            { 4, "Navigation", "Profiles", "Navigation features options settings" },
+            { 4, "Navigation", "Appearance", "Navigation features options settings" },
+            { 4, "Navigation", "Configurations", "Navigation features options settings" },
+            { 4, "Configurations", "Save current config", "Configurations features options settings" },
+            { 4, "Configurations", "Reset settings", "Configurations features options settings" }
+        };
         std::string lowered = query;
         std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) {return char(std::tolower(c));});
         std::vector<std::string> tokens;
@@ -143,9 +243,10 @@ namespace {
             std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {return char(std::tolower(c));});
             for (const auto& word : tokens)if (text.find(word) == std::string::npos)return;
             ++response.total;
-            if (response.results.size() < 100)response.results.push_back(result);
+            if (response.results.size() < 200)response.results.push_back(result);
             };
         for (const auto& setting : settings)add(setting);
+        for (const auto& feature : additionalFeatures)add(feature);
         const auto& catalogue = cs2_catalogue::Get();
         for (int i = 0;i<int(catalogue.weapons.size());++i) {
             const auto& weapon = catalogue.weapons[i];
@@ -161,13 +262,13 @@ namespace {
     void NavigateSearchResult(const MenuSearchResult& result) {
         activeTab = result.tab;menuSearchQuery[0] = 0;capturingAimKey = false;capturingTriggerKey = false;
         sidebar.adopt(result.tab);
-        if(result.tab==5)visualSubtab=(result.section=="Radar" || result.label=="In-game radar")?2:1;
+        if(result.tab==5)visualSubtab=(result.section=="Radar" || result.label=="Radar" || result.label=="In-game radar")?2:1;
         if (result.tab == 1) {
-            sidebar.selected[1]=result.section=="Chams"?arctic_sidebar::Chams:arctic_sidebar::Players;
+            sidebar.selected[1]=(result.section=="Chams" || result.label=="Chams")?arctic_sidebar::Chams:arctic_sidebar::Players;
             visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?3:0;
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
-                result.section == "Session" || result.label == "Unhook") ? 1 : 0;
+                result.section == "Session" || result.label == "Unhook" || result.label == "Appearance") ? 1 : 0;
         }
         searchRevealTab = result.tab;searchRevealLabel = result.label;
         searchNeedsScroll = true;searchHighlightUntil = ImGui::GetTime() + 3.0;
@@ -1574,7 +1675,7 @@ namespace base_ui {
                         ImGui::PopID();
                         if (selected) { NavigateSearchResult(result);break; }
                     }
-                    if (searchResponse.total > int(searchResponse.results.size()))ImGui::TextDisabled("Showing the first 100 matches. Refine your search for more.");
+                    if (searchResponse.total > int(searchResponse.results.size()))ImGui::TextDisabled("Showing the first 200 matches. Refine your search for more.");
                 }
                 endCard();
             }
