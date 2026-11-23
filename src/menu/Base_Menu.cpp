@@ -1822,14 +1822,17 @@ namespace base_ui {
                 endCard();
             }
             else if (activeTab == 0) {
-                const int previousScope = aimConfigScope, previousCategory = aimConfigCategory;
-                const ImVec2 scopeAt = p(22, 140), scopeEnd = p(838, 184);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8.f*scale,9.f*scale));
+                const int previousScope=aimConfigScope,previousCategory=aimConfigCategory;
+                const float scopeY=contentTop,scopeHeight=54.f;
+                const ImVec2 scopeAt=p(contentLeft,scopeY),scopeEnd=p(contentRight,scopeY+scopeHeight);
                 draw->AddRectFilled(scopeAt, scopeEnd, ImGui::GetColorU32(arctic_theme::Surface(1.4f)), 8 * scale);
                 draw->AddRect(scopeAt, scopeEnd, ImGui::GetColorU32(arctic_theme::Border()), 8 * scale);
                 auto scopeCard = [&](int scope, float x, const char* title, const char* subtitle) {
-                    const ImVec2 at = p(x, 141), end = p(x + 207, 183);
+                    const ImVec2 at=p(x,scopeY+3.f),end=p(x+224.f,scopeY+51.f);
                     ImGui::SetCursorScreenPos(at);
-                    if (ImGui::InvisibleButton(scope == 0 ? "##aimGlobalCard" : "##aimCategoryCard", ImVec2(207 * scale, 42 * scale)))aimConfigScope = scope;
+                    if(ImGui::InvisibleButton(scope==0?"##aimGlobalCard":"##aimCategoryCard",
+                        ImVec2(224.f*scale,48.f*scale)))aimConfigScope=scope;
                     const bool selected = aimConfigScope == scope;
                     auto* storage = ImGui::GetStateStorage();
                     const ImGuiID transitionId = ImGui::GetID(scope == 0 ? "##aimGlobalTransition" : "##aimCategoryTransition");
@@ -1866,21 +1869,22 @@ namespace base_ui {
                     draw->AddText(titleFont, 13 * scale, ImVec2(at.x + 46 * scale, at.y + 6 * scale), ThemeText(), title);
                     draw->AddText(ImGui::GetFont(), 9 * scale, ImVec2(at.x + 46 * scale, at.y + 24 * scale), ThemeMuted(), subtitle);
                     };
-                scopeCard(0, 23, "Global", "Apply settings to all weapons");
-                scopeCard(1, 231, "Category", "Apply settings to a weapon category");
+                scopeCard(0,contentLeft+6.f,"Global","Apply settings to all weapons");
+                scopeCard(1,contentLeft+238.f,"Category","Apply settings to a weapon category");
                 ImGui::PushFont(ImGui::GetFont(), 13.f * scale);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 5 * scale));
                 if (aimConfigScope == 1) {
                     const float categoryWidth = 190.f * scale, height = ImGui::GetFrameHeight();
-                    ImGui::SetCursorScreenPos(ImVec2(p(614, 140).x + (224.f * scale - categoryWidth) * .5f,
-                        scopeAt.y + (44.f * scale - height) * .5f));
+                    ImGui::SetCursorScreenPos(ImVec2(p(contentRight-236.f,scopeY).x+
+                        (224.f*scale-categoryWidth)*.5f,
+                        scopeAt.y+(scopeHeight*scale-height)*.5f));
                     const auto at = ImGui::GetCursorScreenPos();
                     if (arctic_ui::DropdownButton("aimCategory", aim_profiles::Labels[aimConfigCategory], categoryWidth, scale))ImGui::OpenPopup("##aimCategories");
                     if (arctic_ui::BeginDropdownPopup("##aimCategories", at, categoryWidth, height, scale)) {
                         for (int i = 0;i < 6;++i)if (ImGui::Selectable(aim_profiles::Labels[i], aimConfigCategory == i))aimConfigCategory = i;
                         arctic_ui::EndDropdownPopup();
                     }
-                    ImGui::SetCursorScreenPos(p(28, 190));
+                    ImGui::SetCursorScreenPos(p(contentLeft+6.f,scopeY+64.f));
                     bool enabled = aimProfiles.categories[aimConfigCategory].enabled;
                     if (ImGui::Checkbox("Override Global settings##aimCategory", &enabled)) {
                         aimProfiles.Enable(aimConfigCategory, enabled);profileSaved = false;
@@ -1903,9 +1907,11 @@ namespace base_ui {
                 const bool inherited = aimConfigScope == 1 && !aimProfiles.categories[aimConfigCategory].enabled;
                 auto& edit = aimConfigScope == 1 && !inherited ? aimProfiles.categories[aimConfigCategory].settings : aimProfiles.global;
                 auto& aimSettings = edit.aim;auto& triggerSettings = edit.trigger;
-                const float scopeBottom = aimConfigScope == 1
-                    ? ImGui::GetItemRectMax().y : scopeEnd.y;
-                panelTop = (scopeBottom - p(0, 0).y) / scale + panelGap;
+                // Fixed geometry rather than last ImGui item: both cards always
+                // line up, with an extra row when Category override is selected.
+                const float scopeBottom=scopeY+scopeHeight+
+                    (aimConfigScope==1?44.f:0.f);
+                panelTop=scopeBottom+panelGap;
                 beginCard("##aimGeneral", "Targeting", 0);
                 ImGui::BeginDisabled(inherited);
                 check("aimEnabled", "Enable Aimbot", aimSettings.enabled, nullptr, true);
@@ -2094,6 +2100,7 @@ namespace base_ui {
                 check("aimTeam", "Target Team", aimSettings.team);
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();endCard();
+                ImGui::PopStyleVar(); // Aimbot item spacing.
             }
             else if (activeTab == 2) {
                 const float skinWidth = contentWidth * (644.f / 816.f);
