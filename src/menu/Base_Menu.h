@@ -47,7 +47,6 @@ struct LiveMiscSettings {
     bool speedCounter=false, speedGraph=false;
     bool browserRadar=false;
     bool preserveKillfeed=false, dynamicLight=false;
-    bool quickSwitch=false, superToss=false;
 };
 LiveMiscSettings GetLiveMiscSettings();
 bool GrenadePredictionEnabled();
