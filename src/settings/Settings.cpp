@@ -37,6 +37,7 @@ using namespace arctic_menu;
         visit("espRange",espRange);
         visit("espBoxStyle",espBoxStyle);visit("espBarStyle",espBarStyle);
         visit("espSnapStyle",espSnapStyle);visit("espBarValues",espBarValues);
+        visit("espSnapOrigin",espSnapOrigin);visit("espBoxThickness",espBoxThickness);
         visit("nightModeEnabled",nightModeEnabled);
         visit("nightExposure",nightExposure);
         visit("chamsMode",chamsMode);
@@ -52,6 +53,7 @@ using namespace arctic_menu;
         for(int i=0;i<IM_ARRAYSIZE(miscMovement);++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
         visit("miscUntrustedMode",miscUntrustedMode);
         visit("miscCrosshair",miscCrosshair);
+        visit("miscCrosshairSize",miscCrosshairSize);visit("miscCrosshairThickness",miscCrosshairThickness);
         for(int i=2;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
         for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
         for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
@@ -77,6 +79,7 @@ using namespace arctic_menu;
         colour("colour.playerStatus",espPlayerStatusColour);
         colour("colour.armor",espArmorColour);
         visit("miscShowFps",miscShowFps);
+        visit("miscShowClock",miscShowClock);
         visit("miscShowWatermark",miscShowWatermark);
         visit("miscWeaponScoreboard",miscWeaponScoreboard);
         visit("miscBrowserRadar",miscBrowserRadar);
@@ -174,9 +177,14 @@ using namespace arctic_menu;
             if(!values.contains("trigger.delay"))values["trigger.delay"]=100.f;
             if(!values.contains("trigger.hitchance"))values["trigger.hitchance"]=50.f;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
+            if(!values.contains("espSnapOrigin"))values["espSnapOrigin"]=0;
+            if(!values.contains("espBoxThickness"))values["espBoxThickness"]=1.f;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscCrosshair"))values["miscCrosshair"]=0;
+            if(!values.contains("miscCrosshairSize"))values["miscCrosshairSize"]=5.f;
+            if(!values.contains("miscCrosshairThickness"))values["miscCrosshairThickness"]=1.5f;
             if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
+            if(!values.contains("miscShowClock"))values["miscShowClock"]=false;
             if(!values.contains("miscShowWatermark"))values["miscShowWatermark"]=true;
             if(!values.contains("miscSpeedCounter"))values["miscSpeedCounter"]=false;
             if(!values.contains("miscSpeedGraph"))values["miscSpeedGraph"]=false;
@@ -263,6 +271,10 @@ using namespace arctic_menu;
                     else if(key=="miscCameraFov"){low=20;high=160;}
                     else if(key=="miscHitSoundVolume")high=100;
                     else if(key=="miscCrosshair")high=3;
+                    else if(key=="espSnapOrigin"){low=0;high=2;}
+                    else if(key=="espBoxThickness"){low=.5;high=4;}
+                    else if(key=="miscCrosshairSize"){low=2;high=16;}
+                    else if(key=="miscCrosshairThickness"){low=.5;high=4;}
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
                     else if(key=="chamsMode")high=12;
                     else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
