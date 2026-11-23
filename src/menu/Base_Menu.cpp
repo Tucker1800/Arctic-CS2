@@ -53,7 +53,9 @@ namespace {
     };
     struct MenuSearchResponse {
         std::vector<MenuSearchResult> results;
-        int total = 0;
+        int total=0;
+        int features=0;
+        int catalogue=0;
     };
     // Trivial, constant-initialised search index. The DLL may be manually
     // mapped, so avoid global/function-static std::string construction for
@@ -243,8 +245,12 @@ namespace {
             { 4, "Configurations", "Save current config", "Configurations features options settings" },
             { 4, "Configurations", "Reset settings", "Configurations features options settings" }
         };
-        std::string lowered = query;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) {return char(std::tolower(c));});
+        std::string lowered=query;
+        std::transform(lowered.begin(),lowered.end(),lowered.begin(),
+            [](unsigned char c){return char(std::tolower(c));});
+        // Allow the common Australian spelling in searches for armour bars.
+        for(std::size_t pos=0;(pos=lowered.find("armour",pos))!=std::string::npos;)
+            lowered.replace(pos,6,"armor");
         std::vector<std::string> tokens;
         std::istringstream words(lowered);std::string token;
         while (words >> token)tokens.push_back(token);
@@ -263,13 +269,14 @@ namespace {
                 result.section+" "+result.label+" "+result.keywords;
             std::transform(text.begin(),text.end(),text.begin(),
                 [](unsigned char c){return char(std::tolower(c));});
+            for(std::size_t pos=0;(pos=text.find("armour",pos))!=std::string::npos;)
+                text.replace(pos,6,"armor");
             for(const auto& word:tokens)if(text.find(word)==std::string::npos)
                 return false;
             return true;
         };
         auto add=[&](MenuSearchResult result,bool catalogueItem) {
             if(!matchesQuery(result))return;
-            ++response.total;
             if(catalogueItem)catalogueMatches.push_back(std::move(result));
             else featureMatches.push_back(std::move(result));
         };
@@ -320,6 +327,9 @@ namespace {
             if(response.results.size()<maxVisible)
                 response.results.push_back(std::move(item));
         }
+        response.features=static_cast<int>(seenFeatures.size());
+        response.catalogue=static_cast<int>(catalogueMatches.size());
+        response.total=response.features+response.catalogue;
         for(auto& item:catalogueMatches){
             if(response.results.size()>=maxVisible)break;
             response.results.push_back(std::move(item));
@@ -1881,8 +1891,8 @@ namespace base_ui {
                 if(searchResponse.results.empty()){
                     ImGui::TextDisabled("No matches. Search Aimbot, Visuals, World, Radar, Misc, Players or Skins.");
                 }else{
-                    ImGui::TextDisabled("%d matching features, weapons and finishes. Click a result or press Enter.",
-                        searchResponse.total);
+                    ImGui::TextDisabled("%d features  |  %d weapons and skins. Click a result or press Enter.",
+                        searchResponse.features,searchResponse.catalogue);
                     ImGui::Separator();
                     // Clip the complete index to visible rows: large skin searches
                     // no longer draw 200 off-screen widgets each frame.
