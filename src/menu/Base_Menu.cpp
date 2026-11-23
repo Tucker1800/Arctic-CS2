@@ -2289,7 +2289,7 @@ ImGui::EndDisabled();
                     if (arctic_ui::SliderFloat("##crosshairSize", &miscCrosshairSize, 2.f, 16.f, scale)) profileSaved = false;
                     reveal("Crosshair size");
                 }
-                if (miscCrosshair && matches("Crosshair thickness")) {
+                if (miscCrosshair > 1 && matches("Crosshair thickness")) {
                     ImGui::Text("Crosshair thickness  %.1f px", miscCrosshairThickness);
                     ImGui::SetNextItemWidth(-1);
                     if (arctic_ui::SliderFloat("##crosshairThickness", &miscCrosshairThickness, .5f, 4.f, scale)) profileSaved = false;
