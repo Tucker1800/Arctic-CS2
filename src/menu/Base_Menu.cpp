@@ -925,6 +925,7 @@ namespace base_ui {
         static bool selectedInitialPage = false;
         if (!selectedInitialPage) {
             const auto page = arctic_environment::Read("ARCTIC_PAGE");
+            if (!page) activeTab=1; // Open the Visuals page seen in the reference by default.
             if (page) {
                 const char* pages[] = { "aimbot", "esp", "skins", "misc", "settings", "world", "players" };
                 for (int i = 0; i < 7; ++i) if (*page == pages[i]) activeTab = i;
@@ -1273,15 +1274,17 @@ namespace base_ui {
                 editedColour = &espPalette.name;editedColourTitle = "Player name";editedColourPopupPos = p(320, 150);
                 openColourPicker = true;pickerPreviewShown = true;
             }
-            constexpr float contentLeft=32.f,contentRight=bodyWidth-32.f;
+            // Measurements taken from the supplied 1140 x 832 menu reference.
+            constexpr float contentLeft=32.f,contentRight=bodyWidth-24.f;
             const float contentTop=((activeTab==1||activeTab==5)&&!settingsSearch[0])?244.f:174.f;
-            constexpr float contentBottom=743.f,panelGap=18.f;
+            constexpr float contentBottom=743.f,panelGap=21.f;
             const float contentWidth = contentRight - contentLeft;
             if (activeTab == 1 && !settingsSearch[0]) {
-                ImGui::SetCursorScreenPos(p(contentRight-142,97));
-                const ImVec2 previewButton=p(contentRight-142,97);
-                if(arctic_ui::Button("   Preview",ImVec2(142*scale,42*scale)))
-                    characterPreviewOpen = !characterPreviewOpen;
+                // The preview opens separately: never shrink the feature cards.
+                ImGui::SetCursorScreenPos(p(contentRight-165,97));
+                const ImVec2 previewButton=p(contentRight-165,97);
+                if(arctic_ui::Button("   Preview",ImVec2(165*scale,48*scale)))
+                    ImGui::OpenPopup("##arcticCharacterPreview");
                 {
                     const auto end=ImGui::GetItemRectMax();
                     draw->AddRect(previewButton,end,border,7*scale,0,scale);
@@ -1292,10 +1295,11 @@ namespace base_ui {
                     ImVec2(previewButton.x + 20 * scale, previewButton.y + 17 * scale),
                     ImVec2(previewButton.x + 20 * scale, previewButton.y + 25 * scale), ThemeText(), scale);
             }
-            const bool showPlayerPreview = activeTab == 1 && characterPreviewOpen && !settingsSearch[0];
+            const bool showPlayerPreview = false; // Keep the pictured two-column layout fixed.
             const float previewWidth = (contentWidth-2*panelGap)/3.f;
-            const float settingsWidth = contentWidth - (showPlayerPreview ? previewWidth+panelGap : 0.f);
-            const float columnWidth = (settingsWidth - panelGap) * .5f;
+            const float settingsWidth = contentWidth;
+            const float columnWidth = (settingsWidth-panelGap)*.5f;
+            const bool referencePlayers = activeTab==1 && visualSubtab==0 && !settingsSearch[0];
             float panelTop = contentTop;
             using PanelColumns = std::array<std::vector<std::string>, 2>;
             static std::array<std::array<PanelColumns,5>,7> panelLayouts;
@@ -1314,7 +1318,7 @@ namespace base_ui {
             auto beginCard = [&](const char* id, const char* title, int column,
                 int row = 0, int rows = 1) {
                     const bool preview = column == 2;
-                    const bool movable = column >= 0 && !preview;
+                    const bool movable = column >= 0 && !preview && !referencePlayers;
                     if (movable) {
                         for (int c = 0; c < 2; ++c) {
                             const auto found = std::find(layout[c].begin(), layout[c].end(), id);
@@ -1325,20 +1329,42 @@ namespace base_ui {
                             break;
                         }
                     }
-                    const bool fullWidth = !movable || layout[0].empty() != layout[1].empty();
-                    const float x = preview ? contentRight-previewWidth : contentLeft + (fullWidth ? 0.f : column * (columnWidth + panelGap));
+                    const bool fullWidth = (column<0 || (!referencePlayers &&
+                        (layout[0].empty() != layout[1].empty())));
+                    const float x = preview ? contentRight-previewWidth :
+                        contentLeft + (fullWidth ? 0.f : column*(columnWidth+panelGap));
                     const float w = preview ? previewWidth : fullWidth ? settingsWidth : columnWidth;
-                    const float h = (contentBottom - panelTop - panelGap * (rows - 1)) / rows;
-                    const float y = panelTop + row * (h + panelGap);
+                    float h=(contentBottom-panelTop-panelGap*(rows-1))/rows;
+                    float y=panelTop+row*(h+panelGap);
+                    // Match the uneven right-hand column in the reference image:
+                    // Player visuals 499 high; Indicators 254 high; Chams 225 high.
+                    if(referencePlayers && column==1 && !preview){
+                        constexpr float indicatorsHeight=254.f;
+                        if(std::string_view(id)=="##espExtra"){y=panelTop;h=indicatorsHeight;}
+                        else if(std::string_view(id)=="##espChams"){
+                            y=panelTop+indicatorsHeight+panelGap;
+                            h=contentBottom-y;
+                        }
+                    }
                     if (movable)panelBounds.push_back({ id, column, p(x, y).y, p(x, y + h).y });
-                    constexpr float padding = 14.f;
-                    const bool floatingTitle = title && *title;
-                    ImGui::SetCursorScreenPos(p(x, y));
-                    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding * scale, padding * scale));
-                    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 9 * scale);
-                    const auto cardFill = arctic_theme::Translucent(arctic_theme::Panel(), .92f);
-                    ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
-                    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+                    const float padding=referencePlayers?18.f:14.f;
+                    const bool floatingTitle=title && *title;
+                    ImGui::SetCursorScreenPos(p(x,y));
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ImVec2(padding*scale,14.f*scale));
+                    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,10.f*scale);
+                    // Gentle graphite gradient matching the reference feature panels.
+                    const ImVec4 cardFill=referencePlayers
+                        ? ImVec4(.094f,.094f,.102f,.98f)
+                        : arctic_theme::Translucent(arctic_theme::Panel(),.92f);
+                    if(referencePlayers){
+                        arctic_ui::GlassRect(draw,p(x,y),p(x+w,y+h),10.f*scale,
+                            ImVec4(.112f,.112f,.121f,.97f),
+                            ImVec4(.084f,.084f,.091f,.97f));
+                    }
+                    ImGui::PushStyleColor(ImGuiCol_ChildBg,
+                        referencePlayers?ImVec4(0,0,0,0):cardFill);
+                    ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
                     ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                     arctic_ui::SmoothChildScroll(scale);
@@ -1346,10 +1372,10 @@ namespace base_ui {
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                     if (floatingTitle) {
-                        ImGui::PushFont(titleFont, 16 * scale);
-                        const auto content = ImGui::GetCursorScreenPos();
-                        const ImVec2 cardMin = p(x,y);
-                        const ImVec2 label(content.x + 3*scale,content.y);
+                        ImGui::PushFont(titleFont,(referencePlayers?19.f:16.f)*scale);
+                        const auto content=ImGui::GetCursorScreenPos();
+                        const ImVec2 cardMin=p(x,y);
+                        const ImVec2 label(content.x,content.y);
                         ImU32 ink = ThemeText();
                         if (movable) {
                             ImGui::InvisibleButton("##panelHeading",{w*scale-2*padding*scale,19*scale});
@@ -1361,8 +1387,9 @@ namespace base_ui {
                         } else ImGui::Dummy({0,19*scale});
                         auto* cardDraw = ImGui::GetWindowDrawList();
                         cardDraw->AddText(label,ink,title);
-                        cardDraw->AddLine({cardMin.x+14*scale,content.y+25*scale},{cardMin.x+(w-14)*scale,content.y+25*scale},
-                            ImGui::GetColorU32(arctic_theme::Border()));
+                        cardDraw->AddLine({cardMin.x+padding*scale,content.y+26*scale},
+                            {cardMin.x+(w-padding)*scale,content.y+26*scale},
+                            ImGui::GetColorU32(arctic_theme::Border()),scale);
                         ImGui::PopFont();
                         ImGui::Dummy(ImVec2(0, 0));
                         ImGui::Spacing();
@@ -1442,16 +1469,26 @@ namespace base_ui {
                 if (!always && !matches(title))return false;
                 ImGui::PushID(id);ImGui::BeginGroup();
                 const ImVec2 at = ImGui::GetCursorScreenPos();
-                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), 13 * scale, ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
+                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(),
+                    referencePlayers?15*scale:13*scale,
+                    ImVec2(at.x,at.y+2*scale),
+                    ImGui::GetColorU32(ImGuiCol_Text),title);
                 if (colour) {
-                    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 76.f * scale);
+                    ImGui::SetCursorPosX(ImGui::GetWindowWidth() -
+                        (referencePlayers?104.f:76.f)*scale);
                     const bool clicked = ImGui::InvisibleButton("##colour", ImVec2(18 * scale, 18 * scale), ImGuiButtonFlags_EnableNav);
                     const ImVec2 dots = ImGui::GetItemRectMin();
                     const ImU32 dotColour = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
                     for (int i = 0;i < 3;++i)ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(dots.x + (4 + 5 * i) * scale, dots.y + 9 * scale), 1.4f * scale, dotColour, 12);
                     if (clicked) { editedColour = colour;editedColourEnabled = nullptr;editedColourTitle = title;editedColourPopupPos = dots;openColourPicker = true; }
                 }
-                const bool changed = arctic_ui::Toggle("##toggle", ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 50 * scale, at.y), &value, scale);
+                const float toggleScale=referencePlayers?scale*1.28f:scale;
+                const ImVec2 togglePos(
+                    ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-
+                        (referencePlayers?64.f:50.f)*scale,
+                    at.y-(referencePlayers?2.f:0.f)*scale);
+                const bool changed=arctic_ui::Toggle("##toggle",togglePos,
+                    &value,toggleScale);
                 if (changed) profileSaved = false;
                 ImGui::EndGroup();reveal(title);ImGui::PopID();
                 return changed;
@@ -2065,7 +2102,8 @@ namespace base_ui {
                 ImGui::EndChild();
             }
             else if (activeTab == 1) {
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 8 * scale));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,12*scale));
+                ImGui::PushFont(ImGui::GetFont(),15.f*scale);
                 auto drawVisualEffects = [&] {
         ImGui::BeginDisabled(!(espLeft[0]||espLeft[3]));
         check("healthBoxColour","Health-based box colour",espHealthBoxColour,nullptr,true);
@@ -2228,13 +2266,16 @@ ImGui::EndDisabled();
                     ImGui::EndDisabled();
                     endCard();
                 }
-                if (showPlayerPreview) {
-                    beginCard("##playerPreview","Preview",2);
-                    const auto available = ImGui::GetContentRegionAvail();
-                    if (available.x>0 && available.y>0)
-                        DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),available);
-                    endCard();
+                // Detached floating player preview. No layout shift in the main cards.
+                ImGui::SetNextWindowSize(ImVec2(350*scale,455*scale),ImGuiCond_Appearing);
+                if(ImGui::BeginPopup("##arcticCharacterPreview")){
+                    const ImVec2 pos=ImGui::GetCursorScreenPos();
+                    const ImVec2 available=ImVec2(320*scale,415*scale);
+                    DrawVisualsCharacterPreview(pos,available);
+                    ImGui::Dummy(available);
+                    ImGui::EndPopup();
                 }
+                ImGui::PopFont();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 5) {
