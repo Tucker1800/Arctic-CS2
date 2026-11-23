@@ -443,6 +443,12 @@ namespace {
             return true;
         }
         __except (CaptureException(GetExceptionInformation())) {
+            // A fault aborts the frame before Render(); close it so the next
+            // NewFrame() does not trip the "forgot to call Render" assertion.
+            if (ui) {
+                ContextScope current(ui);
+                if (ImGui::GetCurrentContext() && ImGui::GetCurrentContext()->WithinFrameScope) ImGui::EndFrame();
+            }
             return false;
         }
     }
