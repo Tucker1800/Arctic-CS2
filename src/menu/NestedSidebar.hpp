@@ -11,7 +11,7 @@ inline constexpr Child configs[] = {{"Profiles",4,6},{"Menu Theme",4,4}};
 inline constexpr Child profiles[] = {{"Player List",6,6}};
 inline constexpr Category categories[] = {
     {"Aimbot",0,nullptr,0},{"Visuals",1,visuals,IM_ARRAYSIZE(visuals)},
-    {"Misc",3,nullptr,0},{"Skins",2,nullptr,0},{"Config",4,configs,IM_ARRAYSIZE(configs)},
+    {"Misc",3,nullptr,0},{"Skins",2,nullptr,0},{"Settings",4,configs,IM_ARRAYSIZE(configs)},
     {"Profile",6,profiles,IM_ARRAYSIZE(profiles)}
 };
 struct Navigation {
