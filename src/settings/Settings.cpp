@@ -201,6 +201,10 @@ using namespace arctic_menu;
             if(!values.contains("miscThirdPerson"))values["miscThirdPerson"]=false;
             if(!values.contains("miscCameraFov"))values["miscCameraFov"]=90.f;
             if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
+            // New aim settings retain their defaults when loading older profiles.
+            if(!values.contains("aim.hitboxPriority"))values["aim.hitboxPriority"]=0;
+            if(!values.contains("aim.targetSwitchMargin"))values["aim.targetSwitchMargin"]=1.5f;
+            if(!values.contains("aim.showFovCircle"))values["aim.showFovCircle"]=false;
             for(const char* channel:{"r","g","b","a"}) {
                 const std::string key=std::string("colour.playerStatus.")+channel;
                 if(!values.contains(key))values[key]=1.f;
