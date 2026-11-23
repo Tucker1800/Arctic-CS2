@@ -1743,14 +1743,24 @@ namespace esp_overlay {
     }
 
     static void PublishBrowserRadar() {
-        nlohmann::json snapshot{{"status","Live top-down positions"},{"players",nlohmann::json::array()}};
+        // The render hook may run at hundreds of FPS. Serialise radar data at
+        // 4 Hz instead of allocating a fresh JSON document every Present().
+        static ULONGLONG nextPublish = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now < nextPublish) return;
+        nextPublish = now + 250;
+        const auto gameState = Gsi().Snapshot();
+        const std::string mapName = gameState.map == "Unavailable" ? "" : gameState.map;
+        nlohmann::json snapshot{{"status","Live top-down positions"},
+            {"map",mapName},{"players",nlohmann::json::array()}};
         uintptr_t local = 0;
         read(client + kLocalPawn, local);
         for (const auto& player : players) {
-            if (player.health <= 0 || !std::isfinite(player.pos.x) || !std::isfinite(player.pos.y))continue;
+            if (player.health <= 0 || !std::isfinite(player.pos.x) ||
+                !std::isfinite(player.pos.y) || !std::isfinite(player.pos.z)) continue;
             snapshot["players"].push_back({{"name",std::string(player.name)},
-                {"x",player.pos.x},{"y",player.pos.y},{"team",player.team},
-                {"health",player.health},{"local",player.pawn == local}});
+                {"x",player.pos.x},{"y",player.pos.y},{"z",player.pos.z},
+                {"team",player.team},{"health",player.health},{"local",player.pawn == local}});
         }
         Gsi().PublishRadar(snapshot.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     }
