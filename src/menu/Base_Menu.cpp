@@ -1347,23 +1347,24 @@ namespace base_ui {
                         }
                     }
                     if (movable)panelBounds.push_back({ id, column, p(x, y).y, p(x, y + h).y });
-                    const float padding=referencePlayers?18.f:14.f;
+                    const bool referenceCardTheme=!settingsSearch[0] && !preview;
+                    const float padding=referenceCardTheme?18.f:14.f;
                     const bool floatingTitle=title && *title;
                     ImGui::SetCursorScreenPos(p(x,y));
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
                         ImVec2(padding*scale,14.f*scale));
                     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,10.f*scale);
                     // Gentle graphite gradient matching the reference feature panels.
-                    const ImVec4 cardFill=referencePlayers
+                    const ImVec4 cardFill=referenceCardTheme
                         ? ImVec4(.094f,.094f,.102f,.98f)
                         : arctic_theme::Translucent(arctic_theme::Panel(),.92f);
-                    if(referencePlayers){
+                    if(referenceCardTheme){
                         arctic_ui::GlassRect(draw,p(x,y),p(x+w,y+h),10.f*scale,
                             ImVec4(.112f,.112f,.121f,.97f),
                             ImVec4(.084f,.084f,.091f,.97f));
                     }
                     ImGui::PushStyleColor(ImGuiCol_ChildBg,
-                        referencePlayers?ImVec4(0,0,0,0):cardFill);
+                        referenceCardTheme?ImVec4(0,0,0,0):cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
                     ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
                         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -1372,7 +1373,7 @@ namespace base_ui {
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                     if (floatingTitle) {
-                        ImGui::PushFont(titleFont,(referencePlayers?19.f:16.f)*scale);
+                        ImGui::PushFont(titleFont,(referenceCardTheme?19.f:16.f)*scale);
                         const auto content=ImGui::GetCursorScreenPos();
                         const ImVec2 cardMin=p(x,y);
                         const ImVec2 label(content.x,content.y);
