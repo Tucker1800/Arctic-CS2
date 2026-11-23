@@ -116,7 +116,8 @@ namespace arctic_menu {
 
     inline const char* miscMovementLabels[]={"Bunny Hop","Air Strafe"};
 
-    inline const char* miscFeatureLabels[]={"Quick Switch","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
+    // Index 0 and 1 are reserved for compatibility with old numeric feature IDs.
+    inline const char* miscFeatureLabels[]={"","","Prevent AFK Kick","Unlock Loadout","Hit Sound",
         "Automatic Purchase","Automatic Grenade Release","Auto-Accept Matchmaking"};
     inline const char* miscLogLabels[]={"Hits","Misses","Damage","Purchases","Round Events"};
 
@@ -159,7 +160,6 @@ namespace arctic_menu {
     inline bool miscWeaponScoreboard=false;
     inline bool miscBrowserRadar=false;
     inline bool miscPreserveKillfeed=false, miscDynamicLight=false;
-    inline bool miscSuperToss=false;
     inline bool miscSpeedCounter=false, miscSpeedGraph=false;
     inline float miscSpeedHudX=1.f, miscSpeedHudY=0.f; // Top-right, inset like watermark.
     inline int miscCrosshair=0;
