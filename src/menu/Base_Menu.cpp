@@ -2140,32 +2140,48 @@ namespace base_ui {
                     { "##playerCard","Player visuals",0, [&] {
                 check("master","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
-                ImGui::Spacing();check("team","Team check",espExtras[4]);
+                check("team","Team check",espExtras[4]);
                 bool boxEnabled = espLeft[0] || espLeft[3];
-                check("box", "Box", boxEnabled);
-                if (boxEnabled) {
-                    int boxType = espLeft[3] ? 1 : 0;
-                    const char* boxTypes[] = { "2D", "3D" };
-                    select("boxType", "Box type", boxTypes, 2, boxType,
-                        boxType == 1 ? &espPalette.box3d : &espPalette.box);
-                    espLeft[0] = boxType == 0;
-                    espLeft[3] = boxType == 1;
-                    if (boxType == 0) {
-                        const char* boxStyles[] = { "Full", "Corners", "Rounded" };
-                        select("boxStyle", "Box style", boxStyles, 3, espBoxStyle, nullptr, false);
+                check("box","Box",boxEnabled);
+                if(boxEnabled){
+                    if(!espLeft[0]&&!espLeft[3])espLeft[0]=true;
+                    // Move advanced Box settings into the row's overflow menu;
+                    // toggling Box no longer pushes Player name / Health below.
+                    const ImVec2 nextRow=ImGui::GetCursorScreenPos();
+                    const ImVec2 optionsAt{
+                        ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-102.f*scale,
+                        ImGui::GetItemRectMin().y+2.f*scale};
+                    if(arctic_ui::MoreButton("##boxOptionsButton",optionsAt,scale))
+                        ImGui::OpenPopup("##boxAdvanced");
+                    ImGui::SetCursorScreenPos(nextRow);
+                    if(arctic_ui::BeginDropdownPopup("##boxAdvanced",
+                        optionsAt,330.f*scale,22.f*scale,scale)){
+                        ImGui::TextUnformatted("Box settings");
+                        ImGui::Separator();
+                        int boxType=espLeft[3]?1:0;
+                        const char* boxTypes[]={"2D","3D"};
+                        select("boxType","Box type",boxTypes,2,boxType,
+                            boxType==1?&espPalette.box3d:&espPalette.box);
+                        espLeft[0]=boxType==0;
+                        espLeft[3]=boxType==1;
+                        if(boxType==0){
+                            const char* boxStyles[]={"Full","Corners","Rounded"};
+                            select("boxStyle","Box style",boxStyles,3,espBoxStyle,nullptr,false);
+                        }
+                        check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
+                        if(matches("Box outline thickness")){
+                            ImGui::Text("Box outline thickness  %.1f px",espBoxThickness);
+                            ImGui::SetNextItemWidth(-1);
+                            if(arctic_ui::SliderFloat("##espBoxThickness",
+                                &espBoxThickness,.5f,4.f,scale))profileSaved=false;
+                            reveal("Box outline thickness");
+                        }
+                        arctic_ui::EndDropdownPopup();
                     }
-                    check("boxFill", "Box fill", espBoxFill, &espBoxFillColour);
-                    if (matches("Box outline thickness")) {
-                        ImGui::Text("Box outline thickness  %.1f px", espBoxThickness);
-                        ImGui::SetNextItemWidth(-1);
-                        if (arctic_ui::SliderFloat("##espBoxThickness", &espBoxThickness, .5f, 4.f, scale)) profileSaved = false;
-                        reveal("Box outline thickness");
-                    }
+                }else{
+                    espLeft[0]=espLeft[3]=false;
                 }
- else {
-  espLeft[0] = espLeft[3] = false;
-}
-check("name","Player name",espLeft[1],&espPalette.name);
+                check("name","Player name",espLeft[1],&espPalette.name);
 check("health","Health bar",espLeft[2],&espPalette.health);
 check("armorBar","Armor bar",espArmorBar,&espArmorColour);
 const char* barStyles[] = { "Solid","Gradient","Segmented" };
@@ -2173,10 +2189,21 @@ select("barStyle","Bar style",barStyles,3,espBarStyle,nullptr,false);
 check("barValues","Bar values",espBarValues);
 check("skeleton","Skeleton",espExtras[1],&espPalette.skeleton);
 check("headCircle","Head circle",espHeadCircle,&espHeadCircleColour);
-if (espHeadCircle && matches("Head circle")) {
-    ImGui::Text("Head circle size  %.0f%%",espHeadCircleSize * 100.f);
-    ImGui::SetNextItemWidth(-1);
-    if (arctic_ui::SliderFloat("##headCircleSize",&espHeadCircleSize,.5f,2.f,scale))profileSaved = false;
+if(espHeadCircle&&matches("Head circle")){
+    const ImVec2 nextRow=ImGui::GetCursorScreenPos();
+    const ImVec2 optionsAt{
+        ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-102.f*scale,
+        ImGui::GetItemRectMin().y+2.f*scale};
+    if(arctic_ui::MoreButton("##headSizeOptions",optionsAt,scale))
+        ImGui::OpenPopup("##headSizePopup");
+    ImGui::SetCursorScreenPos(nextRow);
+    if(arctic_ui::BeginDropdownPopup("##headSizePopup",optionsAt,270.f*scale,22.f*scale,scale)){
+        ImGui::Text("Head circle size  %.0f%%",espHeadCircleSize*100.f);
+        ImGui::SetNextItemWidth(-1);
+        if(arctic_ui::SliderFloat("##headCircleSize",&espHeadCircleSize,.5f,2.f,scale))
+            profileSaved=false;
+        arctic_ui::EndDropdownPopup();
+    }
 }
 if (matches("Visual effects")) {
     const ImVec2 at=ImGui::GetCursorScreenPos();
