@@ -2,8 +2,7 @@
 
 ## Movement and Untrusted Mode
 
-Misc > Movement now has an **Untrusted Mode** button above the movement options and Quick Switch
-controls. It is off by default. The button turns red when enabled, and the
+Misc > Movement has an **Untrusted Mode** button above the movement options. It is off by default. The button turns red when enabled, and the
 button unlocks the movement options.
 All these controls are disabled until this mode is enabled. Turning it off stops
 runtime movement immediately while retaining the selected options for later.
@@ -70,8 +69,7 @@ The remaining menu options are preview-only:
   transitions or timing. These features have not been implemented.
 - No Fall Damage cannot be implemented reliably by changing local state;
   damage is determined by the server.
-- Quick Switch and Automatic Grenade Release need weapon action
-  state and command integration.
+- Quick Switch and Super Toss were removed because they did not work reliably.
 - Unlock Loadout and Auto-Accept Matchmaking need game interfaces that are
   not exposed by the current runtime.
 - Misses, Purchases and Round Events need an event source. Health changes
