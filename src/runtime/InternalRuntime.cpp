@@ -1,7 +1,6 @@
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
-#include "src/misc/InputUtilities.hpp"
 #include "src/menu/Watermark.h"
 #include <windows.h>
 #include <d3d11.h>
@@ -369,7 +368,6 @@ namespace {
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});
         const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
-        input_utilities::Update(gameWindow,inputBlocked,misc.quickSwitch,misc.superToss);
         runtime_perf::Measure(runtime_perf::Trigger, [&] {esp_overlay::UpdateTrigger(gameWindow, inputBlocked);});
         runtime_perf::Measure(runtime_perf::Aim, [&] {esp_overlay::UpdateAim(gameWindow, inputBlocked);});
         if (!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
