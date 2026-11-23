@@ -129,7 +129,7 @@ namespace {
             { 4,"Interface","Enable animations","" },
             { 4,"Menu Theme","Modify menu colour","theme accent color pink" },
             { 4,"Menu Theme","Enable RGB","theme gradient rainbow accent" },
-            { 4,"Session","Unload","close exit quit" }
+            { 4,"Session","Unhook","unload detach close exit quit" }
         };
         std::string lowered = query;
         std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) {return char(std::tolower(c));});
@@ -167,7 +167,7 @@ namespace {
             visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?4:0;
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
-                result.section == "Session" || result.label == "Unload") ? 1 : 0;
+                result.section == "Session" || result.label == "Unhook") ? 1 : 0;
         }
         searchRevealTab = result.tab;searchRevealLabel = result.label;
         searchNeedsScroll = true;searchHighlightUntil = ImGui::GetTime() + 3.0;
@@ -1109,7 +1109,7 @@ namespace base_ui {
                 draw->AddRect(da,db,border,12*scale);
                 constexpr int pages[]={0,1,5,2,3,6,4};
                 constexpr int glyphs[]={0,1,5,2,3,6,4};
-                constexpr const char* names[]={"Aimbot","Visuals","World","Skins","Misc","Profile","Config"};
+                constexpr const char* names[]={"Aimbot","Visuals","World","Skins","Misc","Profile","Settings"};
                 for(int i=0;i<7;++i){
                     ImGui::PushID(i);
                     const float y=214.f+i*63.f;
@@ -1305,7 +1305,7 @@ namespace base_ui {
             const float settingsWidth=contentWidth;
             const float columnWidth=(settingsWidth-panelGap)*.5f;
             const bool referencePlayers=activeTab==1 && visualSubtab==0 && !settingsSearch[0];
-            const bool fixedTwoColumns=referencePlayers || activeTab==0;
+            const bool fixedTwoColumns=referencePlayers || activeTab==0 || activeTab==4;
             float panelTop = contentTop;
             using PanelColumns = std::array<std::vector<std::string>, 2>;
             static std::array<std::array<PanelColumns,5>,7> panelLayouts;
