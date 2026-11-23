@@ -1271,6 +1271,40 @@ namespace base_ui {
                     ImGui::PopID();
                 }
             }
+            // The icon-only dock needs direct access to both Settings pages.
+            if(activeTab==4 && !settingsSearch[0]){
+                constexpr const char* settingsPages[]={"Profiles","Appearance"};
+                for(int i=0;i<2;++i){
+                    ImGui::PushID(300+i);
+                    const float x=32.f+i*223.f;
+                    const ImVec2 a=p(x,174.f),b=p(x+210.f,219.f);
+                    ImGui::SetCursorScreenPos(a);
+                    const bool clicked=ImGui::InvisibleButton("##settingsSubtab",
+                        {b.x-a.x,b.y-a.y},ImGuiButtonFlags_EnableNav);
+                    const bool selected=sidebar.selected[4]==i;
+                    const bool hovered=ImGui::IsItemHovered();
+                    const float mix=arctic_sidebar::Transition(ImGui::GetID("settingsTabMix"),
+                        selected?1.f:hovered?.17f:0.f,settingsLeft[0]);
+                    draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Header()),9.f*scale);
+                    draw->AddRect(a,b,border,9.f*scale);
+                    if(mix>.001f){
+                        arctic_ui::SelectionGlow(draw,a,b,scale,.9f*mix);
+                        draw->AddRectFilled(a,b,
+                            ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.5f,mix)),
+                            9.f*scale);
+                        draw->AddRect(a,b,
+                            ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,mix)),
+                            9.f*scale);
+                    }
+                    const float fontSize=14.f*scale;
+                    const float tw=ImGui::GetFont()->CalcTextSizeA(fontSize,10000.f,0,settingsPages[i]).x;
+                    draw->AddText(ImGui::GetFont(),fontSize,
+                        {a.x+(b.x-a.x-tw)*.5f,a.y+14.f*scale},
+                        ThemeText(),settingsPages[i]);
+                    if(clicked)sidebar.selected[4]=i;
+                    ImGui::PopID();
+                }
+            }
             bool openColourPicker = false;
             static bool pickerPreviewShown = false;
             if (arctic_environment::Read("ARCTIC_CAPTURE") && arctic_environment::Read("ARCTIC_COLOUR_PREVIEW") && !pickerPreviewShown) {
@@ -1279,7 +1313,7 @@ namespace base_ui {
             }
             // Measurements taken from the supplied 1140 x 832 menu reference.
             constexpr float contentLeft=32.f,contentRight=bodyWidth-24.f;
-            const float contentTop=((activeTab==1||activeTab==5)&&!settingsSearch[0])?244.f:174.f;
+            const float contentTop=((activeTab==1||activeTab==5||activeTab==4)&&!settingsSearch[0])?244.f:174.f;
             constexpr float contentBottom=743.f,panelGap=21.f;
             const float contentWidth = contentRight - contentLeft;
             if (activeTab == 1 && !settingsSearch[0]) {
@@ -1351,6 +1385,11 @@ namespace base_ui {
                             y=panelTop+indicatorsHeight+panelGap;
                             h=contentBottom-y;
                         }
+                    }
+                    if(activeTab==4 && !preview){
+                        // Unhook is a compact, independent Settings card.
+                        if(std::string_view(id)=="##unhookCard")h=195.f;
+                        else if(std::string_view(id)=="##visualCard")h=340.f;
                     }
                     if (movable)panelBounds.push_back({ id, column, p(x, y).y, p(x, y + h).y });
                     const bool referenceCardTheme=!settingsSearch[0] && !preview;
