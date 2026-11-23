@@ -7,11 +7,12 @@ namespace aim_profiles {
     struct AimSettings {
         bool enabled = false;
         ImGuiKey key = ImGuiKey_MouseRight;
-        int mode = 0, hitboxes = 1;
-        float smoothness = 5.f, fov = 120.f;
+        int mode = 0, hitboxes = 1, hitboxPriority = 0; // Nearest, Head first, Body first.
+        float smoothness = 5.f, fov = 120.f, targetSwitchMargin = 1.5f;
         int reactionDelay = 0;
         bool players = false, enemiesOnly = false, team = false;
         bool recoilVisual = false;
+        bool showFovCircle = false;
         ImVec4 recoilVisualColour{1.f,202.f/255.f,90.f/255.f,1.f};
         bool recoilControl = false;
         bool targetLock = false;
