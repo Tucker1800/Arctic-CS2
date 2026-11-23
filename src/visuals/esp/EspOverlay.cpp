@@ -2211,7 +2211,8 @@ namespace esp_overlay {
 
             if (settings.box2d) {
                 visual_enhancements::Box(draw, a, b, accent, settings.boxStyle,
-                    std::clamp(settings.boxThickness, .5f, 4.f), settings.boxFill ? settings.boxFillColour : 0);
+                    1.f, settings.boxFill ? settings.boxFillColour : 0,
+                    std::clamp(settings.boxThickness, .5f, 4.f));
             }
 
             ImFont* labelFont = ImGui::GetFont();
