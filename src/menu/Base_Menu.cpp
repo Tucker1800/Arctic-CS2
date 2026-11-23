@@ -1014,7 +1014,7 @@ namespace base_ui {
             auto& settingsSearch = menuSearchQuery;
             ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.f * scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 11 * scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 14 * scale));
             ImGui::SetCursorScreenPos(p(590,16));ImGui::SetNextItemWidth((bodyWidth-618)*scale);
             if (!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K, false))ImGui::SetKeyboardFocusHere();
             const bool submitSearch = ImGui::InputTextWithHint("##settingsSearch", "Search entire menu...", settingsSearch, sizeof(settingsSearch), ImGuiInputTextFlags_EnterReturnsTrue);
@@ -1136,6 +1136,7 @@ namespace base_ui {
             const ImVec2 configAt = p(24,786);
             ImGui::SetCursorScreenPos(configAt);
             static bool quickConfigFailed = false;
+            static bool resetConfirmRequested = false;
             if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "My config" : selectedConfig.c_str(), 200 * scale, scale)) {
                 RefreshConfigs();
                 ImGui::OpenPopup("##sidebarConfigOptions");
@@ -1155,10 +1156,11 @@ namespace base_ui {
                 ImGui::Separator();
                 if(ImGui::Selectable("Save current config"))
                     SaveConfig(selectedConfig.empty()?std::string(configName):selectedConfig);
-                if(ImGui::Selectable("Reset settings...")) ImGui::OpenPopup("Reset settings?");
+                if(ImGui::Selectable("Reset settings...")) resetConfirmRequested = true;
                 ImGui::PopStyleVar();
                 arctic_ui::EndDropdownPopup();
             }
+            if(resetConfirmRequested){ImGui::OpenPopup("Reset settings?");resetConfirmRequested=false;}
             if(ImGui::BeginPopup("Reset settings?")){
                 ImGui::TextUnformatted("Reset current settings to defaults?");
                 if(ImGui::Button("Reset settings")){ResetValues();ImGui::CloseCurrentPopup();}
@@ -1300,7 +1302,7 @@ namespace base_ui {
                     ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
                     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                     if (floatingTitle) {
-                        ImGui::PushFont(titleFont, 14 * scale);
+                        ImGui::PushFont(titleFont, 16 * scale);
                         const auto content = ImGui::GetCursorScreenPos();
                         const ImVec2 cardMin = p(x,y);
                         const ImVec2 label(content.x + 3*scale,content.y);
