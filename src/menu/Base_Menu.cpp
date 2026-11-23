@@ -163,11 +163,7 @@ namespace {
         sidebar.adopt(result.tab);
         if(result.tab==5)visualSubtab=result.label=="In-game radar"?3:(result.section=="Dropped items"?2:1);
         if (result.tab == 1) {
-            if (result.section == "Chams") sidebar.selected[1] = arctic_sidebar::Chams;
-            else if (result.label == "Visual effects") sidebar.selected[1] = arctic_sidebar::Effects;
-            else if (result.label == "Weapon" || result.label == "Defuse kit" || result.label == "Player status")
-                sidebar.selected[1] = arctic_sidebar::Extras;
-            else sidebar.selected[1] = arctic_sidebar::Players;
+            sidebar.selected[1]=result.section=="Chams"?arctic_sidebar::Chams:arctic_sidebar::Players;
             visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?4:0;
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
@@ -946,6 +942,7 @@ namespace base_ui {
             }
             if (const auto initialSearch = arctic_environment::Read("ARCTIC_SEARCH"))
                 std::snprintf(menuSearchQuery, sizeof(menuSearchQuery), "%s", initialSearch->c_str());
+            if(activeTab==5&&visualSubtab==0)visualSubtab=1;
             selectedInitialPage = true;
         }
 
@@ -2036,6 +2033,17 @@ namespace base_ui {
         ImGui::BeginDisabled(!espExtras[1]);
         check("skeletonJoints","Skeleton joint dots",espSkeletonJoints,nullptr,true);
         ImGui::EndDisabled();
+        // Preserve the previous Player details settings in the existing
+        // expandable Visual effects panel without changing the reference layout.
+        ImGui::Separator();
+        ImGui::TextDisabled("PLAYER DETAILS");
+        ImGui::BeginDisabled(!espEnabled);
+        const char* weaponOptions[]={"Off","Text","Icons"};
+        select("weapon","Weapon",weaponOptions,3,weaponLabelMode,&espPalette.weapon);
+        espExtras[2]=weaponLabelMode!=0;
+        check("defuseKit","Defuse kit",espDetails[2],&espPalette.details[2]);
+        check("playerStatus","Player status",espPlayerStatus,&espPlayerStatusColour);
+        ImGui::EndDisabled();
                 };
                 struct VisualPanel {
                     const char* id;
@@ -2184,62 +2192,64 @@ ImGui::EndDisabled();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 5) {
-                // World is its own sidebar page, but shares the existing ESP
-                // enabled state, modes and colours. No profile migration needed.
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 7 * scale));
-                beginCard("##worldObjects", "World objects", 0);
-                check("worldMaster", "ESP enabled", espEnabled, nullptr, true);
+                // These three subtabs reuse the original persisted world settings.
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
+                const char* worldTitle=visualSubtab==2?"Dropped items":visualSubtab==3?"Radar":"World objects";
+                beginCard("##worldObjects",worldTitle,0);
+                check("worldMaster","ESP enabled",espEnabled,nullptr,true);
                 ImGui::BeginDisabled(!espEnabled);
-                section("DROPPED ITEMS");
-                const char* worldModes[] = { "Off","Text","Icons" };
-                select("droppedWeapons", "Dropped weapons", worldModes, 3, droppedWeaponLabelMode, &espPalette.world[0]);
-                espRight[0] = droppedWeaponLabelMode != 0;
-                select("droppedBomb", "Dropped bomb", worldModes, 3, droppedBombLabelMode, &espPalette.details[3]);
-                espDetails[3] = droppedBombLabelMode != 0;
-                section("WORLD ENTITIES");
-                check("hostages", "Hostages", espRight[2], &espPalette.world[2]);
-                check("worldOther", "Other entities", espRight[3], &espPalette.world[3]);
-                check("nativeRadar", "In-game radar", nativeRadarEnabled);
+                if(visualSubtab==2){
+                    const char* worldModes[]={"Off","Text","Icons"};
+                    select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
+                    espRight[0]=droppedWeaponLabelMode!=0;
+                    select("droppedBomb","Dropped bomb",worldModes,3,droppedBombLabelMode,&espPalette.details[3]);
+                    espDetails[3]=droppedBombLabelMode!=0;
+                } else if(visualSubtab==3){
+                    check("nativeRadar","In-game radar",nativeRadarEnabled);
+                    check("browserRadarOnVisuals","Live browser radar",miscBrowserRadar);
+                } else {
+                    check("hostages","Hostages",espRight[2],&espPalette.world[2]);
+                    check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
+                }
                 ImGui::EndDisabled();
                 endCard();
-                beginCard("##worldPreview", "Preview", 1, 0, 2);
-
-                const ImVec2 previewPos = ImGui::GetCursorScreenPos();
-                const ImVec2 previewSize = ImGui::GetContentRegionAvail();
-
-                if (previewSize.x > 0.0f && previewSize.y > 0.0f)
-                {
+                beginCard("##worldPreview","Preview",1,0,visualSubtab==1?2:1);
+                const ImVec2 previewPos=ImGui::GetCursorScreenPos();
+                const ImVec2 previewSize=ImGui::GetContentRegionAvail();
+                if(previewSize.x>0.f&&previewSize.y>0.f){
                     ImGui::Dummy(previewSize);
-                    DrawEspPreview(previewPos, previewSize);
-                }
-
-                endCard();
-                beginCard("##worldExtras", "Grenades & environment", 1, 1, 2);
-                ImGui::BeginDisabled(!espEnabled);
-                check("grenadePrediction", "Grenade prediction", espDetails[1], &espPalette.details[1]);
-                if (matches("Max distance")) {
-                    ImGui::TextUnformatted("Max distance");char distance[24];
-                    std::snprintf(distance, sizeof(distance), "%.2f m", espRange);
-                    const ImVec2 labelAt = ImGui::GetItemRectMin();
-                    if (arctic_ui::SliderValue("rangeValue", distance, ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, labelAt.y), scale, ThemeText(), &espRange, 1.f, 100.f))profileSaved = false;
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##range", &espRange, 1, 100, scale))profileSaved = false;
-                    reveal("Max distance");
-                }
-                ImGui::EndDisabled();
-                check("nightMode", "Night Mode", nightModeEnabled);
-                if (nightModeEnabled) {
-                    ImGui::TextUnformatted("Exposure");
-                    const auto label = ImGui::GetItemRectMin();
-                    char value[16];
-                    std::snprintf(value, sizeof(value), "%.2f", nightExposure);
-                    if (arctic_ui::SliderValue("##nightExposure", value,
-                        ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, label.y),
-                        scale, ThemeText(), &nightExposure, .05f, .8f))profileSaved = false;
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##nightExposure", &nightExposure, .05f, .8f, scale))profileSaved = false;
+                    DrawEspPreview(previewPos,previewSize);
                 }
                 endCard();
+                if(visualSubtab==1){
+                    beginCard("##worldExtras","Grenades & environment",1,1,2);
+                    ImGui::BeginDisabled(!espEnabled);
+                    check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
+                    if(matches("Max distance")){
+                        ImGui::TextUnformatted("Max distance");char distance[24];
+                        std::snprintf(distance,sizeof(distance),"%.2f m",espRange);
+                        const ImVec2 labelAt=ImGui::GetItemRectMin();
+                        if(arctic_ui::SliderValue("rangeValue",distance,
+                            ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,labelAt.y),
+                            scale,ThemeText(),&espRange,1.f,100.f))profileSaved=false;
+                        ImGui::SetNextItemWidth(-1);
+                        if(arctic_ui::SliderFloat("##range",&espRange,1,100,scale))profileSaved=false;
+                        reveal("Max distance");
+                    }
+                    ImGui::EndDisabled();
+                    check("nightMode","Night Mode",nightModeEnabled);
+                    if(nightModeEnabled){
+                        ImGui::TextUnformatted("Exposure");
+                        const auto label=ImGui::GetItemRectMin();
+                        char value[16];std::snprintf(value,sizeof(value),"%.2f",nightExposure);
+                        if(arctic_ui::SliderValue("##nightExposure",value,
+                            ImVec2(ImGui::GetWindowPos().x+ImGui::GetWindowWidth()-14*scale,label.y),
+                            scale,ThemeText(),&nightExposure,.05f,.8f))profileSaved=false;
+                        ImGui::SetNextItemWidth(-1);
+                        if(arctic_ui::SliderFloat("##nightExposure",&nightExposure,.05f,.8f,scale))profileSaved=false;
+                    }
+                    endCard();
+                }
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 3) {
