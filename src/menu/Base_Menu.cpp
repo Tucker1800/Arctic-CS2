@@ -1641,6 +1641,7 @@ namespace base_ui {
                 endCard();
             }
             else if (activeTab == 0) {
+                ArcticLogText("aim: branch");
                 const int previousScope = aimConfigScope, previousCategory = aimConfigCategory;
                 const ImVec2 scopeAt = p(22, 140), scopeEnd = p(838, 184);
                 draw->AddRectFilled(scopeAt, scopeEnd, ImGui::GetColorU32(arctic_theme::Surface(1.4f)), 8 * scale);
@@ -1725,6 +1726,7 @@ namespace base_ui {
                 const float scopeBottom = aimConfigScope == 1
                     ? ImGui::GetItemRectMax().y : scopeEnd.y;
                 panelTop = (scopeBottom - p(0, 0).y) / scale + panelGap;
+                ArcticLogText("aim: before general card");
                 beginCard("##aimGeneral", "Targeting", 0);
                 ImGui::BeginDisabled(inherited);
                 check("aimEnabled", "Enable Aimbot", aimSettings.enabled, nullptr, true);
@@ -1872,6 +1874,7 @@ namespace base_ui {
                 }
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();endCard();
+                ArcticLogText("aim: before trigger card");
                 beginCard("##triggerbot", "Triggerbot", 1);
                 ImGui::BeginDisabled(inherited);
                 check("triggerEnabled", "Enable Triggerbot", triggerSettings.enabled, nullptr, true);
