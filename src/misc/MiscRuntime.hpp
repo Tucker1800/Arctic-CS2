@@ -254,13 +254,15 @@ namespace misc_runtime {
                 const ImVec2 center(display.x * .5f, display.y * .5f);
                 auto* draw = ImGui::GetForegroundDrawList();
                 constexpr ImU32 colour = IM_COL32_WHITE;
+                const float crossSize = std::clamp(settings.crosshairSize, 2.f, 16.f);
+                const float crossWidth = std::clamp(settings.crosshairThickness, .5f, 4.f);
                 switch (settings.crosshair) {
-                case 1: draw->AddCircleFilled(center, 3.f, colour, 24); break;
+                case 1: draw->AddCircleFilled(center, crossSize * .6f, colour, 24); break;
                 case 2:
-                    draw->AddLine({ center.x - 5.f,center.y }, { center.x + 5.f,center.y }, colour, 1.5f);
-                    draw->AddLine({ center.x,center.y - 5.f }, { center.x,center.y + 5.f }, colour, 1.5f);
+                    draw->AddLine({center.x - crossSize,center.y}, {center.x + crossSize,center.y}, colour, crossWidth);
+                    draw->AddLine({center.x,center.y - crossSize}, {center.x,center.y + crossSize}, colour, crossWidth);
                     break;
-                case 3: draw->AddCircle(center, 5.f, colour, 32, 1.5f); break;
+                case 3: draw->AddCircle(center, crossSize, colour, 48, crossWidth); break;
                 }
             }
         }
