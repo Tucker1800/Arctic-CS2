@@ -64,6 +64,10 @@ int main() {
         aimSettings.hitboxPriority=1;aimSettings.targetSwitchMargin=2.5f;aimSettings.showFovCircle=true;
         aimProfiles.categories[2].settings.aim.hitboxPriority=2;
         espSnapOrigin=2;espBoxThickness=2.5f;
+        espHealthBoxColour=espBoxGlow=espSkeletonJoints=true;
+        espBoxGlowStrength=.65f;
+        espOffscreenArrows=espOffscreenDistance=true;espOffscreenArrowSize=18.f;
+        espPalette.offscreen.x=.2f;
         miscCrosshair=2;miscCrosshairSize=8.f;miscCrosshairThickness=2.f;miscShowClock=true;
         auto saved=arctic_settings::CaptureConfig();
         const auto disk=std::filesystem::temp_directory_path()/("ArcticAimProfiles-"+std::to_string(GetCurrentProcessId())+".json");
@@ -82,6 +86,10 @@ int main() {
         Check(espSnapOrigin==2 && espBoxThickness==2.5f && miscCrosshair==2 &&
             miscCrosshairSize==8.f && miscCrosshairThickness==2.f && miscShowClock,
             "Visual and Misc controls round trip");
+        Check(espHealthBoxColour && espBoxGlow && espSkeletonJoints &&
+            espBoxGlowStrength==.65f && espOffscreenArrows && espOffscreenDistance &&
+            espOffscreenArrowSize==18.f && espPalette.offscreen.x==.2f,
+            "Visual effect controls and colours persist");
         aimProfiles.Enable(4,true);
         Check(aimProfiles.categories[4].settings.aim.fov==7,"Disabled override survives save/load for re-enable");
         const auto before=arctic_settings::CaptureConfig();
@@ -94,10 +102,16 @@ int main() {
         auto invalidVisual=before;invalidVisual["settings"]["espBoxThickness"]=20.f;
         Check(!arctic_settings::ApplyConfig(invalidVisual),"Invalid visual thickness rejected");
         Check(arctic_settings::CaptureConfig()==before,"Visual settings rejection is atomic");
+        auto invalidArrow=before;invalidArrow["settings"]["espOffscreenArrowSize"]=100.f;
+        Check(!arctic_settings::ApplyConfig(invalidArrow),"Invalid arrow size rejected");
+        Check(arctic_settings::CaptureConfig()==before,"Arrow rejection is atomic");
         auto legacy=before;legacy.erase("aimCategories");legacy["settings"]["aim.bone"]=2;legacy["settings"].erase("aim.hitboxes");
         for(const char* key:{"aim.overshoot","aim.tremor","aim.settle","aim.deadzone","aim.pitchLooseness","aim.maxTurnSpeed","aim.reactionJitter",
             "aim.hitboxPriority","aim.targetSwitchMargin","aim.showFovCircle",
-            "espSnapOrigin","espBoxThickness","miscCrosshairSize","miscCrosshairThickness","miscShowClock"})legacy["settings"].erase(key);
+            "espSnapOrigin","espBoxThickness","miscCrosshairSize","miscCrosshairThickness","miscShowClock",
+            "espHealthBoxColour","espBoxGlow","espBoxGlowStrength","espSkeletonJoints",
+            "espOffscreenArrows","espOffscreenDistance","espOffscreenArrowSize",
+            "colour.offscreen.r","colour.offscreen.g","colour.offscreen.b","colour.offscreen.a"})legacy["settings"].erase(key);
         Check(arctic_settings::ApplyConfig(legacy),arctic_settings::configStatus.c_str());
         Check(aimSettings.hitboxes==4 && aimSettings.fov==24,"Legacy values migrate to Global");
         Check(aimSettings.hitboxPriority==0 && aimSettings.targetSwitchMargin==1.5f &&
@@ -105,6 +119,10 @@ int main() {
         Check(espSnapOrigin==0 && espBoxThickness==1.f &&
             miscCrosshairSize==5.f && miscCrosshairThickness==1.5f && !miscShowClock,
             "Legacy visual and Misc controls use safe defaults");
+        Check(!espHealthBoxColour && !espBoxGlow && !espSkeletonJoints &&
+            espBoxGlowStrength==.45f && !espOffscreenArrows && !espOffscreenDistance &&
+            espOffscreenArrowSize==13.f && espPalette.offscreen.x==1.f,
+            "Legacy visual effects default off with canonical accent");
         for(const auto& category:aimProfiles.categories)Check(!category.enabled,"Legacy load clears stale overrides");
         soundEspEnabled=soundEspEnemies=true;soundEspFriendly=false;soundEspEnemyColour.x=.3f;
         const auto withSounds=arctic_settings::CaptureConfig();
