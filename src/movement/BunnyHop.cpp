@@ -312,12 +312,16 @@ namespace bunny_hop {
             const bool keyA = (GetAsyncKeyState('A') & 0x8000) != 0;
             const bool keyD = (GetAsyncKeyState('D') & 0x8000) != 0;
             const bool keySpeed = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
             if (keySpeed) return;
 
-            // The planner expresses the wish through yaw turns over the key direction,
-            // so the axes it wants are the keys themselves, in +/-1 keyboard form.
-            const float keyForward = (keyW ? 1.f : 0.f) - (keyS ? 1.f : 0.f);
+            // Keep explicit WASD steering; when the player holds only Space,
+            // use the forward wish as a safe fallback so the planner doesn't
+            // silently return "skipped" with both direction axes at zero.
+            const float physicalForward = (keyW ? 1.f : 0.f) - (keyS ? 1.f : 0.f);
             const float keyLeft = (keyA ? 1.f : 0.f) - (keyD ? 1.f : 0.f);
+            if (physicalForward == 0.f && keyLeft == 0.f && !jumpHeld) return;
+            const float keyForward = (physicalForward == 0.f && keyLeft == 0.f) ? 1.f : physicalForward;
 
             strafe::Frame state{};
             state.command = ++commandCounter;
@@ -597,9 +601,15 @@ namespace bunny_hop {
         MaintainStrafe();
         if (stopping.load()) return;
         if (!requested.load()) {
-            SetStatus(airStrafeRequested.load()
-                ? (strafeInstalled ? "Strafe: hook ready" : "Strafe: waiting for input hook")
-                : "Bhop: off");
+            const auto offsets = runtime_offsets::Current();
+            if (airStrafeRequested.load() && offsets &&
+                !build_compatibility::UsesGatherMovement(offsets->build))
+                SetStatus("Strafe: build " + std::to_string(offsets->build) +
+                    " is not verified for movement hooks");
+            else
+                SetStatus(airStrafeRequested.load()
+                    ? (strafeInstalled ? "Strafe: hook ready" : "Strafe: waiting for input hook")
+                    : "Bhop: off");
             return;
         }
         if (menuOpen.load() || !gameWindow.load() || GetForegroundWindow() != gameWindow.load()) {
@@ -608,7 +618,12 @@ namespace bunny_hop {
         }
         const auto offsets = runtime_offsets::Current();
         if (!offsets || !Supported(*offsets)) {
-            SetStatus("Bhop: waiting for supported movement offsets"); return;
+            if (offsets && !build_compatibility::SupportsMovementLayout(offsets->build))
+                SetStatus("Bhop: build " + std::to_string(offsets->build) +
+                    " is not verified for movement hooks");
+            else
+                SetStatus("Bhop: waiting for supported movement offsets");
+            return;
         }
         if (build_compatibility::UsesGatherMovement(offsets->build)) {
             SetStatus(strafeInstalled ? "Bhop: input hook ready | hold Space" : "Bhop: waiting for input hook");
