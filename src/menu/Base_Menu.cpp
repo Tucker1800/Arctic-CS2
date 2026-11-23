@@ -955,16 +955,19 @@ namespace base_ui {
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         if (display.x <= 0 || display.y <= 0) return;
         constexpr float bodyWidth=1140.f,bodyHeight=832.f,dockOffset=96.f;
-        // Preview image is a 1440px mock-up: render its 1140px-wide canvas at
-        // 75% so the on-screen window stays close to the original ~860x630px menu.
-        constexpr float referenceScale=.75f;
-        const float scale=std::max(.1f,std::min({referenceScale,(display.x-20.f)/(bodyWidth+dockOffset),(display.y-20.f)/bodyHeight}));
-        const ImVec2 menuSize(bodyWidth*scale,bodyHeight*scale);
+        constexpr float previewExtensionWidth=315.f;
         static bool characterPreviewOpen=false;
+        // Preview is an additional right-hand column. The original feature cards
+        // retain their full width, and the window shrinks on closing Preview.
+        const bool inlinePreviewOpen=characterPreviewOpen && activeTab==1 && menuSearchQuery[0]==0;
+        const float frameWidth=bodyWidth+(inlinePreviewOpen?previewExtensionWidth:0.f);
+        constexpr float referenceScale=.75f;
+        const float scale=std::max(.1f,std::min({referenceScale,(display.x-20.f)/(frameWidth+dockOffset),(display.y-20.f)/bodyHeight}));
+        const ImVec2 menuSize(frameWidth*scale,bodyHeight*scale);
         static bool aimMovementOpen = false;
         ImVec2 menuPosition;
         ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
-        ImGui::SetNextWindowPos(ImVec2((display.x - (bodyWidth + dockOffset) * scale) * .5f, (display.y - menuSize.y) * .5f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2((display.x - (frameWidth + dockOffset) * scale) * .5f, (display.y - menuSize.y) * .5f), ImGuiCond_FirstUseEver);
         // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -972,7 +975,7 @@ namespace base_ui {
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
         if (ImGui::Begin("##ArcticPreview", nullptr, flags)) {
             const ImVec2 position = ImGui::GetWindowPos();
-            ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, std::max(0.f, display.x - (bodyWidth + dockOffset) * scale)),
+            ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, std::max(0.f, display.x - (frameWidth + dockOffset) * scale)),
                 std::clamp(position.y, 0.f, std::max(0.f, display.y - menuSize.y))));
             const ImVec2 host = ImGui::GetWindowPos();
             const ImVec2 origin(host.x + dockOffset * scale, host.y);
@@ -989,16 +992,16 @@ namespace base_ui {
                 ImGui::SetCursorScreenPos(p(x, y));return ImGui::InvisibleButton(id, ImVec2(w * scale, h * scale), ImGuiButtonFlags_EnableNav);
                 };
             const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
-            const ImVec2 frameMin=p(0,0),frameMax=p(bodyWidth,bodyHeight);
+            const ImVec2 frameMin=p(0,0),frameMax=p(frameWidth,bodyHeight);
             draw->AddRectFilled(frameMin,frameMax,ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(),.98f)),12*scale);
-            draw->AddRectFilled(frameMin,p(bodyWidth,76),ImGui::GetColorU32(arctic_theme::Header()),12*scale,ImDrawFlags_RoundCornersTop);
+            draw->AddRectFilled(frameMin,p(frameWidth,76),ImGui::GetColorU32(arctic_theme::Header()),12*scale,ImDrawFlags_RoundCornersTop);
             draw->AddRect(frameMin,frameMax,border,12*scale);
-            arctic_theme::AccentLine(draw,p(1,76),p(bodyWidth-1,76),ImGui::GetColorU32(arctic_theme::Accent()),scale,arctic_theme::rgbEnabled);
-            draw->AddLine(p(1,774),p(bodyWidth-1,774),border,scale);
+            arctic_theme::AccentLine(draw,p(1,76),p(frameWidth-1,76),ImGui::GetColorU32(arctic_theme::Accent()),scale,arctic_theme::rgbEnabled);
+            draw->AddLine(p(1,774),p(frameWidth-1,774),border,scale);
             const char* pageStatus=espEnabled?"ESP Enabled":"ESP Disabled";
             const ImU32 statusColour=espEnabled?ImGui::GetColorU32(arctic_theme::Accent()):ThemeMuted();
             const float statusWidth=ImGui::GetFont()->CalcTextSizeA(12*scale,10000.f,0,pageStatus).x/scale;
-            const ImVec2 statusAt=p(bodyWidth-32-statusWidth,800);
+            const ImVec2 statusAt=p(frameWidth-32-statusWidth,800);
             draw->AddCircleFilled({statusAt.x-16*scale,statusAt.y+7*scale},3*scale,statusColour);
             draw->AddText(ImGui::GetFont(),12*scale,statusAt,statusColour,pageStatus);
             ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
@@ -1019,7 +1022,7 @@ namespace base_ui {
             ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.f * scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 14 * scale));
-            ImGui::SetCursorScreenPos(p(590,16));ImGui::SetNextItemWidth((bodyWidth-618)*scale);
+            ImGui::SetCursorScreenPos(p(590,16));ImGui::SetNextItemWidth((frameWidth-618)*scale);
             if (!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K, false))ImGui::SetKeyboardFocusHere();
             const bool submitSearch = ImGui::InputTextWithHint("##settingsSearch", "Search entire menu...", settingsSearch, sizeof(settingsSearch), ImGuiInputTextFlags_EnterReturnsTrue);
             if (settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape, false))settingsSearch[0] = 0;
@@ -1280,14 +1283,16 @@ namespace base_ui {
             constexpr float contentBottom=743.f,panelGap=21.f;
             const float contentWidth = contentRight - contentLeft;
             if (activeTab == 1 && !settingsSearch[0]) {
-                // The preview opens separately: never shrink the feature cards.
-                ImGui::SetCursorScreenPos(p(contentRight-165,97));
-                const ImVec2 previewButton=p(contentRight-165,97);
-                if(arctic_ui::Button("   Preview",ImVec2(165*scale,48*scale)))
-                    ImGui::OpenPopup("##arcticCharacterPreview");
+                ImGui::SetCursorScreenPos(p(frameWidth-189,97));
+                const ImVec2 previewButton=p(frameWidth-189,97);
+                if(arctic_ui::Button(inlinePreviewOpen?"   Hide Preview":"   Preview",
+                    ImVec2(165*scale,48*scale)))
+                    characterPreviewOpen=!characterPreviewOpen;
                 {
                     const auto end=ImGui::GetItemRectMax();
-                    draw->AddRect(previewButton,end,border,7*scale,0,scale);
+                    draw->AddRect(previewButton,end,
+                        inlinePreviewOpen?ImGui::GetColorU32(arctic_theme::Accent()):border,
+                        7*scale,0,scale);
                 }
                 draw->AddCircle(ImVec2(previewButton.x + 14 * scale, previewButton.y + 14 * scale), 3 * scale, ThemeText(), 12, scale);
                 draw->AddBezierCubic(ImVec2(previewButton.x + 8 * scale, previewButton.y + 25 * scale),
@@ -1295,11 +1300,12 @@ namespace base_ui {
                     ImVec2(previewButton.x + 20 * scale, previewButton.y + 17 * scale),
                     ImVec2(previewButton.x + 20 * scale, previewButton.y + 25 * scale), ThemeText(), scale);
             }
-            const bool showPlayerPreview = false; // Keep the pictured two-column layout fixed.
-            const float previewWidth = (contentWidth-2*panelGap)/3.f;
-            const float settingsWidth = contentWidth;
-            const float columnWidth = (settingsWidth-panelGap)*.5f;
-            const bool referencePlayers = activeTab==1 && visualSubtab==0 && !settingsSearch[0];
+            const bool showPlayerPreview=inlinePreviewOpen;
+            const float previewWidth=previewExtensionWidth-30.f;
+            const float settingsWidth=contentWidth;
+            const float columnWidth=(settingsWidth-panelGap)*.5f;
+            const bool referencePlayers=activeTab==1 && visualSubtab==0 && !settingsSearch[0];
+            const bool fixedTwoColumns=referencePlayers || activeTab==0;
             float panelTop = contentTop;
             using PanelColumns = std::array<std::vector<std::string>, 2>;
             static std::array<std::array<PanelColumns,5>,7> panelLayouts;
@@ -1318,7 +1324,7 @@ namespace base_ui {
             auto beginCard = [&](const char* id, const char* title, int column,
                 int row = 0, int rows = 1) {
                     const bool preview = column == 2;
-                    const bool movable = column >= 0 && !preview && !referencePlayers;
+                    const bool movable=column>=0 && !preview && !fixedTwoColumns;
                     if (movable) {
                         for (int c = 0; c < 2; ++c) {
                             const auto found = std::find(layout[c].begin(), layout[c].end(), id);
@@ -1329,10 +1335,10 @@ namespace base_ui {
                             break;
                         }
                     }
-                    const bool fullWidth = (column<0 || (!referencePlayers &&
-                        (layout[0].empty() != layout[1].empty())));
-                    const float x = preview ? contentRight-previewWidth :
-                        contentLeft + (fullWidth ? 0.f : column*(columnWidth+panelGap));
+                    const bool fullWidth=(column<0 || (!fixedTwoColumns &&
+                        (layout[0].empty()!=layout[1].empty())));
+                    const float x=preview?bodyWidth+15.f:
+                        contentLeft+(fullWidth?0.f:column*(columnWidth+panelGap));
                     const float w = preview ? previewWidth : fullWidth ? settingsWidth : columnWidth;
                     float h=(contentBottom-panelTop-panelGap*(rows-1))/rows;
                     float y=panelTop+row*(h+panelGap);
@@ -2294,14 +2300,14 @@ ImGui::EndDisabled();
                     ImGui::EndDisabled();
                     endCard();
                 }
-                // Detached floating player preview. No layout shift in the main cards.
-                ImGui::SetNextWindowSize(ImVec2(350*scale,455*scale),ImGuiCond_Appearing);
-                if(ImGui::BeginPopup("##arcticCharacterPreview")){
-                    const ImVec2 pos=ImGui::GetCursorScreenPos();
-                    const ImVec2 available=ImVec2(320*scale,415*scale);
-                    DrawVisualsCharacterPreview(pos,available);
-                    ImGui::Dummy(available);
-                    ImGui::EndPopup();
+                // Inline right-hand preview extends the window; closing it restores
+                // the original compact width without affecting either settings column.
+                if(showPlayerPreview){
+                    beginCard("##playerPreview","Preview",2);
+                    const ImVec2 area=ImGui::GetContentRegionAvail();
+                    if(area.x>0.f && area.y>0.f)
+                        DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(),area);
+                    endCard();
                 }
                 ImGui::PopFont();
                 ImGui::PopStyleVar();
