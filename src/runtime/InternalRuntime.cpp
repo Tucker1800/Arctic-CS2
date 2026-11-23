@@ -702,6 +702,26 @@ bool RunArcticInternal(HMODULE module) {
             ArcticHookPoolOwns(originalPresent), ArcticHookPoolOwns(originalResize));
         ArcticLogText(stats);
     }
+    // Trim the PE headers. The DOS and NT headers plus the data directories stay:
+    // the driver still walks them to resolve ArcticStop/ArcticWaitIdle/ArcticDetach
+    // at unmap. The section table and header padding go, so the region no longer
+    // advertises its own section names and sizes to a VAD walk.
+    {
+        auto* image = reinterpret_cast<BYTE*>(module);
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(image + dos->e_lfanew);
+        const std::size_t keep = static_cast<std::size_t>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS64);
+        const std::size_t total = nt->OptionalHeader.SizeOfHeaders;
+        if (total > keep && total <= 0x10000) {
+            DWORD old = 0;
+            if (VirtualProtect(image + keep, total - keep, PAGE_READWRITE, &old)) {
+                SecureZeroMemory(image + keep, total - keep);
+                VirtualProtect(image + keep, total - keep, old, &old);
+                ArcticLogText("hook: headers trimmed");
+            }
+        }
+    }
+
     ArcticLogText("hook: entering loop");
 
     ULONGLONG nextOffsetScan = scannedAtStartup ? GetTickCount64() + 1000 : 0;
