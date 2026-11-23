@@ -466,7 +466,15 @@ namespace {
             esp_layout::Rect box{ a,b };
             if (espLeft[0] || espLeft[3]) {
                 if (espBoxFill && espLeft[3])draw->AddRectFilled(a, b, ink(espBoxFillColour));
-                if (espLeft[0])visual_enhancements::Box(draw, a, b, ink(espPalette.box), espBoxStyle, scale, espBoxFill ? ink(espBoxFillColour) : 0);
+                if (espLeft[0]) {
+                    const ImU32 boxColour=espHealthBoxColour
+                        ? esp_style::HealthBoxColour(75,ink(espPalette.box)) : ink(espPalette.box);
+                    if (espBoxGlow)
+                        esp_style::SoftBoxGlow(draw,a,b,boxColour,espBoxGlowStrength,
+                            espBoxStyle==2 ? 6.f*scale : 0.f);
+                    visual_enhancements::Box(draw,a,b,boxColour,espBoxStyle,scale,
+                        espBoxFill ? ink(espBoxFillColour) : 0,espBoxThickness);
+                }
                 if (espLeft[3]) {
                     // Two projected rectangle faces connected at each corner.
                     // Offset is pronounced even head-on, and rotates with yaw.
@@ -482,12 +490,17 @@ namespace {
                     const ImVec2 farMax(nearMax.x + depthX, nearMax.y + depthY);
                     if (!espLeft[0]) box = { { std::min(nearMin.x,farMin.x),std::min(nearMin.y,farMin.y) },
                         { std::max(nearMax.x,farMax.x),std::max(nearMax.y,farMax.y) } };
-                    const ImU32 c = ink(espPalette.box3d);
-                    draw->AddRect(farMin, farMax, c, 0.f, 0, 1.4f * scale);
-                    draw->AddRect(nearMin, nearMax, c, 0.f, 0, 1.4f * scale);
+                    const ImU32 c=espHealthBoxColour
+                        ? esp_style::HealthBoxColour(75,ink(espPalette.box3d)) : ink(espPalette.box3d);
+                    if (espBoxGlow) {
+                        esp_style::SoftBoxGlow(draw,farMin,farMax,c,espBoxGlowStrength);
+                        esp_style::SoftBoxGlow(draw,nearMin,nearMax,c,espBoxGlowStrength);
+                    }
+                    draw->AddRect(farMin,farMax,c,0.f,0,espBoxThickness*scale);
+                    draw->AddRect(nearMin,nearMax,c,0.f,0,espBoxThickness*scale);
                     for (const ImVec2 v : {nearMin, ImVec2(nearMax.x, nearMin.y),
                         ImVec2(nearMin.x, nearMax.y), nearMax})
-                        draw->AddLine(v, ImVec2(v.x + depthX, v.y + depthY), c, 1.4f * scale);
+                        draw->AddLine(v, ImVec2(v.x + depthX, v.y + depthY), c, espBoxThickness * scale);
                 }
             }
             if (espHeadCircle)esp_style::HeadCircle(draw, ImVec2(cx, a.y + bodyHeight * .075f), bodyHeight, ink(espHeadCircleColour), espHeadCircleSize, scale);
@@ -576,7 +589,7 @@ namespace {
                 const auto rect = bars.bounds[element];
                 const float barScale = scale * espLayout[element].scale;
                 const bool health = element == esp_layout::Health;
-                visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? 100 : 75,
+                visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? (espHealthBoxColour ? 75 : 100) : 75,
                     ink(health ? espPalette.health : espArmorColour), espBarStyle, espBarValues, barScale);
                 editPlacement(health ? "##moveHealth" : "##moveArmor", element,
                     { { rect.min.x - barScale,rect.min.y - barScale },{ rect.max.x + barScale,rect.max.y + barScale } });
@@ -610,6 +623,21 @@ namespace {
                 bone(-spread * .70f, .74f, -spread * .78f, .96f);
                 bone(spread * .65f, .54f, spread * .70f, .74f);
                 bone(spread * .70f, .74f, spread * .78f, .96f);
+                if (espSkeletonJoints) {
+                    const ImVec2 markers[] = {
+                        point(0,.075f),point(0,.17f),point(0,.54f),
+                        point(-spread,.23f),point(-spread*1.28f,.40f),
+                        point(-spread*1.18f,.53f),point(spread,.23f),
+                        point(spread*1.28f,.40f),point(spread*1.18f,.53f),
+                        point(-spread*.65f,.54f),point(spread*.65f,.54f),
+                        point(-spread*.70f,.74f),point(spread*.70f,.74f),
+                        point(-spread*.78f,.96f),point(spread*.78f,.96f)
+                    };
+                    for (const ImVec2& marker : markers) {
+                        draw->AddCircleFilled(marker,3.1f*scale,IM_COL32(0,0,0,190),12);
+                        draw->AddCircleFilled(marker,1.8f*scale,color,12);
+                    }
+                }
             }
             if (espExtras[0])visual_enhancements::Line(draw, ImVec2(at.x + available.x * .5f, end.y),
                 ImVec2(cx, b.y), ink(espPalette.snap), espSnapStyle, 1.f, scale);
@@ -2024,8 +2052,8 @@ if (matches("Visual effects")) {
         ImGui::OpenPopup("##visualEffectsPopup");
     if (arctic_ui::BeginDropdownPopup("##visualEffectsPopup",at,width,height,scale)) {
         ImGui::BeginDisabled(!(espLeft[0]||espLeft[3]));
-        check("healthBoxColour","Health-based box colour",espHealthBoxColour);
-        check("softBoxGlow","Soft box glow",espBoxGlow);
+        check("healthBoxColour","Health-based box colour",espHealthBoxColour,nullptr,true);
+        check("softBoxGlow","Soft box glow",espBoxGlow,nullptr,true);
         if (espBoxGlow) {
             ImGui::TextUnformatted("Glow intensity");
             ImGui::SetNextItemWidth(-1);
@@ -2033,7 +2061,7 @@ if (matches("Visual effects")) {
         }
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!espExtras[1]);
-        check("skeletonJoints","Skeleton joint dots",espSkeletonJoints);
+        check("skeletonJoints","Skeleton joint dots",espSkeletonJoints,nullptr,true);
         ImGui::EndDisabled();
         arctic_ui::EndDropdownPopup();
     }
@@ -2058,9 +2086,9 @@ if (matches("Off-screen indicators")) {
     if (arctic_ui::DropdownButton("offscreenIndicators","Off-screen indicators",width,scale))
         ImGui::OpenPopup("##offscreenIndicatorsPopup");
     if (arctic_ui::BeginDropdownPopup("##offscreenIndicatorsPopup",at,width,height,scale)) {
-        check("offscreenArrows","Off-screen arrows",espOffscreenArrows,&espPalette.offscreen);
+        check("offscreenArrows","Off-screen arrows",espOffscreenArrows,&espPalette.offscreen,true);
         ImGui::BeginDisabled(!espOffscreenArrows);
-        check("offscreenDistance","Show distance",espOffscreenDistance);
+        check("offscreenDistance","Show distance",espOffscreenDistance,nullptr,true);
         ImGui::TextUnformatted("Arrow size");
         ImGui::SetNextItemWidth(-1);
         if (arctic_ui::SliderFloat("##offscreenArrowSize",&espOffscreenArrowSize,8.f,24.f,scale))profileSaved=false;
