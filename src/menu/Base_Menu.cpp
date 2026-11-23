@@ -91,6 +91,8 @@ namespace {
             { 2,"Catalogue","Other","" },
             { 3,"Match utilities","Prevent AFK Kick","anti afk" },
             { 3,"HUD & camera","Camera options","fov field of view" },
+            { 3,"HUD & camera","Speed counter","velocity movement hud" },
+            { 3,"HUD & camera","Speed history","velocity graph chart hud" },
             { 3,"HUD & camera","Custom crosshair","dot cross ring" },
             { 3,"HUD & camera","Weapon scoreboard","tab hud" },
             { 3,"HUD & camera","Show watermark","hud watermark" },
@@ -221,6 +223,9 @@ namespace {
         espHeadCircleColour = ImVec4(1.f, 1.f, 1.f, 1.f);
         miscShowWatermark = true;
         miscWeaponScoreboard = false;
+        miscBrowserRadar = false;
+        miscPreserveKillfeed = miscDynamicLight = miscSuperToss = false;
+        miscSpeedCounter = miscSpeedGraph = false;
         espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode = droppedBombLabelMode = 0;
@@ -838,7 +843,8 @@ namespace base_ui {
     LiveMiscSettings GetLiveMiscSettings() {
         return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
             miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],
-            miscUntrustedMode && miscMovement[1],miscCrosshair };
+            miscUntrustedMode && miscMovement[1],miscCrosshair,miscSpeedCounter,miscSpeedGraph,miscBrowserRadar,miscPreserveKillfeed,miscDynamicLight,
+            miscUntrustedMode && miscFeatures[0],miscUntrustedMode && miscSuperToss };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -2182,6 +2188,11 @@ ImGui::EndDisabled();
                 ImGui::PushID(7);
                 check("feature", miscFeatureLabels[7], miscFeatures[7]);
                 ImGui::PopID();
+#ifdef _WIN32
+                if (miscFeatures[7]) ImGui::TextWrapped("%s", auto_accept::Status());
+                if (miscPreserveKillfeed) ImGui::TextWrapped("%s", native_utilities::killfeedStatus.load());
+                if (miscDynamicLight) ImGui::TextWrapped("%s", native_utilities::lightStatus.load());
+#endif
                 if (ImGui::Button("Name / Clan Tag", ImVec2(-1, 28 * scale)))
                     ImGui::OpenPopup("##miscNamePreview");
                 reveal("Name / Clan Tag");
@@ -2237,12 +2248,29 @@ ImGui::EndDisabled();
                 ImGui::BeginDisabled(!miscUntrustedMode);
                 check("bunnyHop", "Bunny Hop", miscMovement[0]);
                 check("airStrafe", "Air Strafe", miscMovement[1]);
+                check("quickSwitch", "Quick Switch", miscFeatures[0]);
+                check("superToss", "Super Toss", miscSuperToss);
                 ImGui::EndDisabled();
-                ImGui::TextDisabled("Hold Space in-game.");
+                ImGui::TextDisabled("Bhop / strafe: hold Space");
+                ImGui::TextDisabled("Quick Switch: Q bound to last weapon");
+                ImGui::TextDisabled("Super Toss: prime grenade, press V");
                 endCard();
                 beginCard("##miscHud", "HUD & camera", 1, 1, 2);
                 const char* crosshairStyles[] = { "Off", "Dot", "Cross", "Ring" };
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles), miscCrosshair);
+                check("speedCounter", "Speed counter", miscSpeedCounter);
+                check("speedHistory", "Speed history", miscSpeedGraph);
+                check("preserveKillfeed", "Preserve killfeed", miscPreserveKillfeed);
+                check("dynamicLight", "Local dynamic light", miscDynamicLight);
+                check("browserRadar", "Live browser radar", miscBrowserRadar);
+#ifdef _WIN32
+                ImGui::BeginDisabled(!miscBrowserRadar);
+                if (arctic_ui::Button("Open live radar", ImVec2(-1, 0))) {
+                    const auto url = Gsi().RadarUrl();
+                    if (!url.empty())ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                }
+                ImGui::EndDisabled();
+#endif
                 check("weaponScoreboard", "Weapon scoreboard", miscWeaponScoreboard);
                 check("showWatermark", "Show watermark", miscShowWatermark);
                 ImGui::BeginDisabled(!miscShowWatermark);

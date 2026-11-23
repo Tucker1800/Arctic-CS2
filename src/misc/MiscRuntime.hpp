@@ -18,6 +18,8 @@
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/menu/Base_Menu.h"
 #include "imgui.h"
+#include "src/misc/VelocityHud.hpp"
+#include "src/menu/MenuTheme.hpp"
 
 namespace misc_runtime {
     struct Event { std::string text; ULONGLONG expires; bool hit; };
@@ -166,7 +168,10 @@ namespace misc_runtime {
             hitPlayStatus = "Hit sound: PlaySound failed, error " + std::to_string(GetLastError());
     }
 
+    inline velocity_hud::History velocityHistory;
+
     inline void Reset() {
+        velocityHistory.Clear();
         trackedPawn = trackedServices = 0;
         previousHits = previousHealth = -1;
         trackingHitEvents = false;
@@ -186,7 +191,7 @@ namespace misc_runtime {
     inline void Update(HWND gameWindow, bool menuVisible) {
         const auto settings = base_ui::GetLiveMiscSettings();
         const ULONGLONG now = GetTickCount64();
-        if ((!settings.preventAfk && !settings.hitSound && !settings.logHits && !settings.logDamage && !settings.crosshair) ||
+        if ((!settings.preventAfk && !settings.hitSound && !settings.logHits && !settings.logDamage && !settings.crosshair && !settings.speedCounter && !settings.speedGraph) ||
             menuVisible || !gameWindow || GetForegroundWindow() != gameWindow) {
             Reset();
             return;
@@ -216,6 +221,17 @@ namespace misc_runtime {
             trackedPawn = pawn;
             trackedOffsets = resolved;
         }
+        if ((settings.speedCounter || settings.speedGraph) && health > 0 && resolved) {
+            const auto velocityOffset = resolved->OptionalField("C_BaseEntity::m_vecAbsVelocity");
+            struct Velocity { float x, y, z; } velocity{};
+            if (velocityOffset && local_memory::Read(pawn + velocityOffset, &velocity, sizeof(velocity)) &&
+                velocityHistory.Add(ImGui::GetTime(), velocity.x, velocity.y)) {
+                velocityHistory.Draw(settings.speedCounter, settings.speedGraph,
+                    ImGui::GetColorU32(arctic_theme::Accent()),
+                    ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Panel(), .92f)),
+                    ImGui::GetColorU32(arctic_theme::Border()), ImGui::GetColorU32(arctic_theme::Text()));
+            } else velocityHistory.Clear();
+        } else velocityHistory.Clear();
         // Adapted from NOSENSE's enhancements.cpp (Licenses/NOSENSE-MIT.txt).
         if (settings.crosshair && health > 0 && resolved) {
             const auto scopedOffset = resolved->OptionalField("C_CSPlayerPawn::m_bIsScoped");

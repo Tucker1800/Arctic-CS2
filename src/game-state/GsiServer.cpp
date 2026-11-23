@@ -7,6 +7,7 @@
 #include <objbase.h>
 #include "src/game-state/GsiServer.hpp"
 #include "src/game-state/GsiConfig.hpp"
+#include "src/game-state/BrowserRadar.hpp"
 #include "src/settings/AppConfig.hpp"
 #include <fstream>
 #include <algorithm>
@@ -76,7 +77,7 @@ namespace {
     }
     // A single bounded Content-Length POST. No chunked bodies or persistent connections.
     // Socket receive timeout and whole-request deadline prevent stalled clients blocking shutdown.
-    bool Receive(SOCKET client, std::string& body, std::atomic<bool>& stop) {
+    bool Receive(SOCKET client, std::string& body, std::atomic<bool>& stop, std::string& route) {
         const auto& recv = wsapi.recv;
         std::string data; size_t end = std::string::npos, length = 0;
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -87,6 +88,12 @@ namespace {
                 auto pos = data.find("\r\n\r\n");
                 if (pos == std::string::npos) { if (data.size() > 8192) return false; continue; }
                 if (pos > 8192) return false;
+                if (data.rfind("GET ", 0) == 0) {
+                    const auto space = data.find(' ', 4);
+                    if (space == std::string::npos || space > 256 || data.size() != pos + 4)return false;
+                    route = data.substr(4, space - 4);
+                    return true;
+                }
                 if (data.rfind("POST / HTTP/1.1\r\n", 0) != 0 && data.rfind("POST / HTTP/1.0\r\n", 0) != 0) return false;
                 std::string head = data.substr(0, pos + 2);
                 std::transform(head.begin(), head.end(), head.begin(), [](unsigned char c) {return char(std::tolower(c));});
@@ -106,6 +113,17 @@ namespace {
             if (data.size() == end + length) { body = data.substr(end, length); return true; }
         }
         return false;
+    }
+    void ReplyData(SOCKET socket, const std::string& body, const char* type) {
+        const std::string response = std::string("HTTP/1.1 200 OK\r\nContent-Type: ") + type +
+            "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Length: " +
+            std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
+        size_t sent = 0;
+        while (sent < response.size()) {
+            const int count = wsapi.send(socket, response.data() + sent, static_cast<int>(response.size() - sent), 0);
+            if (count <= 0)break;
+            sent += count;
+        }
     }
     void Reply(SOCKET socket, bool ok) {
         const auto& send = wsapi.send;
@@ -167,8 +185,16 @@ void GsiServer::Run() {
                 Socket client;client.value = accept(listener.value, nullptr, nullptr);if (client.value == INVALID_SOCKET) continue;
                 DWORD ms = 250;setsockopt(client.value, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
                 setsockopt(client.value, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
-                std::string body;GameState decoded;
-                const bool received = Receive(client.value, body, stopping);
+                std::string body, route;GameState decoded;
+                const bool received = Receive(client.value, body, stopping, route);
+                if (received && !route.empty()) {
+                    if (radarEnabled && route == "/radar?key=" + token)
+                        ReplyData(client.value, browser_radar::Page, "text/html; charset=utf-8");
+                    else if (radarEnabled && route == "/radar/data?key=" + token)
+                        ReplyData(client.value, RadarSnapshot(), "application/json");
+                    else Reply(client.value, false);
+                    continue;
+                }
                 bool ok = received && DecodeGameState(body, token, decoded);
                 if (ok) { ++accepted;std::lock_guard<std::mutex> guard(mutex);state = std::move(decoded); }
                 else if (received) ++rejected;
@@ -214,3 +240,26 @@ bool GsiServer::ExportConfig() {
     catch (const std::exception& e) { std::lock_guard<std::mutex> guard(mutex);exportStatus = e.what();return false; }
 }
 std::string GsiServer::ExportStatus() { std::lock_guard<std::mutex> guard(mutex);return exportStatus; }
+
+void GsiServer::EnableRadar(bool enabled) {
+    if (radarEnabled.exchange(enabled) != enabled) {
+        std::lock_guard<std::mutex> guard(mutex);
+        radarJson.clear();radarReceived = {};
+    }
+}
+void GsiServer::PublishRadar(std::string json) {
+    if (!radarEnabled)return;
+    std::lock_guard<std::mutex> guard(mutex);
+    radarJson = std::move(json);radarReceived = std::chrono::steady_clock::now();
+}
+std::string GsiServer::RadarSnapshot() {
+    std::lock_guard<std::mutex> guard(mutex);
+    if (!radarEnabled || radarReceived == std::chrono::steady_clock::time_point{} ||
+        std::chrono::steady_clock::now() - radarReceived > std::chrono::seconds(1))
+        return R"({"status":"Waiting for live player positions","players":[]})";
+    return radarJson;
+}
+std::string GsiServer::RadarUrl() {
+    std::lock_guard<std::mutex> guard(mutex);
+    return token.empty() ? std::string{} : "http://127.0.0.1:3000/radar?key=" + token;
+}

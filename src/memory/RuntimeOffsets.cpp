@@ -397,6 +397,7 @@ namespace runtime_offsets {
             wanted.insert("CPlayer_MovementServices::m_flMaxspeed");
             wanted.insert("C_CSWeaponBase::m_fAccuracyPenalty");
             wanted.insert("C_CSPlayerPawn::m_iShotsFired");
+            wanted.insert("C_BaseCSGrenade::m_bPinPulled");
             wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");
             wanted.insert("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
             wanted.insert("C_CSPlayerPawn::m_bGunGameImmunity");

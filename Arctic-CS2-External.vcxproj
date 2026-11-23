@@ -167,6 +167,7 @@
     <ClInclude Include="src\memory\RuntimeOffsetCore.hpp" />
     <ClInclude Include="src\misc\MiscOffsets.hpp" />
     <ClInclude Include="src\misc\MiscRuntime.hpp" />
+    <ClInclude Include="src\misc\VelocityHud.hpp" />
     <ClInclude Include="src\misc\HitSounds.hpp" />
     <ClInclude Include="src\visuals\esp\EspOverlay.hpp" />
     <ClInclude Include="src\settings\AppConfig.hpp" />

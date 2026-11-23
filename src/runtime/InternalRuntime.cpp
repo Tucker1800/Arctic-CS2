@@ -1,5 +1,7 @@
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/misc/AutoAccept.hpp"
+#include "src/misc/NativeUtilityEffects.hpp"
+#include "src/misc/InputUtilities.hpp"
 #include "src/menu/Watermark.h"
 #include <windows.h>
 #include <d3d11.h>
@@ -354,6 +356,9 @@ namespace {
         const auto misc = base_ui::GetLiveMiscSettings();
         sound_esp::ConfigureHitEvents(misc.hitSound || misc.logHits);
         sound_esp::ConfigureSmokeEvents(base_ui::GrenadePredictionEnabled());
+        native_utilities::Configure(misc.preserveKillfeed && !gArcticStopRequested.load(),
+            misc.dynamicLight && !gArcticStopRequested.load());
+        Gsi().EnableRadar(misc.browserRadar && !gArcticStopRequested.load());
         auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
         const bool active = focused && !gArcticStopRequested.load();
         bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused, misc.airStrafe && !gArcticStopRequested.load());
@@ -361,6 +366,7 @@ namespace {
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});
         const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
+        input_utilities::Update(gameWindow,inputBlocked,misc.quickSwitch,misc.superToss);
         runtime_perf::Measure(runtime_perf::Trigger, [&] {esp_overlay::UpdateTrigger(gameWindow, inputBlocked);});
         runtime_perf::Measure(runtime_perf::Aim, [&] {esp_overlay::UpdateAim(gameWindow, inputBlocked);});
         if (!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
@@ -675,6 +681,7 @@ bool RunArcticInternal(HMODULE module) {
         Sleep(20);
     }
     const bool soundRemoved = sound_esp::Stop();
+    input_utilities::Reset();
     const bool autoAcceptRemoved = auto_accept::Stop();
     const bool bhopRemoved = bunny_hop::Stop();
     const bool cameraRemoved = camera_runtime::Stop();

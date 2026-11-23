@@ -3,6 +3,7 @@
 #include "src/visuals/environment/NightMode.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/visuals/esp/NativeRadar.hpp"
+#include "src/misc/NativeUtilityEffects.hpp"
 #include "src/skins/SkinApplyCore.hpp"
 #include "src/skins/SkinRefreshBindings.hpp"
 #include "src/runtime/Performance.hpp"
@@ -748,6 +749,8 @@ namespace {
     }
     void Tick() {
         if (stopping) {
+            native_utilities::Configure(false,false);
+            native_utilities::Restore();
             night_mode::RestoreGameThread(); // Restore exposure before game-thread hook stops.
             CleanupGame();return;
         }
@@ -908,6 +911,7 @@ namespace {
             }
         }
         // Apply exposure before the render-start stage consumes it.
+        if (stage == 6 && !stopping && native_utilities::NeedsTick())native_utilities::Tick();
         if (stage == 6 && !stopping && night_mode::NeedsTick()) night_mode::TickGameThread();
         const bool skinFailed = !skin_core::DispatchFrame(stage, apply,
             [&] { original(instance, stage); },
@@ -1009,7 +1013,7 @@ namespace skin_runtime {
         }
         if (now < nextSetupAttempt)return;
         nextSetupAttempt = now + 1000;
-        const bool frameExtras = night_mode::NeedsTick() || native_radar::Enabled();
+        const bool frameExtras = night_mode::NeedsTick() || native_radar::Enabled() || native_utilities::NeedsTick();
 
         // Radar, Night Mode and sound ESP need the callback without any skin selection.
         if ((frameExtras || sound_esp::NeedsTick()) && !installed && !stopping && ResolveFrameAddress())

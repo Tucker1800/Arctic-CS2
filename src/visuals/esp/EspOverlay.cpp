@@ -1698,7 +1698,8 @@ namespace esp_overlay {
         const float width = 260.f;
         const ImVec2 at(viewport->Pos.x + viewport->Size.x - width - base_ui::WatermarkInset,
             viewport->Pos.y + viewport->Size.y * .3f);
-        std::vector<std::string> rows;
+        struct Row { std::string name, weapon; };
+        std::vector<Row> rows;
         for (const auto& p : players) {
             uintptr_t services = 0;
             std::uint32_t handle = 0;
@@ -1709,7 +1710,7 @@ namespace esp_overlay {
             if (!weapon || !designerName(weapon, name) || std::strncmp(name, "weapon_", 7) != 0 || !name[7]) continue;
             auto label = UppercaseLabel(name + 7);
             std::replace(label.begin(), label.end(), '_', ' ');
-            rows.emplace_back(UppercaseLabel(p.name) + "  |  " + label);
+            rows.push_back({UppercaseLabel(p.name), name + 7});
         }
         if (rows.empty()) return;
         const auto maxRows = static_cast<size_t>(std::max(1.f, (viewport->Size.y * .7f - 45.f) / lineHeight));
@@ -1723,9 +1724,35 @@ namespace esp_overlay {
         draw->AddText({ x,y }, IM_COL32_WHITE, "Equipped weapons");
         for (size_t i = 0;i < count;++i) {
             y += lineHeight;
-            draw->AddText({ x,y }, IM_COL32(234, 241, 250, 255), rows[i].c_str());
+            draw->AddText({x,y}, ImGui::GetColorU32(arctic_theme::Text()), rows[i].name.c_str());
+            const char glyph = csgo_icons::Glyph(rows[i].weapon);
+            if (glyph && csgo_icons::font &&
+                csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(static_cast<unsigned char>(glyph)))) {
+                const char icon[] = {glyph, 0};
+                const float size = 18.f;
+                const float advance = csgo_icons::font->CalcTextSizeA(size, 10000.f, 0.f, icon).x;
+                draw->AddText(csgo_icons::font, size, {at.x + width - advance - 14.f,y},
+                    ImGui::GetColorU32(arctic_theme::Accent()), icon);
+            } else {
+                const auto label = UppercaseLabel(rows[i].weapon);
+                const float advance = ImGui::CalcTextSize(label.c_str()).x;
+                draw->AddText({at.x + width - advance - 14.f,y}, IM_COL32_WHITE, label.c_str());
+            }
         }
         draw->PopClipRect();
+    }
+
+    static void PublishBrowserRadar() {
+        nlohmann::json snapshot{{"status","Live top-down positions"},{"players",nlohmann::json::array()}};
+        uintptr_t local = 0;
+        read(client + kLocalPawn, local);
+        for (const auto& player : players) {
+            if (player.health <= 0 || !std::isfinite(player.pos.x) || !std::isfinite(player.pos.y))continue;
+            snapshot["players"].push_back({{"name",std::string(player.name)},
+                {"x",player.pos.x},{"y",player.pos.y},{"team",player.team},
+                {"health",player.health},{"local",player.pawn == local}});
+        }
+        Gsi().PublishRadar(snapshot.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     }
 
     void Render(HWND game) {
@@ -1734,6 +1761,7 @@ namespace esp_overlay {
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
         const bool showSpectators = base_ui::SpectatorListEnabled();
+        const bool showBrowserRadar = base_ui::GetLiveMiscSettings().browserRadar;
         const bool showScoreboard = base_ui::WeaponScoreboardEnabled() && game &&
             GetForegroundWindow() == game && (GetAsyncKeyState(VK_TAB) & 0x8000);
         native_radar::Configure(settings.radar);
@@ -1742,12 +1770,13 @@ namespace esp_overlay {
             tintSettings.experimentalTint = false;
             { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             status = "ESP: disabled";trajectoryStatus = "Trajectory: enable ESP first";
-            if (showSpectators || showScoreboard || player_list::PageVisible()) {
+            if (showSpectators || showScoreboard || showBrowserRadar || player_list::PageVisible()) {
                 const bool attached = attach(game, now);
-                if ((showScoreboard || player_list::PageVisible()) && attached && now >= renderPollAt) {
+                if ((showScoreboard || showBrowserRadar || player_list::PageVisible()) && attached && now >= renderPollAt) {
                     renderPollAt = now + 50;
                     update();
                 }
+                if (showBrowserRadar && attached) PublishBrowserRadar();
                 if (showSpectators) DrawSpectators();
                 if (showScoreboard && attached) DrawWeaponScoreboard();
                 // Keep the attach/update reason visible on the Player List page
@@ -1767,6 +1796,7 @@ namespace esp_overlay {
             std::lock_guard<std::recursive_mutex> lock(stateMutex);
             if (!attach(game, now)) { tintSettings.experimentalTint = false;return; }
             if (now >= renderPollAt) { renderPollAt = now + 50;update(); }
+            if (showBrowserRadar)PublishBrowserRadar();
             tintSettings = settings;
             if (!settings.experimentalTint && tintProcess) { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
             if ((settings.experimentalTint) && !tintWorker.joinable()) {
