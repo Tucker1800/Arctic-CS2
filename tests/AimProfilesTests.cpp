@@ -35,6 +35,20 @@ int main() {
         for(int i=0;i<6;++i)Check(int(Resolve(examples[i]))==i,"All category resolutions");
         Check(Resolve("weapon_knife")==Category::Unknown && Resolve("weapon_hegrenade")==Category::Unknown,"Non-firearm fallback");
         Check(Resolve("weapon_ssg08")==Category::Snipers && Resolve("weapon_mag7")==Category::Shotguns,"Broad catalogue groups split correctly");
+        // Locked targets must win when a challenger is within the switching
+        // threshold regardless of the order in which candidates are scanned.
+        aim_core::Selection lockedFirst(10.f,42,1.5f);
+        Check(lockedFirst.Consider(42,3.f),"Can select existing target first");
+        Check(!lockedFirst.Consider(7,2.f) && lockedFirst.chosen==42,
+            "Similar challenger does not displace locked target");
+        aim_core::Selection lockedLast(10.f,42,1.5f);
+        Check(lockedLast.Consider(7,2.f),"Initial challenger temporarily selected");
+        Check(lockedLast.Consider(42,3.f) && lockedLast.chosen==42,
+            "Locked target wins even when encountered later");
+        aim_core::Selection clearlyBetter(10.f,42,1.5f);
+        clearlyBetter.Consider(42,3.f);
+        Check(clearlyBetter.Consider(7,.5f) && clearlyBetter.chosen==7,
+            "Challenger outside switching threshold may displace lock");
         store.Enable(4,true);store.categories[4].settings.aim.fov=7;store.Enable(4,false);
         aimProfiles=store;
         base_ui::SetAimWeaponCategory("weapon_ak47");
