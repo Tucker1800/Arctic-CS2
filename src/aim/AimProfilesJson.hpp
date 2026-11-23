@@ -10,6 +10,9 @@ namespace aim_profiles {
         visit("aim.key",aim.key);
         visit("aim.mode",aim.mode);
         visit("aim.hitboxes",aim.hitboxes);
+        visit("aim.hitboxPriority",aim.hitboxPriority);
+        visit("aim.targetSwitchMargin",aim.targetSwitchMargin);
+        visit("aim.showFovCircle",aim.showFovCircle);
         visit("aim.humanisation",aim.humanisation);
         visit("aim.recoilX",aim.recoilX);
         visit("aim.recoilY",aim.recoilY);
@@ -49,6 +52,8 @@ namespace aim_profiles {
         Profile profile;
         Visit(profile.aim,profile.trigger,[&](const std::string& key,auto& value){
             using T=std::decay_t<decltype(value)>;
+            // New controls are optional in older Global and category profiles.
+            if(!values.contains(key) && (key=="aim.hitboxPriority" || key=="aim.targetSwitchMargin" || key=="aim.showFovCircle"))return;
             const auto& v=values.at(key);
             if constexpr(std::is_same_v<T,bool>) {
                 if(!v.is_boolean())throw std::runtime_error("Expected aim toggle");
@@ -57,6 +62,8 @@ namespace aim_profiles {
                 double low=0,high=1;
                 if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
                 else if(key=="aim.hitboxes"){low=1;high=31;}
+                else if(key=="aim.hitboxPriority"){low=0;high=2;}
+                else if(key=="aim.targetSwitchMargin"){low=0;high=5;}
                 else if(key=="aim.smoothness"){low=1;high=10;}
                 else if(key=="aim.fov"){low=1;high=180;}
                 else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
