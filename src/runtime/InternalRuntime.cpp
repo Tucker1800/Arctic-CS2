@@ -12,6 +12,7 @@
 #include <mutex>
 #include "third_party/minhook/include/MinHook.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
@@ -437,18 +438,22 @@ namespace {
         }
         catch (...) { ArcticLogText("present: cxx unknown"); }
     }
+    // RAII context binding must live outside an SEH function: MSVC rejects
+    // C++ object unwinding within the same function as __try/__except (C2712).
+    __declspec(noinline) void EndFaultedImGuiFrame() {
+        if (!ui) return;
+        ContextScope current(ui);
+        if (ImGui::GetCurrentContext() && ImGui::GetCurrentContext()->WithinFrameScope)
+            ImGui::EndFrame();
+    }
     bool GuardedDraw(IDXGISwapChain* chain, HWND window, bool focused) {
         __try {
             DrawInner(chain, window, focused);
             return true;
         }
         __except (CaptureException(GetExceptionInformation())) {
-            // A fault aborts the frame before Render(); close it so the next
-            // NewFrame() does not trip the "forgot to call Render" assertion.
-            if (ui) {
-                ContextScope current(ui);
-                if (ImGui::GetCurrentContext() && ImGui::GetCurrentContext()->WithinFrameScope) ImGui::EndFrame();
-            }
+            // Close the interrupted ImGui frame without mixing RAII and SEH.
+            EndFaultedImGuiFrame();
             return false;
         }
     }
