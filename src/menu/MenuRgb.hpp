@@ -27,20 +27,32 @@ inline void ShadeAccent(ImDrawList* draw, int first, float span = 1.f) {
     }
 }
 inline void AccentLine(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 ink, float thickness, bool rgb) {
-    if (!rgb || b.x-a.x < 16.f) { draw->AddLine(a,b,ink,thickness); return; }
-    const ImVec4 source = ImGui::ColorConvertU32ToFloat4(ink);
-    const float level = std::max({source.x, source.y, source.z});
-    auto sample = [&](float x) {
-        auto c = Spectrum({x,a.y});
+    if (!draw || !std::isfinite(a.x) || !std::isfinite(b.x) ||
+        !std::isfinite(a.y) || b.x<=a.x)return;
+    // At the 75% menu scale a subpixel RGB quad can rasterize away. Use
+    // a pixel-aligned strip with at least two physical pixels in both modes.
+    const float pixelHeight=std::max(2.f,std::ceil(std::max(0.f,thickness)));
+    const float y=std::floor(a.y)+.5f;
+    const ImVec2 from(a.x,y-pixelHeight*.5f);
+    const ImVec2 to(b.x,y+pixelHeight*.5f);
+    if (!rgb || b.x-a.x < 16.f) {
+        draw->AddRectFilled(from,to,ink);
+        return;
+    }
+    const ImVec4 source=ImGui::ColorConvertU32ToFloat4(ink);
+    const float level=std::max({source.x,source.y,source.z});
+    auto sample=[&](float x) {
+        auto c=Spectrum({x,y});
         return ImGui::ColorConvertFloat4ToU32({c.x*level,c.y*level,c.z*level,source.w});
     };
-    float left = a.x;
-    ImU32 previous = sample(left);
-    for (int i=1; i<=16; ++i) {
-        const float right = a.x + (b.x-a.x)*i/16.f;
-        const ImU32 next = sample(right);
-        draw->AddRectFilledMultiColor({left,a.y-thickness*.5f},{right,a.y+thickness*.5f},
-                                      previous,next,next,previous);
+    constexpr int segments=24;
+    float left=a.x;
+    ImU32 previous=sample(left);
+    for(int i=1;i<=segments;++i){
+        const float right=a.x+(b.x-a.x)*float(i)/float(segments);
+        const ImU32 next=sample(right);
+        draw->AddRectFilledMultiColor({left,from.y},{right,to.y},
+            previous,next,next,previous);
         left=right;previous=next;
     }
 }
