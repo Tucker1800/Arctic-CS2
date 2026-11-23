@@ -8,23 +8,24 @@
 namespace visual_enhancements {
 inline bool RectValid(ImVec2 a,ImVec2 b){return std::isfinite(a.x)&&std::isfinite(a.y)&&std::isfinite(b.x)&&std::isfinite(b.y)&&b.x>a.x&&b.y>a.y&&std::abs(a.x)<1.e6f&&std::abs(a.y)<1.e6f&&std::abs(b.x)<1.e6f&&std::abs(b.y)<1.e6f;}
 inline ImU32 Shade(ImU32 color,float factor){auto c=ImGui::ColorConvertU32ToFloat4(color);c.x*=factor;c.y*=factor;c.z*=factor;return ImGui::ColorConvertFloat4ToU32(c);}
-inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float scale=1.f,ImU32 fill=0){
-    if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0)return;
+inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float scale=1.f,ImU32 fill=0,float stroke=1.f){
+    if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0 || !std::isfinite(stroke) || stroke<=0)return;
+    const float line=std::clamp(stroke,.5f,4.f)*scale;
     const float radius=style==2?std::min({6.f*scale,(b.x-a.x)*.2f,(b.y-a.y)*.2f}):0.f;
     if(fill&IM_COL32_A_MASK)draw->AddRectFilled(a,b,fill,radius);
     const ImU32 outline=IM_COL32(0,0,0,220);
     if(style==2){
-        draw->AddRect(a,b,outline,radius,0,3.f*scale);
-        draw->AddRect(a,b,color,radius,0,1.15f*scale);
+        draw->AddRect(a,b,outline,radius,0,line+2.f*scale);
+        draw->AddRect(a,b,color,radius,0,line);
         return;
     }
     if(style==0){
         // Separate one-pixel outer and inner borders keep the coloured stroke
         // crisp, including the straight edges of the full 2D box.
-        draw->AddRect({a.x-scale,a.y-scale},{b.x+scale,b.y+scale},outline,0.f,0,scale);
-        const ImVec2 innerA{a.x+scale,a.y+scale},innerB{b.x-scale,b.y-scale};
+        draw->AddRect({a.x-line,a.y-line},{b.x+line,b.y+line},outline,0.f,0,scale);
+        const ImVec2 innerA{a.x+line,a.y+line},innerB{b.x-line,b.y-line};
         if(RectValid(innerA,innerB))draw->AddRect(innerA,innerB,outline,0.f,0,scale);
-        draw->AddRect(a,b,color,0.f,0,scale);
+        draw->AddRect(a,b,color,0.f,0,line);
         return;
     }
     const float length=std::min(b.x-a.x,b.y-a.y)*.18f;
@@ -38,7 +39,7 @@ inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float s
             corner,
             {corner.x,corner.y+(iy?-length:length)}
         };
-        draw->AddPolyline(points,3,pass==0?outline:color,(pass==0?3.f:1.f)*scale);
+        draw->AddPolyline(points,3,pass==0?outline:color,pass==0?line+2.f*scale:line);
     }
 }
 inline void Bar(ImDrawList* draw,ImVec2 a,ImVec2 b,float ratio,bool vertical,ImU32 color,int style,float scale=1.f){
