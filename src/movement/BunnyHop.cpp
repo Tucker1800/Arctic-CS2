@@ -75,7 +75,18 @@ namespace bunny_hop {
         uintptr_t ownedAddress = 0;
         bool ownsButton = false;
 
-        void SetStatus(std::string text) { std::lock_guard<std::mutex> lock(statusMutex); status = std::move(text); }
+        void LogLine(std::string text);
+        void SetStatus(std::string text) {
+            bool changed = false;
+            {
+                std::lock_guard<std::mutex> lock(statusMutex);
+                changed = status != text;
+                if (changed) status = text;
+            }
+            // Record transitions once (not every worker pass) for offline
+            // diagnosis when a build is missing a verified input hook.
+            if (changed) LogLine(std::move(text));
+        }
         template<class T> bool Read(uintptr_t address, T& value) { return local_memory::Read(address, &value, sizeof(value)); }
         bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
             return offsets.client == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) &&
