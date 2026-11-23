@@ -161,6 +161,7 @@ namespace arctic_menu {
     inline bool miscPreserveKillfeed=false, miscDynamicLight=false;
     inline bool miscSuperToss=false;
     inline bool miscSpeedCounter=false, miscSpeedGraph=false;
+    inline float miscSpeedHudX=1.f, miscSpeedHudY=0.f; // Top-right, inset like watermark.
     inline int miscCrosshair=0;
     inline ImVec4 espArmorColour{0.2f,0.55f,1.f,1.f}; inline ImVec4 espPlayerStatusColour{1,1,1,1};
     inline bool miscShowFps=false,miscFovEnabled=false,miscThirdPerson=false;
