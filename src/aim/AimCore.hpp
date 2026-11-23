@@ -113,7 +113,10 @@ namespace aim_core {
             if (!identity || !std::isfinite(error) || error < 0 || error >= radius) return false;
             if (identity == locked) {
                 lockedError = error;
-                if (chosen == locked || error + margin < bestError) {
+                // Preserve the locked target unless the best challenger
+                // is better by more than the configured switch threshold.
+                // This works regardless of candidate iteration order.
+                if (chosen == locked || error <= bestError + margin) {
                     chosen = locked;
                     bestError = error;
                     return true;
