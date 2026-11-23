@@ -687,15 +687,18 @@ bool RunArcticInternal(HMODULE module) {
     // inPool flags say whether the trampolines are actually in the hardened region;
     // without them a 2 or 3 is indistinguishable from a pool that is never used.
     {
-        char stats[160];
+        char stats[176];
+        // The pool is a fallback only. MinHook prefers a free region within rel32 of
+        // each target, so poolUsed stays 0 while reachable space exists; both inPool
+        // flags are 0 in that normal case and are not a fault.
         const int hardened = ArcticHookPoolMakeExecutable();
         const int presentTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalPresent));
         const int resizeTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalResize));
-        size_t used = 0, committed = 0;
-        ArcticHookPoolStats(&used, &committed);
+        size_t poolUsed = 0, poolComm = 0;
+        ArcticHookPoolStats(&poolUsed, &poolComm);
         _snprintf_s(stats, sizeof stats, _TRUNCATE,
-            "hook: protect=%d tramp=%d/%d used=%zu comm=%zu presInPool=%d resInPool=%d",
-            hardened, presentTramp, resizeTramp, used, committed,
+            "hook: protect=%d tramp=%d/%d poolUsed=%zu poolComm=%zu inPool=%d/%d",
+            hardened, presentTramp, resizeTramp, poolUsed, poolComm,
             ArcticHookPoolOwns(originalPresent), ArcticHookPoolOwns(originalResize));
         ArcticLogText(stats);
     }
