@@ -23,6 +23,10 @@ extern "C" {
     void  ArcticHookPoolRelease(void);
     // Re-open a range for writing. Called when a hardened block is reused.
     int   ArcticHookPoolMakeWritable(void* p, size_t size);
+    // Harden the whole private allocation containing p to RX. Covers trampolines
+    // MinHook allocated outside the pool. 1 = hardened, 2 = already RX,
+    // 0 = not a committed private page.
+    int   ArcticHookHardenAllocation(void* p);
 
 #ifdef __cplusplus
 }

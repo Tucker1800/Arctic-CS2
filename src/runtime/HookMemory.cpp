@@ -134,6 +134,19 @@ int ArcticHookPoolMakeExecutable(void) {
     return ok ? 1 : 0;
 }
 
+int ArcticHookHardenAllocation(void* p) {
+    if (!p) return 0;
+    MEMORY_BASIC_INFORMATION mbi{};
+    if (VirtualQuery(p, &mbi, sizeof mbi) != sizeof mbi) return 0;
+    if (mbi.State != MEM_COMMIT || mbi.Type != MEM_PRIVATE) return 0;
+
+    // The trampoline sits in its own private allocation. VirtualQuery hands us
+    // exactly that range, so no uncommitted page is ever in the request.
+    DWORD old = 0;
+    if (!VirtualProtect(mbi.BaseAddress, mbi.RegionSize, PAGE_EXECUTE_READ, &old)) return 0;
+    return old == PAGE_EXECUTE_READ ? 2 : 1;
+}
+
 void ArcticHookPoolRelease(void) {
     Lock();
     if (gBase) {

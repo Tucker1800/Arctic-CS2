@@ -687,13 +687,15 @@ bool RunArcticInternal(HMODULE module) {
     // inPool flags say whether the trampolines are actually in the hardened region;
     // without them a 2 or 3 is indistinguishable from a pool that is never used.
     {
-        char stats[112];
+        char stats[160];
         const int hardened = ArcticHookPoolMakeExecutable();
+        const int presentTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalPresent));
+        const int resizeTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalResize));
         size_t used = 0, committed = 0;
         ArcticHookPoolStats(&used, &committed);
         _snprintf_s(stats, sizeof stats, _TRUNCATE,
-            "hook: protect=%d used=%zu comm=%zu presInPool=%d resInPool=%d",
-            hardened, used, committed,
+            "hook: protect=%d tramp=%d/%d used=%zu comm=%zu presInPool=%d resInPool=%d",
+            hardened, presentTramp, resizeTramp, used, committed,
             ArcticHookPoolOwns(originalPresent), ArcticHookPoolOwns(originalResize));
         ArcticLogText(stats);
     }
@@ -722,8 +724,8 @@ bool RunArcticInternal(HMODULE module) {
     // module still cannot unload until every other callback is quiescent.
     const MH_STATUS presentStatus = MH_DisableHook(presentAddress);
     const MH_STATUS resizeStatus = MH_DisableHook(resizeAddress);
-    const bool presentRemoved = presentStatus == MH_OK || presentStatus == MH_ERROR_DISABLED;
-    const bool resizeRemoved = resizeStatus == MH_OK || resizeStatus == MH_ERROR_DISABLED;
+    const bool presentRemoved = presentStatus == MH_OK || presentStatus == MH_ERROR_DISABLED || presentStatus == MH_ERROR_NOT_CREATED;
+    const bool resizeRemoved = resizeStatus == MH_OK || resizeStatus == MH_ERROR_DISABLED || resizeStatus == MH_ERROR_NOT_CREATED;
     const bool mouseRemoved = menu_input::Disable();
     const bool skinsRemoved = skin_runtime::Stop();
     const bool chamsRemoved = chams::Stop();
