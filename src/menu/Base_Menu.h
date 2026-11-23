@@ -20,6 +20,9 @@ struct LiveAimSettings {
     bool recoilVisual=false;
     ImU32 recoilVisualColour=IM_COL32(255,202,90,255);
     float overshoot, whiff, tremor, settle, deadzone, pitchLooseness, maxTurnSpeed, reactionJitter;
+    int hitboxPriority=0;
+    float targetSwitchMargin=1.5f;
+    bool showFovCircle=false;
 };
 LiveAimSettings GetLiveAimSettings();
 void SetAimWeaponCategory(const char* weapon);
