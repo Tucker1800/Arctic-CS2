@@ -70,6 +70,9 @@ namespace {
             { 0,"Targeting","Aim Mode","hold toggle" },{ 0,"Targeting","Aim movement","humanisation recoil x y horizontal vertical whiff first shot miss" },{ 0,"Targeting","Hitboxes","target bone head neck chest stomach pelvis" },
             { 0,"Targeting","Target Lock","keep current target tracking" },
             { 0,"Targeting","Smoothness","smooth aim slider" },{ 0,"Targeting","FOV","field of view" },
+            { 0,"Targeting","Hitbox priority","nearest head body target bone" },
+            { 0,"Targeting","Target switch threshold","target lock stability switching margin" },
+            { 0,"Targeting","Show FOV ring","aim circle scope overlay visual" },
             { 0,"Targeting","Reaction Delay","reaction time milliseconds" },
             { 0,"Filters & Tweaks","Target Players","" },{ 0,"Filters & Tweaks","Target Enemies Only","" },
             { 0,"Filters & Tweaks","Target Team","teammates" },
@@ -1783,6 +1786,8 @@ namespace base_ui {
                     }
                     reveal("Hitboxes");
                 }
+                const char* hitboxPriorities[] = { "Nearest", "Head first", "Body first" };
+                select("aimHitboxPriority", "Hitbox priority", hitboxPriorities, 3, aimSettings.hitboxPriority);
                 check("aimLock", "Target Lock", aimSettings.targetLock);
                 auto aimSlider = [&](const char* id, const char* title, float& value, float min, float max, const char* format = "%.2f", bool searchable = true) {
                     if (searchable && !matches(title))return;
@@ -1863,6 +1868,10 @@ namespace base_ui {
                 }
                 aimSlider("##smoothness", "Smoothness", aimSettings.smoothness, 1, 10, "%.2f");
                 aimSlider("##fov", "FOV", aimSettings.fov, 1, 180);
+                check("aimFovRing", "Show FOV ring", aimSettings.showFovCircle);
+                ImGui::BeginDisabled(!aimSettings.targetLock);
+                aimSlider("##aimSwitchMargin", "Target switch threshold", aimSettings.targetSwitchMargin, 0.f, 5.f, "%.1f deg");
+                ImGui::EndDisabled();
                 if (matches("Reaction Delay")) {
                     ImGui::Spacing();ImGui::TextUnformatted("Reaction Delay");
                     const ImVec2 at = ImGui::GetItemRectMin();
