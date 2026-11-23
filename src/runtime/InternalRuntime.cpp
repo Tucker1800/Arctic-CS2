@@ -343,7 +343,9 @@ namespace {
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
-        if (arctic_menu::miscShowWatermark)base_ui::RenderWatermark(arctic_menu::miscShowFps);
+        if (arctic_menu::miscShowWatermark)
+            base_ui::RenderWatermark(arctic_menu::miscShowFps, arctic_theme::Accent(),
+                arctic_theme::rgbEnabled, arctic_menu::miscShowClock);
         if (menuVisible) {
             // A null here would fault on the call rather than inside the tab body,
             // and the log would then point at Draw instead of the real culprit.
