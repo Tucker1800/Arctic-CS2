@@ -725,14 +725,34 @@ espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1
                     rect.max.y + 7.f * tagScale, ink(espPalette.name), tagScale, ink(espPalette.nameBackground));
                 editPlacement("##moveName", esp_layout::Name, rect);
             }
+            // Demonstrate live bar motion in the draggable character preview.
+            // Numeric values share the same animated endpoints as the fill.
+            const float phase=std::fmod(float(ImGui::GetTime()),7.5f);
+            const auto transition=[](float t,float begin,float finish,float from,float to){
+                const float p=std::clamp((t-begin)/(finish-begin),0.f,1.f);
+                const float ease=p*p*(3.f-2.f*p);
+                return from+(to-from)*ease;
+            };
+            const float previewHealth=phase<1.f?100.f:
+                phase<2.1f?transition(phase,1.f,2.1f,100.f,42.f):
+                phase<3.6f?42.f:
+                phase<5.0f?transition(phase,3.6f,5.0f,42.f,84.f):
+                phase<6.0f?84.f:transition(phase,6.f,7.5f,84.f,100.f);
+            const float previewArmor=phase<1.f?75.f:
+                phase<2.4f?transition(phase,1.f,2.4f,75.f,15.f):
+                phase<3.8f?15.f:
+                phase<5.4f?transition(phase,3.8f,5.4f,15.f,65.f):
+                phase<6.1f?65.f:transition(phase,6.1f,7.5f,65.f,75.f);
             for (auto element : { esp_layout::Health,esp_layout::Armor }) {
                 if ((element == esp_layout::Health && !espLeft[2]) ||
                     (element == esp_layout::Armor && !espArmorBar))continue;
                 const auto rect = bars.bounds[element];
                 const float barScale = scale * espLayout[element].scale;
                 const bool health = element == esp_layout::Health;
-                visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? (espHealthBoxColour ? 75 : 100) : 75,
-                    ink(health ? espPalette.health : espArmorColour), espBarStyle, espBarValues, barScale);
+                visual_enhancements::LayoutBar(draw,rect,bars.edges[element],
+                    health?previewHealth:previewArmor,
+                    ink(health?espPalette.health:espArmorColour),
+                    espBarStyle,espBarValues,barScale);
                 editPlacement(health ? "##moveHealth" : "##moveArmor", element,
                     { { rect.min.x - barScale,rect.min.y - barScale },{ rect.max.x + barScale,rect.max.y + barScale } });
             }
@@ -1527,6 +1547,11 @@ namespace base_ui {
                         // Unhook is a compact, independent Settings card.
                         if(std::string_view(id)=="##unhookCard")h=195.f;
                         else if(std::string_view(id)=="##visualCard")h=340.f;
+                    }
+                    if(activeTab==5 && visualSubtab==2 &&
+                        std::string_view(id)=="##radarSettings"){
+                        // No placeholder preview; keep just a compact radar panel.
+                        h=190.f;
                     }
                     if (movable)panelBounds.push_back({ id, column, p(x, y).y, p(x, y + h).y });
                     const bool referenceCardTheme=!settingsSearch[0] && !preview;
@@ -2518,16 +2543,11 @@ ImGui::EndDisabled();
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
                 const bool radarPage=visualSubtab==2;
                 if(radarPage){
+                    // Radar has controls only. The unrelated ESP image preview
+                    // belongs to World, not the Radar subtab.
                     beginCard("##radarSettings","Radar",0);
-                    check("worldMasterRadar","ESP enabled",espEnabled,nullptr,true);
                     check("nativeRadar","In-game radar",nativeRadarEnabled);
                     check("browserRadarOnVisuals","Live browser radar",miscBrowserRadar);
-                    endCard();
-                    beginCard("##worldPreview","Preview",1);
-                    const ImVec2 at=ImGui::GetCursorScreenPos(),available=ImGui::GetContentRegionAvail();
-                    if(available.x>0.f && available.y>0.f){
-                        ImGui::Dummy(available);DrawEspPreview(at,available);
-                    }
                     endCard();
                 }else{
                     beginCard("##worldObjects","World entities",0,0,2);
