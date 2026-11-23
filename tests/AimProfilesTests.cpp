@@ -47,6 +47,8 @@ int main() {
         base_ui::SetAimWeaponCategory("weapon_knife");
         Check(!base_ui::GetLiveTriggerSettings().enabled,"Runtime unknown returns Global trigger");
         aimSettings.overshoot=31;aimSettings.recoilVisualColour.x=.25f;
+        aimSettings.hitboxPriority=1;aimSettings.targetSwitchMargin=2.5f;aimSettings.showFovCircle=true;
+        aimProfiles.categories[2].settings.aim.hitboxPriority=2;
         auto saved=arctic_settings::CaptureConfig();
         const auto disk=std::filesystem::temp_directory_path()/("ArcticAimProfiles-"+std::to_string(GetCurrentProcessId())+".json");
         Check(arctic_settings::WriteConfigFile(disk,saved),"Settings file write");
@@ -57,17 +59,26 @@ int main() {
         aimProfiles=Store{};
         Check(arctic_settings::ApplyConfig(saved),arctic_settings::configStatus.c_str());
         Check(aimProfiles.categories[2].enabled && aimProfiles.categories[2].settings.aim.fov==9,"Category save/load");
+        Check(aimProfiles.categories[2].settings.aim.hitboxPriority==2,"Category hitbox preference persists");
         Check(aimSettings.overshoot==31 && aimSettings.recoilVisualColour.x==.25f,"All movement and colour settings persist");
+        Check(aimSettings.hitboxPriority==1 && aimSettings.targetSwitchMargin==2.5f &&
+            aimSettings.showFovCircle,"New aim settings round trip");
         aimProfiles.Enable(4,true);
         Check(aimProfiles.categories[4].settings.aim.fov==7,"Disabled override survives save/load for re-enable");
         const auto before=arctic_settings::CaptureConfig();
         auto invalid=before;invalid["aimCategories"]["rifles"]["settings"]["aim.fov"]=999;
         Check(!arctic_settings::ApplyConfig(invalid),"Invalid category rejected");
         Check(arctic_settings::CaptureConfig()==before,"Rejected load is atomic");
+        auto invalidPriority=before;invalidPriority["settings"]["aim.hitboxPriority"]=3;
+        Check(!arctic_settings::ApplyConfig(invalidPriority),"Invalid priority rejected");
+        Check(arctic_settings::CaptureConfig()==before,"Priority rejection is atomic");
         auto legacy=before;legacy.erase("aimCategories");legacy["settings"]["aim.bone"]=2;legacy["settings"].erase("aim.hitboxes");
-        for(const char* key:{"aim.overshoot","aim.tremor","aim.settle","aim.deadzone","aim.pitchLooseness","aim.maxTurnSpeed","aim.reactionJitter"})legacy["settings"].erase(key);
+        for(const char* key:{"aim.overshoot","aim.tremor","aim.settle","aim.deadzone","aim.pitchLooseness","aim.maxTurnSpeed","aim.reactionJitter",
+            "aim.hitboxPriority","aim.targetSwitchMargin","aim.showFovCircle"})legacy["settings"].erase(key);
         Check(arctic_settings::ApplyConfig(legacy),arctic_settings::configStatus.c_str());
         Check(aimSettings.hitboxes==4 && aimSettings.fov==24,"Legacy values migrate to Global");
+        Check(aimSettings.hitboxPriority==0 && aimSettings.targetSwitchMargin==1.5f &&
+            !aimSettings.showFovCircle,"Legacy aim options default safely");
         for(const auto& category:aimProfiles.categories)Check(!category.enabled,"Legacy load clears stale overrides");
         soundEspEnabled=soundEspEnemies=true;soundEspFriendly=false;soundEspEnemyColour.x=.3f;
         const auto withSounds=arctic_settings::CaptureConfig();
