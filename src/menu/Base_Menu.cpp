@@ -32,6 +32,7 @@
 #include "src/menu/EspEditorHistory.hpp"
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <cstdlib>
@@ -60,6 +61,8 @@ namespace {
     std::string searchRevealLabel;
     int searchRevealTab = -1;
     bool searchNeedsScroll = false;
+    bool searchPopupPending = false;
+    int playerDetailTab = 0;
     double searchHighlightUntil = 0;
 
     MenuSearchResponse SearchEntireMenu(const std::string& query) {
@@ -269,9 +272,16 @@ namespace {
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
                 result.section == "Session" || result.label == "Unhook" || result.label == "Appearance") ? 1 : 0;
+        } else if (result.tab == 6) {
+            playerDetailTab = result.section=="Stats" ? 2 :
+                result.section=="Selected player" && (result.label=="Visuals" ||
+                result.label=="ESP: selected players only" ||
+                result.label=="Include in selected-only ESP" ||
+                result.label=="Hide this player from ESP") ? 1 : 0;
         }
         searchRevealTab = result.tab;searchRevealLabel = result.label;
-        searchNeedsScroll = true;searchHighlightUntil = ImGui::GetTime() + 3.0;
+        searchNeedsScroll = true;searchPopupPending = true;
+        searchHighlightUntil = ImGui::GetTime() + 5.0;
         if (result.tab != 2)return;
         auto& state = skin_changer::Get();
         auto& catalogue = cs2_catalogue::Get();
@@ -1146,6 +1156,20 @@ namespace base_ui {
                 const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
                 ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - 3 * scale, min.y - 2 * scale), ImVec2(max.x + 3 * scale, max.y + 2 * scale), ImGui::GetColorU32(arctic_theme::HoverAccent()), 4 * scale, 0, scale);
                 };
+            // Opening a search result can reveal settings nested inside a
+            // popup. Open it in the same ID stack as its normal button.
+            auto openSearchedPopup = [&](const char* popup,
+                std::initializer_list<const char*> labels) {
+                if(!searchPopupPending || searchRevealTab != activeTab ||
+                    ImGui::GetTime() > searchHighlightUntil) return;
+                for(const char* label : labels) {
+                    if(searchRevealLabel==label) {
+                        ImGui::OpenPopup(popup);
+                        searchPopupPending=false;
+                        return;
+                    }
+                }
+            };
             auto icon = [&](int index, ImVec2 centre, ImU32 colour, float factor) {
                 const float scale = factor * (menuSize.y / bodyHeight);
                 auto q = [&](float x, float y) {return ImVec2(centre.x + x * scale, centre.y + y * scale);};
@@ -1233,7 +1257,8 @@ namespace base_ui {
                         activeTab=pages[i];
                         if(i==1){visualSubtab=0;sidebar.selected[1]=arctic_sidebar::Players;}
                         if(i!=1)sidebar.adopt(activeTab);
-                        settingsSearch[0]=0;capturingAimKey=false;capturingTriggerKey=false;searchRevealTab=-1;
+                        settingsSearch[0]=0;capturingAimKey=false;capturingTriggerKey=false;
+                        searchRevealTab=-1;searchPopupPending=false;
                     }
                     ImGui::PopID();
                 }
@@ -1684,7 +1709,6 @@ namespace base_ui {
                 const auto players = player_list::Players();
                 static char playerSearch[64] = {};
                 static int playerSort = 0;
-                static int playerDetailTab = 0;
                 static std::string selectedRow;
                 const ImVec4 playerAccent = arctic_theme::Accent();
                 const auto tint = [&](float opacity) {
@@ -2115,6 +2139,16 @@ namespace base_ui {
                     if (searchable)reveal(title);
                     };
                 if (matches("Aim movement")) {
+                    if(searchPopupPending && activeTab==searchRevealTab &&
+                        ImGui::GetTime()<searchHighlightUntil) {
+                        const char* deep[]={"Aim movement","Strength","Humanisation","Off","Subtle",
+                            "Natural","Sloppy","Overshoot","First-shot whiff","Hand shake",
+                            "Correction damping","Deadzone","Pitch looseness","Max turn speed",
+                            "Reaction jitter","Recoil visual","Recoil control","Recoil X","Recoil Y"};
+                        for(const char* label:deep)if(searchRevealLabel==label) {
+                            aimMovementOpen=true;searchPopupPending=false;break;
+                        }
+                    }
                     if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, 0)))
                         aimMovementOpen = !aimMovementOpen;
                     if (aimMovementOpen) {
@@ -2301,6 +2335,8 @@ namespace base_ui {
                     if(arctic_ui::MoreButton("##boxOptionsButton",optionsAt,scale))
                         ImGui::OpenPopup("##boxAdvanced");
                     ImGui::SetCursorScreenPos(nextRow);
+                    openSearchedPopup("##boxAdvanced",
+                        {"Box type","Box style","Box fill","Box outline thickness","Model tint"});
                     if(arctic_ui::BeginDropdownPopup("##boxAdvanced",
                         optionsAt,330.f*scale,22.f*scale,scale)){
                         ImGui::TextUnformatted("Box settings");
@@ -2345,6 +2381,7 @@ if(espHeadCircle&&matches("Head circle")){
     if(arctic_ui::MoreButton("##headSizeOptions",optionsAt,scale))
         ImGui::OpenPopup("##headSizePopup");
     ImGui::SetCursorScreenPos(nextRow);
+    openSearchedPopup("##headSizePopup",{"Head circle size"});
     if(arctic_ui::BeginDropdownPopup("##headSizePopup",optionsAt,270.f*scale,22.f*scale,scale)){
         ImGui::Text("Head circle size  %.0f%%",espHeadCircleSize*100.f);
         ImGui::SetNextItemWidth(-1);
@@ -2358,6 +2395,8 @@ if (matches("Visual effects")) {
     const float width=ImGui::GetContentRegionAvail().x, height=ImGui::GetFrameHeight();
     if (arctic_ui::DropdownButton("visualEffects","Visual effects",width,scale))
         ImGui::OpenPopup("##visualEffectsPopup");
+    openSearchedPopup("##visualEffectsPopup",
+        {"Visual effects","Health-based box colour","Soft box glow","Glow intensity","Skeleton joint dots"});
     if (arctic_ui::BeginDropdownPopup("##visualEffectsPopup",at,width,height,scale)) {
         drawVisualEffects();
         arctic_ui::EndDropdownPopup();
@@ -2382,6 +2421,8 @@ if (matches("Off-screen indicators")) {
     const float width=ImGui::GetContentRegionAvail().x, height=ImGui::GetFrameHeight();
     if (arctic_ui::DropdownButton("offscreenIndicators","Off-screen indicators",width,scale))
         ImGui::OpenPopup("##offscreenIndicatorsPopup");
+    openSearchedPopup("##offscreenIndicatorsPopup",
+        {"Off-screen indicators","Off-screen arrows","Show distance","Arrow size"});
     if (arctic_ui::BeginDropdownPopup("##offscreenIndicatorsPopup",at,width,height,scale)) {
         check("offscreenArrows","Off-screen arrows",espOffscreenArrows,&espPalette.offscreen,true);
         ImGui::BeginDisabled(!espOffscreenArrows);
@@ -2535,6 +2576,7 @@ ImGui::EndDisabled();
                         nextSoundRefresh = 0;
                         ImGui::OpenPopup("##hitSoundOptions");
                     }
+                    openSearchedPopup("##hitSoundOptions",{"Hit sound options"});
                     if (arctic_ui::BeginDropdownPopup("##hitSoundOptions", at, width, height, scale)) {
                         // ListFiles only reads the cache; Refresh is what scans the folder.
                         const double now = ImGui::GetTime();
@@ -2611,6 +2653,7 @@ ImGui::EndDisabled();
                     if (arctic_ui::DropdownButton("##logEvents", summary.c_str(), width, scale))ImGui::OpenPopup("##eventOptions");
                     ImGui::SameLine();
                     if (arctic_ui::MoreButton("##eventMore", ImVec2(at.x - 28 * scale, at.y + (height - 18 * scale) * .5f), scale))ImGui::OpenPopup("##eventOptions");
+                    openSearchedPopup("##eventOptions",{"Log Events","Hits","Misses","Damage","Purchases","Round Events"});
                     if (arctic_ui::BeginDropdownPopup("##eventOptions", at, std::max(width, 210 * scale), height, scale)) {
                         for (int i = 0;i < 5;++i) {
                             ImGui::PushID(i);check("event", miscLogLabels[i], miscLogEvents[i]);
@@ -2730,6 +2773,7 @@ ImGui::EndDisabled();
                     const float width = ImGui::GetContentRegionAvail().x, height = ImGui::GetFrameHeight();
                     if (arctic_ui::DropdownButton("cameraOptions", "Camera options", width, scale))
                         ImGui::OpenPopup("##miscCamera");
+                    openSearchedPopup("##miscCamera",{"Camera options","FOV Changer","Camera FOV"});
                     if (arctic_ui::BeginDropdownPopup("##miscCamera", at, width, height, scale)) {
                         check("cameraFovEnabled", "FOV Changer", miscFovEnabled, nullptr, true);
                         ImGui::BeginDisabled(!miscFovEnabled);
