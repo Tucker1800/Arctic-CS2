@@ -361,7 +361,16 @@ namespace {
 
     int controllersFound = 0, pawnsFound = 0;
 
-    struct Motion { Vec3 pos{}, velocity{}; ULONGLONG changed = 0, seen = 0; bool initialized = false; };
+    struct Motion {
+        Vec3 pos{}, velocity{};
+        ULONGLONG changed=0, seen=0;
+        bool initialized=false;
+        // ESP bar animation stays with the pawn's existing per-entity motion state.
+        // No extra game reads, timers, or allocations on the render path.
+        float shownHealth=100.f, shownArmor=0.f;
+        ULONGLONG barsUpdated=0;
+        bool barsInitialized=false;
+    };
 
     std::unordered_map<uintptr_t, Motion> motion;
 
@@ -2273,18 +2282,44 @@ namespace esp_overlay {
                 }
             }
 
-            int armor = 0;
-            if (settings.armorBar && attachedOffsets) {
-                const auto offset = attachedOffsets->OptionalField("C_CSPlayerPawn::m_ArmorValue");
-                if (!offset || !read(p.pawn + offset, armor) || armor < 0 || armor>100)armor = 0;
+            int armor=0;
+            if(settings.armorBar && attachedOffsets) {
+                const auto offset=attachedOffsets->OptionalField("C_CSPlayerPawn::m_ArmorValue");
+                if(!offset || !read(p.pawn+offset,armor) || armor<0 || armor>100)armor=0;
             }
-            const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, armor > 0, 1.f);
-            if (settings.health)
-                visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Health], bars.edges[esp_layout::Health],
-                    p.health, settings.healthColour, settings.barStyle, settings.barValues, settings.layout[esp_layout::Health].scale);
-            if (armor > 0)
-                visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Armor], bars.edges[esp_layout::Armor],
-                    armor, settings.armorColour, settings.barStyle, settings.barValues, settings.layout[esp_layout::Armor].scale);
+            const float actualHealth=float(std::clamp(p.health,0,100));
+            const float actualArmor=float(std::clamp(armor,0,100));
+            // Follow value changes with frame-rate-independent easing (~250 ms
+            // for most of the transition). Each pawn animates independently.
+            // Snap on first observation or after a long gap to avoid stale bars.
+            if(!m.barsInitialized || !m.barsUpdated || now<m.barsUpdated ||
+                now-m.barsUpdated>750) {
+                m.shownHealth=actualHealth;
+                m.shownArmor=actualArmor;
+                m.barsInitialized=true;
+            }else{
+                const float dt=std::min(float(now-m.barsUpdated)*.001f,.05f);
+                const float blend=1.f-std::exp(-12.f*dt);
+                m.shownHealth+=(actualHealth-m.shownHealth)*blend;
+                m.shownArmor+=(actualArmor-m.shownArmor)*blend;
+                if(std::abs(actualHealth-m.shownHealth)<.1f)m.shownHealth=actualHealth;
+                if(std::abs(actualArmor-m.shownArmor)<.1f)m.shownArmor=actualArmor;
+            }
+            m.barsUpdated=now;
+            const bool showArmor=settings.armorBar &&
+                (armor>0 || m.shownArmor>.1f);
+            const auto bars=esp_layout::PlaceBars(layoutBox,settings.layout,
+                settings.health,showArmor,1.f);
+            if(settings.health)
+                visual_enhancements::LayoutBar(draw,bars.bounds[esp_layout::Health],
+                    bars.edges[esp_layout::Health],m.shownHealth,
+                    settings.healthColour,settings.barStyle,settings.barValues,
+                    settings.layout[esp_layout::Health].scale);
+            if(showArmor)
+                visual_enhancements::LayoutBar(draw,bars.bounds[esp_layout::Armor],
+                    bars.edges[esp_layout::Armor],m.shownArmor,
+                    settings.armorColour,settings.barStyle,settings.barValues,
+                    settings.layout[esp_layout::Armor].scale);
             const float layoutHeight = layoutBox.max.y - layoutBox.min.y;
             const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             std::optional<esp_layout::Rect> nameBounds;
