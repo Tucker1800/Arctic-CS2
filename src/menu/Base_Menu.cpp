@@ -227,7 +227,7 @@ namespace {
         miscShowWatermark = true;
         miscWeaponScoreboard = false;
         miscBrowserRadar = false;
-        miscPreserveKillfeed = miscDynamicLight = miscSuperToss = false;
+        miscPreserveKillfeed = miscDynamicLight = false;
         miscSpeedCounter = miscSpeedGraph = false;
         miscSpeedHudX = 1.f; miscSpeedHudY = 0.f;
         espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
@@ -847,8 +847,7 @@ namespace base_ui {
     LiveMiscSettings GetLiveMiscSettings() {
         return { miscFeatures[2], miscFeatures[4], miscLogEvents[0], miscLogEvents[2], miscUntrustedMode && miscMovement[0],
             miscFovEnabled,false,miscCameraFov,miscHitSoundFile,miscHitSoundVolume,miscFeatures[7],
-            miscUntrustedMode && miscMovement[1],miscCrosshair,miscSpeedCounter,miscSpeedGraph,miscBrowserRadar,miscPreserveKillfeed,miscDynamicLight,
-            miscUntrustedMode && miscFeatures[0],miscUntrustedMode && miscSuperToss };
+            miscUntrustedMode && miscMovement[1],miscCrosshair,miscSpeedCounter,miscSpeedGraph,miscBrowserRadar,miscPreserveKillfeed,miscDynamicLight };
     }
 
     LiveChamsSettings GetLiveChamsSettings() {
@@ -2252,8 +2251,6 @@ ImGui::EndDisabled();
                 ImGui::BeginDisabled(!miscUntrustedMode);
                 check("bunnyHop", "Bunny Hop", miscMovement[0]);
                 check("airStrafe", "Air Strafe", miscMovement[1]);
-                check("quickSwitch", "Quick Switch", miscFeatures[0]);
-                check("superToss", "Super Toss", miscSuperToss);
                 ImGui::EndDisabled();
                 endCard();
                 beginCard("##miscHud", "HUD & camera", 1, 1, 2);
