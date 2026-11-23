@@ -954,7 +954,10 @@ namespace base_ui {
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         if (display.x <= 0 || display.y <= 0) return;
         constexpr float bodyWidth=1140.f,bodyHeight=832.f,dockOffset=96.f;
-        const float scale=std::max(.1f,std::min({1.f,(display.x-20.f)/(bodyWidth+dockOffset),(display.y-20.f)/bodyHeight}));
+        // Preview image is a 1440px mock-up: render its 1140px-wide canvas at
+        // 75% so the on-screen window stays close to the original ~860x630px menu.
+        constexpr float referenceScale=.75f;
+        const float scale=std::max(.1f,std::min({referenceScale,(display.x-20.f)/(bodyWidth+dockOffset),(display.y-20.f)/bodyHeight}));
         const ImVec2 menuSize(bodyWidth*scale,bodyHeight*scale);
         static bool characterPreviewOpen=false;
         static bool aimMovementOpen = false;
@@ -1202,13 +1205,54 @@ namespace base_ui {
                     draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Header()),9*scale);
                     draw->AddRect(a,b,border,9*scale);
                     if(blend>.001f){
-                        arctic_ui::SelectionGlow(draw,a,b,scale,.8f*blend);
-                        draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.58f,blend)),9*scale);
-                        draw->AddRect(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,blend)),9*scale);
+                        // Glowing selected tab with subtle vertical hot-pink gradient.
+                        arctic_ui::SelectionGlow(draw,a,b,scale,1.4f*blend);
+                        arctic_ui::GlassRect(draw,a,b,9*scale,
+                            arctic_theme::Tone(arctic_theme::Accent(),.95f,blend),
+                            arctic_theme::Tone(arctic_theme::Accent(),.48f,blend));
+                        const int start=draw->VtxBuffer.Size;
+                        draw->AddRect(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.0f,blend)),9*scale);
+                        if(arctic_theme::rgbEnabled)arctic_theme::ShadeAccent(draw,start,2.f);
                     }
                     const float fs=14.f*scale,tw=ImGui::GetFont()->CalcTextSizeA(fs,10000,0,names[i]).x;
                     const float left=(a.x+b.x-tw-32*scale)*.5f;
-                    icon(glyphs[i],{left+11*scale,(a.y+b.y)*.5f},ThemeText(),.75f);
+                    // The five navigation icons reproduce the reference silhouettes:
+                    // player, cube, crate, bullseye, stacked layers.
+                    const ImU32 iconInk=ThemeText();
+                    const float cy=(a.y+b.y)*.5f,cx=left+11*scale;
+                    auto q=[&](float dx,float dy){return ImVec2(cx+dx*scale,cy+dy*scale);};
+                    const float stroke=1.6f*scale;
+                    if(i==0){
+                        draw->AddCircle(q(0,-6),4.2f*scale,iconInk,20,stroke);
+                        draw->AddBezierCubic(q(-8,8),q(-8,0),q(8,0),q(8,8),iconInk,stroke);
+                    }else if(i==1){
+                        draw->AddLine(q(0,-10),q(9,-5),iconInk,stroke);
+                        draw->AddLine(q(9,-5),q(9,6),iconInk,stroke);
+                        draw->AddLine(q(9,6),q(0,11),iconInk,stroke);
+                        draw->AddLine(q(0,11),q(-9,6),iconInk,stroke);
+                        draw->AddLine(q(-9,6),q(-9,-5),iconInk,stroke);
+                        draw->AddLine(q(-9,-5),q(0,-10),iconInk,stroke);
+                        draw->AddLine(q(-9,-5),q(0,0),iconInk,stroke);
+                        draw->AddLine(q(9,-5),q(0,0),iconInk,stroke);
+                        draw->AddLine(q(0,0),q(0,11),iconInk,stroke);
+                    }else if(i==2){
+                        draw->AddRect(q(-10,-7),q(10,8),iconInk,3*scale,0,stroke);
+                        draw->AddLine(q(-10,-1),q(10,-1),iconInk,stroke);
+                        draw->AddLine(q(-3,-7),q(-3,-1),iconInk,stroke);
+                        draw->AddLine(q(3,-7),q(3,-1),iconInk,stroke);
+                    }else if(i==3){
+                        draw->AddCircle(q(0,0),10*scale,iconInk,32,stroke);
+                        draw->AddCircle(q(0,0),6*scale,iconInk,32,stroke);
+                        draw->AddCircleFilled(q(0,0),2*scale,iconInk);
+                    }else{
+                        for(int layer=0;layer<3;++layer){
+                            const float d=layer*5.f;
+                            draw->AddLine(q(0,-10+d),q(11,-5+d),iconInk,stroke);
+                            draw->AddLine(q(11,-5+d),q(0,0+d),iconInk,stroke);
+                            draw->AddLine(q(0,0+d),q(-11,-5+d),iconInk,stroke);
+                            draw->AddLine(q(-11,-5+d),q(0,-10+d),iconInk,stroke);
+                        }
+                    }
                     draw->AddText(ImGui::GetFont(),fs,{left+31*scale,a.y+14*scale},ThemeText(),names[i]);
                     if(selected){
                         const float cx=(a.x+b.x)*.5f;
