@@ -55,6 +55,7 @@ namespace {
         int total = 0;
     };
     arctic_sidebar::Navigation sidebar;
+    int visualSubtab = 0; // Players / World / Loot / Radar / Chams
     char menuSearchQuery[96]{};
     std::string searchRevealLabel;
     int searchRevealTab = -1;
@@ -160,12 +161,14 @@ namespace {
     void NavigateSearchResult(const MenuSearchResult& result) {
         activeTab = result.tab;menuSearchQuery[0] = 0;capturingAimKey = false;capturingTriggerKey = false;
         sidebar.adopt(result.tab);
+        if(result.tab==5)visualSubtab=result.label=="In-game radar"?3:(result.section=="Dropped items"?2:1);
         if (result.tab == 1) {
             if (result.section == "Chams") sidebar.selected[1] = arctic_sidebar::Chams;
             else if (result.label == "Visual effects") sidebar.selected[1] = arctic_sidebar::Effects;
             else if (result.label == "Weapon" || result.label == "Defuse kit" || result.label == "Player status")
                 sidebar.selected[1] = arctic_sidebar::Extras;
             else sidebar.selected[1] = arctic_sidebar::Players;
+            visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?4:0;
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
                 result.section == "Session" || result.label == "Unload") ? 1 : 0;
@@ -949,17 +952,18 @@ namespace base_ui {
         if (const auto page = arctic_environment::Read("ARCTIC_PAGE");
             page && arctic_environment::Read("ARCTIC_CAPTURE")) {
             activeTab = page == "skins" ? 2 : (page == "world" ? 5 : 1);
+            if(activeTab==5)visualSubtab=1;
         }
         const ImVec2 display = ImGui::GetIO().DisplaySize;
         if (display.x <= 0 || display.y <= 0) return;
-        const float scale = std::max(.1f, std::min({ 1.f,(display.x - 20.f) / 1294.f,(display.y - 20.f) / 704.f }));
-        constexpr float bodyWidth = 1078.f, dockOffset = 216.f;
-        const ImVec2 menuSize(bodyWidth * scale, 704.f * scale);
-        static bool characterPreviewOpen = true;
+        constexpr float bodyWidth=1140.f,bodyHeight=832.f,dockOffset=96.f;
+        const float scale=std::max(.1f,std::min({1.f,(display.x-20.f)/(bodyWidth+dockOffset),(display.y-20.f)/bodyHeight}));
+        const ImVec2 menuSize(bodyWidth*scale,bodyHeight*scale);
+        static bool characterPreviewOpen=false;
         static bool aimMovementOpen = false;
         ImVec2 menuPosition;
         ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
-        ImGui::SetNextWindowPos(ImVec2((display.x - 1294.f * scale) * .5f, (display.y - menuSize.y) * .5f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2((display.x - (bodyWidth + dockOffset) * scale) * .5f, (display.y - menuSize.y) * .5f), ImGuiCond_FirstUseEver);
         // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -967,7 +971,7 @@ namespace base_ui {
             ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
         if (ImGui::Begin("##ArcticPreview", nullptr, flags)) {
             const ImVec2 position = ImGui::GetWindowPos();
-            ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, std::max(0.f, display.x - 1294.f * scale)),
+            ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, std::max(0.f, display.x - (bodyWidth + dockOffset) * scale)),
                 std::clamp(position.y, 0.f, std::max(0.f, display.y - menuSize.y))));
             const ImVec2 host = ImGui::GetWindowPos();
             const ImVec2 origin(host.x + dockOffset * scale, host.y);
@@ -984,24 +988,24 @@ namespace base_ui {
                 ImGui::SetCursorScreenPos(p(x, y));return ImGui::InvisibleButton(id, ImVec2(w * scale, h * scale), ImGuiButtonFlags_EnableNav);
                 };
             const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
-            const ImVec2 frameMin = p(-dockOffset,0), frameMax = p(bodyWidth,704);
+            const ImVec2 frameMin=p(0,0),frameMax=p(bodyWidth,bodyHeight);
             draw->AddRectFilled(frameMin,frameMax,ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(),.98f)),12*scale);
-            draw->AddRectFilled(frameMin,p(bodyWidth,68),ImGui::GetColorU32(arctic_theme::Header()),12*scale,ImDrawFlags_RoundCornersTop);
+            draw->AddRectFilled(frameMin,p(bodyWidth,76),ImGui::GetColorU32(arctic_theme::Header()),12*scale,ImDrawFlags_RoundCornersTop);
             draw->AddRect(frameMin,frameMax,border,12*scale);
-            arctic_theme::AccentLine(draw,p(1-dockOffset,68),p(bodyWidth-1,68),ImGui::GetColorU32(arctic_theme::Accent()),scale,arctic_theme::rgbEnabled);
-            draw->AddLine(p(0,69),p(0,703),border,scale);
-            draw->AddLine(p(1-dockOffset,636),p(bodyWidth-1,636),border,scale);
-            const char* pageStatus = espEnabled ? "ESP Enabled" : "ESP Disabled";
-            const ImU32 statusColour = espEnabled ? ImGui::GetColorU32(arctic_theme::Accent()) : ThemeMuted();
-            const ImVec2 statusAt = p(53-dockOffset,662);
-            draw->AddCircleFilled(ImVec2(statusAt.x - 10 * scale, statusAt.y + 6 * scale), 2.7f * scale, statusColour);
-            draw->AddText(ImGui::GetFont(), 11 * scale, statusAt, ThemeText(), pageStatus);
+            arctic_theme::AccentLine(draw,p(1,76),p(bodyWidth-1,76),ImGui::GetColorU32(arctic_theme::Accent()),scale,arctic_theme::rgbEnabled);
+            draw->AddLine(p(1,774),p(bodyWidth-1,774),border,scale);
+            const char* pageStatus=espEnabled?"ESP Enabled":"ESP Disabled";
+            const ImU32 statusColour=espEnabled?ImGui::GetColorU32(arctic_theme::Accent()):ThemeMuted();
+            const float statusWidth=ImGui::GetFont()->CalcTextSizeA(12*scale,10000.f,0,pageStatus).x/scale;
+            const ImVec2 statusAt=p(bodyWidth-32-statusWidth,800);
+            draw->AddCircleFilled({statusAt.x-16*scale,statusAt.y+7*scale},3*scale,statusColour);
+            draw->AddText(ImGui::GetFont(),12*scale,statusAt,statusColour,pageStatus);
             ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
-            draw->AddText(titleFont, 20 * scale, p(26-dockOffset,21), ThemeText(), "ARCTIC");
+            draw->AddText(titleFont, 21 * scale, p(32,23), ThemeText(), "ARCTIC");
             const float brandWidth = titleFont->CalcTextSizeA(20 * scale, 10000, 0, "ARCTIC").x / scale;
-            draw->AddLine(p(38-dockOffset+brandWidth,20), p(38-dockOffset+brandWidth,46), ImGui::GetColorU32(arctic_theme::Accent()), scale);
-            text(53-dockOffset+brandWidth,28, "INTERNAL", 10, ImGui::GetColorU32(arctic_theme::Accent()));
-            button("##dragHeader", 4-dockOffset, 4, 615, 54);
+            draw->AddLine(p(44+brandWidth,21),p(44+brandWidth,46),ImGui::GetColorU32(arctic_theme::Accent()),scale);
+            text(59+brandWidth,28,"INTERNAL",10,ImGui::GetColorU32(arctic_theme::Accent()));
+            button("##dragHeader",4,4,566,62);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                 const ImVec2 delta = ImGui::GetIO().MouseDelta;
                 ImGui::SetWindowPos(ImVec2(host.x + delta.x, host.y + delta.y));
@@ -1014,12 +1018,12 @@ namespace base_ui {
             ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.f * scale);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 11 * scale));
-            ImGui::SetCursorScreenPos(p(420, 15));ImGui::SetNextItemWidth((bodyWidth-442) * scale);
+            ImGui::SetCursorScreenPos(p(590,16));ImGui::SetNextItemWidth((bodyWidth-618)*scale);
             if (!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) && ImGui::IsKeyPressed(ImGuiKey_K, false))ImGui::SetKeyboardFocusHere();
             const bool submitSearch = ImGui::InputTextWithHint("##settingsSearch", "Search entire menu...", settingsSearch, sizeof(settingsSearch), ImGuiInputTextFlags_EnterReturnsTrue);
             if (settingsSearch[0] && ImGui::IsKeyPressed(ImGuiKey_Escape, false))settingsSearch[0] = 0;
-            draw->AddCircle(p(440, 31), 6.f * scale, ThemeMuted(), 32, 1.6f * scale);
-            draw->AddLine(p(444.5f, 35.5f), p(449, 40), ThemeMuted(), 1.6f * scale);
+            draw->AddCircle(p(610,32),6.f*scale,ThemeMuted(),32,1.6f*scale);
+            draw->AddLine(p(614.5f,36.5f),p(619,41),ThemeMuted(),1.6f*scale);
             ImGui::PopStyleVar(2);ImGui::PopFont();
             auto matches = [&](const char* value) {
                 std::string label = value, query = settingsSearch;
@@ -1038,7 +1042,7 @@ namespace base_ui {
                 ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - 3 * scale, min.y - 2 * scale), ImVec2(max.x + 3 * scale, max.y + 2 * scale), ImGui::GetColorU32(arctic_theme::HoverAccent()), 4 * scale, 0, scale);
                 };
             auto icon = [&](int index, ImVec2 centre, ImU32 colour, float factor) {
-                const float scale = factor * (menuSize.y / 704.f);
+                const float scale = factor * (menuSize.y / bodyHeight);
                 auto q = [&](float x, float y) {return ImVec2(centre.x + x * scale, centre.y + y * scale);};
                 auto line = [&](float ax, float ay, float bx, float by) {draw->AddLine(q(ax, ay), q(bx, by), colour, 1.7f * scale);};
                 if (index == 0) {
@@ -1094,26 +1098,55 @@ namespace base_ui {
                     draw->AddCircleFilled(q(-4, 7), 2.6f * scale, colour);
                 }
                 };
-            if (arctic_sidebar::Draw(sidebar, activeTab, p(13-dockOffset,93),dockOffset-26,scale,settingsLeft[0],icon)) {
-                settingsSearch[0]=0;
-                capturingAimKey=false;
-                capturingTriggerKey=false;
-                searchRevealTab=-1;
+            // Seven-icon floating dock, as in the supplied target preview.
+            {
+                const ImVec2 da=p(-90,204),db=p(-14,666);
+                draw->AddRectFilled(da,db,ImGui::GetColorU32(arctic_theme::Header()),12*scale);
+                draw->AddRect(da,db,border,12*scale);
+                constexpr int pages[]={0,1,5,2,3,6,4};
+                constexpr int glyphs[]={0,1,5,2,3,6,4};
+                constexpr const char* names[]={"Aimbot","Visuals","World","Skins","Misc","Profile","Config"};
+                for(int i=0;i<7;++i){
+                    ImGui::PushID(i);
+                    const float y=214.f+i*63.f;
+                    const ImVec2 a=p(-82,y),b=p(-22,y+49.f);
+                    ImGui::SetCursorScreenPos(a);
+                    const bool clicked=ImGui::InvisibleButton("##dock",{b.x-a.x,b.y-a.y},ImGuiButtonFlags_EnableNav);
+                    const bool hovered=ImGui::IsItemHovered();
+                    if(hovered)ImGui::SetTooltip("%s",names[i]);
+                    const bool selected=activeTab==pages[i];
+                    const float blend=arctic_sidebar::Transition(ImGui::GetID("dockBlend"),selected?1.f:hovered?.2f:0.f,settingsLeft[0]);
+                    if(blend>.001f){
+                        arctic_ui::SelectionGlow(draw,a,b,scale,.65f*blend);
+                        draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.2f,blend)),9*scale);
+                        draw->AddRect(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,blend)),9*scale);
+                    }
+                    icon(glyphs[i],{(a.x+b.x)*.5f,(a.y+b.y)*.5f},
+                        ImGui::GetColorU32(selected?arctic_theme::Text():arctic_theme::Muted()),.95f);
+                    if(clicked){
+                        activeTab=pages[i];
+                        if(i==1){visualSubtab=0;sidebar.selected[1]=arctic_sidebar::Players;}
+                        if(i==2){visualSubtab=1;sidebar.selected[1]=arctic_sidebar::World;}
+                        if(i!=1&&i!=2)sidebar.adopt(activeTab);
+                        settingsSearch[0]=0;capturingAimKey=false;capturingTriggerKey=false;searchRevealTab=-1;
+                    }
+                    ImGui::PopID();
+                }
             }
             auto* tabStorage = ImGui::GetStateStorage();
             const auto& category = sidebar.category(activeTab);
             const int child = sidebar.child(activeTab);
-            const ImVec2 configAt = p(22,650);
+            const ImVec2 configAt = p(24,786);
             ImGui::SetCursorScreenPos(configAt);
             static bool quickConfigFailed = false;
-            if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "Select config" : selectedConfig.c_str(), 148 * scale, scale)) {
+            if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "My config" : selectedConfig.c_str(), 200 * scale, scale)) {
                 RefreshConfigs();
                 ImGui::OpenPopup("##sidebarConfigOptions");
             }
-            const float configPopupHeight = (24.f * std::clamp(int(configNames.size()), 1, 8) + 16.f) * scale;
+            const float configPopupHeight = (24.f * std::clamp(int(configNames.size())+2,3,10) + 30.f) * scale;
             const ImVec2 configPopupAnchor(configAt.x, configAt.y - configPopupHeight - ImGui::GetFrameHeight() - 6 * scale);
-            ImGui::SetNextWindowSize(ImVec2(148 * scale, configPopupHeight), ImGuiCond_Appearing);
-            if (arctic_ui::BeginDropdownPopup("##sidebarConfigOptions", configPopupAnchor, 148 * scale, ImGui::GetFrameHeight(), scale)) {
+            ImGui::SetNextWindowSize(ImVec2(200 * scale, configPopupHeight), ImGuiCond_Appearing);
+            if (arctic_ui::BeginDropdownPopup("##sidebarConfigOptions", configPopupAnchor, 200 * scale, ImGui::GetFrameHeight(), scale)) {
                 ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
                 if (configNames.empty())ImGui::TextDisabled("No saved configs");
                 for (const auto& name : configNames) {
@@ -1121,29 +1154,21 @@ namespace base_ui {
                     if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(0, 24 * scale)))quickConfigFailed = !LoadConfig(name);
                     if (selected)ImGui::SetItemDefaultFocus();
                 }
-                if (quickConfigFailed)ImGui::TextColored(ImVec4(.94f, .52f, .57f, 1), "Config could not load");
+                if(quickConfigFailed)ImGui::TextColored(ImVec4(.94f,.52f,.57f,1),"Config could not load");
+                ImGui::Separator();
+                if(ImGui::Selectable("Save current config"))
+                    SaveConfig(selectedConfig.empty()?std::string(configName):selectedConfig);
+                if(ImGui::Selectable("Reset settings...")) ImGui::OpenPopup("Reset settings?");
                 ImGui::PopStyleVar();
                 arctic_ui::EndDropdownPopup();
             }
-            ImGui::SetCursorScreenPos(p(bodyWidth-320,650));
-            if (arctic_ui::Button("Reset", {122*scale,36*scale})) ImGui::OpenPopup("Reset settings?");
-            if (ImGui::BeginPopup("Reset settings?")) {
+            if(ImGui::BeginPopup("Reset settings?")){
                 ImGui::TextUnformatted("Reset current settings to defaults?");
-                if (ImGui::Button("Reset settings")) { ResetValues(); ImGui::CloseCurrentPopup(); }
+                if(ImGui::Button("Reset settings")){ResetValues();ImGui::CloseCurrentPopup();}
                 ImGui::SameLine();
-                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            ImGui::SetCursorScreenPos(p(bodyWidth-182,650));
-            ImGui::PushStyleColor(ImGuiCol_Button,arctic_theme::Accent());
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(arctic_theme::Accent(),.78f));
-            if (arctic_ui::Button("Save config",{160*scale,36*scale})) {
-                SaveConfig(selectedConfig.empty() ? std::string(configName) : selectedConfig);
-                ImGui::OpenPopup("##footerSaveStatus");
-            }
-            ImGui::PopStyleColor(3);
-            if (ImGui::BeginPopup("##footerSaveStatus")) { ImGui::TextUnformatted(configStatus.c_str()); ImGui::EndPopup(); }
             const ImGuiID lastTabId = ImGui::GetID("##lastContentTab");
             const ImGuiID tabTimeId = ImGui::GetID("##tabFadeTime");
             const int pageKey = activeTab*8 + child;
@@ -1153,29 +1178,51 @@ namespace base_ui {
             const float elapsed = float(ImGui::GetTime()) - tabStorage->GetFloat(tabTimeId, -1.f);
             const float fade = settingsLeft[0] ? .35f + .65f * std::clamp(elapsed / .18f, 0.f, 1.f) : 1.f;
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
-            box(22, 90, 3, 23, ImGui::GetColorU32(arctic_theme::Accent()), 1);
-            const char* heading = settingsSearch[0] ? "Search results" : category.label;
-            text(36,88,heading,24,ThemeText());
-            if (!settingsSearch[0] && category.count) {
-                const float headingWidth = ImGui::GetFont()->CalcTextSizeA(24*scale,10000,0,heading).x / scale;
-                const float x = 48 + headingWidth;
-                draw->AddLine(p(x,97),p(x+5,102),ThemeMuted(),scale);
-                draw->AddLine(p(x+5,102),p(x,107),ThemeMuted(),scale);
-                text(x+16,88,category.children[child].label,24,ThemeText());
-            }
-            const char* descriptions[] = { "Configure aim behaviour and targeting options.","Configure player overlays, information and indicators.",
+            box(32,97,3,26,ImGui::GetColorU32(arctic_theme::Accent()),1);
+            const char* heading=settingsSearch[0]?"Search results":category.label;
+            text(49,96,heading,24,ThemeText());
+            const char* descriptions[]={"Configure aim behaviour and targeting options.","Configure player overlays and chams.",
                 "Choose finishes and adjust local presets.","Movement, utility and event preferences.","Interface and session settings.",
-                "Configure dropped items, world entities and environment overlays.",
-                "Live players, individual preferences and public match statistics." };
-            if (settingsSearch[0])text(36, 123, "Find settings, weapons and finishes across every tab.", 12, ThemeMuted());
-            else if (activeTab == searchRevealTab && ImGui::GetTime() < searchHighlightUntil)
-                text(36, 123, searchRevealLabel.c_str(), 12, ImGui::GetColorU32(arctic_theme::HoverAccent()));
-            else {
-                static constexpr const char* visualDescriptions[] = {
-                    "Configure player overlays, information and indicators.", "", "Configure player model colours and styles.",
-                    "Configure box and skeleton effects.", "Choose which player details to display."
-                };
-                text(36,123,activeTab==1 ? visualDescriptions[child] : descriptions[activeTab],12,ThemeMuted());
+                "Configure player overlays and chams.","Live players and individual preferences."};
+            if(settingsSearch[0])text(49,137,"Find settings, weapons and finishes across every tab.",12,ThemeMuted());
+            else if(activeTab==searchRevealTab&&ImGui::GetTime()<searchHighlightUntil)
+                text(49,137,searchRevealLabel.c_str(),12,ImGui::GetColorU32(arctic_theme::HoverAccent()));
+            else text(49,137,descriptions[activeTab],12,ThemeMuted());
+            // Horizontal sub-tabs inside Visuals, as in the supplied reference.
+            if((activeTab==1||activeTab==5)&&!settingsSearch[0]){
+                const char* names[]={"Players","World","Loot","Radar","Chams"};
+                const int glyphs[]={6,5,3,0,7};
+                const float gap=11.f,w=(bodyWidth-64.f-4*gap)/5.f;
+                for(int i=0;i<5;++i){
+                    ImGui::PushID(200+i);
+                    const ImVec2 a=p(32.f+i*(w+gap),174),b=p(32.f+i*(w+gap)+w,219);
+                    ImGui::SetCursorScreenPos(a);
+                    const bool clicked=ImGui::InvisibleButton("##visualSubtab",{b.x-a.x,b.y-a.y},ImGuiButtonFlags_EnableNav);
+                    const bool hovered=ImGui::IsItemHovered(),selected=visualSubtab==i;
+                    const float blend=arctic_sidebar::Transition(ImGui::GetID("subBlend"),selected?1.f:hovered?.16f:0.f,settingsLeft[0]);
+                    draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Header()),9*scale);
+                    draw->AddRect(a,b,border,9*scale);
+                    if(blend>.001f){
+                        arctic_ui::SelectionGlow(draw,a,b,scale,.8f*blend);
+                        draw->AddRectFilled(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),.58f,blend)),9*scale);
+                        draw->AddRect(a,b,ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(),1.f,blend)),9*scale);
+                    }
+                    const float fs=14.f*scale,tw=ImGui::GetFont()->CalcTextSizeA(fs,10000,0,names[i]).x;
+                    const float left=(a.x+b.x-tw-32*scale)*.5f;
+                    icon(glyphs[i],{left+11*scale,(a.y+b.y)*.5f},ThemeText(),.75f);
+                    draw->AddText(ImGui::GetFont(),fs,{left+31*scale,a.y+14*scale},ThemeText(),names[i]);
+                    if(selected){
+                        const float cx=(a.x+b.x)*.5f;
+                        draw->AddTriangleFilled({cx-7*scale,b.y},{cx+7*scale,b.y},{cx,b.y+7*scale},
+                            ImGui::GetColorU32(arctic_theme::Accent()));
+                    }
+                    if(clicked){
+                        visualSubtab=i;activeTab=(i==0||i==4)?1:5;
+                        sidebar.selected[1]=i==4?arctic_sidebar::Chams:(i==0?arctic_sidebar::Players:arctic_sidebar::World);
+                        characterPreviewOpen=false;
+                    }
+                    ImGui::PopID();
+                }
             }
             bool openColourPicker = false;
             static bool pickerPreviewShown = false;
@@ -1183,20 +1230,18 @@ namespace base_ui {
                 editedColour = &espPalette.name;editedColourTitle = "Player name";editedColourPopupPos = p(320, 150);
                 openColourPicker = true;pickerPreviewShown = true;
             }
-            constexpr float contentLeft = 22.f, contentRight = bodyWidth-22.f;
-            constexpr float contentTop = 164.f, contentBottom = 604.f, panelGap = 14.f;
+            constexpr float contentLeft=32.f,contentRight=bodyWidth-32.f;
+            const float contentTop=((activeTab==1||activeTab==5)&&!settingsSearch[0])?244.f:174.f;
+            constexpr float contentBottom=743.f,panelGap=18.f;
             const float contentWidth = contentRight - contentLeft;
             if (activeTab == 1 && !settingsSearch[0]) {
-                ImGui::SetCursorScreenPos(p(contentRight-138, 91));
-                const ImVec2 previewButton = p(contentRight-138, 91);
-                if (arctic_ui::Button("   Preview", ImVec2(138 * scale, 36 * scale)))
+                ImGui::SetCursorScreenPos(p(contentRight-142,97));
+                const ImVec2 previewButton=p(contentRight-142,97);
+                if(arctic_ui::Button("   Preview",ImVec2(142*scale,42*scale)))
                     characterPreviewOpen = !characterPreviewOpen;
                 {
-                    const auto end = ImGui::GetItemRectMax();
-                    arctic_ui::SelectionGlow(draw, previewButton, end, scale, .55f);
-                    const int first = draw->VtxBuffer.Size;
-                    draw->AddRect(previewButton,end,ImGui::GetColorU32(arctic_theme::Accent()),7*scale,0,scale);
-                    if (arctic_theme::rgbEnabled) arctic_theme::ShadeAccent(draw, first, 3.f);
+                    const auto end=ImGui::GetItemRectMax();
+                    draw->AddRect(previewButton,end,border,7*scale,0,scale);
                 }
                 draw->AddCircle(ImVec2(previewButton.x + 14 * scale, previewButton.y + 14 * scale), 3 * scale, ThemeText(), 12, scale);
                 draw->AddBezierCubic(ImVec2(previewButton.x + 8 * scale, previewButton.y + 25 * scale),
@@ -1261,7 +1306,7 @@ namespace base_ui {
                         ImGui::PushFont(titleFont, 14 * scale);
                         const auto content = ImGui::GetCursorScreenPos();
                         const ImVec2 cardMin = p(x,y);
-                        const ImVec2 label(content.x + 13*scale,content.y);
+                        const ImVec2 label(content.x + 3*scale,content.y);
                         ImU32 ink = ThemeText();
                         if (movable) {
                             ImGui::InvisibleButton("##panelHeading",{w*scale-2*padding*scale,19*scale});
@@ -1272,10 +1317,8 @@ namespace base_ui {
                             }
                         } else ImGui::Dummy({0,19*scale});
                         auto* cardDraw = ImGui::GetWindowDrawList();
-                        cardDraw->AddRectFilled({content.x,content.y},{content.x+3*scale,content.y+16*scale},
-                            ImGui::GetColorU32(arctic_theme::Accent()),scale);
                         cardDraw->AddText(label,ink,title);
-                        cardDraw->AddLine({cardMin.x,content.y+25*scale},{cardMin.x+w*scale,content.y+25*scale},
+                        cardDraw->AddLine({cardMin.x+14*scale,content.y+25*scale},{cardMin.x+(w-14)*scale,content.y+25*scale},
                             ImGui::GetColorU32(arctic_theme::Border()));
                         ImGui::PopFont();
                         ImGui::Dummy(ImVec2(0, 0));
