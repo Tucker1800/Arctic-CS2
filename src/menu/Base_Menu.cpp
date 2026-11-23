@@ -229,6 +229,7 @@ namespace {
         miscBrowserRadar = false;
         miscPreserveKillfeed = miscDynamicLight = miscSuperToss = false;
         miscSpeedCounter = miscSpeedGraph = false;
+        miscSpeedHudX = 1.f; miscSpeedHudY = 0.f;
         espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode = droppedBombLabelMode = 0;
