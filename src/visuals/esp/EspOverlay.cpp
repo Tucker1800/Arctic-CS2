@@ -2183,7 +2183,17 @@ namespace esp_overlay {
 
             ImVec2 feet, head;Vec3 top = position;top.z += 72.f;
 
-            if (!project(position, size, feet)) continue;
+            const bool feetProjected = project(position, size, feet);
+            const bool offscreen = !feetProjected || feet.x < 0.f || feet.x > size.x ||
+                feet.y < 0.f || feet.y > size.y;
+            if (settings.offscreenArrows && offscreen && haveViewAngles && haveLocal) {
+                const float direction = std::atan2(position.y-localPosition.y,
+                    position.x-localPosition.x)*57.2957795131f-viewAngles.y;
+                esp_style::OffscreenArrow(draw,size,direction,settings.offscreenColour,
+                    settings.offscreenArrowSize,
+                    settings.offscreenDistance ? distanceMetres : -1.f);
+            }
+            if (!feetProjected || (settings.offscreenArrows && offscreen)) continue;
             if (settings.snapLines && (settings.snapColour & IM_COL32_A_MASK)) {
                 const float originY = settings.snapOrigin == 1 ? size.y * .5f :
                     (settings.snapOrigin == 2 ? 1.f : size.y - 1.f);
@@ -2207,9 +2217,14 @@ namespace esp_overlay {
 
 
             // 2D box draw
-            const ImU32 accent = settings.boxColour;
+            const ImU32 accent = settings.healthBoxColour
+                ? esp_style::HealthBoxColour(p.health,settings.boxColour)
+                : settings.boxColour;
 
             if (settings.box2d) {
+                if (settings.boxGlow)
+                    esp_style::SoftBoxGlow(draw,a,b,accent,settings.boxGlowStrength,
+                        settings.boxStyle == 2 ? 6.f : 0.f);
                 visual_enhancements::Box(draw, a, b, accent, settings.boxStyle,
                     1.f, settings.boxFill ? settings.boxFillColour : 0,
                     std::clamp(settings.boxThickness, .5f, 4.f));
@@ -2246,8 +2261,15 @@ namespace esp_overlay {
                     { 4,5 },{ 4,6 },{ 5,7 },{ 6,7 },{ 0,4 },{ 1,5 },{ 2,6 },{ 3,7 } };
                 for (const auto& edge : edges) if (valid[edge[0]] && valid[edge[1]]) {
                     const float width = std::clamp(settings.boxThickness, .5f, 4.f);
+                    if (settings.boxGlow) {
+                        const unsigned alpha=unsigned(std::clamp(
+                            36.f*settings.boxGlowStrength*float((accent>>IM_COL32_A_SHIFT)&255u)/255.f,
+                            0.f,255.f));
+                        draw->AddLine(corners[edge[0]], corners[edge[1]],
+                            (accent&~IM_COL32_A_MASK)|(alpha<<IM_COL32_A_SHIFT),width+6.f);
+                    }
                     draw->AddLine(corners[edge[0]], corners[edge[1]], IM_COL32(0, 0, 0, 220), width + 2.f);
-                    draw->AddLine(corners[edge[0]], corners[edge[1]], settings.boxColour, width);
+                    draw->AddLine(corners[edge[0]], corners[edge[1]], accent, width);
                 }
             }
 
@@ -2320,6 +2342,17 @@ namespace esp_overlay {
                         if (project(u, size, from) && project(v, size, to)) {
                             draw->AddLine(from, to, IM_COL32(0, 0, 0, 180), 3.f);
                             draw->AddLine(from, to, settings.skeletonColour, 1.4f);
+                        }
+                    }
+                    // Markers reuse the already-resolved skeleton joints:
+                    // no extra entity reads or bone lookups.
+                    if (settings.skeleton && settings.skeletonJoints) {
+                        for (const auto& joint : joints) {
+                            if (!valid[joint.slot])continue;
+                            ImVec2 at{};
+                            if (!project(points[joint.slot],size,at))continue;
+                            draw->AddCircleFilled(at,3.2f,IM_COL32(0,0,0,195),12);
+                            draw->AddCircleFilled(at,1.8f,settings.skeletonColour,12);
                         }
                     }
                 }

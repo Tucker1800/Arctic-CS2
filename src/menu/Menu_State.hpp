@@ -30,6 +30,10 @@ namespace arctic_menu {
     inline int espBoxStyle=0,espBarStyle=0,espSnapStyle=0;
     inline int espSnapOrigin=0; // Bottom, centre, top.
     inline float espBoxThickness=1.f;
+    inline bool espHealthBoxColour=false,espBoxGlow=false,espSkeletonJoints=false;
+    inline float espBoxGlowStrength=.45f;
+    inline bool espOffscreenArrows=false,espOffscreenDistance=false;
+    inline float espOffscreenArrowSize=13.f;
     inline bool espBarValues=false;
     inline bool soundEspEnabled=false,soundEspEnemies=false,soundEspFriendly=false,soundEspTeammatesEnemies=false;
     inline ImVec4 soundEspEnemyColour{1.f,55.f/255.f,55.f/255.f,100.f/255.f};
@@ -146,6 +150,7 @@ namespace arctic_menu {
         ImVec4 distance = ImVec4(.65f, .85f, 1.f, 1.f);
         ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
         ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
+        ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
         ImVec4 weapon = ImVec4(.3f, 1.f, .55f, 1.f);
         ImVec4 world[4] = { ImVec4(.3f,1.f,.55f,1.f),ImVec4(.8f,.3f,1.f,1.f),ImVec4(.95f,.45f,.85f,1.f),ImVec4(1.f,.85f,.25f,1.f) };
         ImVec4 details[5] = { ImVec4(1.f,.25f,.45f,1.f),ImVec4(1.f,.94f,.35f,1.f),ImVec4(.3f,1.f,.65f,1.f),ImVec4(1.f,.7f,.2f,1.f),ImVec4(.65f,.7f,1.f,1.f) };

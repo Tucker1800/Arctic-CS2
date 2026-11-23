@@ -90,6 +90,11 @@ struct LiveEspSettings {
     unsigned int bombBackground = 0;
     int snapOrigin=0;
     float boxThickness=1.f;
+    bool healthBoxColour=false,boxGlow=false,skeletonJoints=false;
+    float boxGlowStrength=.45f;
+    bool offscreenArrows=false,offscreenDistance=false;
+    float offscreenArrowSize=13.f;
+    ImU32 offscreenColour=IM_COL32(255,0,102,255);
 };
 
 LiveEspSettings GetLiveEspSettings();

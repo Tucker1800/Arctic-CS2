@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
+#include <cstdio>
 
 // Shared by live ESP and the menu preview; sizes stay constant at normal UI scale.
 namespace esp_style {
@@ -42,6 +43,61 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
     draw->AddText(font,size,ImVec2(at.x,at.y-scale),black,text);
     draw->AddText(font,size,ImVec2(at.x,at.y+scale),black,text);
     draw->AddText(font,size,at,colour,text);
+}
+// Optional presentation-only effects; no additional game-state reads.
+inline ImU32 HealthBoxColour(int health, ImU32 original) {
+    const float value=std::clamp(health/100.f,0.f,1.f);
+    const int red=int(255.f*std::clamp((1.f-value)*2.f,0.f,1.f));
+    const int green=int(225.f*std::clamp(value*2.f,0.f,1.f));
+    return IM_COL32(red,green,75,(original>>IM_COL32_A_SHIFT)&255u);
+}
+inline void SoftBoxGlow(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour,
+                        float strength, float rounding=0.f) {
+    if (!draw || !(colour&IM_COL32_A_MASK) || !std::isfinite(strength) ||
+        !std::isfinite(a.x) || !std::isfinite(a.y) ||
+        !std::isfinite(b.x) || !std::isfinite(b.y) ||
+        b.x<=a.x || b.y<=a.y) return;
+    const float amount=std::clamp(strength,.1f,1.f);
+    const float opacity=float((colour>>IM_COL32_A_SHIFT)&255u)/255.f;
+    for(int layer=2;layer>=1;--layer) {
+        const float width=layer==2?10.f:5.f;
+        const unsigned alpha=unsigned(std::clamp((layer==2?26.f:48.f)*amount*opacity,0.f,255.f));
+        const ImU32 tint=(colour&~IM_COL32_A_MASK)|(alpha<<IM_COL32_A_SHIFT);
+        draw->AddRect(a,b,tint,rounding,0,width);
+    }
+}
+// Direction is relative to local camera yaw (0 = directly ahead).
+// The marker is clamped to a safe inset rectangle regardless of aspect ratio.
+inline void OffscreenArrow(ImDrawList* draw, ImVec2 screen, float relativeYaw,
+                           ImU32 colour, float size, float metres=-1.f) {
+    if (!draw || !(colour&IM_COL32_A_MASK) || screen.x<100.f || screen.y<100.f ||
+        !std::isfinite(relativeYaw) || !std::isfinite(size)) return;
+    const float angle=std::remainder(relativeYaw,360.f)*.0174532925199433f;
+    const ImVec2 direction(std::sin(angle),-std::cos(angle));
+    const float icon=std::clamp(size,8.f,24.f);
+    const float limitX=screen.x*.5f-icon-30.f,limitY=screen.y*.5f-icon-30.f;
+    if(limitX<=0.f || limitY<=0.f)return;
+    const float along=std::min(limitX/std::max(std::abs(direction.x),.0001f),
+                               limitY/std::max(std::abs(direction.y),.0001f));
+    const ImVec2 center(screen.x*.5f+direction.x*along,
+                        screen.y*.5f+direction.y*along);
+    const ImVec2 tail(center.x-direction.x*icon*.65f,center.y-direction.y*icon*.65f);
+    const ImVec2 normal(-direction.y,direction.x);
+    const ImVec2 tip(center.x+direction.x*icon*.85f,center.y+direction.y*icon*.85f);
+    const ImVec2 left(tail.x+normal.x*icon*.58f,tail.y+normal.y*icon*.58f);
+    const ImVec2 right(tail.x-normal.x*icon*.58f,tail.y-normal.y*icon*.58f);
+    draw->AddTriangleFilled({tip.x+1.f,tip.y+1.f},{left.x+1.f,left.y+1.f},
+                            {right.x+1.f,right.y+1.f},IM_COL32(0,0,0,160));
+    draw->AddTriangleFilled(tip,left,right,colour);
+    if(metres>=0.f && std::isfinite(metres)) {
+        char label[24]{};
+        std::snprintf(label,sizeof(label),"%.0f m",metres);
+        const ImVec2 extent=ImGui::CalcTextSize(label);
+        const ImVec2 at(center.x-direction.x*icon*2.2f-extent.x*.5f,
+                        center.y-direction.y*icon*2.2f-extent.y*.5f);
+        draw->AddText({at.x+1.f,at.y+1.f},IM_COL32(0,0,0,220),label);
+        draw->AddText(at,IM_COL32_WHITE,label);
+    }
 }
 inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scale=1.f) {
     const float corner=std::clamp(std::min((b.x-a.x)*.24f,(b.y-a.y)*.12f),4.f*scale,13.f*scale);
