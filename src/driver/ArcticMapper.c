@@ -201,6 +201,24 @@ static VOID UntrackView(ULONG processId, ULONG64 base)
     ExReleaseFastMutex(&gViewLock);
 }
 
+// One mapping per process. A second map would install a second hook set and a
+// second worker while the first still owns its base, and unmap only knows the base
+// it is handed, so the first would be stranded.
+static BOOLEAN HasView(ULONG processId)
+{
+    BOOLEAN found = FALSE;
+
+    ExAcquireFastMutex(&gViewLock);
+    for (LIST_ENTRY* it = gViews.Flink; it != &gViews; it = it->Flink)
+    {
+        const ARCTIC_VIEW* view = CONTAINING_RECORD(it, ARCTIC_VIEW, Link);
+        if (view->ProcessId == processId) { found = TRUE; break; }
+    }
+    ExReleaseFastMutex(&gViewLock);
+    return found;
+}
+
+// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 static NTSTATUS AttachToProcess(HANDLE process, PEPROCESS* out, KAPC_STATE* apc)
 {
@@ -1257,6 +1275,14 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         RtlCopyMemory(gPath, pathSrc, chars * sizeof(WCHAR));
         gPath[chars] = 0;
 
+        if (HasView(request->ProcessId))
+        {
+            status = STATUS_ALREADY_COMMITTED;
+            information = 0;
+            break;
+        }
+
+        Report(&gServiceKey, 9, (NTSTATUS)baseCount);
         Report(&gServiceKey, 9, (NTSTATUS)baseCount);
 
         response.Status = MapDll(request->ProcessId, gPath, chars * sizeof(WCHAR),
