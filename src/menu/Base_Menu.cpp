@@ -1071,6 +1071,7 @@ namespace base_ui {
         // frame, after the config popup and all its ImGui stacks have ended.
         static std::string queuedQuickLoad;
         static std::string queuedQuickSave;
+        static bool queuedQuickSaveRequested=false;
         static bool queuedQuickReset=false;
         static bool quickConfigFailed=false;
         InitializeConfigs();
@@ -1079,7 +1080,8 @@ namespace base_ui {
             ResetValues();
             quickConfigFailed=false;
         }
-        if(!queuedQuickSave.empty()){
+        if(queuedQuickSaveRequested){
+            queuedQuickSaveRequested=false;
             const std::string requested=queuedQuickSave;
             queuedQuickSave.clear();
             quickConfigFailed=!SaveConfig(requested);
@@ -1415,6 +1417,7 @@ namespace base_ui {
                 if(ImGui::Selectable("Save current config")){
                     queuedQuickSave=selectedConfig.empty()?
                         std::string(configName):selectedConfig;
+                    queuedQuickSaveRequested=true;
                     ImGui::CloseCurrentPopup();
                 }
                 if(ImGui::Selectable("Reset settings...")){
