@@ -1328,6 +1328,28 @@ namespace esp_overlay {
 
     void DrawRecoilVisual(HWND game) {
         const auto settings = base_ui::GetLiveAimSettings();
+        // Lightweight visualisation of the configured angular aim cone.
+        // Perspective depends on the active camera; this is a visual guide,
+        // not a substitute for the runtime's true angular FOV check.
+        if (settings.enabled && settings.showFovCircle &&
+            std::isfinite(settings.fov) && settings.fov >= 1.f && settings.fov <= 180.f) {
+            const ImVec2 screen = ImGui::GetIO().DisplaySize;
+            const auto misc = base_ui::GetLiveMiscSettings();
+            const float cameraFov = std::clamp(misc.fovEnabled ? misc.cameraFov : 90.f, 45.f, 140.f);
+            constexpr float degToRad = 0.017453292519943295f;
+            const float angle = std::min(settings.fov * .5f, 80.f) * degToRad;
+            const float radius = screen.x * .5f * std::tan(angle) /
+                std::tan(cameraFov * .5f * degToRad);
+            if (screen.x > 0.f && screen.y > 0.f && std::isfinite(radius) &&
+                radius > 1.f && radius < std::hypot(screen.x, screen.y)) {
+                const ImVec2 center{screen.x * .5f, screen.y * .5f};
+                ImVec4 accent = arctic_theme::Accent();
+                accent.w = .72f;
+                auto* canvas = ImGui::GetBackgroundDrawList();
+                canvas->AddCircle(center, radius, IM_COL32(0, 0, 0, 110), 128, 2.5f);
+                canvas->AddCircle(center, radius, ImGui::ColorConvertFloat4ToU32(accent), 128, 1.1f);
+            }
+        }
         if (!settings.recoilVisual || !(settings.recoilVisualColour & IM_COL32_A_MASK))return;
         aim_core::Angles view{}, punch{};
         float projection[16]{};
