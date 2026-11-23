@@ -184,7 +184,6 @@ using namespace arctic_menu;
             if(!values.contains("miscSpeedHudY"))values["miscSpeedHudY"]=0.f;
             if(!values.contains("miscPreserveKillfeed"))values["miscPreserveKillfeed"]=false;
             if(!values.contains("miscDynamicLight"))values["miscDynamicLight"]=false;
-            if(!values.contains("miscSuperToss"))values["miscSuperToss"]=false;
             if(!values.contains("miscBrowserRadar"))values["miscBrowserRadar"]=false;
             if(!values.contains("miscWeaponScoreboard"))values["miscWeaponScoreboard"]=false;
             if(!values.contains("espHeadCircle"))values["espHeadCircle"]=false;
