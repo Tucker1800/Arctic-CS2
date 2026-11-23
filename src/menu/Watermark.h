@@ -1,6 +1,7 @@
 #pragma once
 #include "MenuTheme.hpp"
 #include <cstdio>
+#include <ctime>
 
 namespace base_ui {
 inline constexpr float WatermarkInset = 18.f;
@@ -18,13 +19,33 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
 }
 
 // Screen-space branding, independent of menu visibility and game state.
-inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent(), bool rgb = arctic_theme::rgbEnabled) {
+inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent(), bool rgb = arctic_theme::rgbEnabled, bool showClock = false) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
-    char fpsText[64]{};
+    char label[96]{};
     const char* text = "Arctic Internal";
-    if (showFps) {
-        std::snprintf(fpsText, sizeof(fpsText), "%s  %.0f FPS", text, ImGui::GetIO().Framerate);
-        text = fpsText;
+    static std::time_t lastClockSecond = 0;
+    static char clockLabel[8]{};
+    if (showClock) {
+        const std::time_t now = std::time(nullptr);
+        if (now != lastClockSecond) {
+            std::tm local{};
+#ifdef _WIN32
+            localtime_s(&local, &now);
+#else
+            localtime_r(&now, &local);
+#endif
+            std::snprintf(clockLabel, sizeof(clockLabel), "%02d:%02d", local.tm_hour, local.tm_min);
+            lastClockSecond = now;
+        }
+    }
+    if (showFps || showClock) {
+        if (showFps && showClock)
+            std::snprintf(label, sizeof(label), "%s  %.0f FPS  %s", text, ImGui::GetIO().Framerate, clockLabel);
+        else if (showFps)
+            std::snprintf(label, sizeof(label), "%s  %.0f FPS", text, ImGui::GetIO().Framerate);
+        else
+            std::snprintf(label, sizeof(label), "%s  %s", text, clockLabel);
+        text = label;
     }
     const ImVec2 textSize = ImGui::CalcTextSize(text);
     const float width = textSize.x + 38.f;
