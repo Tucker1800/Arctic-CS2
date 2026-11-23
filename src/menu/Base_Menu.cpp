@@ -1067,7 +1067,28 @@ namespace base_ui {
     void Render(bool* visible, bool* stopRequested) {
         if (!visible || !*visible || !stopRequested) { player_list::SetPageVisible(false); return; }
         player_list::SetPageVisible(activeTab == 6);
+        // File operations and theme resets run at the beginning of the next
+        // frame, after the config popup and all its ImGui stacks have ended.
+        static std::string queuedQuickLoad;
+        static std::string queuedQuickSave;
+        static bool queuedQuickReset=false;
+        static bool quickConfigFailed=false;
         InitializeConfigs();
+        if(queuedQuickReset){
+            queuedQuickReset=false;
+            ResetValues();
+            quickConfigFailed=false;
+        }
+        if(!queuedQuickSave.empty()){
+            const std::string requested=queuedQuickSave;
+            queuedQuickSave.clear();
+            quickConfigFailed=!SaveConfig(requested);
+        }
+        if(!queuedQuickLoad.empty()){
+            const std::string requested=queuedQuickLoad;
+            queuedQuickLoad.clear();
+            quickConfigFailed=!LoadConfig(requested);
+        }
         SyncLegacyWorldLabels();
         arctic_ui::animationsEnabled = settingsLeft[0];
         arctic_theme::Scope themeScope;
@@ -1148,10 +1169,14 @@ namespace base_ui {
             const ImVec2 frameMin(pixelSnap(rawMin.x),pixelSnap(rawMin.y));
             const ImVec2 frameMax(pixelSnap(rawMax.x),pixelSnap(rawMax.y));
             const float frameRadius=std::max(13.f,std::round(25.f*scale));
+            // Subtle background transparency preserves the charcoal theme
+            // without obscuring the game beneath the menu.
             draw->AddRectFilled(frameMin,frameMax,
-                ImGui::GetColorU32(arctic_theme::Surface()),frameRadius);
+                ImGui::GetColorU32(arctic_theme::Translucent(
+                    arctic_theme::Surface(),.94f)),frameRadius);
             draw->AddRectFilled(frameMin,{frameMax.x,pixelSnap(p(0,76).y)},
-                ImGui::GetColorU32(arctic_theme::Header()),
+                ImGui::GetColorU32(arctic_theme::Translucent(
+                    arctic_theme::Header(),.96f)),
                 frameRadius,ImDrawFlags_RoundCornersTop);
             draw->AddRect({frameMin.x+.5f,frameMin.y+.5f},
                 {frameMax.x-.5f,frameMax.y-.5f},border,
@@ -1309,7 +1334,8 @@ namespace base_ui {
                 const ImVec2 dockMax(pixelSnap(db.x),pixelSnap(db.y));
                 const float dockRadius=std::max(10.f,std::round(20.f*scale));
                 draw->AddRectFilled(dockMin,dockMax,
-                    ImGui::GetColorU32(arctic_theme::Header()),dockRadius);
+                    ImGui::GetColorU32(arctic_theme::Translucent(
+                        arctic_theme::Header(),.95f)),dockRadius);
                 draw->AddRect({dockMin.x+.5f,dockMin.y+.5f},
                     {dockMax.x-.5f,dockMax.y-.5f},border,
                     std::max(0.f,dockRadius-.5f),0,1.f);
@@ -1348,35 +1374,68 @@ namespace base_ui {
             const int child = sidebar.child(activeTab);
             const ImVec2 configAt = p(24,786);
             ImGui::SetCursorScreenPos(configAt);
-            static bool quickConfigFailed = false;
-            static bool resetConfirmRequested = false;
-            if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "My config" : selectedConfig.c_str(), 200 * scale, scale)) {
+            static bool resetConfirmRequested=false;
+            if(arctic_ui::DropdownButton("##sidebarConfig",
+                selectedConfig.empty()?"My config":selectedConfig.c_str(),
+                200.f*scale,scale)){
                 RefreshConfigs();
                 ImGui::OpenPopup("##sidebarConfigOptions");
             }
-            const float configPopupHeight = (24.f * std::clamp(int(configNames.size())+2,3,10) + 30.f) * scale;
-            const ImVec2 configPopupAnchor(configAt.x, configAt.y - configPopupHeight - ImGui::GetFrameHeight() - 6 * scale);
-            ImGui::SetNextWindowSize(ImVec2(200 * scale, configPopupHeight), ImGuiCond_Appearing);
-            if (arctic_ui::BeginDropdownPopup("##sidebarConfigOptions", configPopupAnchor, 200 * scale, ImGui::GetFrameHeight(), scale)) {
-                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
-                if (configNames.empty())ImGui::TextDisabled("No saved configs");
-                for (const auto& name : configNames) {
-                    const bool selected = selectedConfig == name;
-                    if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(0, 24 * scale)))quickConfigFailed = !LoadConfig(name);
-                    if (selected)ImGui::SetItemDefaultFocus();
+            // Native ImGui popup with a capped height and scrollable contents.
+            // Keep BeginPopup/EndPopup explicitly paired and never load a config
+            // while ImGui is drawing this popup (settings can change its styles).
+            const int visibleRows=std::clamp(int(configNames.size())+2,3,9);
+            const float configPopupHeight=(visibleRows*26.f+24.f)*scale;
+            ImGui::SetNextWindowPos(
+                {configAt.x,configAt.y-configPopupHeight-6.f*scale},
+                ImGuiCond_Appearing);
+            ImGui::SetNextWindowSize(
+                {200.f*scale,configPopupHeight},ImGuiCond_Appearing);
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,10.f*scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                ImVec2(8.f*scale,8.f*scale));
+            ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign,ImVec2(.5f,.5f));
+            ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Panel());
+            ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
+            if(ImGui::BeginPopup("##sidebarConfigOptions",ImGuiWindowFlags_NoMove)){
+                if(configNames.empty())ImGui::TextDisabled("No saved configs");
+                for(const auto& name:configNames){
+                    const bool selected=selectedConfig==name;
+                    if(ImGui::Selectable(name.c_str(),selected,0,
+                        ImVec2(0,24.f*scale))){
+                        queuedQuickLoad=name;
+                        ImGui::CloseCurrentPopup();
+                    }
+                    if(selected)ImGui::SetItemDefaultFocus();
                 }
-                if(quickConfigFailed)ImGui::TextColored(ImVec4(.94f,.52f,.57f,1),"Config could not load");
+                if(quickConfigFailed)
+                    ImGui::TextColored(ImVec4(.94f,.52f,.57f,1),
+                        "%s",configStatus.c_str());
                 ImGui::Separator();
-                if(ImGui::Selectable("Save current config"))
-                    SaveConfig(selectedConfig.empty()?std::string(configName):selectedConfig);
-                if(ImGui::Selectable("Reset settings...")) resetConfirmRequested = true;
-                ImGui::PopStyleVar();
-                arctic_ui::EndDropdownPopup();
+                if(ImGui::Selectable("Save current config")){
+                    queuedQuickSave=selectedConfig.empty()?
+                        std::string(configName):selectedConfig;
+                    ImGui::CloseCurrentPopup();
+                }
+                if(ImGui::Selectable("Reset settings...")){
+                    resetConfirmRequested=true;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
             }
-            if(resetConfirmRequested){ImGui::OpenPopup("Reset settings?");resetConfirmRequested=false;}
-            if(ImGui::BeginPopup("Reset settings?")){
+            ImGui::PopStyleColor(2);
+            ImGui::PopStyleVar(3);
+            if(resetConfirmRequested){
+                ImGui::OpenPopup("Reset settings?");
+                resetConfirmRequested=false;
+            }
+            if(ImGui::BeginPopupModal("Reset settings?",nullptr,
+                ImGuiWindowFlags_AlwaysAutoResize)){
                 ImGui::TextUnformatted("Reset current settings to defaults?");
-                if(ImGui::Button("Reset settings")){ResetValues();ImGui::CloseCurrentPopup();}
+                if(ImGui::Button("Reset settings")){
+                    queuedQuickReset=true;
+                    ImGui::CloseCurrentPopup();
+                }
                 ImGui::SameLine();
                 if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
