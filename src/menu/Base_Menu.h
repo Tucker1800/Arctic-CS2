@@ -50,6 +50,7 @@ struct LiveMiscSettings {
     bool speedCounter=false, speedGraph=false;
     bool browserRadar=false;
     bool preserveKillfeed=false, dynamicLight=false;
+    float crosshairSize=5.f, crosshairThickness=1.5f;
 };
 LiveMiscSettings GetLiveMiscSettings();
 bool GrenadePredictionEnabled();
@@ -87,6 +88,8 @@ struct LiveEspSettings {
     unsigned int kitBackground = 0;
     unsigned int droppedWeaponBackground = 0;
     unsigned int bombBackground = 0;
+    int snapOrigin=0;
+    float boxThickness=1.f;
 };
 
 LiveEspSettings GetLiveEspSettings();
