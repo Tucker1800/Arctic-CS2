@@ -1637,9 +1637,10 @@ namespace base_ui {
                         });
                     if (roster.size() != connected) ImGui::TextDisabled("%zu matching players", roster.size());
                     if (roster.empty()) ImGui::TextDisabled("No matching players.");
-                    if (ImGui::BeginChild("##playerRows", {}, ImGuiChildFlags_None,
-                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-                        arctic_ui::SmoothChildScroll(scale);
+                    // Render rows directly inside the roster card. A nested zero-size
+                    // BeginChild caused an extra child-window lifecycle to cross
+                    // Player List navigation; the parent card is already scrollable.
+                    {
                         ImGuiListClipper clipper;
                         clipper.Begin(static_cast<int>(roster.size()), 34.f * scale + ImGui::GetStyle().ItemSpacing.y);
                         while (clipper.Step()) {
@@ -1698,8 +1699,6 @@ namespace base_ui {
                             }
                         }
                     }
-                    arctic_ui::ScrollEndShadow(scale);
-                    ImGui::EndChild();
                 }
                 endCard();
 
@@ -1771,11 +1770,11 @@ namespace base_ui {
                     const float actionHeight = 28.f * scale;
                     const float bodyHeight = std::max(1.f, ImGui::GetContentRegionAvail().y -
                         actionHeight - ImGui::GetStyle().ItemSpacing.y);
-                    const char* bodyIds[] = {"##playerControls", "##playerVisuals", "##playerStats"};
                     ImGui::PushID(selectedRow.c_str());
-                    if (ImGui::BeginChild(bodyIds[playerDetailTab], {0, bodyHeight}, ImGuiChildFlags_None,
-                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-                        arctic_ui::SmoothChildScroll(scale);
+                    // The Selected player card provides its own scrolling region.
+                    // Keep the detail body in that card, not another BeginChild.
+                    const float detailBodyTop = ImGui::GetCursorScreenPos().y;
+                    {
                         if (playerDetailTab == 2 && !steamId) {
                             ImGui::TextDisabled("Public stats unavailable");
                         } else if (playerDetailTab == 2) {
@@ -1837,8 +1836,9 @@ namespace base_ui {
                                 ImGui::TextWrapped("Player tags use the global colours and styles in Visuals.");
                         }
                     }
-                    arctic_ui::ScrollEndShadow(scale);
-                    ImGui::EndChild();
+                    const float detailBodyUsed = ImGui::GetCursorScreenPos().y - detailBodyTop;
+                    if (detailBodyUsed < bodyHeight)
+                        ImGui::Dummy(ImVec2(1.f, bodyHeight - detailBodyUsed));
                     const float actionWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - 2.f * gap);
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, tint(.20f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonActive, tint(.28f));
