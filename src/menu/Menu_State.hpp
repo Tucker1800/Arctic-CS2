@@ -157,7 +157,8 @@ namespace arctic_menu {
     };
 
     inline EspPalette espPalette;
-    inline bool espBoxFill=false;
+inline bool espBoxFill=false;
+inline bool espExperimentalTint=false;
     inline bool espPlayerStatus=false, espArmorBar=false;
     inline esp_layout::Layout espLayout{};
     inline bool espHeadCircle=false;
@@ -180,6 +181,7 @@ namespace arctic_menu {
     inline bool miscAnimatePreviewTag = false;
     inline std::string miscHitSoundFile="hit.wav";
     inline float miscHitSoundVolume=100.f;
-    inline ImVec4 espBoxFillColour{0,0,0,0.5f};
+inline ImVec4 espBoxFillColour{0,0,0,0.5f};
+inline ImVec4 espTintColour{1,1,1,1};
 
 }

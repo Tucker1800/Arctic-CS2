@@ -81,7 +81,7 @@ namespace {
             { 0,"Filters & Tweaks","Target Players","" },{ 0,"Filters & Tweaks","Target Enemies Only","" },
             { 0,"Filters & Tweaks","Target Team","teammates" },
             { 1,"Player visuals","ESP enabled","master overlay" },{ 1,"Player visuals","Team check","team filter" },
-            { 1,"Player visuals","Box","2d 3d player boxes" },{ 1,"Player visuals","Box fill","tint opacity colour color" },
+{ 1,"Player visuals","Box fill","tint opacity colour color" },{ 1,"Player visuals","Model tint","tint model colour experimental" },
             { 1,"Player visuals","Player name","names" },
             { 1,"Player visuals","Health bar","hp" },{ 1,"Player visuals","Skeleton","bones" },
             { 1,"Player indicators","Distance label","range metres" },
@@ -256,7 +256,7 @@ namespace {
         miscPreserveKillfeed = miscDynamicLight = false;
         miscSpeedCounter = miscSpeedGraph = false;
         miscSpeedHudX = 1.f; miscSpeedHudY = 0.f;
-        espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = miscShowClock = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
+espPlayerStatus = false;espArmorBar = false;espArmorColour = ImVec4(.2f, .55f, 1, 1);espPlayerStatusColour = ImVec4(1, 1, 1, 1);miscShowFps = miscShowClock = false;espBoxFill = false;espBoxFillColour = ImVec4(0, 0, 0, 0.5f);espExperimentalTint = false;
         chamsMode = 0;weaponLabelMode = 0;chamsInView = false;chamsBehindWalls = false;
         droppedWeaponLabelMode = droppedBombLabelMode = 0;
         worldModesSynced = false;
@@ -883,8 +883,8 @@ namespace base_ui {
             ImGui::ColorConvertFloat4ToU32(espPalette.world[1]), ImGui::ColorConvertFloat4ToU32(espPalette.world[2]),
             ImGui::ColorConvertFloat4ToU32(espPalette.details[3]), nativeRadarEnabled,
             ImGui::ColorConvertFloat4ToU32(espPalette.details[0]),
-            false,
-            ImGui::ColorConvertFloat4ToU32(chamsVisible),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
+            espExperimentalTint,
+            ImGui::ColorConvertFloat4ToU32(espTintColour),espExtras[1],ImGui::ColorConvertFloat4ToU32(espPalette.skeleton),
             espBoxFill,ImGui::ColorConvertFloat4ToU32(espBoxFillColour),espPlayerStatus,ImGui::ColorConvertFloat4ToU32(espPlayerStatusColour),ImGui::ColorConvertFloat4ToU32(espArmorColour),espArmorBar,espBoxStyle,espBarStyle,espSnapStyle,espBarValues,espHeadCircle,ImGui::ColorConvertFloat4ToU32(espHeadCircleColour),espHeadCircleSize,espLayout,
             ImGui::ColorConvertFloat4ToU32(espPalette.nameBackground),
             ImGui::ColorConvertFloat4ToU32(espPalette.weaponBackground),
@@ -2221,7 +2221,8 @@ namespace base_ui {
                             const char* boxStyles[]={"Full","Corners","Rounded"};
                             select("boxStyle","Box style",boxStyles,3,espBoxStyle,nullptr,false);
                         }
-                        check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
+check("boxFill","Box fill",espBoxFill,&espBoxFillColour);
+check("experimentalTint","Model tint",espExperimentalTint,&espTintColour);
                         if(matches("Box outline thickness")){
                             ImGui::Text("Box outline thickness  %.1f px",espBoxThickness);
                             ImGui::SetNextItemWidth(-1);
