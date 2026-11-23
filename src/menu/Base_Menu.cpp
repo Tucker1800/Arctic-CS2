@@ -55,7 +55,7 @@ namespace {
         int total = 0;
     };
     arctic_sidebar::Navigation sidebar;
-    int visualSubtab = 0; // Players / World / Loot / Radar / Chams
+    int visualSubtab = 0; // Players / World (includes dropped items) / Radar / Chams
     char menuSearchQuery[96]{};
     std::string searchRevealLabel;
     int searchRevealTab = -1;
@@ -161,10 +161,10 @@ namespace {
     void NavigateSearchResult(const MenuSearchResult& result) {
         activeTab = result.tab;menuSearchQuery[0] = 0;capturingAimKey = false;capturingTriggerKey = false;
         sidebar.adopt(result.tab);
-        if(result.tab==5)visualSubtab=result.label=="In-game radar"?3:(result.section=="Dropped items"?2:1);
+        if(result.tab==5)visualSubtab=(result.section=="Radar" || result.label=="In-game radar")?2:1;
         if (result.tab == 1) {
             sidebar.selected[1]=result.section=="Chams"?arctic_sidebar::Chams:arctic_sidebar::Players;
-            visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?4:0;
+            visualSubtab=sidebar.selected[1]==arctic_sidebar::Chams?3:0;
         } else if (result.tab == 4) {
             sidebar.selected[4] = (result.section == "Menu Theme" || result.section == "Interface" ||
                 result.section == "Session" || result.label == "Unhook") ? 1 : 0;
@@ -1104,21 +1104,22 @@ namespace base_ui {
                 };
             // Seven-icon floating dock, as in the supplied target preview.
             {
-                const ImVec2 da=p(-90,204),db=p(-14,666);
+                const ImVec2 da=p(-90,230),db=p(-14,620);
                 draw->AddRectFilled(da,db,ImGui::GetColorU32(arctic_theme::Header()),12*scale);
                 draw->AddRect(da,db,border,12*scale);
-                constexpr int pages[]={0,1,5,2,3,6,4};
-                constexpr int glyphs[]={0,1,5,2,3,6,4};
-                constexpr const char* names[]={"Aimbot","Visuals","World","Skins","Misc","Profile","Settings"};
-                for(int i=0;i<7;++i){
+                // World is a Visuals subtab, not a redundant main navigation page.
+                constexpr int pages[]={0,1,2,3,6,4};
+                constexpr int glyphs[]={0,1,2,3,6,4};
+                constexpr const char* names[]={"Aimbot","Visuals","Skins","Misc","Player List","Settings"};
+                for(int i=0;i<6;++i){
                     ImGui::PushID(i);
-                    const float y=214.f+i*63.f;
+                    const float y=243.f+i*62.f;
                     const ImVec2 a=p(-82,y),b=p(-22,y+49.f);
                     ImGui::SetCursorScreenPos(a);
                     const bool clicked=ImGui::InvisibleButton("##dock",{b.x-a.x,b.y-a.y},ImGuiButtonFlags_EnableNav);
                     const bool hovered=ImGui::IsItemHovered();
                     if(hovered)ImGui::SetTooltip("%s",names[i]);
-                    const bool selected=activeTab==pages[i];
+                    const bool selected=activeTab==pages[i] || (i==1 && activeTab==5);
                     const float blend=arctic_sidebar::Transition(ImGui::GetID("dockBlend"),selected?1.f:hovered?.2f:0.f,settingsLeft[0]);
                     if(blend>.001f){
                         arctic_ui::SelectionGlow(draw,a,b,scale,.65f*blend);
@@ -1130,8 +1131,7 @@ namespace base_ui {
                     if(clicked){
                         activeTab=pages[i];
                         if(i==1){visualSubtab=0;sidebar.selected[1]=arctic_sidebar::Players;}
-                        if(i==2){visualSubtab=1;sidebar.selected[1]=arctic_sidebar::World;}
-                        if(i!=1&&i!=2)sidebar.adopt(activeTab);
+                        if(i!=1)sidebar.adopt(activeTab);
                         settingsSearch[0]=0;capturingAimKey=false;capturingTriggerKey=false;searchRevealTab=-1;
                     }
                     ImGui::PopID();
@@ -1196,10 +1196,9 @@ namespace base_ui {
             else text(49,137,descriptions[activeTab],12,ThemeMuted());
             // Horizontal sub-tabs inside Visuals, as in the supplied reference.
             if((activeTab==1||activeTab==5)&&!settingsSearch[0]){
-                const char* names[]={"Players","World","Loot","Radar","Chams"};
-                const int glyphs[]={6,5,3,0,7};
-                const float gap=11.f,w=(bodyWidth-64.f-4*gap)/5.f;
-                for(int i=0;i<5;++i){
+                const char* names[]={"Players","World","Radar","Chams"};
+                const float gap=13.f,w=(bodyWidth-64.f-3*gap)/4.f;
+                for(int i=0;i<4;++i){
                     ImGui::PushID(200+i);
                     const ImVec2 a=p(32.f+i*(w+gap),174),b=p(32.f+i*(w+gap)+w,219);
                     ImGui::SetCursorScreenPos(a);
@@ -1220,8 +1219,7 @@ namespace base_ui {
                     }
                     const float fs=14.f*scale,tw=ImGui::GetFont()->CalcTextSizeA(fs,10000,0,names[i]).x;
                     const float left=(a.x+b.x-tw-32*scale)*.5f;
-                    // The five navigation icons reproduce the reference silhouettes:
-                    // player, cube, crate, bullseye, stacked layers.
+                    // Four compact navigation icons: player, world cube, radar and chams layers.
                     const ImU32 iconInk=ThemeText();
                     const float cy=(a.y+b.y)*.5f,cx=left+11*scale;
                     auto q=[&](float dx,float dy){return ImVec2(cx+dx*scale,cy+dy*scale);};
@@ -1240,11 +1238,6 @@ namespace base_ui {
                         draw->AddLine(q(9,-5),q(0,0),iconInk,stroke);
                         draw->AddLine(q(0,0),q(0,11),iconInk,stroke);
                     }else if(i==2){
-                        draw->AddRect(q(-10,-7),q(10,8),iconInk,3*scale,0,stroke);
-                        draw->AddLine(q(-10,-1),q(10,-1),iconInk,stroke);
-                        draw->AddLine(q(-3,-7),q(-3,-1),iconInk,stroke);
-                        draw->AddLine(q(3,-7),q(3,-1),iconInk,stroke);
-                    }else if(i==3){
                         draw->AddCircle(q(0,0),10*scale,iconInk,32,stroke);
                         draw->AddCircle(q(0,0),6*scale,iconInk,32,stroke);
                         draw->AddCircleFilled(q(0,0),2*scale,iconInk);
@@ -1252,20 +1245,20 @@ namespace base_ui {
                         for(int layer=0;layer<3;++layer){
                             const float d=layer*5.f;
                             draw->AddLine(q(0,-10+d),q(11,-5+d),iconInk,stroke);
-                            draw->AddLine(q(11,-5+d),q(0,0+d),iconInk,stroke);
-                            draw->AddLine(q(0,0+d),q(-11,-5+d),iconInk,stroke);
+                            draw->AddLine(q(11,-5+d),q(0,d),iconInk,stroke);
+                            draw->AddLine(q(0,d),q(-11,-5+d),iconInk,stroke);
                             draw->AddLine(q(-11,-5+d),q(0,-10+d),iconInk,stroke);
                         }
                     }
-                    draw->AddText(ImGui::GetFont(),fs,{left+31*scale,a.y+14*scale},ThemeText(),names[i]);
+                                        draw->AddText(ImGui::GetFont(),fs,{left+31*scale,a.y+14*scale},ThemeText(),names[i]);
                     if(selected){
                         const float cx=(a.x+b.x)*.5f;
                         draw->AddTriangleFilled({cx-7*scale,b.y},{cx+7*scale,b.y},{cx,b.y+7*scale},
                             ImGui::GetColorU32(arctic_theme::Accent()));
                     }
                     if(clicked){
-                        visualSubtab=i;activeTab=(i==0||i==4)?1:5;
-                        sidebar.selected[1]=i==4?arctic_sidebar::Chams:(i==0?arctic_sidebar::Players:arctic_sidebar::World);
+                        visualSubtab=i;activeTab=(i==0||i==3)?1:5;
+                        sidebar.selected[1]=i==3?arctic_sidebar::Chams:(i==0?arctic_sidebar::Players:arctic_sidebar::World);
                         characterPreviewOpen=false;
                     }
                     ImGui::PopID();
@@ -1339,7 +1332,7 @@ namespace base_ui {
             const float settingsWidth=contentWidth;
             const float columnWidth=(settingsWidth-panelGap)*.5f;
             const bool referencePlayers=activeTab==1 && visualSubtab==0 && !settingsSearch[0];
-            const bool fixedTwoColumns=referencePlayers || activeTab==0 || activeTab==4;
+            const bool fixedTwoColumns=referencePlayers || activeTab==0 || activeTab==4 || activeTab==5;
             float panelTop = contentTop;
             using PanelColumns = std::array<std::vector<std::string>, 2>;
             static std::array<std::array<PanelColumns,5>,7> panelLayouts;
@@ -2360,36 +2353,45 @@ ImGui::EndDisabled();
                 ImGui::PopStyleVar();
             }
             else if (activeTab == 5) {
-                // These three subtabs reuse the original persisted world settings.
+                // World includes dropped items, eliminating the redundant Loot tab.
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8*scale,7*scale));
-                const char* worldTitle=visualSubtab==2?"Dropped items":visualSubtab==3?"Radar":"World objects";
-                beginCard("##worldObjects",worldTitle,0);
-                check("worldMaster","ESP enabled",espEnabled,nullptr,true);
-                ImGui::BeginDisabled(!espEnabled);
-                if(visualSubtab==2){
+                const bool radarPage=visualSubtab==2;
+                if(radarPage){
+                    beginCard("##radarSettings","Radar",0);
+                    check("worldMasterRadar","ESP enabled",espEnabled,nullptr,true);
+                    check("nativeRadar","In-game radar",nativeRadarEnabled);
+                    check("browserRadarOnVisuals","Live browser radar",miscBrowserRadar);
+                    endCard();
+                    beginCard("##worldPreview","Preview",1);
+                    const ImVec2 at=ImGui::GetCursorScreenPos(),available=ImGui::GetContentRegionAvail();
+                    if(available.x>0.f && available.y>0.f){
+                        ImGui::Dummy(available);DrawEspPreview(at,available);
+                    }
+                    endCard();
+                }else{
+                    beginCard("##worldObjects","World entities",0,0,2);
+                    check("worldMaster","ESP enabled",espEnabled,nullptr,true);
+                    ImGui::BeginDisabled(!espEnabled);
+                    check("hostages","Hostages",espRight[2],&espPalette.world[2]);
+                    check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
+                    ImGui::EndDisabled();
+                    endCard();
+                    beginCard("##worldLoot","Dropped items",0,1,2);
+                    ImGui::BeginDisabled(!espEnabled);
                     const char* worldModes[]={"Off","Text","Icons"};
                     select("droppedWeapons","Dropped weapons",worldModes,3,droppedWeaponLabelMode,&espPalette.world[0]);
                     espRight[0]=droppedWeaponLabelMode!=0;
                     select("droppedBomb","Dropped bomb",worldModes,3,droppedBombLabelMode,&espPalette.details[3]);
                     espDetails[3]=droppedBombLabelMode!=0;
-                } else if(visualSubtab==3){
-                    check("nativeRadar","In-game radar",nativeRadarEnabled);
-                    check("browserRadarOnVisuals","Live browser radar",miscBrowserRadar);
-                } else {
-                    check("hostages","Hostages",espRight[2],&espPalette.world[2]);
-                    check("worldOther","Other entities",espRight[3],&espPalette.world[3]);
-                }
-                ImGui::EndDisabled();
-                endCard();
-                beginCard("##worldPreview","Preview",1,0,visualSubtab==1?2:1);
-                const ImVec2 previewPos=ImGui::GetCursorScreenPos();
-                const ImVec2 previewSize=ImGui::GetContentRegionAvail();
-                if(previewSize.x>0.f&&previewSize.y>0.f){
-                    ImGui::Dummy(previewSize);
-                    DrawEspPreview(previewPos,previewSize);
-                }
-                endCard();
-                if(visualSubtab==1){
+                    ImGui::EndDisabled();
+                    endCard();
+                    beginCard("##worldPreview","Preview",1,0,2);
+                    const ImVec2 previewPos=ImGui::GetCursorScreenPos();
+                    const ImVec2 previewSize=ImGui::GetContentRegionAvail();
+                    if(previewSize.x>0.f&&previewSize.y>0.f){
+                        ImGui::Dummy(previewSize);DrawEspPreview(previewPos,previewSize);
+                    }
+                    endCard();
                     beginCard("##worldExtras","Grenades & environment",1,1,2);
                     ImGui::BeginDisabled(!espEnabled);
                     check("grenadePrediction","Grenade prediction",espDetails[1],&espPalette.details[1]);
