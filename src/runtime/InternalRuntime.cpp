@@ -41,6 +41,7 @@
 #include "src/resources/EmbeddedResource.h"
 #include "src/resources/resource.h"
 #include <fstream>
+#include "src/catalogue/Catalogue_Data.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
@@ -300,6 +301,8 @@ namespace {
         ArcticLogPath("init: root", root.c_str());
         const std::string rootText = root.string();
         if (!rootText.empty()) catalogue_images::SetAssetRoot(rootText.c_str());
+        if (!rootText.empty()) cs2_catalogue::SetDirectory(rootText + "/catalogue");
+        if (!rootText.empty()) cs2_catalogue::SetDirectory(rootText + "/catalogue");
         else ArcticLogText("init: root empty, asset root unchanged");
 
         if (!regular) ArcticLogText("init: regular font missing, using default");

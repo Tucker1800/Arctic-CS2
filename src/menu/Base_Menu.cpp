@@ -16,6 +16,9 @@
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/misc/MiscRuntime.hpp"
 #include <shlobj.h>
+#include "src/game-state/GsiServer.hpp"
+#include "src/misc/NativeUtilityEffects.hpp"
+#include "src/misc/AutoAccept.hpp"
 #endif
 #include "src/menu/Base_Menu.h"
 #include "src/grenades/grenade_prediction.h"
