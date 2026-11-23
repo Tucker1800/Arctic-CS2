@@ -229,6 +229,9 @@ namespace {
         editedColour = nullptr;editedColourEnabled = nullptr;
         espPalette = EspPalette();
         espBoxStyle = espBarStyle = espSnapStyle = espSnapOrigin = 0;espBoxThickness = 1.f;espBarValues = false;
+        espHealthBoxColour=espBoxGlow=espSkeletonJoints=false;
+        espBoxGlowStrength=.45f;
+        espOffscreenArrows=espOffscreenDistance=false;espOffscreenArrowSize=13.f;
         espLayout = {};
         espHeadCircle = false; espHeadCircleSize = 1.f;
         espHeadCircleColour = ImVec4(1.f, 1.f, 1.f, 1.f);
@@ -845,7 +848,10 @@ namespace base_ui {
             ImGui::ColorConvertFloat4ToU32(espPalette.distanceBackground),
             ImGui::ColorConvertFloat4ToU32(espPalette.kitBackground),
             ImGui::ColorConvertFloat4ToU32(espPalette.droppedWeaponBackground),
-            ImGui::ColorConvertFloat4ToU32(espPalette.bombBackground),espSnapOrigin,espBoxThickness };
+            ImGui::ColorConvertFloat4ToU32(espPalette.bombBackground),espSnapOrigin,espBoxThickness,
+            espHealthBoxColour,espBoxGlow,espSkeletonJoints,espBoxGlowStrength,
+            espOffscreenArrows,espOffscreenDistance,espOffscreenArrowSize,
+            ImGui::ColorConvertFloat4ToU32(espPalette.offscreen) };
     }
 
     sound_esp::Settings GetLiveSoundSettings() {
