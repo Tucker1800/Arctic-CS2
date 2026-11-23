@@ -15,6 +15,14 @@
 #include <mach-o/dyld.h>
 #endif
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+extern "C" void WINAPI ArcticLogText(const char*);
+#endif
+
 namespace cs2_catalogue {
 
 // Weapon and skin data structures. The catalogue is loaded from the catalogue directory, which can be overridden by the CS2_CATALOGUE_DIR environment variable. The default location is the "catalogue" subdirectory of the executable directory on macOS, or the current working directory on other platforms. The catalogue consists of two TSV files: weapons.tsv and skins.tsv. The weapons.tsv file contains the weapon ID, name, category, and image URL. The skins.tsv file contains the skin ID, weapon ID, name, paint index, rarity, rarity color, wear range (min and max float), statTrak and souvenir flags, image URL, phase, wears, and collections.
@@ -76,10 +84,12 @@ struct Data {
 
     bool Load() {
         const std::string folder = Directory();
+        ArcticLogText(("cat-load: dir=" + folder).c_str());
         std::ifstream wf(folder + "/weapons.tsv", std::ios::binary);
         std::ifstream sf(folder + "/skins.tsv", std::ios::binary);
         if (!wf || !sf) {
             status = "Catalogue missing: run python3 tools/update_catalogue.py";
+            ArcticLogText("cat-load: open failed");
             return false;
         }
         std::vector<Weapon> newWeapons;
@@ -91,6 +101,7 @@ struct Data {
             const auto v = SplitTabs(line);
             if (v.size() != 4 || v[0].empty() || v[1].empty()) {
                 status = "Invalid weapons.tsv"; return false;
+                ArcticLogText(("cat-load: bad weapons row " + line).c_str());
             }
             Weapon w; w.id=v[0]; w.name=v[1]; w.category=v[2]; w.image=v[3];
             newWeapons.push_back(std::move(w));
@@ -100,6 +111,7 @@ struct Data {
             const auto v = SplitTabs(line);
             if (v.size() != 14 || v[0].empty() || v[1].empty()) {
                 status = "Invalid skins.tsv"; return false;
+                ArcticLogText(("cat-load: bad skins row " + line).c_str());
             }
             Skin s;
             s.id=v[0]; s.weaponId=v[1]; s.name=v[2]; s.paintIndex=v[3];
@@ -116,6 +128,7 @@ struct Data {
         // If the catalogue is empty, do not replace the existing data. This prevents accidental loss of data if the catalogue files are missing or corrupted. The status message indicates that the catalogue is empty and refuses to replace the cached data.
         if (newWeapons.empty() || newSkins.empty()) {
             status = "Empty catalogue; refusing to replace cached data";
+            ArcticLogText(("cat-load: empty w=" + std::to_string(newWeapons.size()) + " s=" + std::to_string(newSkins.size())).c_str());
             return false;
         }
         weapons.swap(newWeapons);
