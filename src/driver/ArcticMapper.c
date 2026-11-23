@@ -171,8 +171,14 @@ static BOOLEAN IsWow64(PEPROCESS process)
 }
 
 // ---------------------------------------------------------------------------
+static BOOLEAN HasView(ULONG processId);
+
 static VOID TrackView(ULONG processId, ULONG64 base)
 {
+    // Idempotent: a second success for a process must not leave a second entry, or
+    // unmap can only ever clear one of them.
+    if (HasView(processId)) return;
+
     ARCTIC_VIEW* view = ExAllocatePoolWithTag(NonPagedPool, sizeof(*view), ARCTIC_TAG);
     if (!view) return;
 
@@ -184,19 +190,24 @@ static VOID TrackView(ULONG processId, ULONG64 base)
     ExReleaseFastMutex(&gViewLock);
 }
 
-static VOID UntrackView(ULONG processId, ULONG64 base)
+// Keyed on the pid alone. The base is advisory: requiring it to match strands an
+// entry for good whenever a caller passes a stale or wrong one.
+static VOID UntrackView(ULONG processId)
 {
+    LIST_ENTRY* it;
+
     ExAcquireFastMutex(&gViewLock);
-    for (LIST_ENTRY* it = gViews.Flink; it != &gViews; it = it->Flink)
+    it = gViews.Flink;
+    while (it != &gViews)
     {
+        LIST_ENTRY* next = it->Flink;
         ARCTIC_VIEW* view = CONTAINING_RECORD(it, ARCTIC_VIEW, Link);
-        if (view->ProcessId == processId && view->Base == base)
+        if (view->ProcessId == processId)
         {
             RemoveEntryList(it);
-            ExReleaseFastMutex(&gViewLock);
             ExFreePoolWithTag(view, ARCTIC_TAG);
-            return;
         }
+        it = next;
     }
     ExReleaseFastMutex(&gViewLock);
 }
@@ -1283,7 +1294,6 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         }
 
         Report(&gServiceKey, 9, (NTSTATUS)baseCount);
-        Report(&gServiceKey, 9, (NTSTATUS)baseCount);
 
         response.Status = MapDll(request->ProcessId, gPath, chars * sizeof(WCHAR),
             (const ULONG64*)((const UCHAR*)input + header), baseCount,
@@ -1310,7 +1320,7 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         PARCTIC_UNMAP_REQUEST request = (PARCTIC_UNMAP_REQUEST)input;
         status = UnmapDll(request->ProcessId, request->Base);
         if (NT_SUCCESS(status))
-            UntrackView(request->ProcessId, request->Base);
+            UntrackView(request->ProcessId);
         break;
     }
 
