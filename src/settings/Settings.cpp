@@ -459,8 +459,38 @@ void Render(const PanelContext& context) {
     bool* stopRequested=context.stopRequested;
     const auto& beginCard=context.beginCard;const auto& endCard=context.endCard;
     const auto& check=context.check;const auto& section=context.section;const auto& reveal=context.reveal;
+    // A separate, consistently positioned Unhook card on both Settings pages.
+    // The final action routes through the loader's existing stopRequested path.
+    const auto renderUnhookCard=[&](){
+        beginCard("##unhookCard","Unhook",1);
+        ImGui::TextWrapped("Detach ARCTIC from the game and close its menu.");
+        ImGui::Spacing();
+        ImGui::TextDisabled("This requests the existing safe shutdown and unload process.");
+        ImGui::Spacing();
+        ImGui::PushStyleColor(ImGuiCol_Button,arctic_theme::Tone(arctic_theme::Accent(),.52f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::Tone(arctic_theme::Accent(),.72f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Accent());
+        if(arctic_ui::Button("Unhook",ImVec2(-1,34*scale)))
+            ImGui::OpenPopup("##confirmArcticUnhook");
+        ImGui::PopStyleColor(3);
+        ImGui::SetNextWindowSize(ImVec2(340*scale,0),ImGuiCond_Appearing);
+        if(ImGui::BeginPopupModal("##confirmArcticUnhook",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
+            ImGui::TextWrapped("Unhook ARCTIC and close the running menu?");
+            ImGui::Spacing();
+            if(arctic_ui::Button("Unhook now",ImVec2(140*scale,32*scale))){
+                *stopRequested=true;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if(arctic_ui::Button("Cancel",ImVec2(110*scale,32*scale)))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        reveal("Unhook");
+        endCard();
+    };
             if (!context.showTheme) {
-                beginCard("##configCard","Configurations",-1);
+                beginCard("##configCard","Configurations",0);
                 ImGui::TextDisabled("Saved settings");
                 if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -526,9 +556,10 @@ void Render(const PanelContext& context) {
                 }
                 if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
                 ImGui::TextWrapped("%s",configStatus.c_str());endCard();
+                renderUnhookCard();
                 return;
             }
-                beginCard("##visualCard","Interface & session",-1);
+                beginCard("##visualCard","Interface",0);
                 section("MENU THEME");
                 ImGui::PushID(0);
                 check("interface","Enable animations",settingsLeft[0]);
@@ -557,8 +588,7 @@ void Render(const PanelContext& context) {
                     }
                 }
                 check("menuRgb","Enable RGB",arctic_theme::rgbEnabled);
-                section("SESSION");ImGui::TextDisabled("Close Arctic safely.");
-                if(arctic_ui::Button("Unload",ImVec2(-1,28*scale)))*stopRequested=true;
-                reveal("Unload");endCard();
+                endCard();
+                renderUnhookCard();
 }
 }
