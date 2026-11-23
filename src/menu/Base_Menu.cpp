@@ -1141,10 +1141,21 @@ namespace base_ui {
                 ImGui::SetCursorScreenPos(p(x, y));return ImGui::InvisibleButton(id, ImVec2(w * scale, h * scale), ImGuiButtonFlags_EnableNav);
                 };
             const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
-            const ImVec2 frameMin=p(0,0),frameMax=p(frameWidth,bodyHeight);
-            draw->AddRectFilled(frameMin,frameMax,ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(),.98f)),12*scale);
-            draw->AddRectFilled(frameMin,p(frameWidth,76),ImGui::GetColorU32(arctic_theme::Header()),12*scale,ImDrawFlags_RoundCornersTop);
-            draw->AddRect(frameMin,frameMax,border,12*scale);
+            // Pixel-aligned, opaque rounded canvas eliminates blurred seams at
+            // 75% menu scale. Header and frame share the same corner radius.
+            const auto pixelSnap=[](float value){return std::floor(value+0.5f);};
+            const ImVec2 rawMin=p(0,0),rawMax=p(frameWidth,bodyHeight);
+            const ImVec2 frameMin(pixelSnap(rawMin.x),pixelSnap(rawMin.y));
+            const ImVec2 frameMax(pixelSnap(rawMax.x),pixelSnap(rawMax.y));
+            const float frameRadius=std::max(13.f,std::round(25.f*scale));
+            draw->AddRectFilled(frameMin,frameMax,
+                ImGui::GetColorU32(arctic_theme::Surface()),frameRadius);
+            draw->AddRectFilled(frameMin,{frameMax.x,pixelSnap(p(0,76).y)},
+                ImGui::GetColorU32(arctic_theme::Header()),
+                frameRadius,ImDrawFlags_RoundCornersTop);
+            draw->AddRect({frameMin.x+.5f,frameMin.y+.5f},
+                {frameMax.x-.5f,frameMax.y-.5f},border,
+                std::max(0.f,frameRadius-.5f),0,1.f);
             arctic_theme::AccentLine(draw,p(1,76),p(frameWidth-1,76),ImGui::GetColorU32(arctic_theme::Accent()),scale,arctic_theme::rgbEnabled);
             draw->AddLine(p(1,774),p(frameWidth-1,774),border,scale);
             const char* pageStatus=espEnabled?"ESP Enabled":"ESP Disabled";
@@ -1154,10 +1165,22 @@ namespace base_ui {
             draw->AddCircleFilled({statusAt.x-16*scale,statusAt.y+7*scale},3*scale,statusColour);
             draw->AddText(ImGui::GetFont(),12*scale,statusAt,statusColour,pageStatus);
             ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
-            draw->AddText(titleFont, 21 * scale, p(32,23), ThemeText(), "ARCTIC");
-            const float brandWidth = titleFont->CalcTextSizeA(20 * scale, 10000, 0, "ARCTIC").x / scale;
-            draw->AddLine(p(44+brandWidth,21),p(44+brandWidth,46),ImGui::GetColorU32(arctic_theme::Accent()),scale);
-            text(59+brandWidth,28,"INTERNAL",10,ImGui::GetColorU32(arctic_theme::Accent()));
+            const float brandFontSize=21.f*scale;
+            const ImVec2 brandPos=p(32,23);
+            const ImVec2 brandExtent=titleFont->CalcTextSizeA(
+                brandFontSize,FLT_MAX,0.f,"ARCTIC");
+            draw->AddText(titleFont,brandFontSize,brandPos,ThemeText(),"ARCTIC");
+            const float brandMidY=brandPos.y+brandExtent.y*.5f;
+            const float dividerX=brandPos.x+brandExtent.x+14.f*scale;
+            draw->AddLine({dividerX,brandMidY-12.f*scale},
+                {dividerX,brandMidY+12.f*scale},
+                ImGui::GetColorU32(arctic_theme::Accent()),std::max(1.f,scale));
+            const float internalFontSize=10.5f*scale;
+            const float internalHeight=ImGui::GetFont()->CalcTextSizeA(
+                internalFontSize,FLT_MAX,0.f,"INTERNAL").y;
+            draw->AddText(ImGui::GetFont(),internalFontSize,
+                {dividerX+12.f*scale,brandMidY-internalHeight*.5f},
+                ImGui::GetColorU32(arctic_theme::Accent()),"INTERNAL");
             button("##dragHeader",4,4,566,62);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                 const ImVec2 delta = ImGui::GetIO().MouseDelta;
@@ -1268,8 +1291,14 @@ namespace base_ui {
             // Seven-icon floating dock, as in the supplied target preview.
             {
                 const ImVec2 da=p(-90,230),db=p(-14,620);
-                draw->AddRectFilled(da,db,ImGui::GetColorU32(arctic_theme::Header()),12*scale);
-                draw->AddRect(da,db,border,12*scale);
+                const ImVec2 dockMin(pixelSnap(da.x),pixelSnap(da.y));
+                const ImVec2 dockMax(pixelSnap(db.x),pixelSnap(db.y));
+                const float dockRadius=std::max(10.f,std::round(20.f*scale));
+                draw->AddRectFilled(dockMin,dockMax,
+                    ImGui::GetColorU32(arctic_theme::Header()),dockRadius);
+                draw->AddRect({dockMin.x+.5f,dockMin.y+.5f},
+                    {dockMax.x-.5f,dockMax.y-.5f},border,
+                    std::max(0.f,dockRadius-.5f),0,1.f);
                 // World is a Visuals subtab, not a redundant main navigation page.
                 constexpr int pages[]={0,1,2,3,6,4};
                 constexpr int glyphs[]={0,1,2,3,6,4};
@@ -1281,7 +1310,6 @@ namespace base_ui {
                     ImGui::SetCursorScreenPos(a);
                     const bool clicked=ImGui::InvisibleButton("##dock",{b.x-a.x,b.y-a.y},ImGuiButtonFlags_EnableNav);
                     const bool hovered=ImGui::IsItemHovered();
-                    if(hovered)ImGui::SetTooltip("%s",names[i]);
                     const bool selected=activeTab==pages[i] || (i==1 && activeTab==5);
                     const float blend=arctic_sidebar::Transition(ImGui::GetID("dockBlend"),selected?1.f:hovered?.2f:0.f,settingsLeft[0]);
                     if(blend>.001f){
@@ -1946,11 +1974,6 @@ namespace base_ui {
                             else
                                 ImGui::TextDisabled("%s", reputation.attempted ?
                                     "Community reputation unavailable" : "Loading community reputation...");
-                            if (ImGui::BeginItemTooltip()) {
-                                ImGui::TextUnformatted("Source: CSSPanel TrustNetwork");
-                                ImGui::TextUnformatted("Community bans, mutes, reports, and CSRep data");
-                                ImGui::EndTooltip();
-                            }
                             if (!reputation.activeBanSources.empty() &&
                                 ImGui::TreeNode("Active community bans")) {
                                 for (const auto& source : reputation.activeBanSources)
@@ -2025,14 +2048,21 @@ namespace base_ui {
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,ImVec2(8.f*scale,9.f*scale));
                 const int previousScope=aimConfigScope,previousCategory=aimConfigCategory;
                 const float scopeY=contentTop,scopeHeight=54.f;
-                const ImVec2 scopeAt=p(contentLeft,scopeY),scopeEnd=p(contentRight,scopeY+scopeHeight);
-                draw->AddRectFilled(scopeAt, scopeEnd, ImGui::GetColorU32(arctic_theme::Surface(1.4f)), 8 * scale);
-                draw->AddRect(scopeAt, scopeEnd, ImGui::GetColorU32(arctic_theme::Border()), 8 * scale);
-                auto scopeCard = [&](int scope, float x, const char* title, const char* subtitle) {
-                    const ImVec2 at=p(x,scopeY+3.f),end=p(x+224.f,scopeY+51.f);
+                const float scopeSegmentWidth=(contentRight-contentLeft)*.5f;
+                const ImVec2 scopeAt=p(contentLeft,scopeY);
+                const ImVec2 scopeEnd=p(contentRight,scopeY+scopeHeight);
+                const float scopeRadius=12.f*scale;
+                draw->AddRectFilled(scopeAt,scopeEnd,
+                    ImGui::GetColorU32(arctic_theme::Surface(1.4f)),scopeRadius);
+                // Two edge-to-edge segments with no padding or highlight gap.
+                auto scopeCard = [&](int scope,const char* title,const char* subtitle) {
+                    const float x=contentLeft+scope*scopeSegmentWidth;
+                    const ImVec2 at=p(x,scopeY),end=p(x+scopeSegmentWidth,scopeY+scopeHeight);
+                    const float clickableWidth=scopeSegmentWidth-
+                        (scope==1?214.f:0.f);
                     ImGui::SetCursorScreenPos(at);
                     if(ImGui::InvisibleButton(scope==0?"##aimGlobalCard":"##aimCategoryCard",
-                        ImVec2(224.f*scale,48.f*scale)))aimConfigScope=scope;
+                        ImVec2(clickableWidth*scale,scopeHeight*scale)))aimConfigScope=scope;
                     const bool selected = aimConfigScope == scope;
                     auto* storage = ImGui::GetStateStorage();
                     const ImGuiID transitionId = ImGui::GetID(scope == 0 ? "##aimGlobalTransition" : "##aimCategoryTransition");
@@ -2040,18 +2070,25 @@ namespace base_ui {
                     float progress = storage->GetFloat(transitionId, target);
                     progress = arctic_ui::animationsEnabled ? progress + (target - progress) * (1.f - std::exp(-std::max(0.f, ImGui::GetIO().DeltaTime) * 18.f)) : target;
                     storage->SetFloat(transitionId, progress);
-                    const float highlight = std::max(progress, ImGui::IsItemHovered() ? .25f : 0.f);
-                    if (highlight > .001f) {
-                        if (progress > .001f) arctic_ui::SelectionGlow(draw, at, end, scale, progress);
-                        auto bottom = arctic_theme::Surface();bottom.w = highlight;
-                        arctic_ui::GlassRect(draw, at, end, 8 * scale,
-                            arctic_theme::Tone(arctic_theme::Accent(), .34f, highlight), bottom);
-                        draw->AddRect(at, end, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .8f, .6f * highlight)), 8 * scale, 0, scale);
+                    const float highlight=std::max(progress,ImGui::IsItemHovered()?.17f:0.f);
+                    const ImDrawFlags corners=scope==0
+                        ? ImDrawFlags_RoundCornersLeft:ImDrawFlags_RoundCornersRight;
+                    if(highlight>.001f){
+                        draw->AddRectFilled(at,end,
+                            ImGui::GetColorU32(arctic_theme::Tone(
+                                arctic_theme::Accent(),.65f,.23f*highlight)),
+                            scopeRadius,corners);
+                        if(progress>.001f){
+                            draw->AddRect(at,end,
+                                ImGui::GetColorU32(arctic_theme::Tone(
+                                    arctic_theme::Accent(),1.f,.75f*progress)),
+                                scopeRadius,corners,std::max(1.f,scale));
+                        }
                     }
                     const auto muted = arctic_theme::Muted(), active = arctic_theme::Text();
                     const ImU32 ink = ImGui::GetColorU32(ImVec4(muted.x + (active.x - muted.x) * progress,
                         muted.y + (active.y - muted.y) * progress, muted.z + (active.z - muted.z) * progress, 1.f));
-                    const ImVec2 centre(at.x + 24 * scale, at.y + 21 * scale);
+                    const ImVec2 centre(at.x+24.f*scale,(at.y+end.y)*.5f);
                     if (scope == 0) {
                         draw->AddCircle(centre, 9 * scale, ink, 24, 1.2f * scale);
                         draw->AddEllipse(centre, ImVec2(4 * scale, 9 * scale), ink, 0.f, 24, scale);
@@ -2066,17 +2103,27 @@ namespace base_ui {
                             draw->AddPolyline(points, 4, ink, ImDrawFlags_Closed, 1.2f * scale);
                         }
                     }
-                    draw->AddText(titleFont, 13 * scale, ImVec2(at.x + 46 * scale, at.y + 6 * scale), ThemeText(), title);
-                    draw->AddText(ImGui::GetFont(), 9 * scale, ImVec2(at.x + 46 * scale, at.y + 24 * scale), ThemeMuted(), subtitle);
-                    };
-                scopeCard(0,contentLeft+6.f,"Global","Apply settings to all weapons");
-                scopeCard(1,contentLeft+238.f,"Category","Apply settings to a weapon category");
+                    draw->AddText(titleFont,13.f*scale,
+                        {at.x+46.f*scale,at.y+10.f*scale},ThemeText(),title);
+                    draw->AddText(ImGui::GetFont(),9.f*scale,
+                        {at.x+46.f*scale,at.y+30.f*scale},ThemeMuted(),subtitle);
+                };
+                scopeCard(0,"Global","Apply settings to all weapons");
+                scopeCard(1,"Category","Apply settings to a weapon category");
+                // Draw borders after both segments to keep a single clean frame.
+                const float middleX=p(contentLeft+scopeSegmentWidth,0).x;
+                draw->AddLine({middleX,scopeAt.y+1.f},
+                    {middleX,scopeEnd.y-1.f},
+                    ImGui::GetColorU32(arctic_theme::Border()),std::max(1.f,scale));
+                draw->AddRect(scopeAt,scopeEnd,
+                    ImGui::GetColorU32(arctic_theme::Border()),
+                    scopeRadius,0,std::max(1.f,scale));
                 ImGui::PushFont(ImGui::GetFont(), 13.f * scale);
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 5 * scale));
                 if (aimConfigScope == 1) {
                     const float categoryWidth = 190.f * scale, height = ImGui::GetFrameHeight();
-                    ImGui::SetCursorScreenPos(ImVec2(p(contentRight-236.f,scopeY).x+
-                        (224.f*scale-categoryWidth)*.5f,
+                    ImGui::SetCursorScreenPos(ImVec2(
+                        p(contentRight-204.f,scopeY).x,
                         scopeAt.y+(scopeHeight*scale-height)*.5f));
                     const auto at = ImGui::GetCursorScreenPos();
                     if (arctic_ui::DropdownButton("aimCategory", aim_profiles::Labels[aimConfigCategory], categoryWidth, scale))ImGui::OpenPopup("##aimCategories");
