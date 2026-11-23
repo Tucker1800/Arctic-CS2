@@ -1168,7 +1168,10 @@ namespace esp_overlay {
         if (!validKey || !settings.players) { stop("Aimbot: choose an aim key and enable Target Players");return; }
         if (settings.hitboxes < 1 || settings.hitboxes>31 || settings.mode < 0 || settings.mode>1 ||
             !std::isfinite(settings.fov) || settings.fov < 1 || settings.fov>180 ||
-            !std::isfinite(settings.smoothness) || settings.smoothness < 1 || settings.smoothness>10) {
+            !std::isfinite(settings.smoothness) || settings.smoothness < 1 || settings.smoothness>10 ||
+            settings.hitboxPriority < 0 || settings.hitboxPriority > 2 ||
+            !std::isfinite(settings.targetSwitchMargin) ||
+            settings.targetSwitchMargin < 0.f || settings.targetSwitchMargin > 5.f) {
             stop("Aimbot: invalid settings");return;
         }
         const ULONGLONG now = GetTickCount64();
@@ -1231,7 +1234,8 @@ namespace esp_overlay {
         // Standard player rig indices for the build without a verified named-bone ABI.
         static constexpr int boneIndices[] = { 6,5,4,2,0 };
         const uintptr_t boneArrayOffset = useIndexedBones ? modelState + 0x80 : 0x1c0;
-        aim_core::Selection selection(settings.fov * .5f, settings.targetLock ? aimGate.target : 0);
+        aim_core::Selection selection(settings.fov * .5f,
+            settings.targetLock ? aimGate.target : 0, settings.targetSwitchMargin);
         const Player* best = nullptr;aim_core::Angles desired{};int chosenHitbox = 0;
         for (const auto& candidate : players) {
             const auto preference = player_list::Get(candidate.steamId);
@@ -1251,6 +1255,8 @@ namespace esp_overlay {
                 !read(currentNode + kOrigin, position) || !finite(position) ||
                 !read(currentNode + boneArrayOffset, boneArray) || !boneArray)continue;
             float closest = selection.radius;
+            float bestPreferredError = selection.radius;
+            bool preferredFound = false;
             aim_core::Angles closestAngles{};
             int closestHitbox = -1;
             for (int i = 0;i < IM_ARRAYSIZE(bones);++i) {
@@ -1261,7 +1267,23 @@ namespace esp_overlay {
                 aim_core::Angles target;
                 if (!aim_core::LookAt(eye, { point.x,point.y,point.z }, target))continue;
                 const float error = aim_core::Error(current, target);
-                if (error < closest) { closest = error;closestAngles = target;closestHitbox = i; }
+                // Prioritise the selected group when an eligible bone is inside
+                // the real FOV; fall back to nearest when that group is unavailable.
+                if (!std::isfinite(error) || error >= selection.radius) continue;
+                const bool preferred = (settings.hitboxPriority == 1 && i <= 1) ||
+                    (settings.hitboxPriority == 2 && i >= 2);
+                if (preferred && (!preferredFound || error < bestPreferredError)) {
+                    preferredFound = true;
+                    bestPreferredError = error;
+                    closest = error;
+                    closestAngles = target;
+                    closestHitbox = i;
+                }
+                else if (!preferredFound && error < closest) {
+                    closest = error;
+                    closestAngles = target;
+                    closestHitbox = i;
+                }
             }
             // Preference changes ranking within the existing FOV/team gates.
             if (closestHitbox >= 0 && selection.Consider(candidate.pawnHandle, closest * (preference.prioritiseTarget ? .70f : 1.f))) {
