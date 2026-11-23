@@ -1,3 +1,5 @@
+static std::map<}>* idsPtr = nullptr;
+if (!idsPtr) idsPtr = new std::map<}>{
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/visuals/environment/NightMode.hpp"
@@ -198,7 +200,8 @@ namespace {
         std::byte fallback[16]{}, name[161]{};bool initialized = false, disallow = false, restoreMaterial = false;
         bool materialReady = false;
         ULONGLONG nextMaterialAttempt = 0;
-    };
+};
+auto& ids = *idsPtr;
     std::map<uintptr_t, WeaponBackup> backups;
     std::map<uintptr_t, std::pair<std::uint64_t, ULONGLONG>> materialRetries;
     constexpr std::uint64_t IdBase = 0x0000710000000000ull;
