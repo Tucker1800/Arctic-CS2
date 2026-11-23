@@ -38,6 +38,10 @@ using namespace arctic_menu;
         visit("espBoxStyle",espBoxStyle);visit("espBarStyle",espBarStyle);
         visit("espSnapStyle",espSnapStyle);visit("espBarValues",espBarValues);
         visit("espSnapOrigin",espSnapOrigin);visit("espBoxThickness",espBoxThickness);
+        visit("espHealthBoxColour",espHealthBoxColour);visit("espBoxGlow",espBoxGlow);
+        visit("espBoxGlowStrength",espBoxGlowStrength);visit("espSkeletonJoints",espSkeletonJoints);
+        visit("espOffscreenArrows",espOffscreenArrows);visit("espOffscreenDistance",espOffscreenDistance);
+        visit("espOffscreenArrowSize",espOffscreenArrowSize);
         visit("nightModeEnabled",nightModeEnabled);
         visit("nightExposure",nightExposure);
         visit("chamsMode",chamsMode);
@@ -67,6 +71,7 @@ using namespace arctic_menu;
             visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
         };
         colour("colour.box",espPalette.box);
+        colour("colour.offscreen",espPalette.offscreen);
         colour("colour.nameBackground",espPalette.nameBackground);
         colour("colour.weaponBackground",espPalette.weaponBackground);
         colour("colour.distanceBackground",espPalette.distanceBackground);
@@ -179,6 +184,18 @@ using namespace arctic_menu;
             for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
             if(!values.contains("espSnapOrigin"))values["espSnapOrigin"]=0;
             if(!values.contains("espBoxThickness"))values["espBoxThickness"]=1.f;
+            if(!values.contains("espHealthBoxColour"))values["espHealthBoxColour"]=false;
+            if(!values.contains("espBoxGlow"))values["espBoxGlow"]=false;
+            if(!values.contains("espBoxGlowStrength"))values["espBoxGlowStrength"]=.45f;
+            if(!values.contains("espSkeletonJoints"))values["espSkeletonJoints"]=false;
+            if(!values.contains("espOffscreenArrows"))values["espOffscreenArrows"]=false;
+            if(!values.contains("espOffscreenDistance"))values["espOffscreenDistance"]=false;
+            if(!values.contains("espOffscreenArrowSize"))values["espOffscreenArrowSize"]=13.f;
+            const ImVec4 arrowColour=EspPalette{}.offscreen;
+            if(!values.contains("colour.offscreen.r"))values["colour.offscreen.r"]=arrowColour.x;
+            if(!values.contains("colour.offscreen.g"))values["colour.offscreen.g"]=arrowColour.y;
+            if(!values.contains("colour.offscreen.b"))values["colour.offscreen.b"]=arrowColour.z;
+            if(!values.contains("colour.offscreen.a"))values["colour.offscreen.a"]=arrowColour.w;
             if(!values.contains("espBarValues"))values["espBarValues"]=false;
             if(!values.contains("miscCrosshair"))values["miscCrosshair"]=0;
             if(!values.contains("miscCrosshairSize"))values["miscCrosshairSize"]=5.f;
@@ -273,6 +290,8 @@ using namespace arctic_menu;
                     else if(key=="miscCrosshair")high=3;
                     else if(key=="espSnapOrigin"){low=0;high=2;}
                     else if(key=="espBoxThickness"){low=.5;high=4;}
+                    else if(key=="espBoxGlowStrength"){low=.1;high=1;}
+                    else if(key=="espOffscreenArrowSize"){low=8;high=24;}
                     else if(key=="miscCrosshairSize"){low=2;high=16;}
                     else if(key=="miscCrosshairThickness"){low=.5;high=4;}
                     else if(key=="nightExposure"){low=0.05;high=0.8f;}
