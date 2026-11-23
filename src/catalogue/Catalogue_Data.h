@@ -7,6 +7,8 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -53,8 +55,8 @@ inline std::vector<std::string> SplitTabs(const std::string& s) {
 }
 
 // Returns the directory where the catalogue files are located. The directory can be overridden by the CS2_CATALOGUE_DIR environment variable. On macOS, the default location is the "catalogue" subdirectory of the executable directory. On other platforms, the default location is the current working directory. If the catalogue files are not found, the Load() function will return false and set the status message to indicate that the catalogue is missing.
-inline std::string g_directory;
-inline void SetDirectory(const std::string& dir) { g_directory = dir; }
+inline char g_directory[1024] = {};
+inline void SetDirectory(const std::string& dir) { strncpy_s(g_directory, sizeof g_directory, dir.c_str(), _TRUNCATE); }
 inline std::string Directory() {
     const auto custom = arctic_environment::Read("CS2_CATALOGUE_DIR");
     if (custom && !custom->empty()) return *custom;
@@ -83,15 +85,31 @@ struct Data {
     std::string location;
 
     bool Load() {
-        const std::string folder = Directory();
-        ArcticLogText(("cat-load: dir=" + folder).c_str());
-        std::ifstream wf(folder + "/weapons.tsv", std::ios::binary);
-        std::ifstream sf(folder + "/skins.tsv", std::ios::binary);
+        std::vector<std::string> candidates;
+        if (g_directory[0]) candidates.push_back(g_directory);
+        candidates.push_back("catalogue");
+        {
+            wchar_t exePath[1024]{};
+            if (GetModuleFileNameW(nullptr, exePath, 1024)) {
+                const std::filesystem::path exe(exePath);
+                candidates.push_back((exe.parent_path() / "catalogue").string());
+            }
+        }
+        std::ifstream wf, sf;
+        std::string folder;
+        for (const auto& candidate : candidates) {
+            ArcticLogText(("cat-load: try=" + candidate).c_str());
+            wf.open(candidate + "/weapons.tsv", std::ios::binary);
+            sf.open(candidate + "/skins.tsv", std::ios::binary);
+            if (wf && sf) { folder = candidate; break; }
+            wf.close(); sf.close(); wf.clear(); sf.clear();
+        }
         if (!wf || !sf) {
+            ArcticLogText("cat-load: open failed in every candidate");
             status = "Catalogue missing: run python3 tools/update_catalogue.py";
-            ArcticLogText("cat-load: open failed");
             return false;
         }
+        ArcticLogText(("cat-load: using=" + folder).c_str());
         std::vector<Weapon> newWeapons;
         std::vector<Skin> newSkins;
         std::map<std::string, std::vector<int> > newIndex;
@@ -142,10 +160,10 @@ struct Data {
 
 // Returns a reference to the singleton Data instance. The first time this function is called, it will load the catalogue data from the catalogue directory. Subsequent calls will return the cached data. If the catalogue fails to load, the status message will indicate the error.
 inline Data& Get() {
-    static Data result;
-    static bool once = result.Load();
-    (void)once;
-    return result;
+    static Data* result = nullptr;   // constant initialiser: zeroed .bss, no dynamic init
+    if (!result) result = new Data();
+    if (result->weapons.empty()) result->Load();   // retry until the files are reachable
+    return *result;
 }
 
 // Performs a case-insensitive search for a substring within a string. Returns true if the needle is found in the haystack, ignoring case. If the needle is empty, returns true. This function is used to perform case-insensitive searches in the catalogue data, such as searching for weapon or skin names.
