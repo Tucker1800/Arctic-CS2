@@ -2,7 +2,7 @@
 #include "NestedSidebar.hpp"
 
 namespace arctic_tabs {
-enum class Icon { Player, World, View, Effects, Profiles, Appearance };
+enum class Icon { Player, World, View, Effects, Profiles, Appearance, Global };
 
 inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, ImU32 colour) {
     const auto p = [&](float x, float y) { return ImVec2(centre.x + x * scale, centre.y + y * scale); };
@@ -10,6 +10,13 @@ inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, Im
         draw->AddLine(p(x, y), p(u, v), colour, 1.6f * scale);
     };
     switch (icon) {
+    case Icon::Global:
+        draw->AddCircle(centre, 10 * scale, colour, 28, 1.6f * scale);
+        draw->AddEllipse(centre, {4.5f * scale, 10 * scale}, colour, 0, 28, 1.6f * scale);
+        line(-9, 0, 9, 0);
+        line(-8, -5, 8, -5);
+        line(-8, 5, 8, 5);
+        break;
     case Icon::Player:
         draw->AddCircle(p(0, -6), 4.2f * scale, colour, 20, 1.6f * scale);
         draw->AddBezierCubic(p(-8, 8), p(-8, 0), p(8, 0), p(8, 8), colour, 1.6f * scale);
