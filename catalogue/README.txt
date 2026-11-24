@@ -14,3 +14,8 @@ For a strict check against the October 31, 2026 client skin counts, run:
     python tools/audit_skin_mapping.py --strict-current
 
 See catalogue/MAPPING_AUDIT.md for sources, methodology, and known gaps.
+
+Music-kit artwork uses the same ByMykel catalogue, matched to existing music-kit
+IDs. All 99 covers are bundled in assets/catalogue-cache and use the normal
+image cache in both the gallery and selected-kit preview. No audio is included.
+See music-kit-artwork.json for the source and cache snapshot details.

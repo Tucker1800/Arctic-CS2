@@ -626,6 +626,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         arctic_ui::EndDropdownPopup();
     }
     const bool music = st.group == 4;
+    if (music && !music_kits::Valid(st.selectedMusicKit))
+        st.selectedMusicKit = music_kits::Catalogue[0].id;
     auto weapons = WeaponChoices(db, st.group, "", "");
     const cs2_catalogue::Weapon* weapon = nullptr;
     for (int idx : weapons)
@@ -838,8 +840,10 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                                      (active ? 1.5f : 1.f) * scale);
                     if (kit) {
                         const ImVec2 c{(top.x + bottom.x) * .5f, top.y + cardHeight * .38f};
-                        gallery->AddCircle(c, 20 * scale, muted, 32, 2 * scale);
-                        gallery->AddCircleFilled(c, 5 * scale, active ? accent : muted);
+                        if (!image(kit->image, c, cardWidth - 16 * scale, cardHeight * .63f, gallery)) {
+                            gallery->AddCircle(c, 20 * scale, muted, 32, 2 * scale);
+                            gallery->AddCircleFilled(c, 5 * scale, active ? accent : muted);
+                        }
                     } else
                         image(finish ? finish->image : base.image, {(top.x + bottom.x) * .5f, top.y + cardHeight * .4f},
                               cardWidth - 16 * scale, cardHeight * .63f, gallery);
@@ -850,7 +854,10 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                     gallery->PopClipRect();
                     gallery->AddLine({top.x + 6 * scale, bottom.y - 3 * scale},
                                      {bottom.x - 6 * scale, bottom.y - 3 * scale},
-                                     finish ? RarityColor(finish->rarityColor) : border, 2 * scale);
+                                     finish ? RarityColor(finish->rarityColor)
+                                     : kit  ? RarityColor(music_kits::RarityColour)
+                                            : border,
+                                     2 * scale);
                     if (active) {
                         const ImVec2 c{bottom.x - 14 * scale, top.y + 14 * scale};
                         gallery->AddCircleFilled(c, 7 * scale, accent);
@@ -921,7 +928,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     const float buttonY = height - pad - 34;
     const float nameY = buttonY - 45, statY = nameY - 34;
     const float seedY = statY - 48, wearY = seedY - 48;
-    const float previewTop = panelTop + 64, previewBottom = wearY - 14;
+    const float previewTop = panelTop + 64, previewBottom = music ? statY - 14 : wearY - 14;
     const ImVec2 previewCenter = P((controlLeft + controlRight) * .5f, (previewTop + previewBottom) * .5f);
     const float previewHeight = previewBottom - previewTop;
     const auto tint = arctic_theme::Accent();
@@ -931,8 +938,11 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                                ImGui::GetColorU32({tint.x, tint.y, tint.z, .012f * (1.f - t)}), 0, 48);
     }
     if (music) {
-        draw->AddCircle(previewCenter, 33 * scale, selectedKit ? accent : muted, 48, 2 * scale);
-        draw->AddCircleFilled(previewCenter, 8 * scale, selectedKit ? accent : muted);
+        if (!selectedKit ||
+            !image(selectedKit->image, previewCenter, controlWidth * scale, previewHeight * scale, draw)) {
+            draw->AddCircle(previewCenter, 33 * scale, selectedKit ? accent : muted, 48, 2 * scale);
+            draw->AddCircleFilled(previewCenter, 8 * scale, selectedKit ? accent : muted);
+        }
     } else if (weapon) {
         bool loaded = skin && image(skin->image, previewCenter, controlWidth * scale, previewHeight * scale, draw);
         if (!loaded)
@@ -942,9 +952,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                  base.image.empty() ? "No artwork available" : "Loading artwork...", muted);
     }
     if (music) {
-        text(controlLeft, wearY, "Music kit preview", muted);
-        text(controlLeft, seedY, selectedKit ? "Kit index: " + std::to_string(selectedKit->id) : "No kit selected",
-             muted);
         text(controlLeft, statY + 3, "StatTrak (MVPs)", white);
         ImGui::BeginDisabled(!selectedKit);
         if (arctic_ui::Toggle("##musicStatTrak", P(controlRight - 36, statY), &st.musicStatTrak, scale) && profileSaved)

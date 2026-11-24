@@ -673,7 +673,7 @@ bool ApplyConfig(const ConfigJson& j) {
         skin.weaponId = skins.at("weapon").get<std::string>();
         skin.group = skins.at("group").get<int>();
         const auto& entries = skins.at("selections");
-        if (skin.weaponId.size() > 256 || skin.group < 0 || skin.group > 3 || !entries.is_object() ||
+        if (skin.weaponId.size() > 256 || skin.group < 0 || skin.group > 4 || !entries.is_object() ||
             entries.size() > 500)
             throw std::runtime_error("Invalid skin settings");
         for (auto it = entries.begin(); it != entries.end(); ++it) {
