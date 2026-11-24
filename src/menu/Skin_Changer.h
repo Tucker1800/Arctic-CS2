@@ -653,7 +653,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     if (arctic_ui::BeginDropdownPopup("##weapons", field, weaponWidth * scale, fieldHeight, scale)) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##weaponSearch", "Search weapons...", st.weaponSearch, sizeof(st.weaponSearch));
-        if (ImGui::BeginChild("##weaponChoices", {0, 230 * scale}, 0, ImGuiWindowFlags_NoScrollWithMouse)) {
+        if (ImGui::BeginChild("##weaponChoices", {0, 230 * scale}, ImGuiChildFlags_AlwaysUseWindowPadding,
+                             ImGuiWindowFlags_NoScrollWithMouse)) {
             arctic_ui::SmoothChildScroll(scale);
             for (int idx : weapons) {
                 const auto& w = db.weapons[idx];
