@@ -1,7 +1,7 @@
 #pragma once
 namespace browser_radar {
 // Self-contained browser UI. Radar overviews are fetched only when the map
-// changes, while player snapshots use a bounded 400 ms polling cadence.
+// changes. Player snapshots poll at 20 Hz; animation interpolates between them.
 // No external JavaScript libraries or untrusted third-party script execution.
 inline constexpr const char* Page = R"HTML(<!doctype html>
 <html lang="en">
@@ -74,6 +74,53 @@ const W=900,source="https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main
 let catalog=null,mapRequest="",mapMeta=null,mapImage=null,mapError="";
 let latest={status:"Waiting for live player positions",players:[],map:""};
 let paused=false,lastDataAt=0,liveFailure="";
+const pollMs=50,tracks=new Map();
+let lastSequence=null,lastSnapshotAt=0,hudAt=0;
+let pollTimer=0,inFlight=false,activeRequest=null,animationFrame=0,lastDraw=0;
+function playerKey(p){return p.id!==undefined?String(p.id):String(p.team)+":"+String(p.name);}
+function positionAt(track,now){
+ const t=Math.max(0,Math.min(1,(now-track.started)/track.duration));
+ return {x:track.from.x+(track.to.x-track.from.x)*t,
+         y:track.from.y+(track.to.y-track.from.y)*t,
+         z:track.from.z+(track.to.z-track.from.z)*t};
+}
+function acceptSnapshot(snapshot){
+ if(Number.isFinite(snapshot.sequence)&&snapshot.sequence===lastSequence)return;
+ const now=performance.now(),mapChanged=snapshot.map!==latest.map;
+ const duration=Math.max(35,Math.min(100,lastSnapshotAt?now-lastSnapshotAt:pollMs));
+ if(mapChanged)tracks.clear();
+ const alive=new Set();
+ snapshot.players=snapshot.players.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+   Number.isFinite(p.z)&&Number(p.health)>0).slice(0,64);
+ for(const p of snapshot.players){
+  const id=playerKey(p),previous=tracks.get(id),to={x:p.x,y:p.y,z:p.z};
+  let from=previous?positionAt(previous,now):to;
+  // Respawns and teleports should snap instead of sweeping across the map.
+  if(Math.hypot(to.x-from.x,to.y-from.y)>512||Math.abs(to.z-from.z)>200)from=to;
+  tracks.set(id,{from,to,started:now,duration});alive.add(id);
+ }
+ for(const id of tracks.keys())if(!alive.has(id))tracks.delete(id);
+ latest=snapshot;lastSequence=snapshot.sequence;lastSnapshotAt=now;lastDataAt=Date.now();
+}
+function animate(now){
+ animationFrame=0;
+ if(paused||document.hidden)return;
+ const frameMs=1000/60,elapsed=now-lastDraw;
+ if(elapsed>=frameMs){draw(now);lastDraw=now-elapsed%frameMs;}
+ animationFrame=requestAnimationFrame(animate);
+}
+function startAnimation(){if(!animationFrame&&!paused&&!document.hidden)animationFrame=requestAnimationFrame(animate);}
+function refreshActivity(){
+ clearTimeout(pollTimer);
+ if(paused||document.hidden){
+  if(activeRequest)activeRequest.abort();
+  cancelAnimationFrame(animationFrame);animationFrame=0;
+ }else{
+  tracks.clear();lastSequence=null;lastSnapshotAt=0;
+  startAnimation();pollTimer=setTimeout(update,0);
+ }
+ hudAt=0;draw();
+}
 const images=new Map();
 const knownMaps=["de_dust2","de_mirage","de_inferno","de_nuke","de_anubis","de_ancient","de_overpass","de_vertigo","de_train","de_cache","cs_office","cs_italy"];
 function validName(raw){
@@ -164,10 +211,12 @@ function point(v,fit){
  }
  return {x:W/2+(Number(v.x)-fit.x)*fit.s,y:W/2-(Number(v.y)-fit.y)*fit.s};
 }
-function draw(){
+function draw(now=performance.now()){
  if(!ctx)return;
- const people=Array.isArray(latest.players)?latest.players.filter(p=>
-  p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y))&&Number(p.health)>0).slice(0,64):[];
+ const people=(latest.players||[]).map(p=>{
+  const track=tracks.get(playerKey(p));
+  return track?{...p,...positionAt(track,now)}:p;
+ });
  ctx.clearRect(0,0,W,W);
  ctx.fillStyle="#1a1d24";ctx.fillRect(0,0,W,W);
  const zoom=Number($("zoom").value)||1;
@@ -199,32 +248,45 @@ function draw(){
   }
  }
  ctx.restore();
- const map=chosenMap();
- $("notice").textContent=mapError||(!mapImage?"No map background loaded — showing player grid":"");
- const lag=lastDataAt?((Date.now()-lastDataAt)/1000).toFixed(1)+"s":"--";
- $("detail").textContent=(map?pretty(map):"Unknown map")+" · "+shown+" players · last update "+lag;
- $("status").textContent=paused?"Paused":liveFailure||latest.status||"Connected";
+ // DOM labels update less often than the animated canvas.
+ if(now>=hudAt){
+  hudAt=now+250;
+  const map=chosenMap();
+  $("notice").textContent=mapError||(!mapImage?"No map background loaded — showing player grid":"");
+  const lag=lastDataAt?((Date.now()-lastDataAt)/1000).toFixed(1)+"s":"--";
+  $("detail").textContent=(map?pretty(map):"Unknown map")+" · "+shown+" players · last update "+lag;
+  $("status").textContent=paused?"Paused":liveFailure||latest.status||"Connected";
+ }
 }
 async function update(){
- if(paused||document.hidden){setTimeout(update,800);return;}
+ if(inFlight||paused||document.hidden)return;
+ inFlight=true;
+ const started=performance.now(),controller=new AbortController();
+ activeRequest=controller;
+ const timeout=setTimeout(()=>controller.abort(),800);
+ let interval=pollMs;
  try{
-  const response=await fetch("/radar/data?key="+encodeURIComponent(key||""),{cache:"no-store"});
+  const response=await fetch("/radar/data?key="+encodeURIComponent(key||""),{cache:"no-store",signal:controller.signal});
   if(!response.ok)throw Error("Radar unavailable");
   const snapshot=await response.json();
   if(!snapshot||!Array.isArray(snapshot.players))throw Error("Invalid radar data");
-  liveFailure="";latest=snapshot;lastDataAt=Date.now();
-  requestMap();draw();
- }catch(e){liveFailure=String(e.message||e);draw();}
- finally{setTimeout(update,400);}
+  if(!paused&&!document.hidden){liveFailure="";acceptSnapshot(snapshot);requestMap();}
+ }catch(e){
+  if(!paused&&!document.hidden)liveFailure=e.name==="AbortError"?"Radar update timed out":String(e.message||e);
+  interval=250;
+ }finally{
+  clearTimeout(timeout);activeRequest=null;inFlight=false;
+  if(!paused&&!document.hidden)pollTimer=setTimeout(update,Math.max(10,interval-(performance.now()-started)));
+ }
 }
 $("map").addEventListener("change",()=>{mapRequest="";requestMap();});
 $("floor").addEventListener("change",()=>{mapRequest="";requestMap();});
 $("zoom").addEventListener("input",()=>{$("zoomValue").textContent=Number($("zoom").value).toFixed(1)+"×";draw();});
-for(const id of ["names","health","ct","t"])$(id).addEventListener("change",draw);
-$("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=paused?"Resume":"Pause";draw();});
+for(const id of ["names","health","ct","t"])$(id).addEventListener("change",()=>draw());
+$("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=paused?"Resume":"Pause";refreshActivity();});
 $("reload").addEventListener("click",()=>{images.clear();mapRequest="";mapError="";requestMap();});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)draw();});
-loadCatalog();update();
+document.addEventListener("visibilitychange",refreshActivity);
+loadCatalog();startAnimation();update();
 </script>
 </body>
 </html>)HTML";

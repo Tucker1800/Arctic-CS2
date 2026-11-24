@@ -2279,24 +2279,25 @@ static void DrawWeaponScoreboard() {
 }
 
 static void PublishBrowserRadar() {
-    // The render hook may run at hundreds of FPS. Serialise radar data at
-    // 4 Hz instead of allocating a fresh JSON document every Present().
+    // Match the existing 20 Hz player refresh without serialising on every Present().
     static ULONGLONG nextPublish = 0;
     const ULONGLONG now = GetTickCount64();
     if (now < nextPublish)
         return;
-    nextPublish = now + 250;
+    nextPublish = now + 50;
     const auto gameState = Gsi().Snapshot();
     const std::string mapName = gameState.map == "Unavailable" ? "" : gameState.map;
     nlohmann::json snapshot{
-        {"status", "Live top-down positions"}, {"map", mapName}, {"players", nlohmann::json::array()}};
+        {"status", "Live top-down positions"}, {"map", mapName}, {"sequence", now},
+        {"players", nlohmann::json::array()}};
     uintptr_t local = 0;
     read(client + kLocalPawn, local);
     for (const auto& player : players) {
         if (player.health <= 0 || !std::isfinite(player.pos.x) || !std::isfinite(player.pos.y) ||
             !std::isfinite(player.pos.z))
             continue;
-        snapshot["players"].push_back({{"name", std::string(player.name)},
+        snapshot["players"].push_back({{"id", player.pawnHandle},
+                                       {"name", std::string(player.name)},
                                        {"x", player.pos.x},
                                        {"y", player.pos.y},
                                        {"z", player.pos.z},
