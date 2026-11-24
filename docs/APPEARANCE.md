@@ -8,8 +8,9 @@ All three menus provide the same controls:
 - Accent preset and custom accent colour.
 - Panel transparency.
 - Plain, gradient, grid or hex backgrounds.
-- Subtle, accent or glow borders and glow intensity.
 - Corner rounding.
+
+Menu and panel borders always use the subtle grey style.
 
 These choices are saved with configurations. Older configurations use the
 original defaults when a surface value is missing. CS2 retains compatibility

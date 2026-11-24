@@ -1,6 +1,7 @@
 #include "MenuRgb.hpp"
 #include "NestedSidebar.hpp"
 #include "SectionTabs.hpp"
+#include "ChamsPreview.hpp"
 #include "PanelLayouts.hpp"
 #include "src/settings/Environment.hpp"
 #include "ColourPicker.hpp"
@@ -284,8 +285,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {4, "Colour & surface", "Accent colour", "appearance customise theme menu look"},
         {4, "Colour & surface", "Panel transparency", "appearance opacity transparent surface"},
         {4, "Colour & surface", "Background style", "appearance plain gradient grid hex"},
-        {4, "Colour & surface", "Border style", "appearance subtle accent glow outline"},
-        {4, "Colour & surface", "Border glow", "appearance customise theme menu look"},
         {4, "Colour & surface", "Corner rounding", "appearance rounded sharp square frame radius"},
         {4, "Navigation", "Settings", "configuration options theme rgb session"},
         {4, "Navigation", "Configurations", "Navigation features options settings"},
@@ -750,35 +749,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
 
     if (espEnabled && espRange >= 12.f) {
         auto chamsLayer = [&](ImVec4 colour, ImVec4 glow, bool hidden) {
-            if (chamsMode == 3 || chamsMode == 8) {
-                const int rings = chamsMode == 3 ? 4 : 1;
-                ImVec4 rim = chamsMode == 3 ? glow : colour;
-                rim.w *= chamsMode == 3 ? .12f : .75f;
-                for (int ring = rings; ring > 0; --ring) {
-                    const float radius = ring * scale;
-                    quad(mask, ink(rim), -radius, 0);
-                    quad(mask, ink(rim), radius, 0);
-                    quad(mask, ink(rim), 0, -radius);
-                    quad(mask, ink(rim), 0, radius);
-                }
-                // Cover the inner part of the offset masks so the rim follows the silhouette.
-                if (hidden)
-                    quad(mask, ImGui::GetColorU32(arctic_theme::Button()));
-                else
-                    quad(character, IM_COL32_WHITE);
-                if (chamsMode == 8)
-                    return;
-            }
-            if (chamsMode == 1 || chamsMode == 3) {
-                quad(mask, ink(colour));
-            } else {
-                ImVec4 wash = colour;
-                wash.w *= chamsMode == 5 ? .32f : .58f;
-                quad(mask, ink(wash));
-                ImVec4 shaded = colour;
-                shaded.w *= chamsMode == 5 ? .85f : .45f;
-                quad(character, ink(shaded));
-            }
+            chams_preview::Draw(draw, topLeft, bottomRight, chamsMode, colour, glow, hidden, scale,
+                                arctic_ui::animationsEnabled);
         };
         if (chamsMode && mask && chamsInView)
             chamsLayer(chamsVisible, chamsVisibleGlow, false);
@@ -1441,7 +1413,8 @@ void Render(bool* visible, bool* stopRequested) {
             }
             const auto effect = arctic_environment::Read("ARCTIC_CHAMS");
             if (effect)
-                chamsMode = *effect == "flat" ? 1 : (*effect == "glow" ? 3 : 0);
+                chamsMode = *effect == "flat" ? 1 : *effect == "glow" ? 3 : *effect == "metallic" ? 5 :
+                            *effect == "matte" ? 6 : *effect == "outlines" ? 8 : 0;
             chamsBehindWalls = arctic_environment::Read("ARCTIC_OCCLUDED").has_value();
         }
         if (const auto initialSearch = arctic_environment::Read("ARCTIC_SEARCH"))
@@ -1461,7 +1434,8 @@ void Render(bool* visible, bool* stopRequested) {
         return;
     constexpr float bodyWidth = 1140.f, bodyHeight = 832.f, dockOffset = 96.f;
     constexpr float previewExtensionWidth = 315.f;
-    static bool characterPreviewOpen = false;
+    static bool characterPreviewOpen = arctic_environment::Read("ARCTIC_CAPTURE").has_value() &&
+                                       arctic_environment::Read("ARCTIC_CHARACTER_PREVIEW").has_value();
     // Preview is an additional right-hand column. The original feature cards
     // retain their full width, and the window shrinks on closing Preview.
     const bool inlinePreviewOpen = characterPreviewOpen && activeTab == 1 && menuSearchQuery[0] == 0;
@@ -1522,7 +1496,6 @@ void Render(bool* visible, bool* stopRequested) {
         draw->AddRect({frameMin.x + .5f, frameMin.y + .5f}, {frameMax.x - .5f, frameMax.y - .5f}, border,
                       std::max(0.f, frameRadius - .5f), 0, 1.f);
         arctic_theme::Background(draw, p(1, 77), p(frameWidth - 1, 773), scale);
-        arctic_theme::BorderGlow(draw, frameMin, frameMax, frameRadius, scale);
         arctic_theme::AccentLine(draw, p(1, 76), p(frameWidth - 1, 76), ImGui::GetColorU32(arctic_theme::Accent()),
                                  scale, arctic_theme::rgbEnabled);
         draw->AddLine(p(1, 774), p(frameWidth - 1, 774), border, scale);
@@ -1961,7 +1934,6 @@ void Render(bool* visible, bool* stopRequested) {
                                      ImVec4(.112f, .112f, .121f, .97f * appearance::options.opacity),
                                      ImVec4(.084f, .084f, .091f, .97f * appearance::options.opacity));
             }
-            arctic_theme::BorderGlow(draw, p(x, y), p(x + w, y + h), appearance::Round(10.f) * scale, scale);
             ImGui::PushStyleColor(ImGuiCol_ChildBg, styledCard ? ImVec4(0, 0, 0, 0) : cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,

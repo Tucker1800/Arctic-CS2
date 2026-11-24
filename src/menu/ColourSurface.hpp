@@ -87,10 +87,6 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     look.opacity = 1.f - transparency;
     const char* backgrounds[] = {"Plain", "Gradient", "Grid", "Hex"};
     choice("background", "Background style", look.background, backgrounds, 4);
-    const char* borders[] = {"Subtle", "Accent", "Glow"};
-    choice("border", "Border style", look.border, borders, 3);
-    if (look.border == 2)
-        slider("borderGlow", "Border glow", look.glow, 0, 1, true);
     slider("rounding", "Corner rounding", look.rounding, 0, 20);
     return modified;
 }

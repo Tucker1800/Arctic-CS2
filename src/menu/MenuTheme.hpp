@@ -62,7 +62,7 @@ inline ImVec4 Tone(ImVec4 c, float factor, float alpha = 1.f) {
             alpha};
 }
 inline ImVec4 Border() {
-    return appearance::options.border ? Tone(Accent(), .7f) : Rgb(0x343438);
+    return Rgb(0x343438);
 }
 inline ImVec4 Text() {
     return Rgb(0xF2F2F4);
@@ -75,16 +75,6 @@ inline ImVec4 Surface(float factor = 1.f) {
 }
 inline ImVec4 TabSurface() {
     return Tone(Accent(), .20f);
-}
-inline void BorderGlow(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, float scale) {
-    if (appearance::options.border != 2)
-        return;
-    for (int i = 4; i > 0; --i) {
-        const float inset = i * scale;
-        draw->AddRect({min.x - inset, min.y - inset}, {max.x + inset, max.y + inset},
-                      ImGui::GetColorU32(Translucent(Accent(), appearance::options.glow * .045f)), rounding + inset, 0,
-                      2.f * scale);
-    }
 }
 inline void Background(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale) {
     const int style = appearance::options.background;

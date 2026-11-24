@@ -18,11 +18,11 @@ std::string cachedFile(const char* url) {
     char name[32];std::snprintf(name,sizeof(name),"%016llx.image",static_cast<unsigned long long>(hash));
     return join("assets/catalogue-cache/")+name;
 }
-ImTextureID load(const std::string& key,const std::string& source,bool mask,bool trim) {
+ImTextureID load(const std::string& key,const std::string& source,bool mask,bool trim, catalogue_images::CharacterMap map = catalogue_images::CharacterMap::Colour) {
     const auto it=textures.find(key);
     if(it!=textures.end()) return it->second.id;
     if(!loader) return ImTextureID();
-    const catalogue_images::TextureRequest request={source.c_str(),mask,trim};
+    const catalogue_images::TextureRequest request={source.c_str(),mask,trim,map};
     const auto texture=loader(request,loaderData);
     if(texture.id!=ImTextureID() && texture.width>0 && texture.height>0) textures[key]=texture;
     return texture.id;
@@ -59,6 +59,13 @@ ImTextureID GetESPPreviewMask(){return load("character-mask",join("assets/esp-ta
 // WIC trims transparent borders so the uploaded character fills the card.
 ImTextureID GetVisualsCharacter(){return load("visuals-character",join("assets/esp-character-cutout-v4.png"),false,true);}
 ImTextureID GetVisualsCharacterMask(){return load("visuals-character-mask",join("assets/esp-character-cutout-v4.png"),true,true);}
+
+ImTextureID GetVisualsCharacterMap(CharacterMap map) {
+    const char* key = map == CharacterMap::Diffuse ? "visuals-character-diffuse" :
+                      map == CharacterMap::Specular ? "visuals-character-specular" : "visuals-character-rim";
+    if (map == CharacterMap::Colour) return GetVisualsCharacter();
+    return load(key, join("assets/esp-character-cutout-v4.png"), false, true, map);
+}
 
 // Each angle is independently loaded and cached by the existing WIC/DX11 loader.
 // Every PNG should share a fixed transparent canvas and character alignment.

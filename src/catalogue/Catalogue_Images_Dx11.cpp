@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include "src/catalogue/Catalogue_Images.h"
+#include "src/catalogue/CharacterMaterialMaps.hpp"
 #include "src/catalogue/Catalogue_Images_Dx11.h"
 #include <windows.h>
 #include <d3d11.h>
@@ -55,6 +56,7 @@ catalogue_images::Texture LoadWIC(const catalogue_images::TextureRequest& reques
         }
     }
     if(request.alphaMask)for(size_t i=0;i<size_t(width)*height;i++)rgba[i*4]=rgba[i*4+1]=rgba[i*4+2]=255;
+    catalogue_images::BuildCharacterMap(rgba, width, height, request.characterMap);
     D3D11_TEXTURE2D_DESC desc={};desc.Width=width;desc.Height=height;desc.MipLevels=1;desc.ArraySize=1;
     desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.SampleDesc.Count=1;desc.Usage=D3D11_USAGE_IMMUTABLE;desc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA data={};data.pSysMem=rgba.data();data.SysMemPitch=width*4;

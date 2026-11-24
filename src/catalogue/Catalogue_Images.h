@@ -5,10 +5,12 @@ struct Texture {
     ImTextureID id = ImTextureID();
     float width = 0, height = 0;
 };
+enum class CharacterMap { Colour, Diffuse, Specular, Rim };
 struct TextureRequest {
     const char* source; // Local UTF-8 path, or HTTPS URL for a custom loader.
     bool alphaMask;    // Keep alpha, replace RGB with white for Chams tinting.
     bool trimTransparent; // Crop catalogue margins; preserve character canvas.
+    CharacterMap characterMap = CharacterMap::Colour;
 };
 typedef Texture (*TextureLoader)(const TextureRequest&, void* userData);
 // The host owns returned textures and must keep them alive through rendering.
@@ -22,6 +24,7 @@ ImTextureID GetESPPreview();
 ImTextureID GetESPPreviewMask();
 ImTextureID GetVisualsCharacter();
 ImTextureID GetVisualsCharacterMask();
+ImTextureID GetVisualsCharacterMap(CharacterMap map);
 // True only when all 36 fixed-canvas PNG frames exist on disk.
 bool HasVisualsRotationFrames();
 ImTextureID GetVisualsRotationFrame(int frame);

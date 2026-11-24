@@ -8,6 +8,7 @@
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/runtime/AppActions.hpp"
 #include "src/catalogue/Catalogue_Images.h"
+#include "src/catalogue/CharacterMaterialMaps.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include <algorithm>
 #include <vector>
@@ -66,6 +67,7 @@ catalogue_images::Texture LoadImage(const catalogue_images::TextureRequest& requ
             pixel[c] = request.alphaMask ? 255 : (pixel[3]
                 ? static_cast<unsigned char>(std::min(255, int(pixel[c]) * 255 / pixel[3])) : 0);
     }
+    catalogue_images::BuildCharacterMap(rgba, width, height, request.characterMap);
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
         width:width height:height mipmapped:NO];
