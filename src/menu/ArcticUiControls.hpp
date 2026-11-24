@@ -28,7 +28,7 @@ inline void SelectionGlow(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale,
     for (int ring = 5; ring > 0; --ring) {
         const float pad = float(ring) * .6f;
         draw->AddRect(ImVec2(min.x - pad * scale, min.y - pad * scale),
-                      ImVec2(max.x + pad * scale, max.y + pad * scale), colour, (8.f + pad) * scale, 0, 2.f * scale);
+                      ImVec2(max.x + pad * scale, max.y + pad * scale), colour, (appearance::Round(8.f) + pad * (appearance::options.rounding > 0.f ? 1.f : 0.f)) * scale, 0, 2.f * scale);
     }
     if (arctic_theme::rgbEnabled)
         arctic_theme::ShadeAccent(draw, first, 3.f);

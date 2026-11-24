@@ -74,6 +74,8 @@ struct State {
     bool scrollWeapon = false;
     bool scrollSkin = false;
     bool showQuickSettings = false; // Opened by skin selection; preview changes are immediate.
+    int finishSort = 0;
+    std::set<std::string> favourites;
     int selectedMusicKit = 0;
     bool musicStatTrak = false;
     char musicSearch[80] = {};
@@ -385,60 +387,9 @@ inline BaseArtwork FindBaseArtwork(const cs2_catalogue::Data& db,const cs2_catal
     return {};
 }
 
-// Weapon studio above a full-width, scrollable finish collection.
-inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
-                   bool* profileSaved) {
-    ImGui::PushID("ArcticIntegratedGallery");
-    auto& db=cs2_catalogue::Get();auto& st=Get();
-    const auto held=skin_runtime::Current();
-    if(st.group!=4 && held.valid && held.definition!=st.lastObservedDefinition && !db.weapons.empty()) {
-        // Prefer the catalogue model with the full set of finishes, rather
-        // than the SFUI duplicate that often has only one vanilla entry.
-        const cs2_catalogue::Weapon* match=nullptr;
-        size_t mostFinishes=0;
-        for(const auto& w:db.weapons) {
-            if(skin_runtime::DefinitionIndex(w.id)!=held.definition)continue;
-            const int group=GroupFor(w);
-            if(group!=0 && group!=1)continue;
-            const auto count=FinishCount(db,w.id);
-            if(!match || count>mostFinishes) {match=&w;mostFinishes=count;}
-        }
-        if(match) {
-            st.lastObservedDefinition=held.definition;
-            st.weaponId=match->id;st.group=GroupFor(*match);
-            if(!st.perWeapon.count(match->id) || st.observedOnly.count(match->id)) {
-                Selection selected;selected.wear=held.wear;selected.seed=held.seed;selected.statTrak=held.statTrak;
-                std::snprintf(selected.nameTag, sizeof(selected.nameTag), "%s", held.name.c_str());
-                const auto finishes=db.byWeapon.find(match->id);
-                if(finishes!=db.byWeapon.end())for(int index:finishes->second)
-                    if(std::atoi(db.skins[index].paintIndex.c_str())==held.paintKit) {
-                        selected.skinId=db.skins[index].id;break;
-                    }
-                st.perWeapon[match->id]=selected;
-                st.observedOnly.insert(match->id);
-            }
-            st.scrollSkin=true;
-        }
-    }
-    const ImU32 white=ImGui::GetColorU32(arctic_theme::Text()),muted=ImGui::GetColorU32(arctic_theme::Muted());
-    const ImU32 panel=ImGui::GetColorU32(arctic_theme::Panel()),border=ImGui::GetColorU32(arctic_theme::Border());
-    auto P=[&](float x,float y){return ImVec2(origin.x+x*scale,origin.y+y*scale);};
-    auto at=[&](float x,float y,float width){ImGui::SetCursorScreenPos(P(x,y));ImGui::SetNextItemWidth(width*scale);};
-    bool liveChanged=false;
-    auto changed=[&](){liveChanged=true;st.observedOnly.erase(st.weaponId);if(profileSaved)*profileSaved=false;};
-    auto text=[&](float x,float y,const std::string& value,ImU32 colour){draw->AddText(P(x,y),colour,value.c_str());};
-    auto image=[&](const std::string& url,ImVec2 center,float width,float height,ImDrawList* target){
-        const auto texture=catalogue_images::Get(url.c_str());if(!texture)return false;
-        float iw=1,ih=1;catalogue_images::GetSize(url.c_str(),&iw,&ih);
-        const float fit=std::min(width/std::max(1.f,iw),height/std::max(1.f,ih));
-        target->AddImage(texture,ImVec2(center.x-iw*fit*.5f,center.y-ih*fit*.5f),ImVec2(center.x+iw*fit*.5f,center.y+ih*fit*.5f));return true;
-    };
-    if(db.weapons.empty()){text(16,20,"Catalogue is not installed",muted);ImGui::PopID();return;}
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,7*scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,ImVec2(9*scale,7*scale));
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,5*scale);
-    static char studioName[49]={};
-    static char studioFilter[64]={};
+inline void RenderLoadouts(float scale, bool* profileSaved) {
+    static char studioName[49] = {};
+    static char studioFilter[64] = {};
     static std::string studioSelected;
     static std::string studioStatus;
     static std::string pendingOverwrite;
@@ -451,21 +402,15 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
             studioStatus = "Could not save loadout.";
         }
     };
-    ImGui::SetCursorScreenPos(P(684,522));
-    if(ImGui::Button("Loadouts",ImVec2(140*scale,29*scale)))
-        ImGui::OpenPopup("##studioLoadouts");
-    ImGui::SetNextWindowSize(ImVec2(370*scale,420*scale),ImGuiCond_Appearing);
-    if(ImGui::BeginPopup("##studioLoadouts")) {
+    ImGui::SetNextWindowSize(ImVec2(370 * scale, 420 * scale), ImGuiCond_Appearing);
+    if (ImGui::BeginPopup("##studioLoadouts")) {
         ImGui::TextUnformatted("Skin Studio loadouts");
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##studioFilter","Filter saved loadouts...",
-            studioFilter,sizeof(studioFilter));
+        ImGui::InputTextWithHint("##studioFilter", "Filter saved loadouts...", studioFilter, sizeof(studioFilter));
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##studioName","New name / rename to...",
-            studioName,sizeof(studioName));
+        ImGui::InputTextWithHint("##studioName", "New name / rename to...", studioName, sizeof(studioName));
         const std::string enteredName = studioName;
-        const bool validName = !enteredName.empty() &&
-            arctic_settings::SafeConfigName(enteredName) == enteredName;
+        const bool validName = !enteredName.empty() && arctic_settings::SafeConfigName(enteredName) == enteredName;
         ImGui::BeginDisabled(!validName);
         if (ImGui::Button("Save current", ImVec2(-1, 0))) {
             std::error_code error;
@@ -487,29 +432,31 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+            if (ImGui::Button("Cancel"))
+                ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
         ImGui::Separator();
         ImGui::TextDisabled("Saved loadouts");
         std::vector<std::string> names;
         std::error_code ec;
-        const auto directory=StudioDirectory();
-        std::filesystem::directory_iterator it(directory,ec),endIt;
-        for(;!ec && it!=endIt;it.increment(ec)) {
+        const auto directory = StudioDirectory();
+        std::filesystem::directory_iterator it(directory, ec), endIt;
+        for (; !ec && it != endIt; it.increment(ec)) {
             std::error_code entryError;
-            if(!it->is_regular_file(entryError) || it->path().extension()!=".json")continue;
-            const std::string name=it->path().stem().string();
-            if(arctic_settings::SafeConfigName(name)==name &&
-               cs2_catalogue::ContainsInsensitive(name,studioFilter))
+            if (!it->is_regular_file(entryError) || it->path().extension() != ".json")
+                continue;
+            const std::string name = it->path().stem().string();
+            if (arctic_settings::SafeConfigName(name) == name && cs2_catalogue::ContainsInsensitive(name, studioFilter))
                 names.push_back(name);
         }
-        std::sort(names.begin(),names.end());
-        if(ImGui::BeginChild("##studioSavedList",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        std::sort(names.begin(), names.end());
+        if (ImGui::BeginChild("##studioSavedList", ImVec2(0, 170 * scale), ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             arctic_ui::SmoothChildScroll(scale);
-            if(names.empty())ImGui::TextDisabled("No matching loadouts.");
-            for(const auto& name:names)
+            if (names.empty())
+                ImGui::TextDisabled("No matching loadouts.");
+            for (const auto& name : names)
                 if (ImGui::Selectable(name.c_str(), studioSelected == name)) {
                     studioSelected = name;
                     std::snprintf(studioName, sizeof(studioName), "%s", name.c_str());
@@ -519,355 +466,657 @@ inline void Render(ImDrawList* draw, ImVec2 origin, float scale,
         arctic_ui::ScrollEndShadow(scale);
         ImGui::EndChild();
         ImGui::BeginDisabled(studioSelected.empty());
-        if(ImGui::Button("Load",ImVec2(90*scale,0))) {
-            if(LoadStudio(studioSelected)) {
-                if(profileSaved)*profileSaved=false;
-                studioStatus="Loadout loaded.";
-            }else studioStatus="Could not load preset.";
+        if (ImGui::Button("Load", ImVec2(90 * scale, 0))) {
+            if (LoadStudio(studioSelected)) {
+                if (profileSaved)
+                    *profileSaved = false;
+                studioStatus = "Loadout loaded.";
+            } else
+                studioStatus = "Could not load preset.";
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(!validName || enteredName == studioSelected);
-        if(ImGui::Button("Rename",ImVec2(90*scale,0))) {
-            if(RenameStudio(studioSelected,studioName)) {
-                studioSelected=studioName;
+        if (ImGui::Button("Rename", ImVec2(90 * scale, 0))) {
+            if (RenameStudio(studioSelected, studioName)) {
+                studioSelected = studioName;
                 studioFilter[0] = 0;
-                studioStatus="Loadout renamed.";
-            }else studioStatus="Rename failed (name may exist).";
+                studioStatus = "Loadout renamed.";
+            } else
+                studioStatus = "Rename failed (name may exist).";
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if(ImGui::Button("Delete",ImVec2(90*scale,0)))
+        if (ImGui::Button("Delete", ImVec2(90 * scale, 0)))
             ImGui::OpenPopup("##confirmDeleteStudio");
-        if(ImGui::BeginPopupModal("##confirmDeleteStudio",nullptr,
-            ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Delete '%s'?",studioSelected.c_str());
+        if (ImGui::BeginPopupModal("##confirmDeleteStudio", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Delete '%s'?", studioSelected.c_str());
             ImGui::TextDisabled("This cannot be undone.");
-            if(ImGui::Button("Delete loadout")) {
-                studioStatus=DeleteStudio(studioSelected)?"Loadout deleted.":"Delete failed.";
-                if(studioStatus=="Loadout deleted.")studioSelected.clear();
+            if (ImGui::Button("Delete loadout")) {
+                studioStatus = DeleteStudio(studioSelected) ? "Loadout deleted." : "Delete failed.";
+                if (studioStatus == "Loadout deleted.")
+                    studioSelected.clear();
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();
+            if (ImGui::Button("Cancel"))
+                ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
         ImGui::EndDisabled();
-        if(!studioStatus.empty())ImGui::TextWrapped("%s",studioStatus.c_str());
+        if (!studioStatus.empty())
+            ImGui::TextWrapped("%s", studioStatus.c_str());
         ImGui::EndPopup();
     }
-    const char* groups[]={"Weapons","Knives","Gloves","Other","Music Kits"};
-    at(0,0,126);
-    const ImVec2 categoryAt=ImGui::GetCursorScreenPos();const float fieldHeight=ImGui::GetFrameHeight();
-    if(arctic_ui::DropdownButton("##category",groups[std::clamp(st.group,0,4)],126*scale,scale))ImGui::OpenPopup("##groups");
-    if(arctic_ui::BeginDropdownPopup("##groups",categoryAt,126*scale,fieldHeight,scale)) {
-        for(int i=0;i<5;++i)if(ImGui::Selectable(groups[i],st.group==i)){
-            st.group=i;st.weaponId.clear();st.skinSearch[0]=0;st.weaponSearch[0]=0;
-            if(i!=4)st.lastObservedDefinition=0; // Resync when leaving Music Kits.
-            // Browsing categories must not publish or erase any live finish.
-            if(profileSaved)*profileSaved=false;
+}
+
+// Catalogue and preview share a fixed content area; only the catalogue scrolls.
+inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scale, bool* profileSaved) {
+    ImGui::PushID("ArcticIntegratedGallery");
+    auto& db = cs2_catalogue::Get();
+    auto& st = Get();
+    const auto held = skin_runtime::Current();
+    if (st.group != 4 && held.valid && held.definition != st.lastObservedDefinition && !db.weapons.empty()) {
+        // Prefer the catalogue model with the full set of finishes, rather
+        // than the SFUI duplicate that often has only one vanilla entry.
+        const cs2_catalogue::Weapon* match = nullptr;
+        size_t mostFinishes = 0;
+        for (const auto& w : db.weapons) {
+            if (skin_runtime::DefinitionIndex(w.id) != held.definition)
+                continue;
+            const int group = GroupFor(w);
+            if (group != 0 && group != 1)
+                continue;
+            const auto count = FinishCount(db, w.id);
+            if (!match || count > mostFinishes) {
+                match = &w;
+                mostFinishes = count;
+            }
+        }
+        if (match) {
+            st.lastObservedDefinition = held.definition;
+            st.weaponId = match->id;
+            st.group = GroupFor(*match);
+            if (!st.perWeapon.count(match->id) || st.observedOnly.count(match->id)) {
+                Selection selected;
+                selected.wear = held.wear;
+                selected.seed = held.seed;
+                selected.statTrak = held.statTrak;
+                std::snprintf(selected.nameTag, sizeof(selected.nameTag), "%s", held.name.c_str());
+                const auto finishes = db.byWeapon.find(match->id);
+                if (finishes != db.byWeapon.end())
+                    for (int index : finishes->second)
+                        if (std::atoi(db.skins[index].paintIndex.c_str()) == held.paintKit) {
+                            selected.skinId = db.skins[index].id;
+                            break;
+                        }
+                st.perWeapon[match->id] = selected;
+                st.observedOnly.insert(match->id);
+            }
+            st.scrollSkin = true;
+        }
+    }
+    const float width = available.x / scale, height = available.y / scale;
+    const float gap = 14, pad = 14, panelTop = 118;
+    const float galleryWidth = (width - gap) * .62f, detailLeft = galleryWidth + gap;
+    const float controlLeft = detailLeft + pad, controlRight = width - pad;
+    const float controlWidth = controlRight - controlLeft;
+    const float radius = appearance::Round(9) * scale;
+    const ImU32 white = ImGui::GetColorU32(arctic_theme::Text());
+    const ImU32 muted = ImGui::GetColorU32(arctic_theme::Muted());
+    const ImU32 panel = ImGui::GetColorU32(arctic_theme::Panel());
+    const ImU32 border = ImGui::GetColorU32(arctic_theme::Border());
+    const ImU32 accent = ImGui::GetColorU32(arctic_theme::Accent());
+    auto P = [&](float x, float y) { return ImVec2(origin.x + x * scale, origin.y + y * scale); };
+    auto at = [&](float x, float y, float w) {
+        ImGui::SetCursorScreenPos(P(x, y));
+        ImGui::SetNextItemWidth(w * scale);
+    };
+    auto text = [&](float x, float y, const std::string& label, ImU32 colour) {
+        draw->AddText(ImGui::GetFont(), 13.f * scale, P(x, y), colour, label.c_str());
+    };
+    auto image = [&](const std::string& url, ImVec2 center, float w, float h, ImDrawList* target) {
+        if (url.empty())
+            return false;
+        const auto texture = catalogue_images::Get(url.c_str());
+        if (!texture)
+            return false;
+        float iw = 1, ih = 1;
+        catalogue_images::GetSize(url.c_str(), &iw, &ih);
+        const float fit = std::min(w / std::max(1.f, iw), h / std::max(1.f, ih));
+        target->AddImage(texture, {center.x - iw * fit * .5f, center.y - ih * fit * .5f},
+                         {center.x + iw * fit * .5f, center.y + ih * fit * .5f});
+        return true;
+    };
+    bool liveChanged = false;
+    auto changed = [&] {
+        liveChanged = true;
+        st.observedOnly.erase(st.weaponId);
+        if (profileSaved)
+            *profileSaved = false;
+    };
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(6) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 6 * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(5) * scale);
+    const char* groups[] = {"Weapons", "Knives", "Gloves", "Other", "Music Kits"};
+    for (const auto& bounds : {ImVec2(0, 50), ImVec2(62, 106)}) {
+        draw->AddRectFilled(P(0, bounds.x), P(width, bounds.y), panel, radius);
+        draw->AddRect(P(0, bounds.x), P(width, bounds.y), border, radius, 0, scale);
+    }
+    const float categoryWidth = width * .3f - 92, weaponWidth = width * .3f - 78;
+    const float categoryLeft = pad + 78, weaponLabelLeft = width * .3f + gap;
+    const float weaponLeft = weaponLabelLeft + 66, searchLeft = width * .6f + 2 * gap;
+    text(pad + 4, 18, "Category", white);
+    at(categoryLeft, 10, categoryWidth);
+    auto field = ImGui::GetCursorScreenPos();
+    const float fieldHeight = ImGui::GetFrameHeight();
+    if (arctic_ui::DropdownButton("##category", groups[std::clamp(st.group, 0, 4)], categoryWidth * scale, scale))
+        ImGui::OpenPopup("##groups");
+    if (arctic_ui::BeginDropdownPopup("##groups", field, categoryWidth * scale, fieldHeight, scale)) {
+        for (int i = 0; i < 5; ++i) {
+            if (!ImGui::Selectable(groups[i], st.group == i))
+                continue;
+            st.group = i;
+            st.weaponId.clear();
+            st.skinSearch[0] = st.weaponSearch[0] = 0;
+            if (i != 4)
+                st.lastObservedDefinition = 0;
+            if (profileSaved)
+                *profileSaved = false;
         }
         arctic_ui::EndDropdownPopup();
     }
-    if(st.group==4) {
-        // Music kits are inventory items, not weapon models or paint finishes.
-        // No audio is played by this menu; the game uses the equipped kit.
-        at(138,0,689);
-        ImGui::InputTextWithHint("##musicSearch","Search music kits by artist or title...",st.musicSearch,sizeof(st.musicSearch));
-        draw->AddRectFilled(P(0,48),P(827,510),panel,10*scale);
-        draw->AddRect(P(0,48),P(827,510),border,10*scale);
-        text(18,64,"Music Kits",white);
-        text(18,88,"Choose a kit to add to the local inventory",muted);
-        ImGui::SetCursorScreenPos(P(16,122));
-        if(ImGui::BeginChild("##musicKitList",ImVec2(457*scale,368*scale),ImGuiChildFlags_Borders,
-            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+    const bool music = st.group == 4;
+    auto weapons = WeaponChoices(db, st.group, "", "");
+    const cs2_catalogue::Weapon* weapon = nullptr;
+    for (int idx : weapons)
+        if (db.weapons[idx].id == st.weaponId)
+            weapon = &db.weapons[idx];
+    if (!weapon && !weapons.empty()) {
+        weapon = &db.weapons[weapons.front()];
+        for (int idx : weapons)
+            if (db.weapons[idx].name == "AK-47")
+                weapon = &db.weapons[idx];
+        st.weaponId = weapon->id;
+    }
+    text(weaponLabelLeft, 18, "Weapon", white);
+    at(weaponLeft, 10, weaponWidth);
+    field = ImGui::GetCursorScreenPos();
+    ImGui::BeginDisabled(music || weapons.empty());
+    if (arctic_ui::DropdownButton("##weapon",
+                                  music    ? "Music kits"
+                                  : weapon ? weapon->name.c_str()
+                                           : "Select weapon",
+                                  weaponWidth * scale, scale))
+        ImGui::OpenPopup("##weapons");
+    if (arctic_ui::BeginDropdownPopup("##weapons", field, weaponWidth * scale, fieldHeight, scale)) {
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##weaponSearch", "Search weapons...", st.weaponSearch, sizeof(st.weaponSearch));
+        if (ImGui::BeginChild("##weaponChoices", {0, 230 * scale}, 0, ImGuiWindowFlags_NoScrollWithMouse)) {
             arctic_ui::SmoothChildScroll(scale);
-            for(const auto& kit:music_kits::Catalogue) {
-                if(!cs2_catalogue::ContainsInsensitive(kit.name,st.musicSearch))continue;
-                ImGui::PushID(kit.id);
-                if(ImGui::Selectable(kit.name,st.selectedMusicKit==kit.id))
-                    st.selectedMusicKit=kit.id;
-                ImGui::PopID();
+            for (int idx : weapons) {
+                const auto& w = db.weapons[idx];
+                if (!cs2_catalogue::ContainsInsensitive(w.name, st.weaponSearch))
+                    continue;
+                if (ImGui::Selectable(w.name.c_str(), st.weaponId == w.id)) {
+                    st.weaponId = w.id;
+                    weapon = &w;
+                    st.skinSearch[0] = 0;
+                    st.scrollSkin = true;
+                    if (profileSaved)
+                        *profileSaved = false;
+                    ImGui::CloseCurrentPopup();
+                }
             }
         }
-        arctic_ui::ScrollEndShadow(scale);
         ImGui::EndChild();
-        const music_kits::Kit* selectedKit=nullptr;
-        for(const auto& kit:music_kits::Catalogue)
-            if(kit.id==st.selectedMusicKit) {selectedKit=&kit;break;}
-        text(496,126,"Selected kit",muted);
-        if(selectedKit) {
-            ImGui::SetCursorScreenPos(P(496,151));
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+300*scale);
-            ImGui::TextUnformatted(selectedKit->name);
-            ImGui::PopTextWrapPos();
-        }
-        text(496,226,selectedKit ? "Music kit index: "+std::to_string(st.selectedMusicKit) :
-            "No kit selected",muted);
-        ImGui::SetCursorScreenPos(P(496,261));
-        ImGui::BeginDisabled(!selectedKit);
-        ImGui::Checkbox("StatTrak (MVPs)",&st.musicStatTrak);
-        ImGui::EndDisabled();
-        auto submitMusic=[&](skin_runtime::Action action,bool equip) {
-            if(!skin_runtime::submit || !selectedKit)return;
-            skin_runtime::ItemRequest request;
-            request.action=action;request.musicKit=selectedKit->id;
-            request.statTrak=st.musicStatTrak;request.equip=equip;request.team=0;
-            skin_runtime::submit(std::move(request));
-        };
-        ImGui::BeginDisabled(!skin_runtime::submit || !selectedKit);
-        at(496,308,316);
-        if(arctic_ui::Button("Add and equip",ImVec2(316*scale,33*scale)))
-            submitMusic(skin_runtime::Action::MusicAdd,true);
-        at(496,349,316);
-        if(arctic_ui::Button("Add to inventory only",ImVec2(316*scale,30*scale)))
-            submitMusic(skin_runtime::Action::MusicAdd,false);
-        at(496,387,316);
-        if(arctic_ui::Button("Remove local copies",ImVec2(316*scale,30*scale)))
-            submitMusic(skin_runtime::Action::MusicRemove,false);
-        ImGui::EndDisabled();
-        if(skin_runtime::statusProvider) {
-            const auto status=skin_runtime::statusProvider();
-            ImGui::SetCursorScreenPos(P(496,435));
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+300*scale);
-            ImGui::TextDisabled("%s",status.c_str());
-            ImGui::PopTextWrapPos();
-        }
-        ImGui::PopStyleVar(3);ImGui::PopID();return;
+        arctic_ui::EndDropdownPopup();
     }
-    auto weapons=WeaponChoices(db,st.group,"","");
-    const cs2_catalogue::Weapon* weapon=nullptr;
-    for(int idx:weapons)if(db.weapons[idx].id==st.weaponId)weapon=&db.weapons[idx];
-    if(!weapon && !weapons.empty()) {
-        weapon=&db.weapons[weapons.front()];
-        for(int idx:weapons)if(db.weapons[idx].name=="AK-47")weapon=&db.weapons[idx];
-        st.weaponId=weapon->id;
+    ImGui::EndDisabled();
+    at(searchLeft, 10, width - searchLeft - pad);
+    if (music)
+        ImGui::InputTextWithHint("##musicSearch", "Search music kits...", st.musicSearch, sizeof(st.musicSearch));
+    else
+        ImGui::InputTextWithHint("##finishSearch", "Search finishes...", st.skinSearch, sizeof(st.skinSearch));
+
+    for (const auto& bounds : {ImVec2(0, galleryWidth), ImVec2(detailLeft, width)}) {
+        draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, height), panel, radius);
+        draw->AddRect(P(bounds.x, panelTop), P(bounds.y, height), border, radius, 0, scale);
     }
-    at(138,0,230);const ImVec2 weaponAt=ImGui::GetCursorScreenPos();
-    if(arctic_ui::DropdownButton("##weapon",weapon?weapon->name.c_str():"Select weapon",230*scale,scale))ImGui::OpenPopup("##weapons");
-    if(arctic_ui::BeginDropdownPopup("##weapons",weaponAt,230*scale,fieldHeight,scale)) {
-        ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##weaponSearch","Search weapons...",st.weaponSearch,sizeof(st.weaponSearch));
-        if(ImGui::BeginChild("##weaponChoices",ImVec2(0,230*scale),ImGuiChildFlags_AlwaysUseWindowPadding,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            arctic_ui::SmoothChildScroll(scale);
-            for(int idx:weapons){const auto& w=db.weapons[idx];if(!cs2_catalogue::ContainsInsensitive(w.name,st.weaponSearch))continue;
-                if(ImGui::Selectable(w.name.c_str(),st.weaponId==w.id)){
-                    st.weaponId=w.id;weapon=&w;st.skinSearch[0]=0;st.scrollSkin=true;
-                    if(profileSaved)*profileSaved=false;
-                    ImGui::CloseCurrentPopup();
-                }}
+    // No popularity, workshop provenance or ownership fields exist in this catalogue.
+    at(pad, 70, 60);
+    arctic_ui::SelectionGlow(draw, P(pad, 70), P(pad + 60, 98), scale, .35f);
+    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .25f));
+    arctic_ui::Button("All", {60 * scale, 28 * scale});
+    ImGui::PopStyleColor();
+    ImGui::BeginDisabled();
+    at(pad + 68, 70, 78);
+    arctic_ui::Button("Popular", {78 * scale, 28 * scale});
+    at(pad + 154, 70, 88);
+    arctic_ui::Button("Workshop", {88 * scale, 28 * scale});
+    bool owned = false;
+    at(pad + 272, 73, 75);
+    ImGui::Checkbox("Owned", &owned);
+    ImGui::EndDisabled();
+    const float sortWidth = 150.f;
+    const float sortLeft = width - pad - sortWidth;
+    text(sortLeft - 41, 79, "Sort:", muted);
+    at(sortLeft, 70, sortWidth);
+    const char* sorts[] = {"Name (A-Z)", "Name (Z-A)", "Rarity"};
+    st.finishSort = std::clamp(st.finishSort, 0, 2);
+    field = ImGui::GetCursorScreenPos();
+    if (music && st.finishSort == 2)
+        st.finishSort = 0;
+    if (arctic_ui::DropdownButton("##sort", sorts[st.finishSort], sortWidth * scale, scale))
+        ImGui::OpenPopup("##sortChoices");
+    if (arctic_ui::BeginDropdownPopup("##sortChoices", field, sortWidth * scale, 27 * scale, scale)) {
+        for (int i = 0; i < 3; ++i) {
+            ImGui::BeginDisabled(music && i == 2);
+            if (ImGui::Selectable(sorts[i], st.finishSort == i))
+                st.finishSort = i;
+            ImGui::EndDisabled();
         }
-        arctic_ui::ScrollEndShadow(scale);
-        ImGui::EndChild();arctic_ui::EndDropdownPopup();
-    }
-    at(380,0,447);ImGui::InputTextWithHint("##finishSearch","Search finishes...",st.skinSearch,sizeof(st.skinSearch));
-    Selection* chosen=weapon?&st.perWeapon[weapon->id]:nullptr;
-    const cs2_catalogue::Skin* skin=nullptr;std::vector<int> finishes;
-    if(weapon){auto found=db.byWeapon.find(weapon->id);if(found!=db.byWeapon.end())for(int idx:found->second){const auto& finish=db.skins[idx];
-        // Only real numeric paint kits can be applied. Art-only "vanilla"
-        // records are represented by the dedicated Vanilla tile instead.
-        if(finish.paintIndex.empty() || !std::all_of(finish.paintIndex.begin(),
-           finish.paintIndex.end(),[](unsigned char c){return c>='0'&&c<='9';}))continue;
-        if(chosen->skinId==finish.id)skin=&finish;
-        if(cs2_catalogue::ContainsInsensitive(finish.name,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.phase,st.skinSearch) || cs2_catalogue::ContainsInsensitive(finish.paintIndex,st.skinSearch))finishes.push_back(idx);}}
-    constexpr float galleryRight = 474.f;
-    constexpr float detailLeft = 486.f;
-    constexpr float panelTop = 48.f;
-    constexpr float panelBottom = 566.f;
-    constexpr float detailPad = 16.f;
-    constexpr float controlLeft = detailLeft + detailPad;
-    constexpr float controlRight = 827.f - detailPad;
-    constexpr float controlWidth = controlRight - controlLeft;
-    const ImU32 accent = ImGui::GetColorU32(arctic_theme::Accent());
-    for (const auto& bounds : { ImVec2(0, galleryRight), ImVec2(detailLeft, 827) }) {
-        draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, panelBottom), panel, 10 * scale);
-        draw->AddRect(P(bounds.x, panelTop), P(bounds.y, panelBottom), border, 10 * scale);
+        arctic_ui::EndDropdownPopup();
     }
 
+    Selection* chosen = weapon ? &st.perWeapon[weapon->id] : nullptr;
+    const cs2_catalogue::Skin* skin = nullptr;
+    std::vector<int> finishes;
+    if (weapon) {
+        auto found = db.byWeapon.find(weapon->id);
+        if (found != db.byWeapon.end())
+            for (int idx : found->second) {
+                const auto& finish = db.skins[idx];
+                if (finish.paintIndex.empty() || !std::all_of(finish.paintIndex.begin(), finish.paintIndex.end(),
+                                                              [](unsigned char c) { return c >= '0' && c <= '9'; }))
+                    continue;
+                if (chosen->skinId == finish.id)
+                    skin = &finish;
+                if (cs2_catalogue::ContainsInsensitive(finish.name, st.skinSearch) ||
+                    cs2_catalogue::ContainsInsensitive(finish.phase, st.skinSearch) ||
+                    cs2_catalogue::ContainsInsensitive(finish.paintIndex, st.skinSearch))
+                    finishes.push_back(idx);
+            }
+    }
+    const auto rarityRank = [](const std::string& rarity) {
+        const char* names[] = {"Consumer Grade", "Industrial Grade", "Mil-Spec Grade", "Restricted",
+                               "Classified",     "Covert",           "Extraordinary"};
+        for (int i = 0; i < 7; ++i)
+            if (rarity == names[i])
+                return i;
+        return -1;
+    };
+    const auto nameKey = [](std::string name) {
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        return name;
+    };
+    std::map<int, std::string> sortNames;
+    for (int index : finishes)
+        sortNames.emplace(index, nameKey(ShortName(db.skins[index].name)));
+    std::stable_sort(finishes.begin(), finishes.end(), [&](int a, int b) {
+        const auto& first = db.skins[a];
+        const auto& second = db.skins[b];
+        if (st.finishSort == 2 && rarityRank(first.rarity) != rarityRank(second.rarity))
+            return rarityRank(first.rarity) > rarityRank(second.rarity);
+        return st.finishSort == 1 ? sortNames.at(a) > sortNames.at(b) : sortNames.at(a) < sortNames.at(b);
+    });
+    std::vector<const music_kits::Kit*> kits;
+    if (music) {
+        for (const auto& kit : music_kits::Catalogue)
+            if (cs2_catalogue::ContainsInsensitive(kit.name, st.musicSearch))
+                kits.push_back(&kit);
+        std::stable_sort(kits.begin(), kits.end(), [&](const auto* a, const auto* b) {
+            return st.finishSort == 1 ? nameKey(a->name) > nameKey(b->name) : nameKey(a->name) < nameKey(b->name);
+        });
+    }
     const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
-    ImGui::SetCursorScreenPos(P(12, panelTop + 12));
-    if (ImGui::BeginChild("##finishGallery", ImVec2((galleryRight - 24) * scale, (panelBottom - panelTop - 24) * scale),
-            0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+    const bool vanilla = weapon && !st.skinSearch[0];
+    const float gridTop = panelTop + pad, gridHeight = height - gridTop - pad;
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 4 * scale);
+    ImGui::SetCursorScreenPos(P(pad, gridTop));
+    if (ImGui::BeginChild("##finishGallery", {(galleryWidth - 2 * pad) * scale, gridHeight * scale}, 0,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse)) {
         arctic_ui::SmoothChildScroll(scale);
         constexpr int columns = 3;
-        const float gap = 8 * scale;
-        const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * gap) / columns;
-        const float cardHeight = 133 * scale;
-        int tile = 0;
-        const auto card = [&](const std::string& id, const std::string& label,
-                const std::string& url, ImU32 rarity, bool active) {
-            const int column = tile % columns, row = tile / columns;
-            ++tile;
-            ImGui::PushID(id.c_str());
-            ImGui::SetCursorPos(ImVec2(column * (cardWidth + gap), row * (cardHeight + gap)));
-            const bool clicked = ImGui::InvisibleButton("##finish", ImVec2(cardWidth, cardHeight),
-                ImGuiButtonFlags_EnableNav);
-            if (ImGui::IsItemVisible()) {
-                const ImVec2 top = ImGui::GetItemRectMin(), bottom = ImGui::GetItemRectMax();
-                auto* gallery = ImGui::GetWindowDrawList();
-                const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
-                gallery->AddRectFilled(top, bottom,
-                    active || hovered ? ImGui::GetColorU32(arctic_theme::Button()) : panel, 7 * scale);
-                gallery->AddRect(top, bottom, active ? accent : border, 7 * scale, 0,
-                    active ? 1.5f * scale : scale);
-                image(url, ImVec2((top.x + bottom.x) * .5f, top.y + 53 * scale),
-                    cardWidth - 14 * scale, 92 * scale, gallery);
-                gallery->PushClipRect(top, ImVec2(bottom.x - 6 * scale, bottom.y), true);
-                gallery->AddText(ImVec2(top.x + 8 * scale, top.y + 105 * scale), white, label.c_str());
-                gallery->PopClipRect();
-                gallery->AddLine(ImVec2(top.x + 5 * scale, bottom.y - 3 * scale),
-                    ImVec2(bottom.x - 5 * scale, bottom.y - 3 * scale), rarity, 2 * scale);
-            }
-            if (active && st.scrollSkin) {
-                ImGui::SetScrollHereY(.5f);
-                st.scrollSkin = false;
-            }
-            ImGui::PopID();
-            return clicked;
-        };
-        if (weapon && !st.skinSearch[0] && card("vanilla",
-                base.paintedReference ? "Model preview" : "Vanilla", base.image, border,
-                chosen->skinId.empty())) {
-            *chosen = Selection();
-            skin = nullptr;
-            changed();
+        const float spacing = 10 * scale;
+        const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * spacing) / columns;
+        const float cardHeight = std::clamp(cardWidth * .64f, 112 * scale, 145 * scale);
+        const int count = music ? int(kits.size()) : int(finishes.size()) + (vanilla ? 1 : 0);
+        const ImVec2 gridOrigin = ImGui::GetCursorPos();
+        if (st.scrollSkin && chosen) {
+            int selected = vanilla && chosen->skinId.empty() ? 0 : -1;
+            for (int i = 0; i < int(finishes.size()); ++i)
+                if (db.skins[finishes[i]].id == chosen->skinId)
+                    selected = i + (vanilla ? 1 : 0);
+            if (selected >= 0)
+                ImGui::SetScrollY(
+                    std::max(0.f, (selected / columns) * (cardHeight + spacing) - gridHeight * scale * .3f));
+            st.scrollSkin = false;
         }
-        for (int index : finishes) {
-            const auto& finish = db.skins[index];
-            if (!card(finish.id, ShortName(finish.name), finish.image, RarityColor(finish.rarityColor),
-                    chosen->skinId == finish.id)) continue;
-            chosen->skinId = finish.id;
-            chosen->wear = finish.hasWearRange ? finish.minFloat : .07f;
-            chosen->statTrak = false;
-            skin = &finish;
-            changed();
-        }
-        if (tile == 0) ImGui::TextDisabled("No matching finishes.");
+        ImGuiListClipper clipper;
+        clipper.Begin((count + columns - 1) / columns, cardHeight + spacing);
+        while (clipper.Step())
+            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+                for (int column = 0; column < columns; ++column) {
+                    const int index = row * columns + column;
+                    if (index >= count)
+                        break;
+                    const auto* finish =
+                        !music && !(vanilla && index == 0) ? &db.skins[finishes[index - (vanilla ? 1 : 0)]] : nullptr;
+                    const auto* kit = music ? kits[index] : nullptr;
+                    const std::string id = kit ? "music-" + std::to_string(kit->id) : finish ? finish->id : "vanilla";
+                    const std::string label = kit                     ? kit->name
+                                              : finish                ? ShortName(finish->name)
+                                              : base.paintedReference ? "Model preview"
+                                                                      : "Vanilla";
+                    const bool active =
+                        kit ? st.selectedMusicKit == kit->id : chosen && chosen->skinId == (finish ? finish->id : "");
+                    ImGui::PushID(id.c_str());
+                    ImGui::SetCursorPos(
+                        {gridOrigin.x + column * (cardWidth + spacing), gridOrigin.y + row * (cardHeight + spacing)});
+                    const bool clicked =
+                        ImGui::InvisibleButton("##finish", {cardWidth, cardHeight}, ImGuiButtonFlags_EnableNav);
+                    const auto top = ImGui::GetItemRectMin(), bottom = ImGui::GetItemRectMax();
+                    auto* gallery = ImGui::GetWindowDrawList();
+                    const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+                    auto* storage = ImGui::GetStateStorage();
+                    const auto hoverId = ImGui::GetID("hover");
+                    const float target = hovered ? 1.f : 0.f;
+                    const float previous = storage->GetFloat(hoverId, target);
+                    const float hover =
+                        arctic_ui::animationsEnabled
+                            ? previous + (target - previous) * std::min(1.f, ImGui::GetIO().DeltaTime * 18.f)
+                            : target;
+                    storage->SetFloat(hoverId, hover);
+                    gallery->AddRectFilled(top, bottom, ImGui::GetColorU32(arctic_theme::Button()),
+                                           appearance::Round(7) * scale);
+                    if (active || hover > .001f)
+                        gallery->AddRectFilled(top, bottom,
+                                               ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f,
+                                                                                     active ? .07f : .04f * hover)),
+                                               appearance::Round(7) * scale);
+                    gallery->AddRect(top, bottom, active ? accent : border, appearance::Round(7) * scale, 0,
+                                     (active ? 1.5f : 1.f) * scale);
+                    if (kit) {
+                        const ImVec2 c{(top.x + bottom.x) * .5f, top.y + cardHeight * .38f};
+                        gallery->AddCircle(c, 20 * scale, muted, 32, 2 * scale);
+                        gallery->AddCircleFilled(c, 5 * scale, active ? accent : muted);
+                    } else
+                        image(finish ? finish->image : base.image, {(top.x + bottom.x) * .5f, top.y + cardHeight * .4f},
+                              cardWidth - 16 * scale, cardHeight * .63f, gallery);
+                    gallery->PushClipRect({top.x + 8 * scale, bottom.y - 36 * scale},
+                                          {bottom.x - 8 * scale, bottom.y - 6 * scale}, true);
+                    gallery->AddText(ImGui::GetFont(), 12 * scale, {top.x + 8 * scale, bottom.y - 34 * scale}, white,
+                                     label.c_str(), nullptr, cardWidth - 16 * scale);
+                    gallery->PopClipRect();
+                    gallery->AddLine({top.x + 6 * scale, bottom.y - 3 * scale},
+                                     {bottom.x - 6 * scale, bottom.y - 3 * scale},
+                                     finish ? RarityColor(finish->rarityColor) : border, 2 * scale);
+                    if (active) {
+                        const ImVec2 c{bottom.x - 14 * scale, top.y + 14 * scale};
+                        gallery->AddCircleFilled(c, 7 * scale, accent);
+                        gallery->AddLine({c.x - 3 * scale, c.y}, {c.x - scale, c.y + 2 * scale}, IM_COL32_WHITE,
+                                         1.4f * scale);
+                        gallery->AddLine({c.x - scale, c.y + 2 * scale}, {c.x + 3 * scale, c.y - 2 * scale},
+                                         IM_COL32_WHITE, 1.4f * scale);
+                    }
+                    if (clicked) {
+                        if (kit) {
+                            st.selectedMusicKit = kit->id;
+                            if (profileSaved)
+                                *profileSaved = false;
+                        } else if (chosen) {
+                            if (!finish)
+                                *chosen = Selection();
+                            else {
+                                chosen->skinId = finish->id;
+                                chosen->wear = finish->hasWearRange ? finish->minFloat : .07f;
+                                chosen->statTrak = false;
+                            }
+                            skin = finish;
+                            changed();
+                        }
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::SetCursorPos({gridOrigin.x, gridOrigin.y + (row + 1) * (cardHeight + spacing)});
+                ImGui::Dummy({0, 0});
+            }
+        if (!count)
+            ImGui::TextDisabled(db.weapons.empty() ? "Catalogue is not installed." : "No matching finishes.");
     }
-    arctic_ui::ScrollEndShadow(scale);
     ImGui::EndChild();
+    ImGui::PopStyleVar();
 
-    const std::string title = skin ? ShortName(skin->name) :
-        base.paintedReference ? "Select a glove finish" : "Vanilla";
-    const char* conditions[] = { "Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred" };
-    const int condition = chosen ? (chosen->wear < .07f ? 0 : chosen->wear < .15f ? 1 :
-        chosen->wear < .38f ? 2 : chosen->wear < .45f ? 3 : 4) : 0;
-    const std::string subtitle = skin && skin->hasWearRange ? conditions[condition] :
-        base.paintedReference ? "Model preview (painted reference)" : weapon ? weapon->name : "";
-    draw->PushClipRect(P(controlLeft, 61), P(controlRight, 113), true);
-    text(controlLeft, 62, title, white);
-    const float underlineWidth = (std::min)(controlWidth, ImGui::CalcTextSize(title.c_str()).x / scale);
-    draw->AddLine(P(controlLeft, 84), P(controlLeft + underlineWidth, 84),
-        skin ? RarityColor(skin->rarityColor) : border, 2 * scale);
-    text(controlLeft, 91, subtitle, muted);
+    const music_kits::Kit* selectedKit = nullptr;
+    for (const auto& kit : music_kits::Catalogue)
+        if (kit.id == st.selectedMusicKit)
+            selectedKit = &kit;
+    const std::string title = music                   ? selectedKit ? selectedKit->name : "Choose a music kit"
+                              : skin                  ? ShortName(skin->name)
+                              : base.paintedReference ? "Select a glove finish"
+                                                      : "Vanilla";
+    draw->PushClipRect(P(controlLeft, panelTop + 13), P(controlRight - 26, panelTop + 52), true);
+    text(controlLeft, panelTop + 14, title, white);
+    text(controlLeft, panelTop + 36, music ? "Music kit" : weapon ? weapon->name : "Select a weapon", muted);
     draw->PopClipRect();
-
-    const float previewCenter = (controlLeft + controlRight) * .5f;
-    const auto feather = [&](float y, float rx, float ry, int r, int g, int b, float opacity) {
-        constexpr int layers = 16;
-        for (int layer = layers; layer > 0; --layer) {
-            const float radius = static_cast<float>(layer) / layers;
-            const int alpha = static_cast<int>(opacity * (1.f - radius) / layers * 255.f);
-            if (alpha > 0)
-                draw->AddEllipseFilled(P(previewCenter, y), ImVec2(rx * radius * scale, ry * radius * scale),
-                    IM_COL32(r, g, b, alpha), 0.f, 40);
-        }
-    };
-    feather(212, controlWidth * .5f, 96, 130, 46, 86, 1.25f);
-    feather(279, controlWidth * .44f, 23, 0, 0, 0, 2.f);
-    if (weapon) {
-        const float previewY = held.valid ? 197.f : 207.f;
-        const float previewHeight = held.valid ? 155.f : 178.f;
-        bool loaded = skin && image(skin->image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
-        if (!loaded) loaded = image(base.image, P(previewCenter, previewY), controlWidth * scale, previewHeight * scale, draw);
-        if (!loaded) text(controlLeft + 12, 199,
-            base.image.empty() ? "No artwork available" : "Loading weapon image...", muted);
+    const std::string favouriteId = music  ? "music-" + std::to_string(st.selectedMusicKit)
+                                    : skin ? skin->id
+                                           : st.weaponId;
+    at(controlRight - 23, panelTop + 10, 23);
+    ImGui::BeginDisabled(favouriteId.empty() || (music && !selectedKit));
+    if (ImGui::InvisibleButton("##favourite", {23 * scale, 26 * scale})) {
+        if (!st.favourites.erase(favouriteId))
+            st.favourites.insert(favouriteId);
     }
-    if (held.valid) {
-        std::string heldName = "Definition " + std::to_string(held.definition);
-        for (const auto& item : db.weapons) {
-            if (GroupFor(item) > 1 || skin_runtime::DefinitionIndex(item.id) != held.definition) continue;
-            heldName = item.name;
-            break;
-        }
-        draw->PushClipRect(P(controlLeft, 292), P(controlRight, 314), true);
-        text(controlLeft, 293, "Equipped: " + heldName, muted);
-        draw->PopClipRect();
+    ImGui::EndDisabled();
+    ImVec2 star[10];
+    const auto starCenter = P(controlRight - 11.5f, panelTop + 23);
+    for (int i = 0; i < 10; ++i) {
+        const float angle = -1.5707963f + i * 3.14159265f / 5;
+        const float r = (i % 2 ? 4.3f : 9.f) * scale;
+        star[i] = {starCenter.x + std::cos(angle) * r, starCenter.y + std::sin(angle) * r};
     }
+    draw->AddPolyline(star, 10, st.favourites.count(favouriteId) ? accent : muted, ImDrawFlags_Closed, 1.3f * scale);
 
-    if (chosen) {
+    const float buttonY = height - pad - 34;
+    const float nameY = buttonY - 45, statY = nameY - 34;
+    const float seedY = statY - 48, wearY = seedY - 48;
+    const float previewTop = panelTop + 64, previewBottom = wearY - 14;
+    const ImVec2 previewCenter = P((controlLeft + controlRight) * .5f, (previewTop + previewBottom) * .5f);
+    const float previewHeight = previewBottom - previewTop;
+    const auto tint = arctic_theme::Accent();
+    for (int i = 20; i > 0; --i) {
+        const float t = i / 20.f;
+        draw->AddEllipseFilled(previewCenter, {controlWidth * .47f * t * scale, previewHeight * .45f * t * scale},
+                               ImGui::GetColorU32({tint.x, tint.y, tint.z, .012f * (1.f - t)}), 0, 48);
+    }
+    if (music) {
+        draw->AddCircle(previewCenter, 33 * scale, selectedKit ? accent : muted, 48, 2 * scale);
+        draw->AddCircleFilled(previewCenter, 8 * scale, selectedKit ? accent : muted);
+    } else if (weapon) {
+        bool loaded = skin && image(skin->image, previewCenter, controlWidth * scale, previewHeight * scale, draw);
+        if (!loaded)
+            loaded = image(base.image, previewCenter, controlWidth * scale, previewHeight * scale, draw);
+        if (!loaded)
+            text(controlLeft, (previewTop + previewBottom) * .5f,
+                 base.image.empty() ? "No artwork available" : "Loading artwork...", muted);
+    }
+    if (music) {
+        text(controlLeft, wearY, "Music kit preview", muted);
+        text(controlLeft, seedY, selectedKit ? "Kit index: " + std::to_string(selectedKit->id) : "No kit selected",
+             muted);
+        text(controlLeft, statY + 3, "StatTrak (MVPs)", white);
+        ImGui::BeginDisabled(!selectedKit);
+        if (arctic_ui::Toggle("##musicStatTrak", P(controlRight - 36, statY), &st.musicStatTrak, scale) && profileSaved)
+            *profileSaved = false;
+        ImGui::EndDisabled();
+    } else if (chosen) {
         char number[32];
         const float low = skin ? skin->minFloat : 0, high = skin ? skin->maxFloat : 1;
-        text(controlLeft, 320, "Wear", muted);
+        text(controlLeft, wearY, "Wear", muted);
         std::snprintf(number, sizeof(number), "%.4f", chosen->wear);
         ImGui::BeginDisabled(!skin || !skin->hasWearRange);
-        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, 320), scale, white, &chosen->wear, low, high)) changed();
-        at(controlLeft, 341, controlWidth);
-        if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale)) changed();
+        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, wearY), scale, white, &chosen->wear, low, high))
+            changed();
+        at(controlLeft, wearY + 21, controlWidth);
+        if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale))
+            changed();
         ImGui::EndDisabled();
-
-        text(controlLeft, 378, "Pattern seed", muted);
+        text(controlLeft, seedY, "Pattern seed", muted);
         std::snprintf(number, sizeof(number), "%d", chosen->seed);
-        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, 378), scale, white, &chosen->seed, 0, 1000)) changed();
-        at(controlLeft, 399, controlWidth);
-        if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale)) changed();
-
-        text(controlLeft, 438, "StatTrak", white);
+        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, seedY), scale, white, &chosen->seed, 0, 1000))
+            changed();
+        at(controlLeft, seedY + 21, controlWidth);
+        if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale))
+            changed();
+        text(controlLeft, statY + 3, "StatTrak", white);
         ImGui::BeginDisabled(!skin || !skin->statTrak);
-        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, 434), &chosen->statTrak, scale)) changed();
+        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, statY), &chosen->statTrak, scale))
+            changed();
         ImGui::EndDisabled();
-        text(controlLeft, 479, "Name tag", muted);
-        at(controlLeft + 88, 471, controlWidth - 88);
-        if (ImGui::InputTextWithHint("##nameTag", "Name this weapon", chosen->nameTag, sizeof(chosen->nameTag))) changed();
-
-        constexpr float buttonWidth = (controlWidth - 9) * .5f;
-        at(controlLeft, 518, buttonWidth);
-        if (arctic_ui::Button("Inventory...", ImVec2(buttonWidth * scale, 32 * scale)))
-            ImGui::OpenPopup("##inventoryActions");
-        if(ImGui::BeginPopup("##inventoryActions")) {
-            static int equipTeam=2;
-            ImGui::RadioButton("T",&equipTeam,2);ImGui::SameLine();ImGui::RadioButton("CT",&equipTeam,3);
-            auto inventoryAction=[&](skin_runtime::Action action,bool equip=false) {
+        text(controlLeft, nameY, "Name tag", muted);
+        at(controlLeft + 80, nameY - 6, controlWidth - 80);
+        if (ImGui::InputTextWithHint("##nameTag", "Name this weapon", chosen->nameTag, sizeof(chosen->nameTag)))
+            changed();
+    }
+    const float buttonWidth = (controlWidth - 10) * .5f;
+    const auto actionButton = [&](const char* id, const char* label, float x, bool primary) {
+        at(x, buttonY, buttonWidth);
+        if (primary) {
+            arctic_ui::SelectionGlow(draw, P(x, buttonY), P(x + buttonWidth, buttonY + 34), scale, .4f);
+            ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Accent(), .8f));
+        }
+        const bool pressed = arctic_ui::Button(id, {buttonWidth * scale, 34 * scale});
+        if (primary)
+            ImGui::PopStyleColor(3);
+        const float labelWidth = ImGui::CalcTextSize(label).x / scale;
+        const float labelX = x + (buttonWidth - labelWidth - 20) * .5f;
+        const auto c = P(labelX + 5, buttonY + 17);
+        const ImU32 ink = primary ? IM_COL32_WHITE : white;
+        if (primary) {
+            draw->AddLine({c.x - 4 * scale, c.y}, {c.x - scale, c.y + 3 * scale}, ink, 1.6f * scale);
+            draw->AddLine({c.x - scale, c.y + 3 * scale}, {c.x + 5 * scale, c.y - 4 * scale}, ink, 1.6f * scale);
+        } else {
+            draw->AddRect({c.x - 5 * scale, c.y - 4 * scale}, {c.x + 5 * scale, c.y + 4 * scale}, ink, scale);
+            draw->AddLine({c.x - 5 * scale, c.y - scale}, {c.x + 5 * scale, c.y - scale}, ink, scale);
+        }
+        text(labelX + 20, buttonY + (34 - ImGui::GetFontSize() / scale) * .5f, label, ink);
+        return pressed;
+    };
+    ImGui::BeginDisabled(music ? !selectedKit : !chosen);
+    if (actionButton("##inventory", "Inventory", controlLeft, false))
+        ImGui::OpenPopup("##inventoryActions");
+    if (ImGui::BeginPopup("##inventoryActions")) {
+        if (music) {
+            auto submitMusic = [&](skin_runtime::Action action, bool equip) {
+                if (!skin_runtime::submit || !selectedKit)
+                    return;
                 skin_runtime::ItemRequest request;
-                request.action=action;request.weaponId=weapon->id;request.skinId=chosen->skinId;request.paintKit=skin?std::atoi(skin->paintIndex.c_str()):0;
-                request.seed=chosen->seed;request.wear=chosen->wear;request.statTrak=chosen->statTrak;
-                request.name=chosen->nameTag;request.equip=equip;request.team=equipTeam;
-                const std::string rarity=skin?skin->rarity:"";
-                request.rarity=rarity=="Covert" || rarity=="Extraordinary"?6:rarity=="Classified"?5:rarity=="Restricted"?4:rarity=="Mil-Spec Grade"?3:rarity=="Industrial Grade"?2:1;
+                request.action = action;
+                request.musicKit = selectedKit->id;
+                request.statTrak = st.musicStatTrak;
+                request.equip = equip;
+                request.team = 0;
                 skin_runtime::submit(std::move(request));
             };
             ImGui::BeginDisabled(!skin_runtime::submit);
-            if(ImGui::Selectable("Add to inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Add);
-            if(ImGui::Selectable("Add and equip (loadout)",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Add,true);
-            if(ImGui::Selectable("Remove from inventory",false,ImGuiSelectableFlags_NoAutoClosePopups))inventoryAction(skin_runtime::Action::Remove);
+            if (ImGui::Selectable("Add and equip"))
+                submitMusic(skin_runtime::Action::MusicAdd, true);
+            if (ImGui::Selectable("Add to inventory only"))
+                submitMusic(skin_runtime::Action::MusicAdd, false);
+            if (ImGui::Selectable("Remove local copies"))
+                submitMusic(skin_runtime::Action::MusicRemove, false);
             ImGui::EndDisabled();
-            if(ImGui::Selectable("Clear selection")){*chosen=Selection();changed();}
-            if(skin_runtime::statusProvider){ImGui::Separator();ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+280*scale);ImGui::TextUnformatted(skin_runtime::statusProvider().c_str());ImGui::PopTextWrapPos();}
-            ImGui::EndPopup();
+        } else if (chosen && weapon) {
+            static int equipTeam = 2;
+            ImGui::RadioButton("T", &equipTeam, 2);
+            ImGui::SameLine();
+            ImGui::RadioButton("CT", &equipTeam, 3);
+            auto inventoryAction = [&](skin_runtime::Action action, bool equip = false) {
+                skin_runtime::ItemRequest request;
+                request.action = action;
+                request.weaponId = weapon->id;
+                request.skinId = chosen->skinId;
+                request.paintKit = skin ? std::atoi(skin->paintIndex.c_str()) : 0;
+                request.seed = chosen->seed;
+                request.wear = chosen->wear;
+                request.statTrak = chosen->statTrak;
+                request.name = chosen->nameTag;
+                request.equip = equip;
+                request.team = equipTeam;
+                const std::string rarity = skin ? skin->rarity : "";
+                request.rarity = rarity == "Covert" || rarity == "Extraordinary" ? 6
+                                 : rarity == "Classified"                        ? 5
+                                 : rarity == "Restricted"                        ? 4
+                                 : rarity == "Mil-Spec Grade"                    ? 3
+                                 : rarity == "Industrial Grade"                  ? 2
+                                                                                 : 1;
+                skin_runtime::submit(std::move(request));
+            };
+            ImGui::BeginDisabled(!skin_runtime::submit);
+            if (ImGui::Selectable("Add to inventory", false, ImGuiSelectableFlags_NoAutoClosePopups))
+                inventoryAction(skin_runtime::Action::Add);
+            if (ImGui::Selectable("Add and equip (loadout)", false, ImGuiSelectableFlags_NoAutoClosePopups))
+                inventoryAction(skin_runtime::Action::Add, true);
+            if (ImGui::Selectable("Remove from inventory", false, ImGuiSelectableFlags_NoAutoClosePopups))
+                inventoryAction(skin_runtime::Action::Remove);
+            ImGui::EndDisabled();
+            if (ImGui::Selectable("Clear selection")) {
+                *chosen = Selection();
+                changed();
+            }
+            if (skin_runtime::statusProvider) {
+                ImGui::Separator();
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 280 * scale);
+                ImGui::TextUnformatted(skin_runtime::statusProvider().c_str());
+                ImGui::PopTextWrapPos();
+            }
         }
-        const auto config = arctic_settings::SafeConfigName(arctic_settings::selectedConfig);
-        at(controlRight - buttonWidth, 518, buttonWidth);
-        ImGui::BeginDisabled(config.empty());
-        if (arctic_ui::Button("Save config", ImVec2(buttonWidth * scale, 32 * scale))) {
-            const bool saved = arctic_settings::WriteConfigFile(
-                arctic_settings::ConfigDirectory() / (config + ".json"), arctic_settings::CaptureConfig());
-            if (profileSaved) *profileSaved = saved;
-            if (saved) arctic_settings::configStatus = "Config saved.";
-            ImGui::OpenPopup("##skinConfigStatus");
-        }
-        ImGui::EndDisabled();
-        if (ImGui::BeginPopup("##skinConfigStatus")) {
-            ImGui::TextUnformatted(arctic_settings::configStatus.c_str());
-            ImGui::EndPopup();
-        }
+        ImGui::Separator();
+        if (arctic_ui::Button("Loadouts", {-1, 0}))
+            ImGui::OpenPopup("##studioLoadouts");
+        RenderLoadouts(scale, profileSaved);
+        ImGui::EndPopup();
     }
-    if(liveChanged && weapon && chosen && skin_runtime::submit) {
-        skin_runtime::ItemRequest request;request.action=chosen->skinId.empty()?skin_runtime::Action::Clear:skin_runtime::Action::Select;request.team=0;
-        request.weaponId=weapon->id;request.skinId=chosen->skinId;request.seed=chosen->seed;
-        request.wear=chosen->wear;request.statTrak=chosen->statTrak;request.name=chosen->nameTag;
-        if(!chosen->skinId.empty())for(const auto& finish:db.skins)if(finish.id==chosen->skinId){request.paintKit=std::atoi(finish.paintIndex.c_str());break;}
+    // Apply keeps the existing local preset/config interface; no new runtime action.
+    const auto config = arctic_settings::SafeConfigName(arctic_settings::selectedConfig);
+    ImGui::BeginDisabled(config.empty());
+    if (actionButton("##apply", "Apply", controlRight - buttonWidth, true)) {
+        const bool saved = arctic_settings::WriteConfigFile(arctic_settings::ConfigDirectory() / (config + ".json"),
+                                                            arctic_settings::CaptureConfig());
+        if (profileSaved)
+            *profileSaved = saved;
+        arctic_settings::configStatus = saved ? "Selection applied to config." : "Could not save selection.";
+        ImGui::OpenPopup("##skinConfigStatus");
+    }
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("##skinConfigStatus")) {
+        ImGui::TextUnformatted(arctic_settings::configStatus.c_str());
+        ImGui::EndPopup();
+    }
+    ImGui::EndDisabled();
+    if (liveChanged && weapon && chosen && skin_runtime::submit) {
+        skin_runtime::ItemRequest request;
+        request.action = chosen->skinId.empty() ? skin_runtime::Action::Clear : skin_runtime::Action::Select;
+        request.team = 0;
+        request.weaponId = weapon->id;
+        request.skinId = chosen->skinId;
+        request.seed = chosen->seed;
+        request.wear = chosen->wear;
+        request.statTrak = chosen->statTrak;
+        request.name = chosen->nameTag;
+        if (!chosen->skinId.empty())
+            for (const auto& finish : db.skins)
+                if (finish.id == chosen->skinId) {
+                    request.paintKit = std::atoi(finish.paintIndex.c_str());
+                    break;
+                }
         skin_runtime::submit(std::move(request));
     }
-    ImGui::PopStyleVar(3);ImGui::PopID();
+    ImGui::PopStyleVar(3);
+    ImGui::PopID();
 }
 
 } // namespace skin_changer

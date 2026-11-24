@@ -77,10 +77,10 @@ bool Draw(Navigation& nav, int& tab, ImVec2 at, float width, float scale, bool a
         const float mix = Transition(ImGui::GetID(label), selected ? 1.f : hovered ? .25f : 0.f, animate);
         if (mix > .002f) {
             arctic_ui::SelectionGlow(draw, a, b, scale, .65f * mix);
-            arctic_ui::GlassRect(draw, a, b, 7.f * scale, arctic_theme::Tone(arctic_theme::Accent(), .37f, mix),
+            arctic_ui::GlassRect(draw, a, b, appearance::Round(7.f) * scale, arctic_theme::Tone(arctic_theme::Accent(), .37f, mix),
                                  arctic_theme::Tone(arctic_theme::Accent(), .12f, mix));
             draw->AddRect(a, b, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, .88f * mix)),
-                          7.f * scale);
+                          appearance::Round(7.f) * scale);
         }
         const ImU32 ink = ImGui::GetColorU32(selected || hovered ? arctic_theme::Text() : arctic_theme::Muted());
         icon(glyph, {a.x + (child ? 20.f : 26.f) * scale, y + h * .5f}, ink, child ? .72f : 1.f);

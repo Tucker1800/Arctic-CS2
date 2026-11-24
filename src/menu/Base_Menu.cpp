@@ -1688,7 +1688,7 @@ void Render(bool* visible, bool* stopRequested) {
             const ImVec2 da = p(-90, 230), db = p(-14, 620);
             const ImVec2 dockMin(pixelSnap(da.x), pixelSnap(da.y));
             const ImVec2 dockMax(pixelSnap(db.x), pixelSnap(db.y));
-            const float dockRadius = std::max(10.f, std::round(20.f * scale));
+            const float dockRadius = appearance::Round(std::max(10.f, std::round(20.f * scale)));
             draw->AddRectFilled(dockMin, dockMax,
                                 ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header(), .95f)),
                                 dockRadius);
@@ -1715,9 +1715,9 @@ void Render(bool* visible, bool* stopRequested) {
                 if (blend > .001f) {
                     arctic_ui::SelectionGlow(draw, a, b, scale, .65f * blend);
                     draw->AddRectFilled(
-                        a, b, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .2f, blend)), 9 * scale);
+                        a, b, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .2f, blend)), appearance::Round(9) * scale);
                     draw->AddRect(a, b, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, blend)),
-                                  9 * scale);
+                                  appearance::Round(9) * scale);
                 }
                 icon(glyphs[i], {(a.x + b.x) * .5f, (a.y + b.y) * .5f},
                      ImGui::GetColorU32(selected ? arctic_theme::Text() : arctic_theme::Muted()), .95f);
@@ -2920,18 +2920,13 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
             ImGui::PopStyleVar(); // Aimbot item spacing.
         } else if (activeTab == 2) {
-            const float skinWidth = contentWidth * (644.f / 816.f);
-            ImGui::SetCursorScreenPos(p(contentLeft + (contentWidth - skinWidth) * .5f, contentTop));
-            ImGui::BeginChild("##skinsBody", ImVec2(skinWidth * scale, (contentBottom - contentTop) * scale), 0,
+            ImGui::SetCursorScreenPos(p(contentLeft, contentTop));
+            const ImVec2 skinSize(contentWidth * scale, (contentBottom - contentTop) * scale);
+            ImGui::BeginChild("##skinsBody", skinSize, 0,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                                   ImGuiWindowFlags_NoBackground);
-            arctic_ui::SmoothChildScroll(scale);
-            const float skinScale = scale * skinWidth / 827.f;
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            skin_changer::Render(ImGui::GetWindowDrawList(), at, skinScale, &profileSaved);
-            ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + 566 * skinScale));
-            ImGui::Dummy(ImVec2(1, 1));
-            arctic_ui::ScrollEndShadow(scale);
+            skin_changer::Render(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
+                                 ImGui::GetContentRegionAvail(), scale, &profileSaved);
             ImGui::EndChild();
         } else if (activeTab == 1) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 8 * scale * appearance::Density()));
