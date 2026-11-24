@@ -3,6 +3,12 @@
 
 namespace bunny_hop {
 enum class Action { None, Press, Release };
+// GatherMovement runs after native input has recorded the current press edge.
+// Leave that edge intact even if prediction has already marked us airborne.
+inline Action HeldJumpAction(bool grounded, bool freshPress) {
+    if (freshPress) return Action::None;
+    return grounded ? Action::Press : Action::Release;
+}
 class TickGate {
     uintptr_t pawn_ = 0, clock_ = 0, command_ = 0;
     int tick_ = -1;

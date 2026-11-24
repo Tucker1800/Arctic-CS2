@@ -56,7 +56,11 @@ inline std::vector<std::string> SplitTabs(const std::string& s) {
 
 // Returns the directory where the catalogue files are located. The directory can be overridden by the CS2_CATALOGUE_DIR environment variable. On macOS, the default location is the "catalogue" subdirectory of the executable directory. On other platforms, the default location is the current working directory. If the catalogue files are not found, the Load() function will return false and set the status message to indicate that the catalogue is missing.
 inline char g_directory[1024] = {};
-inline void SetDirectory(const std::string& dir) { strncpy_s(g_directory, sizeof g_directory, dir.c_str(), _TRUNCATE); }
+inline void SetDirectory(const std::string& dir) {
+    const auto length = std::min(dir.size(), sizeof g_directory - 1);
+    std::memcpy(g_directory, dir.data(), length);
+    g_directory[length] = '\0';
+}
 inline std::string Directory() {
     const auto custom = arctic_environment::Read("CS2_CATALOGUE_DIR");
     if (custom && !custom->empty()) return *custom;
@@ -87,7 +91,9 @@ struct Data {
     bool Load() {
         std::vector<std::string> candidates;
         if (g_directory[0]) candidates.push_back(g_directory);
+        candidates.push_back(Directory());
         candidates.push_back("catalogue");
+#ifdef _WIN32
         {
             wchar_t exePath[1024]{};
             if (GetModuleFileNameW(nullptr, exePath, 1024)) {
@@ -95,6 +101,7 @@ struct Data {
                 candidates.push_back((exe.parent_path() / "catalogue").string());
             }
         }
+#endif
         std::ifstream wf, sf;
         std::string folder;
         for (const auto& candidate : candidates) {

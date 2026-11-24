@@ -67,7 +67,11 @@ def validate(info: dict, offsets: dict) -> int:
     stamp = info.get("timestamp")
     if not isinstance(stamp, str):
         raise ValueError("upstream generation timestamp missing")
-    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    # Python 3.9 accepts microseconds, while the source publishes nanoseconds.
+    # Keep the original timestamp in the snapshot; trim only for validation.
+    parse_stamp = re.sub(r"(\.\d{6})\d{1,3}(?=[+-]\d{2}:\d{2}$)", r"\1",
+                         stamp.replace("Z", "+00:00"))
+    moment = datetime.fromisoformat(parse_stamp)
     if moment.tzinfo is None:
         raise ValueError("upstream generation timestamp has no time zone")
     if not isinstance(offsets, dict) or set(offsets) != MODULES:

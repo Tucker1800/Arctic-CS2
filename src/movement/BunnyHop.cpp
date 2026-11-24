@@ -74,6 +74,7 @@ namespace bunny_hop {
         JumpState ownedState;
         uintptr_t ownedAddress = 0;
         bool ownsButton = false;
+        bool jumpWasHeld = false;
 
         void LogLine(std::string text);
         void SetStatus(std::string text) {
@@ -88,6 +89,10 @@ namespace bunny_hop {
             if (changed) LogLine(std::move(text));
         }
         template<class T> bool Read(uintptr_t address, T& value) { return local_memory::Read(address, &value, sizeof(value)); }
+        uintptr_t MovementTypeField(const runtime_offsets::Snapshot& offsets) {
+            const auto actual = offsets.OptionalField("C_BaseEntity::m_nActualMoveType");
+            return actual ? actual : offsets.OptionalField("C_BaseEntity::m_MoveType");
+        }
         bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
             return offsets.client == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) &&
                 offsets.engine == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) &&
@@ -180,6 +185,7 @@ namespace bunny_hop {
         bool Reset() {
             const bool released = ReleaseOwned();
             gate.Reset();
+            jumpWasHeld = false;
             sampledOffsets.reset();
             return released;
         }
@@ -214,9 +220,10 @@ namespace bunny_hop {
             std::lock_guard<std::mutex> lock(stateMutex);
             const auto window = gameWindow.load();
             const auto offsets = runtime_offsets::Current();
+            const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
             if (!input || !window || stopping.load() || !requested.load() || menuOpen.load() ||
                 runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
-                !(GetAsyncKeyState(VK_SPACE) & 0x8000) || !offsets ||
+                !jumpHeld || !offsets ||
                 !build_compatibility::UsesGatherMovement(offsets->build) || !Supported(*offsets)) {
                 Reset();
                 return;
@@ -224,7 +231,7 @@ namespace bunny_hop {
             if (!offsets->globals.contains("dwLocalPlayerPawn") ||
                 !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
                 !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
-                !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+                !MovementTypeField(*offsets)) {
                 Reset();
                 return;
             }
@@ -239,12 +246,16 @@ namespace bunny_hop {
             if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
                 !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
                 !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2) {
+                !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
                 Reset();
                 return;
             }
             ++calls;
-            WriteJump(offsets, (flags & 1u) ? Action::Press : Action::Release, input + inputButtonsOffset);
+            // Use the physical edge: the pressed mask can still contain our
+            // own synthetic press from the preceding gathered command.
+            const bool freshPress = jumpHeld && !jumpWasHeld;
+            jumpWasHeld = jumpHeld;
+            WriteJump(offsets, HeldJumpAction((flags & 1u) != 0, freshPress), input + inputButtonsOffset);
         }
 
         void ApplyAirStrafe(uintptr_t input, StrafeFrame* frame,
@@ -254,7 +265,7 @@ namespace bunny_hop {
             const auto viewOffset = offsets->Global("dwViewAngles");
             const auto flagsOffset = offsets->OptionalField("C_BaseEntity::m_fFlags");
             const auto healthOffset = offsets->OptionalField("C_BaseEntity::m_iHealth");
-            const auto moveTypeOffset = offsets->OptionalField("C_BaseEntity::m_MoveType");
+            const auto moveTypeOffset = MovementTypeField(*offsets);
             const auto velocityOffset = offsets->OptionalField("C_BaseEntity::m_vecAbsVelocity");
             const auto movementOffset = offsets->OptionalField("C_BasePlayerPawn::m_pMovementServices");
             const auto speedOffset = offsets->OptionalField("CPlayer_MovementServices::m_flMaxspeed");
@@ -544,7 +555,7 @@ namespace bunny_hop {
                 !offsets->globals.contains("dwNetworkGameClient_clientTickCount") ||
                 !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
                 !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
-                !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+                !MovementTypeField(*offsets)) {
                 Reset();
                 return Action::None;
             }
@@ -555,7 +566,7 @@ namespace bunny_hop {
             if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
                 !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
                 !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2 ||
+                !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2 ||
                 !Read(offsets->engine + offsets->Global("dwNetworkGameClient"), clock) || !clock ||
                 !Read(clock + offsets->Global("dwNetworkGameClient_clientTickCount"), tick) || tick < 0) {
                 Reset(); return Action::None;
@@ -591,7 +602,7 @@ namespace bunny_hop {
         if (!offsets->globals.contains("dwLocalPlayerPawn") ||
             !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
             !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
-            !offsets->fields.contains("C_BaseEntity::m_MoveType")) {
+            !MovementTypeField(*offsets)) {
             Reset();
             return;
         }
@@ -602,7 +613,7 @@ namespace bunny_hop {
         if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
             !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
             !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
-            !Read(pawn + offsets->Field("C_BaseEntity::m_MoveType"), moveType) || moveType != 2) {
+            !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
             Reset(); return;
         }
         ++calls;

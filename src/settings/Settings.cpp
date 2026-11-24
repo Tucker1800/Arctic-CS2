@@ -12,6 +12,9 @@
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
+#include "../menu/PanelLayouts.hpp"
+#include "../menu/ColourSurface.hpp"
+#include <set>
 #include "../menu/ColourPicker.hpp"
 #include "../menu/ArcticUiControls.hpp"
 #include "../menu/Skin_Changer.h"
@@ -24,574 +27,1008 @@
 
 namespace arctic_settings {
 using namespace arctic_menu;
-    std::string configStatus, selectedConfig;
-    char configName[49]="My config";
-    std::vector<std::string> configNames;
-    bool configsInitialized=false;
+std::string configStatus, selectedConfig;
+char configName[49] = "My config";
+std::vector<std::string> configNames;
+bool configsInitialized = false;
 
-    template<class Visitor> void VisitConfig(Visitor visit) {
-        visit("espEnabled",espEnabled);
-        visit("nativeRadarEnabled",nativeRadarEnabled);
-        visit("sound.enabled",soundEspEnabled);visit("sound.enemies",soundEspEnemies);
-        visit("sound.friendly",soundEspFriendly);visit("sound.teammatesEnemies",soundEspTeammatesEnemies);
-        visit("espRange",espRange);
-        visit("espBoxStyle",espBoxStyle);visit("espBarStyle",espBarStyle);
-        visit("espSnapStyle",espSnapStyle);visit("espBarValues",espBarValues);
-        visit("espSnapOrigin",espSnapOrigin);visit("espBoxThickness",espBoxThickness);
-        visit("espHealthBoxColour",espHealthBoxColour);visit("espBoxGlow",espBoxGlow);
-        visit("espBoxGlowStrength",espBoxGlowStrength);visit("espSkeletonJoints",espSkeletonJoints);
-        visit("espOffscreenArrows",espOffscreenArrows);visit("espOffscreenDistance",espOffscreenDistance);
-        visit("espOffscreenArrowSize",espOffscreenArrowSize);
-        visit("nightModeEnabled",nightModeEnabled);
-        visit("nightExposure",nightExposure);
-        visit("chamsMode",chamsMode);
-        visit("weaponLabelMode",weaponLabelMode);
-        visit("chamsInView",chamsInView);
-        visit("chamsBehindWalls",chamsBehindWalls);
-        aim_profiles::Visit(aimSettings,triggerSettings,visit);
-        for(int i=0;i<4;++i)visit(std::string("espLeft.")+std::to_string(i),espLeft[i]);
-visit("espBoxFill",espBoxFill);
-visit("espExperimentalTint",espExperimentalTint);
-        for(int i=0;i<4;++i)visit(std::string("espRight.")+std::to_string(i),espRight[i]);
-        for(int i=0;i<5;++i)visit(std::string("espExtras.")+std::to_string(i),espExtras[i]);
-        for(int i=0;i<5;++i)visit(std::string("espDetails.")+std::to_string(i),espDetails[i]);
-        for(int i=0;i<IM_ARRAYSIZE(miscMovement);++i)visit(std::string("miscMovement.")+std::to_string(i),miscMovement[i]);
-        visit("miscUntrustedMode",miscUntrustedMode);
-        visit("miscCrosshair",miscCrosshair);
-        visit("miscCrosshairSize",miscCrosshairSize);visit("miscCrosshairThickness",miscCrosshairThickness);
-        for(int i=2;i<8;++i)visit(std::string("miscFeatures.")+std::to_string(i),miscFeatures[i]);
-        for(int i=0;i<5;++i)visit(std::string("miscLogEvents.")+std::to_string(i),miscLogEvents[i]);
-        for(int i=0;i<4;++i)visit(std::string("settingsLeft.")+std::to_string(i),settingsLeft[i]);
-        auto& menuColour = arctic_theme::MenuColour();
-        visit("menuRgb",arctic_theme::rgbEnabled);
-        visit("menuColour.r",menuColour.x);
-        visit("menuColour.g",menuColour.y);
-        visit("menuColour.b",menuColour.z);
-        for(int i=0;i<4;++i)visit(std::string("settingsRight.")+std::to_string(i),settingsRight[i]);
-        auto colour=[&](const std::string& name,ImVec4& c) {
-            visit(name+".r",c.x);visit(name+".g",c.y);visit(name+".b",c.z);visit(name+".a",c.w);
+template <class Visitor> void VisitConfig(Visitor visit) {
+    appearance::Visit(appearance::options, visit);
+    visit("espEnabled", espEnabled);
+    visit("nativeRadarEnabled", nativeRadarEnabled);
+    visit("sound.enabled", soundEspEnabled);
+    visit("sound.enemies", soundEspEnemies);
+    visit("sound.friendly", soundEspFriendly);
+    visit("sound.teammatesEnemies", soundEspTeammatesEnemies);
+    visit("espRange", espRange);
+    visit("espBoxStyle", espBoxStyle);
+    visit("espBarStyle", espBarStyle);
+    visit("espSnapStyle", espSnapStyle);
+    visit("espBarValues", espBarValues);
+    visit("espSnapOrigin", espSnapOrigin);
+    visit("espBoxThickness", espBoxThickness);
+    visit("espHealthBoxColour", espHealthBoxColour);
+    visit("espBoxGlow", espBoxGlow);
+    visit("espBoxGlowStrength", espBoxGlowStrength);
+    visit("espSkeletonJoints", espSkeletonJoints);
+    visit("espOffscreenArrows", espOffscreenArrows);
+    visit("espOffscreenDistance", espOffscreenDistance);
+    visit("espOffscreenArrowSize", espOffscreenArrowSize);
+    visit("nightModeEnabled", nightModeEnabled);
+    visit("nightExposure", nightExposure);
+    visit("chamsMode", chamsMode);
+    visit("weaponLabelMode", weaponLabelMode);
+    visit("chamsInView", chamsInView);
+    visit("chamsBehindWalls", chamsBehindWalls);
+    aim_profiles::Visit(aimSettings, triggerSettings, visit);
+    for (int i = 0; i < 4; ++i)
+        visit(std::string("espLeft.") + std::to_string(i), espLeft[i]);
+    visit("espBoxFill", espBoxFill);
+    visit("espExperimentalTint", espExperimentalTint);
+    for (int i = 0; i < 4; ++i)
+        visit(std::string("espRight.") + std::to_string(i), espRight[i]);
+    for (int i = 0; i < 5; ++i)
+        visit(std::string("espExtras.") + std::to_string(i), espExtras[i]);
+    for (int i = 0; i < 5; ++i)
+        visit(std::string("espDetails.") + std::to_string(i), espDetails[i]);
+    for (int i = 0; i < IM_ARRAYSIZE(miscMovement); ++i)
+        visit(std::string("miscMovement.") + std::to_string(i), miscMovement[i]);
+    visit("miscUntrustedMode", miscUntrustedMode);
+    visit("miscCrosshair", miscCrosshair);
+    visit("miscCrosshairSize", miscCrosshairSize);
+    visit("miscCrosshairThickness", miscCrosshairThickness);
+    for (int i = 2; i < 8; ++i)
+        visit(std::string("miscFeatures.") + std::to_string(i), miscFeatures[i]);
+    for (int i = 0; i < 5; ++i)
+        visit(std::string("miscLogEvents.") + std::to_string(i), miscLogEvents[i]);
+    for (int i = 0; i < 4; ++i)
+        visit(std::string("settingsLeft.") + std::to_string(i), settingsLeft[i]);
+    auto& menuColour = arctic_theme::MenuColour();
+    visit("menuRgb", arctic_theme::rgbEnabled);
+    visit("menuColour.r", menuColour.x);
+    visit("menuColour.g", menuColour.y);
+    visit("menuColour.b", menuColour.z);
+    for (int i = 0; i < 4; ++i)
+        visit(std::string("settingsRight.") + std::to_string(i), settingsRight[i]);
+    auto colour = [&](const std::string& name, ImVec4& c) {
+        visit(name + ".r", c.x);
+        visit(name + ".g", c.y);
+        visit(name + ".b", c.z);
+        visit(name + ".a", c.w);
+    };
+    colour("colour.box", espPalette.box);
+    colour("colour.offscreen", espPalette.offscreen);
+    colour("colour.nameBackground", espPalette.nameBackground);
+    colour("colour.weaponBackground", espPalette.weaponBackground);
+    colour("colour.distanceBackground", espPalette.distanceBackground);
+    colour("colour.kitBackground", espPalette.kitBackground);
+    colour("colour.droppedWeaponBackground", espPalette.droppedWeaponBackground);
+    colour("colour.bombBackground", espPalette.bombBackground);
+    colour("colour.soundEnemy", soundEspEnemyColour);
+    colour("colour.soundFriendly", soundEspFriendlyColour);
+    visit("espPlayerStatus", espPlayerStatus);
+    visit("espArmorBar", espArmorBar);
+    colour("colour.playerStatus", espPlayerStatusColour);
+    colour("colour.armor", espArmorColour);
+    visit("miscShowFps", miscShowFps);
+    visit("miscShowClock", miscShowClock);
+    visit("miscShowWatermark", miscShowWatermark);
+    visit("miscWeaponScoreboard", miscWeaponScoreboard);
+    visit("miscBrowserRadar", miscBrowserRadar);
+    visit("miscPreserveKillfeed", miscPreserveKillfeed);
+    visit("miscDynamicLight", miscDynamicLight);
+    visit("miscSpeedCounter", miscSpeedCounter);
+    visit("miscSpeedGraph", miscSpeedGraph);
+    visit("miscSpeedHudX", miscSpeedHudX);
+    visit("miscSpeedHudY", miscSpeedHudY);
+    for (int i = 0; i < esp_layout::Count; ++i) {
+        const std::string prefix = std::string("espLayout.") + esp_layout::keys[i] + ".";
+        visit(prefix + "x", espLayout[i].x);
+        visit(prefix + "y", espLayout[i].y);
+        visit(prefix + "scale", espLayout[i].scale);
+        visit(prefix + "edge", espLayout[i].edge);
+    }
+    visit("espHeadCircle", espHeadCircle);
+    visit("espHeadCircleSize", espHeadCircleSize);
+    visit("grenadePathThickness", grenadePathThickness);
+    visit("grenadeBounceMarkers", grenadeBounceMarkers);
+    visit("grenadeEndpoint", grenadeEndpoint);
+    visit("grenadeFlightTime", grenadeFlightTime);
+    visit("grenadePathGlow", grenadePathGlow);
+    visit("espSkeletonThickness", espSkeletonThickness);
+    visit("espViewDirection", espViewDirection);
+    visit("espViewDirectionLength", espViewDirectionLength);
+    visit("espAmmoCount", espAmmoCount);
+    visit("espStatusScoped", espStatusScoped);
+    visit("espStatusDefusing", espStatusDefusing);
+    visit("espStatusReloading", espStatusReloading);
+    visit("espStatusFlashed", espStatusFlashed);
+    colour("colour.viewDirection", espViewDirectionColour);
+    colour("colour.headCircle", espHeadCircleColour);
+    visit("miscHitSoundFile", miscHitSoundFile);
+    visit("miscHitSoundVolume", miscHitSoundVolume);
+    visit("miscFovEnabled", miscFovEnabled);
+    visit("miscThirdPerson", miscThirdPerson);
+    visit("miscCameraFov", miscCameraFov);
+    visit("miscPreviewName", miscPreviewName);
+    visit("miscPreviewTag", miscPreviewTag);
+    visit("miscAnimatePreviewTag", miscAnimatePreviewTag);
+    colour("colour.boxFill", espBoxFillColour);
+    colour("colour.tint", espTintColour);
+    colour("colour.name", espPalette.name);
+    colour("colour.health", espPalette.health);
+    colour("colour.box3d", espPalette.box3d);
+    colour("colour.skeleton", espPalette.skeleton);
+    colour("colour.distance", espPalette.distance);
+    colour("colour.team", espPalette.team);
+    colour("colour.snap", espPalette.snap);
+    colour("colour.weapon", espPalette.weapon);
+    for (int i = 0; i < 4; ++i)
+        colour("colour.world." + std::to_string(i), espPalette.world[i]);
+    for (int i = 0; i < 5; ++i)
+        colour("colour.details." + std::to_string(i), espPalette.details[i]);
+    colour("colour.chamsVisibleGlow", chamsVisibleGlow);
+    colour("colour.chamsHiddenGlow", chamsHiddenGlow);
+    colour("colour.chamsVisible", chamsVisible);
+    colour("colour.chamsOccluded", chamsOccluded);
+}
+namespace {
+appearance::Options ReadAppearanceOptions(const ConfigJson& values) {
+    appearance::Options result;
+    appearance::Visit(result, [&](const char* key, auto& value) {
+        if (!values.contains(key))
+            return;
+        const auto& json = values.at(key);
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, bool>) {
+            if (!json.is_boolean())
+                throw std::runtime_error("Invalid appearance toggle");
+        } else {
+            if (!json.is_number() || !std::isfinite(json.get<double>()))
+                throw std::runtime_error("Invalid appearance value");
+            if constexpr (std::is_same_v<T, int>)
+                if (!json.is_number_integer())
+                    throw std::runtime_error("Invalid appearance selection");
+            double low = 0, high = 1;
+            appearance::Bounds(key, low, high);
+            const auto number = json.get<double>();
+            if (number < low || number > high)
+                throw std::runtime_error("Appearance value outside its range");
+        }
+        value = json.get<T>();
+    });
+    return result;
+}
+ConfigJson CapturePanelLayouts() {
+    ConfigJson result = ConfigJson::array();
+    for (const auto& tab : panel_layouts::Get()) {
+        ConfigJson pages = ConfigJson::array();
+        for (const auto& columns : tab)
+            pages.push_back(columns);
+        result.push_back(std::move(pages));
+    }
+    return result;
+}
+panel_layouts::Layouts ReadPanelLayouts(const ConfigJson& json) {
+    panel_layouts::Layouts result;
+    if (!json.is_array() || json.size() != result.size())
+        throw std::runtime_error("Invalid panel layouts");
+    for (std::size_t tab = 0; tab < result.size(); ++tab) {
+        if (!json[tab].is_array() || json[tab].size() != 5)
+            throw std::runtime_error("Invalid layout pages");
+        for (std::size_t page = 0; page < 5; ++page) {
+            const auto& columns = json[tab][page];
+            if (!columns.is_array() || columns.size() != 2)
+                throw std::runtime_error("Invalid layout columns");
+            std::set<std::string> seen;
+            for (int column = 0; column < 2; ++column) {
+                if (!columns[column].is_array() || columns[column].size() > 32)
+                    throw std::runtime_error("Too many panels");
+                for (const auto& item : columns[column]) {
+                    if (!item.is_string())
+                        throw std::runtime_error("Invalid panel name");
+                    const auto name = item.get<std::string>();
+                    if (name.size() > 96 || name.rfind("##", 0) != 0 || !seen.insert(name).second)
+                        throw std::runtime_error("Invalid or duplicate panel");
+                    result[tab][page][column].push_back(name);
+                }
+            }
+        }
+    }
+    return result;
+}
+} // namespace
+ConfigJson CaptureAppearance() {
+    ConfigJson settings = ConfigJson::object();
+    appearance::Visit(appearance::options, [&](const char* key, const auto& value) { settings[key] = value; });
+    const auto colour = arctic_theme::MenuColour();
+    settings["menuColour.r"] = colour.x;
+    settings["menuColour.g"] = colour.y;
+    settings["menuColour.b"] = colour.z;
+    settings["menuRgb"] = arctic_theme::rgbEnabled;
+    settings["animations"] = settingsLeft[0];
+    return {
+        {"format", "arctic-appearance"}, {"version", 1}, {"settings", settings}, {"layouts", CapturePanelLayouts()}};
+}
+bool ApplyAppearance(const ConfigJson& json) {
+    try {
+        if (json.at("format") != "arctic-appearance" || json.at("version") != 1 || !json.at("settings").is_object())
+            throw std::runtime_error("Unsupported appearance profile");
+        const auto& values = json.at("settings");
+        auto next = ReadAppearanceOptions(values);
+        auto layouts = ReadPanelLayouts(json.at("layouts"));
+        ImVec4 colour = arctic_theme::Rgb(0xFF0066);
+        float* channels[] = {&colour.x, &colour.y, &colour.z};
+        const char* keys[] = {"menuColour.r", "menuColour.g", "menuColour.b"};
+        for (int i = 0; i < 3; ++i) {
+            if (!values.at(keys[i]).is_number())
+                throw std::runtime_error("Invalid accent colour");
+            const float number = values.at(keys[i]).get<float>();
+            if (!std::isfinite(number) || number < 0 || number > 1)
+                throw std::runtime_error("Invalid accent colour");
+            *channels[i] = number;
+        }
+        if (!values.at("menuRgb").is_boolean() || !values.at("animations").is_boolean())
+            throw std::runtime_error("Invalid appearance toggle");
+        const bool rgb = values.at("menuRgb").get<bool>(), animations = values.at("animations").get<bool>();
+        appearance::options = next;
+        arctic_theme::MenuColour() = colour;
+        arctic_theme::rgbEnabled = rgb;
+        settingsLeft[0] = animations;
+        panel_layouts::Get() = std::move(layouts);
+        profileSaved = false;
+        configStatus = "Appearance loaded.";
+        return true;
+    } catch (const std::exception& error) {
+        configStatus = std::string("Appearance not loaded: ") + error.what();
+        return false;
+    }
+}
+void ResetAppearance() {
+    appearance::Reset();
+    panel_layouts::Reset();
+    arctic_theme::MenuColour() = arctic_theme::Rgb(0xFF0066);
+    arctic_theme::rgbEnabled = false;
+    settingsLeft[0] = false;
+    profileSaved = false;
+    configStatus = "Appearance reset.";
+}
+
+ConfigJson CaptureConfig() {
+    ConfigJson j = {{"format", "arctic-menu"}, {"version", 1}, {"settings", ConfigJson::object()}};
+    VisitConfig([&](const std::string& key, const auto& value) { j["settings"][key] = value; });
+    j["menuLayouts"] = CapturePanelLayouts();
+    j["aimCategories"] = aim_profiles::CaptureCategories(aimProfiles);
+    const auto& skin = skin_changer::Get();
+    j["skins"] = {{"weapon", skin.weaponId}, {"group", skin.group}, {"selections", ConfigJson::object()}};
+    for (const auto& entry : skin.perWeapon) {
+        const auto& v = entry.second;
+        j["skins"]["selections"][entry.first] = {
+            {"finish", v.skinId}, {"wear", v.wear}, {"seed", v.seed}, {"statTrak", v.statTrak}, {"nameTag", v.nameTag}};
+    }
+    return j;
+}
+bool ApplyConfig(const ConfigJson& j) {
+    try {
+        if (j.at("format") != "arctic-menu" || j.at("version") != 1 || !j.at("settings").is_object())
+            throw std::runtime_error("Unsupported config format");
+        auto values = j.at("settings");
+        const auto nextAppearance = ReadAppearanceOptions(values);
+        appearance::Options appearanceDefaults;
+        appearance::Visit(appearanceDefaults, [&](const char* key, const auto& value) {
+            if (!values.contains(key))
+                values[key] = value;
+        });
+        auto nextLayouts = j.contains("menuLayouts") ? ReadPanelLayouts(j.at("menuLayouts")) : panel_layouts::Layouts{};
+        const EspPalette defaults;
+        const auto defaultBackground = [&](const char* key, const ImVec4& colour) {
+            const float channels[] = {colour.x, colour.y, colour.z, colour.w};
+            for (int i = 0; i < 4; ++i) {
+                const std::string channel = std::string("colour.") + key + "." + "rgba"[i];
+                if (!values.contains(channel))
+                    values[channel] = channels[i];
+            }
         };
-        colour("colour.box",espPalette.box);
-        colour("colour.offscreen",espPalette.offscreen);
-        colour("colour.nameBackground",espPalette.nameBackground);
-        colour("colour.weaponBackground",espPalette.weaponBackground);
-        colour("colour.distanceBackground",espPalette.distanceBackground);
-        colour("colour.kitBackground",espPalette.kitBackground);
-        colour("colour.droppedWeaponBackground",espPalette.droppedWeaponBackground);
-        colour("colour.bombBackground",espPalette.bombBackground);
-        colour("colour.soundEnemy",soundEspEnemyColour);colour("colour.soundFriendly",soundEspFriendlyColour);
-        visit("espPlayerStatus",espPlayerStatus);
-        visit("espArmorBar",espArmorBar);
-        colour("colour.playerStatus",espPlayerStatusColour);
-        colour("colour.armor",espArmorColour);
-        visit("miscShowFps",miscShowFps);
-        visit("miscShowClock",miscShowClock);
-        visit("miscShowWatermark",miscShowWatermark);
-        visit("miscWeaponScoreboard",miscWeaponScoreboard);
-        visit("miscBrowserRadar",miscBrowserRadar);
-        visit("miscPreserveKillfeed",miscPreserveKillfeed);visit("miscDynamicLight",miscDynamicLight);
-        visit("miscSpeedCounter",miscSpeedCounter);visit("miscSpeedGraph",miscSpeedGraph);
-        visit("miscSpeedHudX",miscSpeedHudX);visit("miscSpeedHudY",miscSpeedHudY);
-        for (int i=0; i<esp_layout::Count; ++i) {
-            const std::string prefix=std::string("espLayout.")+esp_layout::keys[i]+".";
-            visit(prefix+"x",espLayout[i].x);
-            visit(prefix+"y",espLayout[i].y);
-            visit(prefix+"scale",espLayout[i].scale);
-            visit(prefix+"edge",espLayout[i].edge);
+        defaultBackground("nameBackground", defaults.nameBackground);
+        defaultBackground("weaponBackground", defaults.weaponBackground);
+        defaultBackground("distanceBackground", defaults.distanceBackground);
+        defaultBackground("kitBackground", defaults.kitBackground);
+        defaultBackground("droppedWeaponBackground", defaults.droppedWeaponBackground);
+        defaultBackground("bombBackground", defaults.bombBackground);
+        if (!values.contains("nativeRadarEnabled"))
+            values["nativeRadarEnabled"] = false;
+        for (const char* element : esp_layout::keys) {
+            const std::string prefix = std::string("espLayout.") + element + ".";
+            if (!values.contains(prefix + "x"))
+                values[prefix + "x"] = 0.f;
+            if (!values.contains(prefix + "y"))
+                values[prefix + "y"] = 0.f;
+            if (!values.contains(prefix + "scale"))
+                values[prefix + "scale"] = 1.f;
+            if (!values.contains(prefix + "edge"))
+                values[prefix + "edge"] = -1;
         }
-        visit("espHeadCircle",espHeadCircle);
-        visit("espHeadCircleSize",espHeadCircleSize);
-        colour("colour.headCircle",espHeadCircleColour);
-        visit("miscHitSoundFile",miscHitSoundFile);visit("miscHitSoundVolume",miscHitSoundVolume);
-        visit("miscFovEnabled",miscFovEnabled);visit("miscThirdPerson",miscThirdPerson);
-        visit("miscCameraFov",miscCameraFov);
-        visit("miscPreviewName",miscPreviewName);
-        visit("miscPreviewTag",miscPreviewTag);
-        visit("miscAnimatePreviewTag",miscAnimatePreviewTag);
-colour("colour.boxFill",espBoxFillColour);
-colour("colour.tint",espTintColour);
-        colour("colour.name",espPalette.name);
-        colour("colour.health",espPalette.health);
-        colour("colour.box3d",espPalette.box3d);
-        colour("colour.skeleton",espPalette.skeleton);
-        colour("colour.distance",espPalette.distance);
-        colour("colour.team",espPalette.team);
-        colour("colour.snap",espPalette.snap);
-        colour("colour.weapon",espPalette.weapon);
-        for(int i=0;i<4;++i)colour("colour.world."+std::to_string(i),espPalette.world[i]);
-        for(int i=0;i<5;++i)colour("colour.details."+std::to_string(i),espPalette.details[i]);
-        colour("colour.chamsVisibleGlow",chamsVisibleGlow);colour("colour.chamsHiddenGlow",chamsHiddenGlow);
-        colour("colour.chamsVisible",chamsVisible);colour("colour.chamsOccluded",chamsOccluded);
-
-    }
-    ConfigJson CaptureConfig() {
-        ConfigJson j={{"format","arctic-menu"},{"version",1},{"settings",ConfigJson::object()}};
-        VisitConfig([&](const std::string& key,const auto& value){j["settings"][key]=value;});
-        j["aimCategories"]=aim_profiles::CaptureCategories(aimProfiles);
-        const auto& skin=skin_changer::Get();
-        j["skins"]={{"weapon",skin.weaponId},{"group",skin.group},{"selections",ConfigJson::object()}};
-        for(const auto& entry:skin.perWeapon) {
-            const auto& v=entry.second;
-            j["skins"]["selections"][entry.first]={{"finish",v.skinId},{"wear",v.wear},{"seed",v.seed},{"statTrak",v.statTrak},{"nameTag",v.nameTag}};
+        if (!values.contains("aim.hitboxes")) {
+            const auto& bone = values.at("aim.bone");
+            if (!bone.is_number() || bone < 0 || bone > 4 || bone.get<double>() != bone.get<int>())
+                throw std::runtime_error("Invalid legacy aim bone");
+            values["aim.hitboxes"] = 1 << bone.get<int>();
         }
-        return j;
-    }
-    bool ApplyConfig(const ConfigJson& j) {
-        try {
-            if(j.at("format")!="arctic-menu" || j.at("version")!=1 || !j.at("settings").is_object())throw std::runtime_error("Unsupported config format");
-            auto values=j.at("settings");
-            const EspPalette defaults;
-            const auto defaultBackground = [&](const char* key, const ImVec4& colour) {
-                const float channels[] = {colour.x, colour.y, colour.z, colour.w};
-                for (int i = 0; i < 4; ++i) {
-                    const std::string channel = std::string("colour.") + key + "." + "rgba"[i];
-                    if (!values.contains(channel)) values[channel] = channels[i];
+        if (!values.contains("aim.humanisation"))
+            values["aim.humanisation"] = 0.f;
+        if (!values.contains("aim.recoilVisual"))
+            values["aim.recoilVisual"] = false;
+        const auto recoilColour = AimSettings{}.recoilVisualColour;
+        if (!values.contains("colour.recoilVisual.r"))
+            values["colour.recoilVisual.r"] = recoilColour.x;
+        if (!values.contains("colour.recoilVisual.g"))
+            values["colour.recoilVisual.g"] = recoilColour.y;
+        if (!values.contains("colour.recoilVisual.b"))
+            values["colour.recoilVisual.b"] = recoilColour.z;
+        if (!values.contains("colour.recoilVisual.a"))
+            values["colour.recoilVisual.a"] = recoilColour.w;
+        if (!values.contains("aim.recoilX"))
+            values["aim.recoilX"] = 100.f;
+        if (!values.contains("aim.recoilY"))
+            values["aim.recoilY"] = 100.f;
+        if (!values.contains("trigger.enabled"))
+            values["trigger.enabled"] = false;
+        if (!values.contains("trigger.key"))
+            values["trigger.key"] = ImGuiKey_MouseX2;
+        if (!values.contains("trigger.mode"))
+            values["trigger.mode"] = 0;
+        if (!values.contains("trigger.headOnly"))
+            values["trigger.headOnly"] = false;
+        if (!values.contains("trigger.delay"))
+            values["trigger.delay"] = 100.f;
+        if (!values.contains("trigger.hitchance"))
+            values["trigger.hitchance"] = 50.f;
+        for (const char* name : {"espBoxStyle", "espBarStyle", "espSnapStyle"})
+            if (!values.contains(name))
+                values[name] = 0;
+        if (!values.contains("espSnapOrigin"))
+            values["espSnapOrigin"] = 0;
+        if (!values.contains("espBoxThickness"))
+            values["espBoxThickness"] = 1.f;
+        if (!values.contains("espHealthBoxColour"))
+            values["espHealthBoxColour"] = false;
+        if (!values.contains("espBoxGlow"))
+            values["espBoxGlow"] = false;
+        if (!values.contains("espBoxGlowStrength"))
+            values["espBoxGlowStrength"] = .45f;
+        if (!values.contains("espSkeletonJoints"))
+            values["espSkeletonJoints"] = false;
+        if (!values.contains("espOffscreenArrows"))
+            values["espOffscreenArrows"] = false;
+        if (!values.contains("espOffscreenDistance"))
+            values["espOffscreenDistance"] = false;
+        if (!values.contains("espOffscreenArrowSize"))
+            values["espOffscreenArrowSize"] = 13.f;
+        const ImVec4 arrowColour = EspPalette{}.offscreen;
+        if (!values.contains("colour.offscreen.r"))
+            values["colour.offscreen.r"] = arrowColour.x;
+        if (!values.contains("colour.offscreen.g"))
+            values["colour.offscreen.g"] = arrowColour.y;
+        if (!values.contains("colour.offscreen.b"))
+            values["colour.offscreen.b"] = arrowColour.z;
+        if (!values.contains("colour.offscreen.a"))
+            values["colour.offscreen.a"] = arrowColour.w;
+        if (!values.contains("espBarValues"))
+            values["espBarValues"] = false;
+        if (!values.contains("miscCrosshair"))
+            values["miscCrosshair"] = 0;
+        if (!values.contains("miscCrosshairSize"))
+            values["miscCrosshairSize"] = 5.f;
+        if (!values.contains("miscCrosshairThickness"))
+            values["miscCrosshairThickness"] = 1.5f;
+        if (!values.contains("miscShowFps"))
+            values["miscShowFps"] = false;
+        if (!values.contains("miscShowClock"))
+            values["miscShowClock"] = false;
+        if (!values.contains("miscShowWatermark"))
+            values["miscShowWatermark"] = true;
+        if (!values.contains("miscSpeedCounter"))
+            values["miscSpeedCounter"] = false;
+        if (!values.contains("miscSpeedGraph"))
+            values["miscSpeedGraph"] = false;
+        if (!values.contains("miscSpeedHudX"))
+            values["miscSpeedHudX"] = 1.f;
+        if (!values.contains("miscSpeedHudY"))
+            values["miscSpeedHudY"] = 0.f;
+        if (!values.contains("miscPreserveKillfeed"))
+            values["miscPreserveKillfeed"] = false;
+        if (!values.contains("miscDynamicLight"))
+            values["miscDynamicLight"] = false;
+        if (!values.contains("miscBrowserRadar"))
+            values["miscBrowserRadar"] = false;
+        if (!values.contains("miscWeaponScoreboard"))
+            values["miscWeaponScoreboard"] = false;
+        if (!values.contains("grenadePathThickness"))
+            values["grenadePathThickness"] = 1.5f;
+        for (const char* key : {"grenadeBounceMarkers", "grenadeEndpoint", "grenadeFlightTime"})
+            if (!values.contains(key))
+                values[key] = true;
+        if (!values.contains("grenadePathGlow"))
+            values["grenadePathGlow"] = false;
+        if (!values.contains("espSkeletonThickness"))
+            values["espSkeletonThickness"] = 1.4f;
+        if (!values.contains("espViewDirectionLength"))
+            values["espViewDirectionLength"] = 50.f;
+        for (const char* key : {"espViewDirection", "espAmmoCount"})
+            if (!values.contains(key))
+                values[key] = false;
+        for (const char* key : {"espStatusScoped", "espStatusDefusing", "espStatusReloading", "espStatusFlashed"})
+            if (!values.contains(key))
+                values[key] = true;
+        for (const char* channel : {"r", "g", "b", "a"}) {
+            const std::string key = std::string("colour.viewDirection.") + channel;
+            if (!values.contains(key))
+                values[key] = 1.f;
+        }
+        if (!values.contains("espHeadCircle"))
+            values["espHeadCircle"] = false;
+        if (!values.contains("espHeadCircleSize"))
+            values["espHeadCircleSize"] = 1.f;
+        for (const char* channel : {"r", "g", "b", "a"}) {
+            const std::string key = std::string("colour.headCircle.") + channel;
+            if (!values.contains(key))
+                values[key] = 1.f;
+        }
+        if (!values.contains("miscPreviewName"))
+            values["miscPreviewName"] = "";
+        if (!values.contains("miscPreviewTag"))
+            values["miscPreviewTag"] = "";
+        if (!values.contains("miscAnimatePreviewTag"))
+            values["miscAnimatePreviewTag"] = false;
+        if (!values.contains("miscHitSoundFile"))
+            values["miscHitSoundFile"] = "hit.wav";
+        if (!values.contains("miscHitSoundVolume"))
+            values["miscHitSoundVolume"] = 100.f;
+        if (!values.contains("miscFovEnabled"))
+            values["miscFovEnabled"] = false;
+        if (!values.contains("miscThirdPerson"))
+            values["miscThirdPerson"] = false;
+        if (!values.contains("miscCameraFov"))
+            values["miscCameraFov"] = 90.f;
+        if (!values.contains("aim.targetLock"))
+            values["aim.targetLock"] = false;
+        // New aim settings retain their defaults when loading older profiles.
+        if (!values.contains("aim.hitboxPriority"))
+            values["aim.hitboxPriority"] = 0;
+        if (!values.contains("aim.targetSwitchMargin"))
+            values["aim.targetSwitchMargin"] = 1.5f;
+        if (!values.contains("aim.showFovCircle"))
+            values["aim.showFovCircle"] = false;
+        for (const char* channel : {"r", "g", "b", "a"}) {
+            const std::string key = std::string("colour.playerStatus.") + channel;
+            if (!values.contains(key))
+                values[key] = 1.f;
+            const std::string armor = std::string("colour.armor.") + channel;
+            if (!values.contains(armor))
+                values[armor] = *channel == 'r' ? .2f : *channel == 'g' ? .55f : 1.f;
+        }
+        if (!values.contains("espPlayerStatus"))
+            values["espPlayerStatus"] = false;
+        if (!values.contains("espArmorBar"))
+            values["espArmorBar"] = values["espPlayerStatus"];
+        if (!values.contains("espBoxFill"))
+            values["espBoxFill"] = false;
+        if (!values.contains("espExperimentalTint"))
+            values["espExperimentalTint"] = false;
+        // Existing profiles predate the World Night Mode controls.
+        if (!values.contains("nightModeEnabled"))
+            values["nightModeEnabled"] = false;
+        if (!values.contains("nightExposure"))
+            values["nightExposure"] = 0.18f;
+        for (const char* channel : {"r", "g", "b", "a"}) {
+            const std::string key = std::string("colour.boxFill.") + channel;
+            if (!values.contains(key))
+                values[key] = std::string(channel) == "a" ? 0.5f : 0.f;
+        }
+        // Old profiles store Global in the existing flat keys; only new movement fields need defaults.
+        for (const auto& key : {"aim.overshoot", "aim.tremor", "aim.settle", "aim.deadzone", "aim.pitchLooseness",
+                                "aim.maxTurnSpeed", "aim.reactionJitter"})
+            if (!values.contains(key))
+                values[key] = aim_profiles::Capture(aim_profiles::Profile{}).at(key);
+        const auto globalAim = aim_profiles::Read(values);
+        const auto categories = j.contains("aimCategories") ? aim_profiles::ReadCategories(j.at("aimCategories"))
+                                                            : std::array<aim_profiles::Override, 6>{};
+        for (const char* key : {"sound.enabled", "sound.enemies", "sound.friendly", "sound.teammatesEnemies"})
+            if (!values.contains(key))
+                values[key] = false;
+        const ImVec4 enemyDefault(1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f),
+            friendlyDefault(55.f / 255.f, 155.f / 255.f, 1.f, 100.f / 255.f);
+        for (int i = 0; i < 4; ++i) {
+            const std::string channel(1, "rgba"[i]);
+            const auto enemyKey = "colour.soundEnemy." + channel, friendlyKey = "colour.soundFriendly." + channel;
+            if (!values.contains(enemyKey))
+                values[enemyKey] = (&enemyDefault.x)[i];
+            if (!values.contains(friendlyKey))
+                values[friendlyKey] = (&friendlyDefault.x)[i];
+        }
+        const auto defaultMenuColour = arctic_theme::Rgb(0xFF0066);
+        if (!values.contains("menuRgb"))
+            values["menuRgb"] = false;
+        if (!values.contains("menuColour.r"))
+            values["menuColour.r"] = defaultMenuColour.x;
+        if (!values.contains("menuColour.g"))
+            values["menuColour.g"] = defaultMenuColour.y;
+        if (!values.contains("menuColour.b"))
+            values["menuColour.b"] = defaultMenuColour.z;
+        // Validate the entire document before committing any live values.
+        VisitConfig([&](const std::string& key, const auto& current) {
+            using T = std::decay_t<decltype(current)>;
+            if (key == "miscUntrustedMode" && !values.contains(key))
+                return;
+            if (key.rfind("aim.", 0) == 0 || key.rfind("trigger.", 0) == 0 || key.rfind("colour.recoilVisual.", 0) == 0)
+                return;
+            const auto& v = values.at(key);
+            if constexpr (std::is_same_v<T, bool>) {
+                if (!v.is_boolean())
+                    throw std::runtime_error("Expected toggle");
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                if (!v.is_string())
+                    throw std::runtime_error("Expected text");
+                const auto& name = v.get_ref<const std::string&>();
+                if (key == "miscPreviewName" || key == "miscPreviewTag") {
+                    if (name.size() >= namePreviewTextCapacity ||
+                        std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; }))
+                        throw std::runtime_error("Invalid name or clan tag preview text");
+                } else if (!name.empty() && !hit_sounds::IsWaveFile(name)) {
+                    throw std::runtime_error("Invalid hit sound filename");
                 }
-            };
-            defaultBackground("nameBackground",defaults.nameBackground);
-            defaultBackground("weaponBackground",defaults.weaponBackground);
-            defaultBackground("distanceBackground",defaults.distanceBackground);
-            defaultBackground("kitBackground",defaults.kitBackground);
-            defaultBackground("droppedWeaponBackground",defaults.droppedWeaponBackground);
-            defaultBackground("bombBackground",defaults.bombBackground);
-            if (!values.contains("nativeRadarEnabled")) values["nativeRadarEnabled"] = false;
-            for (const char* element:esp_layout::keys) {
-                const std::string prefix=std::string("espLayout.")+element+".";
-                if(!values.contains(prefix+"x"))values[prefix+"x"]=0.f;
-                if(!values.contains(prefix+"y"))values[prefix+"y"]=0.f;
-                if(!values.contains(prefix+"scale"))values[prefix+"scale"]=1.f;
-                if(!values.contains(prefix+"edge"))values[prefix+"edge"]=-1;
-            }
-            if(!values.contains("aim.hitboxes")) {
-                const auto& bone=values.at("aim.bone");
-                if(!bone.is_number() || bone<0 || bone>4 || bone.get<double>()!=bone.get<int>())
-                    throw std::runtime_error("Invalid legacy aim bone");
-                values["aim.hitboxes"]=1<<bone.get<int>();
-            }
-            if(!values.contains("aim.humanisation"))values["aim.humanisation"]=0.f;
-            if(!values.contains("aim.recoilVisual"))values["aim.recoilVisual"]=false;
-            const auto recoilColour=AimSettings{}.recoilVisualColour;
-            if(!values.contains("colour.recoilVisual.r"))values["colour.recoilVisual.r"]=recoilColour.x;
-            if(!values.contains("colour.recoilVisual.g"))values["colour.recoilVisual.g"]=recoilColour.y;
-            if(!values.contains("colour.recoilVisual.b"))values["colour.recoilVisual.b"]=recoilColour.z;
-            if(!values.contains("colour.recoilVisual.a"))values["colour.recoilVisual.a"]=recoilColour.w;
-            if(!values.contains("aim.recoilX"))values["aim.recoilX"]=100.f;
-            if(!values.contains("aim.recoilY"))values["aim.recoilY"]=100.f;
-            if(!values.contains("trigger.enabled"))values["trigger.enabled"]=false;
-            if(!values.contains("trigger.key"))values["trigger.key"]=ImGuiKey_MouseX2;
-            if(!values.contains("trigger.mode"))values["trigger.mode"]=0;
-            if(!values.contains("trigger.headOnly"))values["trigger.headOnly"]=false;
-            if(!values.contains("trigger.delay"))values["trigger.delay"]=100.f;
-            if(!values.contains("trigger.hitchance"))values["trigger.hitchance"]=50.f;
-            for(const char* name:{"espBoxStyle","espBarStyle","espSnapStyle"})if(!values.contains(name))values[name]=0;
-            if(!values.contains("espSnapOrigin"))values["espSnapOrigin"]=0;
-            if(!values.contains("espBoxThickness"))values["espBoxThickness"]=1.f;
-            if(!values.contains("espHealthBoxColour"))values["espHealthBoxColour"]=false;
-            if(!values.contains("espBoxGlow"))values["espBoxGlow"]=false;
-            if(!values.contains("espBoxGlowStrength"))values["espBoxGlowStrength"]=.45f;
-            if(!values.contains("espSkeletonJoints"))values["espSkeletonJoints"]=false;
-            if(!values.contains("espOffscreenArrows"))values["espOffscreenArrows"]=false;
-            if(!values.contains("espOffscreenDistance"))values["espOffscreenDistance"]=false;
-            if(!values.contains("espOffscreenArrowSize"))values["espOffscreenArrowSize"]=13.f;
-            const ImVec4 arrowColour=EspPalette{}.offscreen;
-            if(!values.contains("colour.offscreen.r"))values["colour.offscreen.r"]=arrowColour.x;
-            if(!values.contains("colour.offscreen.g"))values["colour.offscreen.g"]=arrowColour.y;
-            if(!values.contains("colour.offscreen.b"))values["colour.offscreen.b"]=arrowColour.z;
-            if(!values.contains("colour.offscreen.a"))values["colour.offscreen.a"]=arrowColour.w;
-            if(!values.contains("espBarValues"))values["espBarValues"]=false;
-            if(!values.contains("miscCrosshair"))values["miscCrosshair"]=0;
-            if(!values.contains("miscCrosshairSize"))values["miscCrosshairSize"]=5.f;
-            if(!values.contains("miscCrosshairThickness"))values["miscCrosshairThickness"]=1.5f;
-            if(!values.contains("miscShowFps"))values["miscShowFps"]=false;
-            if(!values.contains("miscShowClock"))values["miscShowClock"]=false;
-            if(!values.contains("miscShowWatermark"))values["miscShowWatermark"]=true;
-            if(!values.contains("miscSpeedCounter"))values["miscSpeedCounter"]=false;
-            if(!values.contains("miscSpeedGraph"))values["miscSpeedGraph"]=false;
-            if(!values.contains("miscSpeedHudX"))values["miscSpeedHudX"]=1.f;
-            if(!values.contains("miscSpeedHudY"))values["miscSpeedHudY"]=0.f;
-            if(!values.contains("miscPreserveKillfeed"))values["miscPreserveKillfeed"]=false;
-            if(!values.contains("miscDynamicLight"))values["miscDynamicLight"]=false;
-            if(!values.contains("miscBrowserRadar"))values["miscBrowserRadar"]=false;
-            if(!values.contains("miscWeaponScoreboard"))values["miscWeaponScoreboard"]=false;
-            if(!values.contains("espHeadCircle"))values["espHeadCircle"]=false;
-            if(!values.contains("espHeadCircleSize"))values["espHeadCircleSize"]=1.f;
-            for(const char* channel:{"r","g","b","a"}) {
-                const std::string key=std::string("colour.headCircle.")+channel;
-                if(!values.contains(key))values[key]=1.f;
-            }
-            if(!values.contains("miscPreviewName"))values["miscPreviewName"]="";
-            if(!values.contains("miscPreviewTag"))values["miscPreviewTag"]="";
-            if(!values.contains("miscAnimatePreviewTag"))values["miscAnimatePreviewTag"]=false;
-            if(!values.contains("miscHitSoundFile"))values["miscHitSoundFile"]="hit.wav";
-            if(!values.contains("miscHitSoundVolume"))values["miscHitSoundVolume"]=100.f;
-            if(!values.contains("miscFovEnabled"))values["miscFovEnabled"]=false;
-            if(!values.contains("miscThirdPerson"))values["miscThirdPerson"]=false;
-            if(!values.contains("miscCameraFov"))values["miscCameraFov"]=90.f;
-            if(!values.contains("aim.targetLock"))values["aim.targetLock"]=false;
-            // New aim settings retain their defaults when loading older profiles.
-            if(!values.contains("aim.hitboxPriority"))values["aim.hitboxPriority"]=0;
-            if(!values.contains("aim.targetSwitchMargin"))values["aim.targetSwitchMargin"]=1.5f;
-            if(!values.contains("aim.showFovCircle"))values["aim.showFovCircle"]=false;
-            for(const char* channel:{"r","g","b","a"}) {
-                const std::string key=std::string("colour.playerStatus.")+channel;
-                if(!values.contains(key))values[key]=1.f;
-                const std::string armor=std::string("colour.armor.")+channel;
-                if(!values.contains(armor))values[armor]=*channel=='r'?.2f:*channel=='g'?.55f:1.f;
-            }
-            if(!values.contains("espPlayerStatus"))values["espPlayerStatus"]=false;
-            if(!values.contains("espArmorBar"))values["espArmorBar"]=values["espPlayerStatus"];
-if(!values.contains("espBoxFill"))values["espBoxFill"]=false;
-if(!values.contains("espExperimentalTint"))values["espExperimentalTint"]=false;
-            // Existing profiles predate the World Night Mode controls.
-            if(!values.contains("nightModeEnabled"))values["nightModeEnabled"]=false;
-            if(!values.contains("nightExposure"))values["nightExposure"]=0.18f;
-            for(const char* channel:{"r","g","b","a"}) {
-                const std::string key=std::string("colour.boxFill.")+channel;
-                if(!values.contains(key))values[key]=std::string(channel)=="a"?0.5f:0.f;
-            }
-            // Old profiles store Global in the existing flat keys; only new movement fields need defaults.
-            for(const auto& key:{"aim.overshoot","aim.tremor","aim.settle","aim.deadzone","aim.pitchLooseness","aim.maxTurnSpeed","aim.reactionJitter"})
-                if(!values.contains(key))values[key]=aim_profiles::Capture(aim_profiles::Profile{}).at(key);
-            const auto globalAim=aim_profiles::Read(values);
-            const auto categories=j.contains("aimCategories")?aim_profiles::ReadCategories(j.at("aimCategories")):std::array<aim_profiles::Override,6>{};
-            for(const char* key:{"sound.enabled","sound.enemies","sound.friendly","sound.teammatesEnemies"})if(!values.contains(key))values[key]=false;
-            const ImVec4 enemyDefault(1.f,55.f/255.f,55.f/255.f,100.f/255.f),friendlyDefault(55.f/255.f,155.f/255.f,1.f,100.f/255.f);
-            for(int i=0;i<4;++i) {
-                const std::string channel(1,"rgba"[i]);
-                const auto enemyKey="colour.soundEnemy."+channel,friendlyKey="colour.soundFriendly."+channel;
-                if(!values.contains(enemyKey))values[enemyKey]=(&enemyDefault.x)[i];
-                if(!values.contains(friendlyKey))values[friendlyKey]=(&friendlyDefault.x)[i];
-            }
-            const auto defaultMenuColour = arctic_theme::Rgb(0xFF0066);
-            if (!values.contains("menuRgb")) values["menuRgb"] = false;
-            if (!values.contains("menuColour.r")) values["menuColour.r"] = defaultMenuColour.x;
-            if (!values.contains("menuColour.g")) values["menuColour.g"] = defaultMenuColour.y;
-            if (!values.contains("menuColour.b")) values["menuColour.b"] = defaultMenuColour.z;
-            // Validate the entire document before committing any live values.
-            VisitConfig([&](const std::string& key,const auto& current) {
-                using T=std::decay_t<decltype(current)>;
-                if(key=="miscUntrustedMode" && !values.contains(key))return;
-                if(key.rfind("aim.",0)==0 || key.rfind("trigger.",0)==0 || key.rfind("colour.recoilVisual.",0)==0)return;
-                const auto& v=values.at(key);
-                if constexpr(std::is_same_v<T,bool>) {if(!v.is_boolean())throw std::runtime_error("Expected toggle");}
-                else if constexpr(std::is_same_v<T,std::string>) {
-                    if(!v.is_string())throw std::runtime_error("Expected text");
-                    const auto& name=v.get_ref<const std::string&>();
-                    if (key == "miscPreviewName" || key == "miscPreviewTag") {
-                        if (name.size() >= namePreviewTextCapacity ||
-                            std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; }))
-                            throw std::runtime_error("Invalid name or clan tag preview text");
-                    } else if (!name.empty() && !hit_sounds::IsWaveFile(name)) {
-                        throw std::runtime_error("Invalid hit sound filename");
+            } else {
+                if (!v.is_number() || !std::isfinite(v.get<double>()))
+                    throw std::runtime_error("Expected finite number");
+                double low = 0, high = 1;
+                if (appearance::Bounds(key, low, high)) {
+                } else if (key.rfind("espLayout.", 0) == 0) {
+                    if (key.size() >= 6 && key.compare(key.size() - 6, 6, ".scale") == 0) {
+                        low = .5;
+                        high = 2;
+                    } else if (key.size() >= 5 && key.compare(key.size() - 5, 5, ".edge") == 0) {
+                        low = -1;
+                        high = 3;
+                    } else {
+                        low = -2;
+                        high = 2;
                     }
-                } else {
-                    if(!v.is_number() || !std::isfinite(v.get<double>()))throw std::runtime_error("Expected finite number");
-                    double low=0,high=1;
-                    if(key.rfind("espLayout.",0)==0){if(key.size()>=6 && key.compare(key.size()-6,6,".scale")==0){low=.5;high=2;}else if(key.size()>=5 && key.compare(key.size()-5,5,".edge")==0){low=-1;high=3;}else{low=-2;high=2;}} else if(key=="espHeadCircleSize"){low=.5;high=2;} else if(key=="espRange"){low=1;high=100;}
-                    else if(key=="miscCameraFov"){low=20;high=160;}
-                    else if(key=="miscHitSoundVolume")high=100;
-                    else if(key=="miscCrosshair")high=3;
-                    else if(key=="espSnapOrigin"){low=0;high=2;}
-                    else if(key=="espBoxThickness"){low=.5;high=4;}
-                    else if(key=="espBoxGlowStrength"){low=.1;high=1;}
-                    else if(key=="espOffscreenArrowSize"){low=8;high=24;}
-                    else if(key=="miscCrosshairSize"){low=2;high=16;}
-                    else if(key=="miscCrosshairThickness"){low=.5;high=4;}
-                    else if(key=="nightExposure"){low=0.05;high=0.8f;}
-                    else if(key=="chamsMode")high=12;
-                    else if(key=="espBoxStyle" || key=="espBarStyle")high=2;
-                    else if(key=="weaponLabelMode")high=2;
-                    else if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
-                    else if(key=="aim.hitboxes"){low=1;high=31;}
-                    else if(key=="aim.humanisation" || key=="aim.recoilX" || key=="aim.recoilY")high=100;
-                    else if(key=="aim.smoothness"){low=1;high=10;}
-                    else if(key=="aim.fov"){low=1;high=180;}
-                    else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
-                    else if(key=="trigger.hitchance")high=100;
-                    const double number=v.get<double>();
-                    if(number<low || number>high || (!std::is_floating_point_v<T> && number!=std::floor(number)))throw std::runtime_error(key+" outside supported range ("+v.dump()+")");
-                }
-            });
-            if(!chams_presets::IsEnabledStyle(values.at("chamsMode").get<int>()))values["chamsMode"]=0;
-            auto skin=skin_changer::Get();skin.perWeapon.clear();
-            const auto& skins=j.at("skins");
-            skin.weaponId=skins.at("weapon").get<std::string>();skin.group=skins.at("group").get<int>();
-            const auto& entries=skins.at("selections");
-            if(skin.weaponId.size()>256 || skin.group<0 || skin.group>3 || !entries.is_object() || entries.size()>500)throw std::runtime_error("Invalid skin settings");
-            for(auto it=entries.begin();it!=entries.end();++it) {
-                skin_changer::Selection selection;const auto& v=it.value();
-                selection.skinId=v.at("finish").get<std::string>();selection.wear=v.at("wear").get<float>();
-                selection.seed=v.at("seed").get<int>();selection.statTrak=v.at("statTrak").get<bool>();
-                const auto tag=v.at("nameTag").get<std::string>();
-                if(it.key().size()>256 || selection.skinId.size()>256 || tag.size()>31 || !std::isfinite(selection.wear) || selection.wear<0 || selection.wear>1 || selection.seed<0 || selection.seed>1000)throw std::runtime_error("Invalid finish settings");
-                std::snprintf(selection.nameTag,sizeof(selection.nameTag),"%s",tag.c_str());skin.perWeapon[it.key()]=selection;
+                } else if (key == "espHeadCircleSize") {
+                    low = .5;
+                    high = 2;
+                } else if (key == "espRange") {
+                    low = 1;
+                    high = 100;
+                } else if (key == "miscCameraFov") {
+                    low = 20;
+                    high = 160;
+                } else if (key == "miscHitSoundVolume")
+                    high = 100;
+                else if (key == "miscCrosshair")
+                    high = 3;
+                else if (key == "espSnapOrigin") {
+                    low = 0;
+                    high = 2;
+                } else if (key == "espBoxThickness") {
+                    low = .5;
+                    high = 4;
+                } else if (key == "espBoxGlowStrength") {
+                    low = .1;
+                    high = 1;
+                } else if (key == "grenadePathThickness") {
+                    low = .5;
+                    high = 4;
+                } else if (key == "espSkeletonThickness") {
+                    low = .5;
+                    high = 4;
+                } else if (key == "espViewDirectionLength") {
+                    low = 10;
+                    high = 200;
+                } else if (key == "espOffscreenArrowSize") {
+                    low = 8;
+                    high = 24;
+                } else if (key == "miscCrosshairSize") {
+                    low = 2;
+                    high = 16;
+                } else if (key == "miscCrosshairThickness") {
+                    low = .5;
+                    high = 4;
+                } else if (key == "nightExposure") {
+                    low = 0.05;
+                    high = 0.8f;
+                } else if (key == "chamsMode")
+                    high = 12;
+                else if (key == "espBoxStyle" || key == "espBarStyle")
+                    high = 2;
+                else if (key == "weaponLabelMode")
+                    high = 2;
+                else if (key == "aim.key" || key == "trigger.key") {
+                    low = ImGuiKey_NamedKey_BEGIN;
+                    high = ImGuiKey_MouseX2;
+                } else if (key == "aim.hitboxes") {
+                    low = 1;
+                    high = 31;
+                } else if (key == "aim.humanisation" || key == "aim.recoilX" || key == "aim.recoilY")
+                    high = 100;
+                else if (key == "aim.smoothness") {
+                    low = 1;
+                    high = 10;
+                } else if (key == "aim.fov") {
+                    low = 1;
+                    high = 180;
+                } else if (key == "aim.reactionDelay" || key == "trigger.delay")
+                    high = 500;
+                else if (key == "trigger.hitchance")
+                    high = 100;
+                const double number = v.get<double>();
+                if (number < low || number > high || (!std::is_floating_point_v<T> && number != std::floor(number)))
+                    throw std::runtime_error(key + " outside supported range (" + v.dump() + ")");
             }
-            VisitConfig([&](const std::string& key,auto& value){
-                using T=std::decay_t<decltype(value)>;
-                value=key=="miscUntrustedMode" && !values.contains(key)?T{}:values.at(key).get<T>();
-            });
-            aimProfiles.global=globalAim;aimProfiles.categories=categories;ResetAimState();
-            skin_changer::Get()=std::move(skin);capturingAimKey=false;capturingTriggerKey=false;profileSaved=true;return true;
-        } catch(const std::exception& e) {configStatus=std::string("Config not loaded: ")+e.what();return false;}
+        });
+        if (!chams_presets::IsEnabledStyle(values.at("chamsMode").get<int>()))
+            values["chamsMode"] = 0;
+        auto skin = skin_changer::Get();
+        skin.perWeapon.clear();
+        const auto& skins = j.at("skins");
+        skin.weaponId = skins.at("weapon").get<std::string>();
+        skin.group = skins.at("group").get<int>();
+        const auto& entries = skins.at("selections");
+        if (skin.weaponId.size() > 256 || skin.group < 0 || skin.group > 3 || !entries.is_object() ||
+            entries.size() > 500)
+            throw std::runtime_error("Invalid skin settings");
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            skin_changer::Selection selection;
+            const auto& v = it.value();
+            selection.skinId = v.at("finish").get<std::string>();
+            selection.wear = v.at("wear").get<float>();
+            selection.seed = v.at("seed").get<int>();
+            selection.statTrak = v.at("statTrak").get<bool>();
+            const auto tag = v.at("nameTag").get<std::string>();
+            if (it.key().size() > 256 || selection.skinId.size() > 256 || tag.size() > 31 ||
+                !std::isfinite(selection.wear) || selection.wear < 0 || selection.wear > 1 || selection.seed < 0 ||
+                selection.seed > 1000)
+                throw std::runtime_error("Invalid finish settings");
+            std::snprintf(selection.nameTag, sizeof(selection.nameTag), "%s", tag.c_str());
+            skin.perWeapon[it.key()] = selection;
+        }
+        VisitConfig([&](const std::string& key, auto& value) {
+            using T = std::decay_t<decltype(value)>;
+            value = key == "miscUntrustedMode" && !values.contains(key) ? T{} : values.at(key).get<T>();
+        });
+        appearance::options = nextAppearance;
+        panel_layouts::Get() = std::move(nextLayouts);
+        aimProfiles.global = globalAim;
+        aimProfiles.categories = categories;
+        ResetAimState();
+        skin_changer::Get() = std::move(skin);
+        capturingAimKey = false;
+        capturingTriggerKey = false;
+        profileSaved = true;
+        return true;
+    } catch (const std::exception& e) {
+        configStatus = std::string("Config not loaded: ") + e.what();
+        return false;
     }
-    std::filesystem::path ConfigDirectory() {
-        if(const auto overridePath=arctic_environment::Read("ARCTIC_CONFIG_DIR"))return *overridePath;
+}
+std::filesystem::path ConfigDirectory() {
+    if (const auto overridePath = arctic_environment::Read("ARCTIC_CONFIG_DIR"))
+        return *overridePath;
 #ifdef _WIN32
-        wchar_t documents[MAX_PATH]{};
-        if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_PERSONAL,nullptr,SHGFP_TYPE_CURRENT,documents)))
-            return std::filesystem::path(documents)/"Arctic";
-        if(const auto path=arctic_environment::Read("USERPROFILE"))return std::filesystem::path(*path)/"Documents"/"Arctic";
+    wchar_t documents[MAX_PATH]{};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
+        return std::filesystem::path(documents) / "Arctic";
+    if (const auto path = arctic_environment::Read("USERPROFILE"))
+        return std::filesystem::path(*path) / "Documents" / "Arctic";
 #else
-        if(const auto path=arctic_environment::Read("HOME"))return std::filesystem::path(*path)/"Documents"/"Arctic";
+    if (const auto path = arctic_environment::Read("HOME"))
+        return std::filesystem::path(*path) / "Documents" / "Arctic";
 #endif
-        return std::filesystem::temp_directory_path()/"Arctic";
-    }
-    void MigrateConfigs() {
-        if(arctic_environment::Read("ARCTIC_CONFIG_DIR"))return;
-        try {
-            const auto destination=ConfigDirectory();
-            std::filesystem::create_directories(destination);
-            const auto marker=destination/".legacy-migrated";
-            if(std::filesystem::exists(marker))return;
-            std::filesystem::path previous;
+    return std::filesystem::temp_directory_path() / "Arctic";
+}
+void MigrateConfigs() {
+    if (arctic_environment::Read("ARCTIC_CONFIG_DIR"))
+        return;
+    try {
+        const auto destination = ConfigDirectory();
+        std::filesystem::create_directories(destination);
+        const auto marker = destination / ".legacy-migrated";
+        if (std::filesystem::exists(marker))
+            return;
+        std::filesystem::path previous;
 #ifdef _WIN32
-            if(const auto path=arctic_environment::Read("APPDATA"))previous=std::filesystem::path(*path)/"Arctic"/"configs";
+        if (const auto path = arctic_environment::Read("APPDATA"))
+            previous = std::filesystem::path(*path) / "Arctic" / "configs";
 #else
-            if(const auto path=arctic_environment::Read("HOME"))previous=std::filesystem::path(*path)/"Library"/"Application Support"/"Arctic"/"configs";
+        if (const auto path = arctic_environment::Read("HOME"))
+            previous = std::filesystem::path(*path) / "Library" / "Application Support" / "Arctic" / "configs";
 #endif
-            if(!previous.empty() && std::filesystem::exists(previous))
-                for(const auto& entry:std::filesystem::directory_iterator(previous))
-                    if(entry.is_regular_file() && (entry.path().extension()==".json" || entry.path().filename()=="default.txt"))
-                        std::filesystem::copy_file(entry.path(),destination/entry.path().filename(),std::filesystem::copy_options::skip_existing);
-            std::ofstream done(marker);done<<"1";
-        }catch(const std::exception&){configStatus="Existing configs could not be copied to Documents/Arctic.";}
+        if (!previous.empty() && std::filesystem::exists(previous))
+            for (const auto& entry : std::filesystem::directory_iterator(previous))
+                if (entry.is_regular_file() &&
+                    (entry.path().extension() == ".json" || entry.path().filename() == "default.txt"))
+                    std::filesystem::copy_file(entry.path(), destination / entry.path().filename(),
+                                               std::filesystem::copy_options::skip_existing);
+        std::ofstream done(marker);
+        done << "1";
+    } catch (const std::exception&) {
+        configStatus = "Existing configs could not be copied to Documents/Arctic.";
     }
-    std::string SafeConfigName(std::string name) {
-        if(name.empty() || name.size()>48)return {};
-        for(unsigned char c:name)if(!(std::isalnum(c) || c==' ' || c=='-' || c=='_'))return {};
-        if(name.find_first_not_of(' ')==std::string::npos)return {};
-        return name;
-    }
-    bool WriteConfigFile(const std::filesystem::path& path,const ConfigJson& j) {
-        try {
-            std::filesystem::create_directories(path.parent_path());
-            auto temporary=path;temporary+=".tmp";
-            {std::ofstream out(temporary,std::ios::binary|std::ios::trunc);out<<j.dump(2);out.close();if(!out)throw std::runtime_error("Cannot write config");}
-            // Keep a last-known-good copy before replacing an existing profile.
-            std::error_code error;
-            if(std::filesystem::exists(path,error) && !error) {
-                auto backup=path;backup+=".bak";
-                std::filesystem::copy_file(path,backup,
-                    std::filesystem::copy_options::overwrite_existing,error);
-                if(error)throw std::runtime_error("Cannot back up config");
-            }
+}
+std::string SafeConfigName(std::string name) {
+    if (name.empty() || name.size() > 48)
+        return {};
+    for (unsigned char c : name)
+        if (!(std::isalnum(c) || c == ' ' || c == '-' || c == '_'))
+            return {};
+    if (name.find_first_not_of(' ') == std::string::npos)
+        return {};
+    return name;
+}
+bool WriteConfigFile(const std::filesystem::path& path, const ConfigJson& j) {
+    try {
+        std::filesystem::create_directories(path.parent_path());
+        auto temporary = path;
+        temporary += ".tmp";
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << j.dump(2);
+            out.close();
+            if (!out)
+                throw std::runtime_error("Cannot write config");
+        }
+        // Keep a last-known-good copy before replacing an existing profile.
+        std::error_code error;
+        if (std::filesystem::exists(path, error) && !error) {
+            auto backup = path;
+            backup += ".bak";
+            std::filesystem::copy_file(path, backup, std::filesystem::copy_options::overwrite_existing, error);
+            if (error)
+                throw std::runtime_error("Cannot back up config");
+        }
+        error.clear();
+        std::filesystem::rename(temporary, path, error);
+        if (error) {
             error.clear();
-            std::filesystem::rename(temporary,path,error);
-            if(error){
-                error.clear();
-                std::filesystem::copy_file(temporary,path,
-                    std::filesystem::copy_options::overwrite_existing,error);
-                if(error)throw std::runtime_error("Cannot replace config");
-                std::filesystem::remove(temporary,error);
-            }
-            return true;
-        }catch(const std::exception&){configStatus="Could not save config.";return false;}
+            std::filesystem::copy_file(temporary, path, std::filesystem::copy_options::overwrite_existing, error);
+            if (error)
+                throw std::runtime_error("Cannot replace config");
+            std::filesystem::remove(temporary, error);
+        }
+        return true;
+    } catch (const std::exception&) {
+        configStatus = "Could not save config.";
+        return false;
     }
-    bool ReadConfigFile(const std::filesystem::path& path) {
-        try {if(std::filesystem::file_size(path)>1024*1024)throw std::runtime_error("Config is too large");
-            std::ifstream input(path);return ApplyConfig(ConfigJson::parse(input));
-        }catch(const std::exception&){configStatus="Could not read config JSON.";return false;}
+}
+bool ReadConfigFile(const std::filesystem::path& path) {
+    try {
+        if (std::filesystem::file_size(path) > 1024 * 1024)
+            throw std::runtime_error("Config is too large");
+        std::ifstream input(path);
+        return ApplyConfig(ConfigJson::parse(input));
+    } catch (const std::exception&) {
+        configStatus = "Could not read config JSON.";
+        return false;
     }
-    bool SaveConfig(const std::string& requested) {
-        const auto name = SafeConfigName(requested);
-        if (name.empty()) { configStatus = "Use letters, numbers, spaces, - or _."; return false; }
-        if (!WriteConfigFile(ConfigDirectory() / (name + ".json"), CaptureConfig())) return false;
-        selectedConfig = name;
-        std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+}
+bool SaveConfig(const std::string& requested) {
+    const auto name = SafeConfigName(requested);
+    if (name.empty()) {
+        configStatus = "Use letters, numbers, spaces, - or _.";
+        return false;
+    }
+    if (!WriteConfigFile(ConfigDirectory() / (name + ".json"), CaptureConfig()))
+        return false;
+    selectedConfig = name;
+    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+    RefreshConfigs();
+    configStatus = "Config saved.";
+    return true;
+}
+bool LoadConfig(const std::string& name) {
+    if (name.empty() || SafeConfigName(name) != name) {
+        configStatus = "Invalid config name.";
+        return false;
+    }
+    if (!ReadConfigFile(ConfigDirectory() / (name + ".json")))
+        return false;
+    selectedConfig = name;
+    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+    configStatus = "Config loaded.";
+    return true;
+}
+void RefreshConfigs() {
+    configNames.clear();
+    std::error_code error;
+    const auto directory = ConfigDirectory();
+    for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
+        if (it->is_regular_file() && it->path().extension() == ".json" &&
+            SafeConfigName(it->path().stem().string()).size())
+            configNames.push_back(it->path().stem().string());
+    std::sort(configNames.begin(), configNames.end());
+}
+bool DeleteConfig(const std::string& name) {
+    if (SafeConfigName(name).empty())
+        return false;
+    try {
+        const auto directory = ConfigDirectory();
+        std::ifstream in(directory / "default.txt");
+        std::string defaultName;
+        std::getline(in, defaultName);
+        in.close();
+        if (!std::filesystem::remove(directory / (name + ".json"))) {
+            configStatus = "Config file no longer exists.";
+            RefreshConfigs();
+            return false;
+        }
+        if (defaultName == name)
+            std::filesystem::remove(directory / "default.txt");
+        if (selectedConfig == name)
+            selectedConfig.clear();
         RefreshConfigs();
-        configStatus = "Config saved.";
+        configStatus = "Config deleted.";
         return true;
+    } catch (const std::exception&) {
+        configStatus = "Could not delete config.";
+        return false;
     }
-    bool LoadConfig(const std::string& name) {
-        if(name.empty() || SafeConfigName(name)!=name){configStatus="Invalid config name.";return false;}
-        if(!ReadConfigFile(ConfigDirectory()/(name+".json")))return false;
-        selectedConfig=name;
-        std::snprintf(configName,sizeof(configName),"%s",name.c_str());
-        configStatus="Config loaded.";
-        return true;
+}
+void InitializeConfigs() {
+    if (configsInitialized)
+        return;
+    configsInitialized = true;
+    MigrateConfigs();
+    RefreshConfigs();
+    try {
+        std::ifstream in(ConfigDirectory() / "default.txt");
+        std::string name;
+        std::getline(in, name);
+        if (!SafeConfigName(name).empty() && ReadConfigFile(ConfigDirectory() / (name + ".json"))) {
+            // Box and Chams require an explicit choice each session.
+            const bool adjusted = espLeft[0] || espLeft[3] || chamsMode != 0;
+            espLeft[0] = false;
+            espLeft[3] = false;
+            chamsMode = 0;
+            if (adjusted)
+                profileSaved = false;
+            selectedConfig = name;
+            configStatus = "Default config loaded.";
+        }
+    } catch (const std::exception&) {
+        configStatus = "Default config could not be loaded.";
     }
-    void RefreshConfigs() {
-        configNames.clear();std::error_code error;
-        const auto directory=ConfigDirectory();
-        for(std::filesystem::directory_iterator it(directory,error),end;!error && it!=end;it.increment(error))
-            if(it->is_regular_file() && it->path().extension()==".json" && SafeConfigName(it->path().stem().string()).size())configNames.push_back(it->path().stem().string());
-        std::sort(configNames.begin(),configNames.end());
-    }
-    bool DeleteConfig(const std::string& name) {
-        if(SafeConfigName(name).empty())return false;
-        try {
-            const auto directory=ConfigDirectory();
-            std::ifstream in(directory/"default.txt");std::string defaultName;std::getline(in,defaultName);in.close();
-            if(!std::filesystem::remove(directory/(name+".json"))) {
-                configStatus="Config file no longer exists.";RefreshConfigs();return false;
-            }
-            if(defaultName==name)std::filesystem::remove(directory/"default.txt");
-            if(selectedConfig==name)selectedConfig.clear();
-            RefreshConfigs();configStatus="Config deleted.";return true;
-        }catch(const std::exception&){configStatus="Could not delete config.";return false;}
-    }
-    void InitializeConfigs() {
-        if(configsInitialized)return;configsInitialized=true;MigrateConfigs();RefreshConfigs();
-        try {std::ifstream in(ConfigDirectory()/"default.txt");std::string name;std::getline(in,name);
-            if (!SafeConfigName(name).empty() && ReadConfigFile(ConfigDirectory() / (name + ".json"))) {
-                // Box and Chams require an explicit choice each session.
-                const bool adjusted = espLeft[0] || espLeft[3] || chamsMode != 0;
-                espLeft[0] = false;
-                espLeft[3] = false;
-                chamsMode = 0;
-                if (adjusted) profileSaved = false;
-                selectedConfig = name;
-                configStatus = "Default config loaded.";
-            }
-        }catch(const std::exception&){configStatus="Default config could not be loaded.";}
-    }
-
+}
 
 void Render(const PanelContext& context) {
-    const float scale=context.scale;
-    bool* stopRequested=context.stopRequested;
-    const auto& beginCard=context.beginCard;const auto& endCard=context.endCard;
-    const auto& check=context.check;const auto& section=context.section;const auto& reveal=context.reveal;
-    // A separate, consistently positioned Unhook card on both Settings pages.
+    const float scale = context.scale;
+    bool* stopRequested = context.stopRequested;
+    const auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
+        context.beginCard(id, title, column, row, rows);
+    };
+    const auto& endCard = context.endCard;
+    const auto& check = context.check;
+    const auto& reveal = context.reveal;
     // The final action routes through the loader's existing stopRequested path.
-    const auto renderUnhookCard=[&](){
-        beginCard("##unhookCard","Unhook",1);
+    const auto renderUnhookCard = [&]() {
+        beginCard("##unhookCard", "Unhook", 1, 1, 2);
         ImGui::TextWrapped("Detach ARCTIC from the game and close its menu.");
         ImGui::Spacing();
-        ImGui::TextDisabled("This requests the existing safe shutdown and unload process.");
         ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_Button,arctic_theme::Tone(arctic_theme::Accent(),.52f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::Tone(arctic_theme::Accent(),.72f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Accent());
-        if(arctic_ui::Button("Unhook",ImVec2(-1,34*scale)))
-            ImGui::OpenPopup("##confirmArcticUnhook");
+        ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .52f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Accent(), .72f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Accent());
+        if (arctic_ui::Button("Unhook", ImVec2(-1, 34 * scale)))
+            *stopRequested = true;
         ImGui::PopStyleColor(3);
-        ImGui::SetNextWindowSize(ImVec2(340*scale,0),ImGuiCond_Appearing);
-        if(ImGui::BeginPopupModal("##confirmArcticUnhook",nullptr,ImGuiWindowFlags_AlwaysAutoResize)){
-            ImGui::TextWrapped("Unhook ARCTIC and close the running menu?");
-            ImGui::Spacing();
-            if(arctic_ui::Button("Unhook now",ImVec2(140*scale,32*scale))){
-                *stopRequested=true;
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if(arctic_ui::Button("Cancel",ImVec2(110*scale,32*scale)))
-                ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
         reveal("Unhook");
         endCard();
     };
-            if (!context.showTheme) {
-                beginCard("##configCard","Configurations",0);
-                ImGui::TextDisabled("Saved settings");
-                if(ImGui::BeginChild("##configs",ImVec2(0,170*scale),ImGuiChildFlags_Borders,
-                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-                    arctic_ui::SmoothChildScroll(scale);
-                    if(configNames.empty())ImGui::TextDisabled("No saved configs yet.");
-                    std::string deleteName;
-                    for(const auto& name:configNames) {
-                        ImGui::PushID(name.c_str());
-                        const bool selected=selectedConfig==name;
-                        const float rowWidth=ImGui::GetContentRegionAvail().x,rowHeight=28*scale;
-                        const ImVec2 rowAt=ImGui::GetCursorScreenPos();
-                        const bool hovered=ImGui::IsMouseHoveringRect(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight));
-                        auto* rowDraw=ImGui::GetWindowDrawList();
-                        if(selected || hovered)rowDraw->AddRectFilled(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight),
-                            ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(),.25f) : arctic_theme::Button()),7*scale);
-                        if(ImGui::InvisibleButton("Select config",ImVec2(rowWidth-28*scale,rowHeight),ImGuiButtonFlags_EnableNav)) {
-                            selectedConfig=name;std::snprintf(configName,sizeof(configName),"%s",name.c_str());
-                        }
-                        const ImVec2 textSize=ImGui::CalcTextSize(name.c_str());
-                        rowDraw->PushClipRect(rowAt,ImVec2(rowAt.x+rowWidth-28*scale,rowAt.y+rowHeight),true);
-                        rowDraw->AddText(ImVec2(rowAt.x+(rowWidth-textSize.x)*.5f,rowAt.y+(rowHeight-textSize.y)*.5f),ImGui::GetColorU32(ImGuiCol_Text),name.c_str());
-                        rowDraw->PopClipRect();
-                        if(ImGui::IsItemFocused())rowDraw->AddRect(rowAt,ImVec2(rowAt.x+rowWidth,rowAt.y+rowHeight),ImGui::GetColorU32(arctic_theme::HoverAccent()),7*scale);
-                        if(selected) {
-                            ImGui::SameLine(0,4*scale);
-                            const ImVec2 at=ImGui::GetCursorScreenPos();
-                            if(ImGui::InvisibleButton("Delete config",ImVec2(24*scale,rowHeight),ImGuiButtonFlags_EnableNav))deleteName=name;
-                            const ImU32 ink=ImGui::GetColorU32(ImGui::IsItemHovered()?ImVec4(1,.4f,.45f,1):arctic_theme::Muted());
-                            auto point=[&](float x,float y){return ImVec2(at.x+x*scale,at.y+(y+2)*scale);};
-                            auto* icon=ImGui::GetWindowDrawList();
-                            if(ImGui::IsItemHovered() || ImGui::IsItemFocused())icon->AddRectFilled(at,point(24,24),IM_COL32(118,44,59,55),5*scale);
-                            icon->AddLine(point(5,7),point(19,7),ink,1.4f*scale);
-                            icon->AddRect(point(8,4),point(16,7),ink,1.5f*scale,0,1.4f*scale);
-                            icon->AddRect(point(7,8),point(17,20),ink,2*scale,0,1.4f*scale);
-                            icon->AddLine(point(10,11),point(10,17),ink,scale);
-                            icon->AddLine(point(14,11),point(14,17),ink,scale);
-                        }
-                        ImGui::PopID();
-                    }
-                    if(!deleteName.empty())DeleteConfig(deleteName);
+    {
+        beginCard("##configCard", "Configurations", 0);
+        ImGui::TextDisabled("Saved settings");
+        if (ImGui::BeginChild("##configs", ImVec2(0, 170 * scale), ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            arctic_ui::SmoothChildScroll(scale);
+            if (configNames.empty())
+                ImGui::TextDisabled("No saved configs yet.");
+            std::string deleteName;
+            for (const auto& name : configNames) {
+                ImGui::PushID(name.c_str());
+                const bool selected = selectedConfig == name;
+                const float rowWidth = ImGui::GetContentRegionAvail().x, rowHeight = 28 * scale;
+                const ImVec2 rowAt = ImGui::GetCursorScreenPos();
+                const bool hovered = ImGui::IsMouseHoveringRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight));
+                auto* rowDraw = ImGui::GetWindowDrawList();
+                if (selected || hovered)
+                    rowDraw->AddRectFilled(
+                        rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
+                        ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(), .25f)
+                                                    : arctic_theme::Button()),
+                        7 * scale);
+                if (ImGui::InvisibleButton("Select config", ImVec2(rowWidth - 28 * scale, rowHeight),
+                                           ImGuiButtonFlags_EnableNav)) {
+                    selectedConfig = name;
+                    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
                 }
-                arctic_ui::ScrollEndShadow(scale);
-                ImGui::EndChild();
-                ImGui::SetNextItemWidth(-1);ImGui::InputTextWithHint("##configName","Config name",configName,sizeof(configName));
-                if(arctic_ui::Button("Save",ImVec2(158*scale,28*scale))) SaveConfig(configName);
-                ImGui::SameLine();ImGui::BeginDisabled(selectedConfig.empty());
-                if(arctic_ui::Button("Load",ImVec2(-1,28*scale)))LoadConfig(selectedConfig);
-                ImGui::EndDisabled();
-                ImGui::BeginDisabled(selectedConfig.empty());
-                if(arctic_ui::Button("Set Default",ImVec2(-1,28*scale))) {
-                    if(WriteConfigFile(ConfigDirectory()/(selectedConfig+".json"),CaptureConfig())) {
-                        std::ofstream out(ConfigDirectory()/"default.txt",std::ios::trunc);out<<selectedConfig;out.close();
-                        configStatus=out?"Current settings saved as startup default.":"Could not set default.";
-                    }
-                }ImGui::EndDisabled();
-                if(arctic_ui::Button("Export to Clipboard",ImVec2(-1,28*scale))) {ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());configStatus="Current settings copied as JSON.";}
-                if(arctic_ui::Button("Import from Clipboard",ImVec2(-1,28*scale))) {
-                    const char* clipboard=ImGui::GetClipboardText();
-                    try {
-                        if(!clipboard || std::strlen(clipboard)>1024*1024)throw std::runtime_error("Invalid clipboard size");
-                        if(ApplyConfig(ConfigJson::parse(clipboard)))configStatus="Config imported. Save it to keep it.";
-                    }catch(const std::exception&){configStatus="Clipboard does not contain valid config JSON.";}
+                const ImVec2 textSize = ImGui::CalcTextSize(name.c_str());
+                rowDraw->PushClipRect(rowAt, ImVec2(rowAt.x + rowWidth - 28 * scale, rowAt.y + rowHeight), true);
+                rowDraw->AddText(
+                    ImVec2(rowAt.x + (rowWidth - textSize.x) * .5f, rowAt.y + (rowHeight - textSize.y) * .5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+                rowDraw->PopClipRect();
+                if (ImGui::IsItemFocused())
+                    rowDraw->AddRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
+                                     ImGui::GetColorU32(arctic_theme::HoverAccent()), 7 * scale);
+                if (selected) {
+                    ImGui::SameLine(0, 4 * scale);
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    if (ImGui::InvisibleButton("Delete config", ImVec2(24 * scale, rowHeight),
+                                               ImGuiButtonFlags_EnableNav))
+                        deleteName = name;
+                    const ImU32 ink =
+                        ImGui::GetColorU32(ImGui::IsItemHovered() ? ImVec4(1, .4f, .45f, 1) : arctic_theme::Muted());
+                    auto point = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + (y + 2) * scale); };
+                    auto* icon = ImGui::GetWindowDrawList();
+                    if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
+                        icon->AddRectFilled(at, point(24, 24), IM_COL32(118, 44, 59, 55), 5 * scale);
+                    icon->AddLine(point(5, 7), point(19, 7), ink, 1.4f * scale);
+                    icon->AddRect(point(8, 4), point(16, 7), ink, 1.5f * scale, 0, 1.4f * scale);
+                    icon->AddRect(point(7, 8), point(17, 20), ink, 2 * scale, 0, 1.4f * scale);
+                    icon->AddLine(point(10, 11), point(10, 17), ink, scale);
+                    icon->AddLine(point(14, 11), point(14, 17), ink, scale);
                 }
-                if(context.revealConfig && (context.revealLabel=="Save" || context.revealLabel=="Load" || context.revealLabel=="Set Default" || context.revealLabel=="Export to Clipboard" || context.revealLabel=="Import from Clipboard"))reveal(context.revealLabel.c_str());
-                ImGui::TextWrapped("%s",configStatus.c_str());endCard();
-                renderUnhookCard();
-                return;
-            }
-                beginCard("##visualCard","Interface",0);
-                section("MENU THEME");
-                ImGui::PushID(0);
-                check("interface","Enable animations",settingsLeft[0]);
                 ImGui::PopID();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted("Modify menu colour");
-                const float swatchSize = ImGui::GetFrameHeight();
-                const float swatchX = ImGui::GetWindowContentRegionMax().x - swatchSize;
-                ImGui::SameLine(swatchX);
-                if (ImGui::InvisibleButton("Modify menu colour##swatch", ImVec2(swatchSize,swatchSize), ImGuiButtonFlags_EnableNav))
-                    ImGui::OpenPopup("##menuColourPicker");
-                const auto swatch = ImGui::GetItemRectMin();
-                const ImVec2 centre(swatch.x + swatchSize * .5f,swatch.y + swatchSize * .5f);
-                auto* swatchDraw = ImGui::GetWindowDrawList();
-                swatchDraw->AddCircleFilled(centre,swatchSize * .33f,ImGui::GetColorU32(arctic_theme::Accent()));
-                swatchDraw->AddCircle(centre,swatchSize * .33f,ImGui::GetColorU32(
-                    ImGui::IsItemHovered() || ImGui::IsItemFocused() ? arctic_theme::Text() : arctic_theme::Border()));
-                reveal("Modify menu colour");
-                {
-                    arctic_colour::PopupStyle pickerStyle(scale);
-                    if (ImGui::BeginPopup("##menuColourPicker")) {
-                        auto& colour = arctic_theme::MenuColour();
-                        constexpr float defaults[]{1.f, 0.f, .4f, 1.f};
-                        if (arctic_colour::Draw(&colour.x, scale, false, defaults)) profileSaved = false;
-                        ImGui::EndPopup();
-                    }
-                }
-                check("menuRgb","Enable RGB",arctic_theme::rgbEnabled);
-                endCard();
-                renderUnhookCard();
+            }
+            if (!deleteName.empty())
+                DeleteConfig(deleteName);
+        }
+        arctic_ui::ScrollEndShadow(scale);
+        ImGui::EndChild();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##configName", "Config name", configName, sizeof(configName));
+        if (arctic_ui::Button("Save", ImVec2(158 * scale, 28 * scale)))
+            SaveConfig(configName);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(selectedConfig.empty());
+        if (arctic_ui::Button("Load", ImVec2(-1, 28 * scale)))
+            LoadConfig(selectedConfig);
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(selectedConfig.empty());
+        if (arctic_ui::Button("Set Default", ImVec2(-1, 28 * scale))) {
+            if (WriteConfigFile(ConfigDirectory() / (selectedConfig + ".json"), CaptureConfig())) {
+                std::ofstream out(ConfigDirectory() / "default.txt", std::ios::trunc);
+                out << selectedConfig;
+                out.close();
+                configStatus = out ? "Current settings saved as startup default." : "Could not set default.";
+            }
+        }
+        ImGui::EndDisabled();
+        if (arctic_ui::Button("Export to Clipboard", ImVec2(-1, 28 * scale))) {
+            ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());
+            configStatus = "Current settings copied as JSON.";
+        }
+        if (arctic_ui::Button("Import from Clipboard", ImVec2(-1, 28 * scale))) {
+            const char* clipboard = ImGui::GetClipboardText();
+            try {
+                if (!clipboard || std::strlen(clipboard) > 1024 * 1024)
+                    throw std::runtime_error("Invalid clipboard size");
+                if (ApplyConfig(ConfigJson::parse(clipboard)))
+                    configStatus = "Config imported. Save it to keep it.";
+            } catch (const std::exception&) {
+                configStatus = "Clipboard does not contain valid config JSON.";
+            }
+        }
+        if (context.revealConfig &&
+            (context.revealLabel == "Save" || context.revealLabel == "Load" || context.revealLabel == "Set Default" ||
+             context.revealLabel == "Export to Clipboard" || context.revealLabel == "Import from Clipboard"))
+            reveal(context.revealLabel.c_str());
+        ImGui::TextWrapped("%s", configStatus.c_str());
+        endCard();
+    }
+    beginCard("##appearanceSurface", "Colour & surface", 1, 0, 2);
+    if (colour_surface::Draw(appearance::options, arctic_theme::MenuColour(), scale, reveal))
+        profileSaved = false;
+    endCard();
+    renderUnhookCard();
 }
-}
+} // namespace arctic_settings

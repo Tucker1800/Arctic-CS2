@@ -140,7 +140,7 @@ namespace runtime_offsets {
         const std::set<std::string>& BhopFields() {
             static const std::set<std::string>* p;
             if (!p) p = new std::set<std::string>{
-                "C_BaseEntity::m_iHealth", "C_BaseEntity::m_fFlags", "C_BaseEntity::m_MoveType"
+                "C_BaseEntity::m_iHealth", "C_BaseEntity::m_fFlags"
             };
             return *p;
         }
@@ -381,6 +381,13 @@ namespace runtime_offsets {
             wanted.insert("CPlayer_ObserverServices::m_hObserverTarget");
             wanted.insert("C_Player_ObserverServices::m_hObserverTarget");
             wanted.insert("C_CSPlayerPawn::m_bIsScoped");
+            wanted.insert("C_CSPlayerPawn::m_angEyeAngles");
+            wanted.insert("C_CSPlayerPawn::m_flFlashDuration");
+            wanted.insert("C_CSPlayerPawnBase::m_flFlashBangTime");
+            wanted.insert("CCSWeaponBaseVData::m_flThrowVelocity");
+            wanted.insert("CCSWeaponBaseVData::m_szName");
+            wanted.insert("C_BasePlayerWeapon::m_iClip1");
+            wanted.insert("C_BaseCSGrenade::m_flThrowStrength");
             wanted.insert("C_CSPlayerPawn::m_bIsDefusing");
             wanted.insert("C_CSPlayerPawn::m_ArmorValue");
             wanted.insert("C_CSWeaponBase::m_bInReload");
@@ -408,6 +415,8 @@ namespace runtime_offsets {
             wanted.insert("EntitySpottedState_t::m_bSpotted");
             wanted.insert(MiscFields().begin(), MiscFields().end());
             wanted.insert(BhopFields().begin(), BhopFields().end());
+            wanted.insert("C_BaseEntity::m_MoveType");
+            wanted.insert("C_BaseEntity::m_nActualMoveType");
             wanted.insert(EffectFields().begin(), EffectFields().end());
             wanted.insert(ExposureFields().begin(), ExposureFields().end());
             wanted.insert("C_CSPlayerPawn::m_EconGloves");
@@ -464,7 +473,9 @@ namespace runtime_offsets {
                 Mapped(client, next.Global("dwJumpButton"), 3 * sizeof(std::uint64_t))
                 : Mapped(client, build_compatibility::jumpButtonOffset, sizeof(std::uint64_t));
             const bool jumpDataReady = jumpAddressReady &&
-                next.globals.count("dwLocalPlayerPawn") && Has(next.fields, BhopFields());
+                next.globals.count("dwLocalPlayerPawn") && Has(next.fields, BhopFields()) &&
+                (next.fields.contains("C_BaseEntity::m_nActualMoveType") ||
+                 next.fields.contains("C_BaseEntity::m_MoveType"));
             next.bhopReady = jumpDataReady && build_compatibility::SupportsMovementLayout(next.build) &&
                 (frameMovement || Has(next.globals,
                     { "dwCreateMove", "dwNetworkGameClient", "dwNetworkGameClient_clientTickCount" }));

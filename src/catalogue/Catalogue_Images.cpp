@@ -1,10 +1,3 @@
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 #include "src/catalogue/Catalogue_Images.h"
 #include <map>
 #include <string>
@@ -13,7 +6,6 @@
 #include <cstdlib>
 #include <cstdint>
 #include <filesystem>
-extern "C" void WINAPI ArcticLogText(const char*);
 namespace {
 catalogue_images::TextureLoader loader = nullptr;
 void* loaderData = nullptr;

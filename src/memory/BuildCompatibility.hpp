@@ -9,7 +9,7 @@ namespace build_compatibility {
     inline constexpr int updatedFrameStageBuild = 14197;
     // Latest observed game build. This is informational only: runtime discovery
     // reports the loaded build; native compatibility requires separate validation.
-    inline constexpr int latestKnownBuild = 14199;
+    inline constexpr int latestKnownBuild = 14201;
     // Build 14198 has its own verified input/camera RVAs. Do not retarget those
     // native hooks to latestKnownBuild until the new binaries have been audited.
     inline constexpr int novemberUpdateBuild = 14198;

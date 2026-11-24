@@ -6,16 +6,19 @@
 #include <vector>
 
 namespace arctic_settings {
-using ConfigJson=nlohmann::json;
+using ConfigJson = nlohmann::json;
 extern std::string configStatus, selectedConfig;
 extern char configName[49];
 extern std::vector<std::string> configNames;
 extern bool configsInitialized;
 ConfigJson CaptureConfig();
+ConfigJson CaptureAppearance();
+bool ApplyAppearance(const ConfigJson& json);
+void ResetAppearance();
 bool ApplyConfig(const ConfigJson& json);
 std::filesystem::path ConfigDirectory();
 std::string SafeConfigName(std::string name);
-bool WriteConfigFile(const std::filesystem::path& path,const ConfigJson& json);
+bool WriteConfigFile(const std::filesystem::path& path, const ConfigJson& json);
 bool ReadConfigFile(const std::filesystem::path& path);
 void RefreshConfigs();
 bool SaveConfig(const std::string& name);
@@ -26,12 +29,11 @@ struct PanelContext {
     float scale;
     bool* stopRequested;
     bool revealConfig;
-    bool showTheme;
     std::string revealLabel;
-    std::function<void(const char*,const char*,int)> beginCard;
+    std::function<void(const char*, const char*, int, int, int)> beginCard;
     std::function<void()> endCard;
-    std::function<void(const char*,const char*,bool&)> check;
+    std::function<void(const char*, const char*, bool&)> check;
     std::function<void(const char*)> section, reveal;
 };
 void Render(const PanelContext& context);
-}
+} // namespace arctic_settings

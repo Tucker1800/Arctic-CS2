@@ -6,124 +6,166 @@
 // Adapted from NOSENSE's MIT-licensed player_esp.cpp drawing options.
 // Copyright (c) 2026 NOSENSE contributors. See Licenses/NOSENSE-MIT.txt.
 namespace visual_enhancements {
-inline bool RectValid(ImVec2 a,ImVec2 b){return std::isfinite(a.x)&&std::isfinite(a.y)&&std::isfinite(b.x)&&std::isfinite(b.y)&&b.x>a.x&&b.y>a.y&&std::abs(a.x)<1.e6f&&std::abs(a.y)<1.e6f&&std::abs(b.x)<1.e6f&&std::abs(b.y)<1.e6f;}
-inline ImU32 Shade(ImU32 color,float factor){auto c=ImGui::ColorConvertU32ToFloat4(color);c.x*=factor;c.y*=factor;c.z*=factor;return ImGui::ColorConvertFloat4ToU32(c);}
-inline void Box(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float scale=1.f,ImU32 fill=0,float stroke=1.f){
-    if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0 || !std::isfinite(stroke) || stroke<=0)return;
-    const float line=std::clamp(stroke,.5f,4.f)*scale;
-    const float radius=style==2?std::min({6.f*scale,(b.x-a.x)*.2f,(b.y-a.y)*.2f}):0.f;
-    if(fill&IM_COL32_A_MASK)draw->AddRectFilled(a,b,fill,radius);
-    const ImU32 outline=IM_COL32(0,0,0,220);
-    if(style==2){
-        draw->AddRect(a,b,outline,radius,0,line+2.f*scale);
-        draw->AddRect(a,b,color,radius,0,line);
+inline bool RectValid(ImVec2 a, ImVec2 b) {
+    return std::isfinite(a.x) && std::isfinite(a.y) && std::isfinite(b.x) && std::isfinite(b.y) && b.x > a.x &&
+           b.y > a.y && std::abs(a.x) < 1.e6f && std::abs(a.y) < 1.e6f && std::abs(b.x) < 1.e6f &&
+           std::abs(b.y) < 1.e6f;
+}
+inline ImU32 Shade(ImU32 color, float factor) {
+    auto c = ImGui::ColorConvertU32ToFloat4(color);
+    c.x *= factor;
+    c.y *= factor;
+    c.z *= factor;
+    return ImGui::ColorConvertFloat4ToU32(c);
+}
+inline void Box(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, float scale = 1.f, ImU32 fill = 0,
+                float stroke = 1.f) {
+    if (!draw || !RectValid(a, b) || !std::isfinite(scale) || scale <= 0 || !std::isfinite(stroke) || stroke <= 0)
+        return;
+    const float line = std::clamp(stroke, .5f, 4.f) * scale;
+    const float radius = style == 2 ? std::min({6.f * scale, (b.x - a.x) * .2f, (b.y - a.y) * .2f}) : 0.f;
+    if (fill & IM_COL32_A_MASK)
+        draw->AddRectFilled(a, b, fill, radius);
+    const ImU32 outline = IM_COL32(0, 0, 0, 220);
+    if (style == 2) {
+        draw->AddRect(a, b, outline, radius, 0, line + 2.f * scale);
+        draw->AddRect(a, b, color, radius, 0, line);
         return;
     }
-    if(style==0){
+    if (style == 0) {
         // Separate one-pixel outer and inner borders keep the coloured stroke
         // crisp, including the straight edges of the full 2D box.
-        draw->AddRect({a.x-line,a.y-line},{b.x+line,b.y+line},outline,0.f,0,scale);
-        const ImVec2 innerA{a.x+line,a.y+line},innerB{b.x-line,b.y-line};
-        if(RectValid(innerA,innerB))draw->AddRect(innerA,innerB,outline,0.f,0,scale);
-        draw->AddRect(a,b,color,0.f,0,line);
+        draw->AddRect({a.x - line, a.y - line}, {b.x + line, b.y + line}, outline, 0.f, 0, scale);
+        const ImVec2 innerA{a.x + line, a.y + line}, innerB{b.x - line, b.y - line};
+        if (RectValid(innerA, innerB))
+            draw->AddRect(innerA, innerB, outline, 0.f, 0, scale);
+        draw->AddRect(a, b, color, 0.f, 0, line);
         return;
     }
-    const float length=std::min(b.x-a.x,b.y-a.y)*.18f;
+    const float length = std::min(b.x - a.x, b.y - a.y) * .18f;
     // Outline all corners before drawing colour so neighbouring strokes cannot
     // cover the coloured line on small boxes. A 3px backing around a 1px line
     // leaves a thin black border on both sides, matching the 3D box edges.
-    for(int pass=0;pass<2;++pass)for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy){
-        const ImVec2 corner(ix?b.x:a.x,iy?b.y:a.y);
-        const ImVec2 points[]={
-            {corner.x+(ix?-length:length),corner.y},
-            corner,
-            {corner.x,corner.y+(iy?-length:length)}
-        };
-        draw->AddPolyline(points,3,pass==0?outline:color,pass==0?line+2.f*scale:line);
-    }
+    for (int pass = 0; pass < 2; ++pass)
+        for (int ix = 0; ix < 2; ++ix)
+            for (int iy = 0; iy < 2; ++iy) {
+                const ImVec2 corner(ix ? b.x : a.x, iy ? b.y : a.y);
+                const ImVec2 points[] = {{corner.x + (ix ? -length : length), corner.y},
+                                         corner,
+                                         {corner.x, corner.y + (iy ? -length : length)}};
+                draw->AddPolyline(points, 3, pass == 0 ? outline : color, pass == 0 ? line + 2.f * scale : line);
+            }
 }
-inline void Bar(ImDrawList* draw,ImVec2 a,ImVec2 b,float ratio,bool vertical,ImU32 color,int style,float scale=1.f){
-    if(!draw || !RectValid(a,b) || !std::isfinite(ratio) || !std::isfinite(scale) || scale<=0)return;
-    ratio=std::clamp(ratio,0.f,1.f);
-    draw->AddRectFilled({a.x-scale,a.y-scale},{b.x+scale,b.y+scale},IM_COL32(1,6,17,225),scale);
-    draw->AddRectFilled(a,b,IM_COL32(36,48,71,185));
-    if(ratio<=0)return;
-    const float length=vertical?b.y-a.y:b.x-a.x;
-    if(style==2){
-        const int cells=int(std::clamp(length/(4.f*scale),1.f,10.f));
-        const float step=length/cells,gap=cells>1?std::min(scale,step*.2f):0.f;
-        for(int i=0;i<cells;++i){
-            const float fill=std::clamp(ratio*cells-i,0.f,1.f);if(fill<=0)break;
-            const float start=i*step,end=start+(step-gap)*fill;
-            if(vertical)draw->AddRectFilled({a.x,b.y-end},{b.x,b.y-start},color);
-            else draw->AddRectFilled({a.x+start,a.y},{a.x+end,b.y},color);
+inline void Bar(ImDrawList* draw, ImVec2 a, ImVec2 b, float ratio, bool vertical, ImU32 color, int style,
+                float scale = 1.f) {
+    if (!draw || !RectValid(a, b) || !std::isfinite(ratio) || !std::isfinite(scale) || scale <= 0)
+        return;
+    ratio = std::clamp(ratio, 0.f, 1.f);
+    draw->AddRectFilled({a.x - scale, a.y - scale}, {b.x + scale, b.y + scale}, IM_COL32(1, 6, 17, 225), scale);
+    draw->AddRectFilled(a, b, IM_COL32(36, 48, 71, 185));
+    if (ratio <= 0)
+        return;
+    const float length = vertical ? b.y - a.y : b.x - a.x;
+    if (style == 2) {
+        const int cells = int(std::clamp(length / (4.f * scale), 1.f, 10.f));
+        const float step = length / cells, gap = cells > 1 ? std::min(scale, step * .2f) : 0.f;
+        for (int i = 0; i < cells; ++i) {
+            const float fill = std::clamp(ratio * cells - i, 0.f, 1.f);
+            if (fill <= 0)
+                break;
+            const float start = i * step, end = start + (step - gap) * fill;
+            if (vertical)
+                draw->AddRectFilled({a.x, b.y - end}, {b.x, b.y - start}, color);
+            else
+                draw->AddRectFilled({a.x + start, a.y}, {a.x + end, b.y}, color);
         }
-    }else{
-        ImVec2 start=a,end=b;
-        if(vertical)start.y=b.y-length*ratio;else end.x=a.x+length*ratio;
-        if(style==1){const ImU32 dim=Shade(color,.4f);draw->AddRectFilledMultiColor(start,end,vertical?color:dim,color,vertical?dim:color,dim);}
-        else draw->AddRectFilled(start,end,color);
+    } else {
+        ImVec2 start = a, end = b;
+        if (vertical)
+            start.y = b.y - length * ratio;
+        else
+            end.x = a.x + length * ratio;
+        if (style == 1) {
+            const ImU32 dim = Shade(color, .4f);
+            draw->AddRectFilledMultiColor(start, end, vertical ? color : dim, color, vertical ? dim : color, dim);
+        } else
+            draw->AddRectFilled(start, end, color);
     }
 }
-inline void Health(ImDrawList* draw,ImVec2 a,ImVec2 b,int health,ImU32 color,int style,bool number,float scale=1.f){
-    if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0)return;
-    Bar(draw,{a.x-7*scale,a.y},{a.x-4*scale,b.y},health/100.f,true,color,style,scale);
-    if(number){
-        char text[12];std::snprintf(text,sizeof(text),"%d",std::clamp(health,0,100));
-        auto* font=ImGui::GetFont();const float size=10*scale;
-        const float width=font->CalcTextSizeA(size,FLT_MAX,0,text).x;
-        const float y=std::clamp(b.y-(b.y-a.y)*std::clamp(health/100.f,0.f,1.f),a.y,std::max(a.y,b.y-size));
-        esp_style::OutlinedLabel(draw,font,size,text,a.x-11*scale-width*.5f,y,color,scale);
+inline void Health(ImDrawList* draw, ImVec2 a, ImVec2 b, int health, ImU32 color, int style, bool number,
+                   float scale = 1.f) {
+    if (!draw || !RectValid(a, b) || !std::isfinite(scale) || scale <= 0)
+        return;
+    Bar(draw, {a.x - 7 * scale, a.y}, {a.x - 4 * scale, b.y}, health / 100.f, true, color, style, scale);
+    if (number) {
+        char text[12];
+        std::snprintf(text, sizeof(text), "%d", std::clamp(health, 0, 100));
+        auto* font = ImGui::GetFont();
+        const float size = 10 * scale;
+        const float width = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
+        const float y =
+            std::clamp(b.y - (b.y - a.y) * std::clamp(health / 100.f, 0.f, 1.f), a.y, std::max(a.y, b.y - size));
+        esp_style::OutlinedLabel(draw, font, size, text, a.x - 11 * scale - width * .5f, y, color, scale);
     }
 }
-inline void Armor(ImDrawList* draw,ImVec2 a,ImVec2 b,int armor,ImU32 color,int style,bool number,float scale=1.f){
-    if(!draw || !RectValid(a,b) || !std::isfinite(scale) || scale<=0)return;
-    Bar(draw,{a.x,b.y+3*scale},{b.x,b.y+6*scale},armor/100.f,false,color,style,scale);
-    if(number){char text[12];std::snprintf(text,sizeof(text),"%d",std::clamp(armor,0,100));
-        auto* font=ImGui::GetFont();const float size=10*scale,width=font->CalcTextSizeA(size,FLT_MAX,0,text).x;
-        esp_style::OutlinedLabel(draw,font,size,text,b.x+5*scale+width*.5f,b.y,color,scale);
+inline void Armor(ImDrawList* draw, ImVec2 a, ImVec2 b, int armor, ImU32 color, int style, bool number,
+                  float scale = 1.f) {
+    if (!draw || !RectValid(a, b) || !std::isfinite(scale) || scale <= 0)
+        return;
+    Bar(draw, {a.x, b.y + 3 * scale}, {b.x, b.y + 6 * scale}, armor / 100.f, false, color, style, scale);
+    if (number) {
+        char text[12];
+        std::snprintf(text, sizeof(text), "%d", std::clamp(armor, 0, 100));
+        auto* font = ImGui::GetFont();
+        const float size = 10 * scale, width = font->CalcTextSizeA(size, FLT_MAX, 0, text).x;
+        esp_style::OutlinedLabel(draw, font, size, text, b.x + 5 * scale + width * .5f, b.y, color, scale);
     }
 }
 // Draw both the filled bar and its number from the same animated value.
 // The label tracks the leading edge of the fill for every snapped orientation:
 // bottom-to-top for vertical bars, left-to-right for horizontal bars.
-inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge,
-    float value, ImU32 colour, int style, bool number, float scale) {
-    if (!draw || !RectValid(rect.min,rect.max) || !std::isfinite(value) ||
-        !std::isfinite(scale) || scale<=0.f)return;
-    const float fraction=std::clamp(value/100.f,0.f,1.f);
-    const bool vertical=esp_layout::Vertical(edge);
-    Bar(draw,rect.min,rect.max,fraction,vertical,colour,style,scale);
-    if(!number)return;
+inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge, float value, ImU32 colour,
+                      int style, bool number, float scale) {
+    if (!draw || !RectValid(rect.min, rect.max) || !std::isfinite(value) || !std::isfinite(scale) || scale <= 0.f)
+        return;
+    const float fraction = std::clamp(value / 100.f, 0.f, 1.f);
+    const bool vertical = esp_layout::Vertical(edge);
+    Bar(draw, rect.min, rect.max, fraction, vertical, colour, style, scale);
+    if (!number)
+        return;
 
     char text[12];
-    std::snprintf(text,sizeof(text),"%d",
-        std::clamp(int(std::lround(value)),0,100));
-    ImFont* font=ImGui::GetFont();
-    const float size=10.f*scale;
-    const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
-    const float x=vertical
-        ? (edge==esp_layout::Left
-            ? rect.min.x-measured.x*.5f-4.f*scale
-            : rect.max.x+measured.x*.5f+4.f*scale)
-        : rect.min.x+(rect.max.x-rect.min.x)*fraction;
-    const float y=vertical
-        ? std::clamp(rect.max.y-(rect.max.y-rect.min.y)*fraction-measured.y*.5f,
-            rect.min.y-measured.y*.5f,rect.max.y-measured.y*.5f)
-        : (edge==esp_layout::Bottom
-            ? rect.max.y+3.f*scale
-            : rect.min.y-measured.y-3.f*scale);
-    esp_style::OutlinedLabel(draw,font,size,text,x,y,colour,scale);
+    std::snprintf(text, sizeof(text), "%d", std::clamp(int(std::lround(value)), 0, 100));
+    ImFont* font = ImGui::GetFont();
+    const float size = 10.f * scale;
+    const ImVec2 measured = font->CalcTextSizeA(size, FLT_MAX, 0, text);
+    const float x = vertical ? (edge == esp_layout::Left ? rect.min.x - measured.x * .5f - 4.f * scale
+                                                         : rect.max.x + measured.x * .5f + 4.f * scale)
+                             : rect.min.x + (rect.max.x - rect.min.x) * fraction;
+    const float y =
+        vertical ? std::clamp(rect.max.y - (rect.max.y - rect.min.y) * fraction - measured.y * .5f,
+                              rect.min.y - measured.y * .5f, rect.max.y - measured.y * .5f)
+                 : (edge == esp_layout::Bottom ? rect.max.y + 3.f * scale : rect.min.y - measured.y - 3.f * scale);
+    esp_style::OutlinedLabel(draw, font, size, text, x, y, colour, scale);
 }
 
-inline void Line(ImDrawList* draw,ImVec2 a,ImVec2 b,ImU32 color,int style,float thickness=1.5f,float scale=1.f){
-    if(!draw || !std::isfinite(a.x)||!std::isfinite(a.y)||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(scale)||scale<=0)return;
-    if(style==0){draw->AddLine(a,b,color,thickness*scale);return;}
-    const float dx=b.x-a.x,dy=b.y-a.y,length=std::hypot(dx,dy);
-    if(!std::isfinite(length)||length<.01f)return;
-    const float step=std::max(10.f*scale,length/4096.f),dash=step*.6f;
-    for(float start=0;start<length;start+=step){const float end=std::min(start+dash,length);
-        draw->AddLine({a.x+dx*start/length,a.y+dy*start/length},{a.x+dx*end/length,a.y+dy*end/length},color,thickness*scale);
+inline void Line(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, float thickness = 1.5f,
+                 float scale = 1.f) {
+    if (!draw || !std::isfinite(a.x) || !std::isfinite(a.y) || !std::isfinite(b.x) || !std::isfinite(b.y) ||
+        !std::isfinite(scale) || scale <= 0)
+        return;
+    if (style == 0) {
+        draw->AddLine(a, b, color, thickness * scale);
+        return;
+    }
+    const float dx = b.x - a.x, dy = b.y - a.y, length = std::hypot(dx, dy);
+    if (!std::isfinite(length) || length < .01f)
+        return;
+    const float step = std::max(10.f * scale, length / 4096.f), dash = step * .6f;
+    for (float start = 0; start < length; start += step) {
+        const float end = std::min(start + dash, length);
+        draw->AddLine({a.x + dx * start / length, a.y + dy * start / length},
+                      {a.x + dx * end / length, a.y + dy * end / length}, color, thickness * scale);
     }
 }
-}
+} // namespace visual_enhancements

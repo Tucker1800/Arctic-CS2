@@ -21,6 +21,12 @@ class OffsetUpdaterTests(unittest.TestCase):
             "docs/CS2-OFFSETS-14199.json",
         ):
             (self.root / relative).write_bytes((updater.ROOT / relative).read_bytes())
+        # Keep updater fixtures independent of the checkout's current snapshot.
+        header_path = self.root / updater.BUILD_FILE
+        header_path.write_text(updater.BUILD_RE.sub(
+            lambda match: match.group(1) + "14199" + match.group(3),
+            header_path.read_text()))
+        (self.root / updater.DOC_FILE).write_text("# Installed build audit\n\nTest fixture.\n")
         self.offsets = json.loads(
             (updater.ROOT / "docs/CS2-OFFSETS-14199.json").read_text(encoding="utf-8")
         )["offsets"]
@@ -39,6 +45,18 @@ class OffsetUpdaterTests(unittest.TestCase):
 
     def test_valid_reference(self):
         self.assertEqual(updater.validate(self.info(), self.offsets), 14199)
+
+    def test_nanosecond_timestamp_supported_on_python39(self):
+        info = self.info()
+        info["timestamp"] = "2026-11-23T23:24:51.835603200Z"
+        self.assertEqual(updater.validate(info, self.offsets), 14199)
+
+    def test_invalid_timestamp_still_rejected(self):
+        for stamp in ("2026-99-23T23:24:51.835603200Z", "2026-11-23T23:24:51"):
+            info = self.info()
+            info["timestamp"] = stamp
+            with self.assertRaises(ValueError):
+                updater.validate(info, self.offsets)
 
     def test_rejects_missing_critical_field(self):
         values = copy.deepcopy(self.offsets)
