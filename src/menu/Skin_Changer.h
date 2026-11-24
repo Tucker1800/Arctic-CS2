@@ -1,5 +1,6 @@
 #pragma once
 #include "src/menu/ArcticUiControls.hpp"
+#include "src/menu/PanelDrag.hpp"
 #include "src/settings/Settings.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/skins/MusicKits.hpp"
@@ -557,8 +558,15 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     }
     const float width = available.x / scale, height = available.y / scale;
     const float gap = 14, pad = 14, panelTop = 118;
-    const float galleryWidth = (width - gap) * .62f, detailLeft = galleryWidth + gap;
-    const float controlLeft = detailLeft + pad, controlRight = width - pad;
+    static arctic_panels::Pair panels;
+    static int lastFrame = -1;
+    if (lastFrame != ImGui::GetFrameCount() - 1 || ImGui::IsKeyPressed(ImGuiKey_Escape)) panels.Cancel();
+    lastFrame = ImGui::GetFrameCount();
+    const auto galleryBounds = panels.Bounds(0, {0, panelTop}, {width, height - panelTop}, gap, .62f);
+    const auto detailBounds = panels.Bounds(1, {0, panelTop}, {width, height - panelTop}, gap, .62f);
+    const float galleryLeft = galleryBounds.position.x, galleryWidth = galleryBounds.size.x;
+    const float detailLeft = detailBounds.position.x, detailWidth = detailBounds.size.x;
+    const float controlLeft = detailLeft + pad, controlRight = detailLeft + detailWidth - pad;
     const float controlWidth = controlRight - controlLeft;
     const float radius = appearance::Round(9) * scale;
     const ImU32 white = ImGui::GetColorU32(arctic_theme::Text());
@@ -681,7 +689,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     else
         ImGui::InputTextWithHint("##finishSearch", "Search finishes...", st.skinSearch, sizeof(st.skinSearch));
 
-    for (const auto& bounds : {ImVec2(0, galleryWidth), ImVec2(detailLeft, width)}) {
+    for (const auto& bounds : {ImVec2(galleryLeft, galleryLeft + galleryWidth), ImVec2(detailLeft, detailLeft + detailWidth)}) {
         draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, height), panel, radius);
         draw->AddRect(P(bounds.x, panelTop), P(bounds.y, height), border, radius, 0, scale);
     }
@@ -773,16 +781,18 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     }
     const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
     const bool vanilla = weapon && !st.skinSearch[0];
-    const float gridTop = panelTop + pad, gridHeight = height - gridTop - pad;
+    panels.Handle(0, P(galleryLeft + pad, panelTop + 8), {(galleryWidth - 2 * pad) * scale, 22 * scale});
+    text(galleryLeft + pad, panelTop + 10, music ? "Music kits" : "Finishes", white);
+    const float gridTop = panelTop + 38, gridHeight = height - gridTop - pad;
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 4 * scale);
-    ImGui::SetCursorScreenPos(P(pad, gridTop));
+    ImGui::SetCursorScreenPos(P(galleryLeft + pad, gridTop));
     if (ImGui::BeginChild("##finishGallery", {(galleryWidth - 2 * pad) * scale, gridHeight * scale}, 0,
                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse)) {
         arctic_ui::SmoothChildScroll(scale);
         constexpr int columns = 3;
         const float spacing = 10 * scale;
         const float cardWidth = (ImGui::GetContentRegionAvail().x - (columns - 1) * spacing) / columns;
-        const float cardHeight = std::clamp(cardWidth * .64f, 112 * scale, 145 * scale);
+        const float cardHeight = std::clamp(std::min(cardWidth * .64f, (gridHeight * scale - 2 * spacing) / 3), 100 * scale, 145 * scale);
         const int count = music ? int(kits.size()) : int(finishes.size()) + (vanilla ? 1 : 0);
         const ImVec2 gridOrigin = ImGui::GetCursorPos();
         if (st.scrollSkin && chosen) {
@@ -903,6 +913,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                               : skin                  ? ShortName(skin->name)
                               : base.paintedReference ? "Select a glove finish"
                                                       : "Vanilla";
+    panels.Handle(1, P(controlLeft, panelTop + 10), {(controlWidth - 26) * scale, 42 * scale});
     draw->PushClipRect(P(controlLeft, panelTop + 13), P(controlRight - 26, panelTop + 52), true);
     text(controlLeft, panelTop + 14, title, white);
     text(controlLeft, panelTop + 36, music ? "Music kit" : weapon ? weapon->name : "Select a weapon", muted);
@@ -1124,6 +1135,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         skin_runtime::submit(std::move(request));
     }
     ImGui::PopStyleVar(3);
+    panels.Finish(P(0, panelTop), {width * scale, (height - panelTop) * scale}, gap * scale, accent, false);
     ImGui::PopID();
 }
 

@@ -1507,16 +1507,18 @@ void Render(bool* visible, bool* stopRequested) {
         draw->AddText(ImGui::GetFont(), 12 * scale, statusAt, statusColour, pageStatus);
         ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
         const float brandFontSize = 21.f * scale;
-        const ImVec2 brandPos = p(32, 23);
         const ImVec2 brandExtent = titleFont->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
-        draw->AddText(titleFont, brandFontSize, brandPos, ThemeText(), "ARCTIC");
-        const float brandMidY = brandPos.y + brandExtent.y * .5f;
-        const float dividerX = brandPos.x + brandExtent.x + 14.f * scale;
+        const float internalFontSize = 10.5f * scale;
+        const auto internalExtent = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL");
+        const float groupWidth = brandExtent.x + 26.f * scale + internalExtent.x;
+        const float groupLeft = (p(32, 0).x + p(566, 0).x - groupWidth) * .5f;
+        const float brandMidY = p(0, 38).y;
+        draw->AddText(titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(), "ARCTIC");
+        const float dividerX = groupLeft + brandExtent.x + 14.f * scale;
         draw->AddLine({dividerX, brandMidY - 12.f * scale}, {dividerX, brandMidY + 12.f * scale},
                       ImGui::GetColorU32(arctic_theme::Accent()), std::max(1.f, scale));
-        const float internalFontSize = 10.5f * scale;
-        const float internalHeight = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL").y;
-        draw->AddText(ImGui::GetFont(), internalFontSize, {dividerX + 12.f * scale, brandMidY - internalHeight * .5f},
+        draw->AddText(ImGui::GetFont(), internalFontSize,
+                      {dividerX + 12.f * scale, brandMidY - internalExtent.y * .5f},
                       ImGui::GetColorU32(arctic_theme::Accent()), "INTERNAL");
         button("##dragHeader", 4, 4, 566, 62);
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -1867,7 +1869,6 @@ void Render(bool* visible, bool* stopRequested) {
         const float rightColumnWidth = settingsWidth - panelGap - leftColumnWidth;
         const bool playerPage = activeTab == 1 && visualSubtab == 0 && !settingsSearch[0];
         const bool spaciousControls = playerPage || activeTab == 4;
-        const bool fixedTwoColumns = playerPage || activeTab == 0 || activeTab == 4 || activeTab == 5;
         float panelTop = contentTop;
         using PanelColumns = panel_layouts::Columns;
         auto& panelLayouts = panel_layouts::Get();
@@ -1880,12 +1881,32 @@ void Render(bool* visible, bool* stopRequested) {
         };
         std::vector<PanelBounds> panelBounds;
         auto& layout = panelLayouts[activeTab][child];
+        PanelColumns defaults;
+        if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
+        else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
+        else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
+        else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
+        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview", "##worldExtras"}}};
+        else if (activeTab == 1) {
+            if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
+            else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
+            else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard"}, {}}};
+        }
+        std::set<std::string> validPanels, registeredPanels;
+        for (const auto& column : defaults) for (const auto& id : column) validPanels.insert(id);
+        for (auto& column : layout) {
+            column.erase(std::remove_if(column.begin(), column.end(), [&](const auto& id) {
+                return !validPanels.count(id) || !registeredPanels.insert(id).second;
+            }), column.end());
+        }
+        for (int c = 0; c < 2; ++c) for (const auto& id : defaults[c])
+            if (registeredPanels.insert(id).second) layout[c].push_back(id);
         if (dragTab != pageKey || settingsSearch[0] || ImGui::IsKeyPressed(ImGuiKey_Escape))
             draggedPanel.clear();
 
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
-            const bool movable = column >= 0 && !preview && !fixedTwoColumns;
+            const bool movable = !preview && !settingsSearch[0] && validPanels.count(id);
             if (movable) {
                 for (int c = 0; c < 2; ++c) {
                     const auto found = std::find(layout[c].begin(), layout[c].end(), id);
@@ -1897,7 +1918,7 @@ void Render(bool* visible, bool* stopRequested) {
                     break;
                 }
             }
-            const bool fullWidth = (column < 0 || (!fixedTwoColumns && (layout[0].empty() != layout[1].empty())));
+            const bool fullWidth = !preview && (column < 0 || (layout[0].empty() != layout[1].empty()));
             const float x = preview ? bodyWidth + 15.f
                                     : contentLeft + (fullWidth || column == 0 ? 0.f : leftColumnWidth + panelGap);
             const float w = preview     ? previewWidth
@@ -1910,14 +1931,19 @@ void Render(bool* visible, bool* stopRequested) {
                     ? 9.f * std::pow(1.f - std::clamp(elapsed / appearance::Duration(.18f), 0.f, 1.f), 3.f)
                     : 0.f;
             y += slide;
-            if (activeTab == 4 && column == 1) {
-                const float space = contentBottom - panelTop - panelGap;
-                if (std::string_view(id) == "##appearanceSurface")
-                    h = space * 2.f / 3.f;
-                else if (std::string_view(id) == "##unhookCard") {
-                    h = space / 3.f;
-                    y = panelTop + space * 2.f / 3.f + panelGap;
+            if (movable && activeTab == 4) {
+                const auto weight = [](const std::string& name) {
+                    return name == "##configCard" ? 3.f : name == "##appearanceSurface" ? 2.f : 1.f;
+                };
+                float total = 0.f, before = 0.f;
+                for (int i = 0; i < rows; ++i) {
+                    const float amount = weight(layout[column][i]);
+                    total += amount;
+                    if (i < row) before += amount;
                 }
+                const float space = contentBottom - panelTop - panelGap * (rows - 1);
+                h = space * weight(id) / total;
+                y = panelTop + space * before / total + panelGap * row + slide;
             }
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).y, p(x, y + h).y});
@@ -3443,6 +3469,7 @@ void Render(bool* visible, bool* stopRequested) {
                     auto& destination = next[targetColumn];
                     destination.insert(destination.begin() + insertAt, draggedPanel);
                     layout = std::move(next);
+                    profileSaved = false;
                 }
             }
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
