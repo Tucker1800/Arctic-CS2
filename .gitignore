@@ -18,3 +18,7 @@
 *.vcxproj.user
 /*.log
 .DS_Store
+
+# Local OS and generated IDE artefacts
+Thumbs.db
+*.tlog
