@@ -1510,8 +1510,7 @@ void Render(bool* visible, bool* stopRequested) {
         const ImVec2 brandExtent = titleFont->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
         const float internalFontSize = 10.5f * scale;
         const auto internalExtent = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL");
-        const float groupWidth = brandExtent.x + 26.f * scale + internalExtent.x;
-        const float groupLeft = (p(32, 0).x + p(566, 0).x - groupWidth) * .5f;
+        const float groupLeft = p(32, 0).x;
         const float brandMidY = p(0, 38).y;
         draw->AddText(titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(), "ARCTIC");
         const float dividerX = groupLeft + brandExtent.x + 14.f * scale;
@@ -1874,6 +1873,7 @@ void Render(bool* visible, bool* stopRequested) {
         auto& panelLayouts = panel_layouts::Get();
         static std::string draggedPanel;
         static int dragTab = -1;
+        static bool dragCancelled = false;
         struct PanelBounds {
             const char* id;
             int column;
@@ -1901,8 +1901,12 @@ void Render(bool* visible, bool* stopRequested) {
         }
         for (int c = 0; c < 2; ++c) for (const auto& id : defaults[c])
             if (registeredPanels.insert(id).second) layout[c].push_back(id);
-        if (dragTab != pageKey || settingsSearch[0] || ImGui::IsKeyPressed(ImGuiKey_Escape))
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragCancelled = false;
+        const bool escapeDrag = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (dragTab != pageKey || settingsSearch[0] || escapeDrag) {
+            if (!draggedPanel.empty() || escapeDrag) dragCancelled = ImGui::IsMouseDown(ImGuiMouseButton_Left);
             draggedPanel.clear();
+        }
 
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
@@ -1979,7 +1983,7 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::InvisibleButton("##panelHeading", {w * scale - 2 * padding * scale, 19 * scale});
                     if (ImGui::IsItemHovered())
                         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-                    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                    if (!dragCancelled && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                         draggedPanel = id;
                         dragTab = pageKey;
                         ink = ImGui::GetColorU32(arctic_theme::Accent());

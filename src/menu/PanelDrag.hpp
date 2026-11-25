@@ -10,6 +10,7 @@ class Pair {
     int columns_[2]{0, 1};
     int first_ = 0;
     int dragged_ = -1;
+    bool cancelled_ = false;
 public:
     Rect Bounds(int panel, ImVec2 at, ImVec2 size, float gap, float firstShare = .5f) const {
         if (columns_[0] == columns_[1]) {
@@ -23,12 +24,13 @@ public:
     }
 
     void Handle(int panel, ImVec2 at, ImVec2 size) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) cancelled_ = false;
         ImGui::PushID(panel);
         ImGui::SetCursorScreenPos(at);
         ImGui::InvisibleButton("##panelTitle", size);
         if (ImGui::IsItemHovered() || ImGui::IsItemActive())
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) dragged_ = panel;
+        if (!cancelled_ && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) dragged_ = panel;
         ImGui::PopID();
     }
 
@@ -63,6 +65,9 @@ public:
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsKeyPressed(ImGuiKey_Escape)) Cancel();
     }
 
-    void Cancel() { dragged_ = -1; }
+    void Cancel() {
+        dragged_ = -1;
+        cancelled_ = ImGui::GetCurrentContext() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    }
 };
 }
