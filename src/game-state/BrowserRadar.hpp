@@ -12,10 +12,13 @@ inline constexpr const char* Page = R"HTML(<!doctype html>
 <meta name="color-scheme" content="dark">
 <title>Arctic · Live Radar</title>
 <style>
-:root{--accent:#ff0066;--text:#f3f3f5;--muted:#9d9da6;--border:rgba(255,255,255,.13);--cardline:rgba(255,255,255,.09);--ct:#7fc8ff;--t:#ffc75c}
+:root{color-scheme:dark;--accent:#ff0066;--text:#f3f3f5;--muted:#9d9da6;--border:rgba(255,255,255,.13);--cardline:rgba(255,255,255,.09);--ct:#7fc8ff;--t:#ffc75c}
 *{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:#050506;color:var(--text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+html{height:100%;background:#0a0a0b}
+body{margin:0;height:100%;color:var(--text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:auto;
+ background:radial-gradient(900px 620px at 12% -12%,rgba(255,0,102,.12),transparent 62%),radial-gradient(900px 720px at 112% 112%,rgba(110,145,255,.08),transparent 60%),#0a0a0b}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(80% 70% at 50% 40%,#000,transparent)}
+.stage{height:100dvh;min-height:600px;overflow:hidden}
 .app{height:100%;display:flex;gap:14px;padding:14px}
 .rail{width:76px;flex:none;margin:auto 0;height:420px;border-radius:20px;background:rgba(20,20,22,.97);border:1px solid var(--border);padding:14px 8px;display:flex;flex-direction:column;gap:12px}
 .rail button{width:60px;height:49px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:.15s}
@@ -35,31 +38,31 @@ header{height:76px;flex:none;display:flex;align-items:center;padding:0 28px;back
 .scope{font-size:10px;letter-spacing:.1em;color:var(--muted);border:1px dashed var(--border);border-radius:99px;padding:3px 9px}
 .hstat{margin-left:auto;text-align:right;font-size:12px;color:var(--muted)}
 .hstat b{display:block;font-size:12.5px;color:var(--text);font-weight:600}
-.toolbar{height:64px;flex:none;display:flex;align-items:center;gap:10px;padding:0 28px;border-bottom:1px solid var(--border);background:rgba(16,16,18,.9)}
-.sel{position:relative}
+.toolbar{height:64px;flex:none;display:flex;align-items:center;gap:10px;padding:0 28px;border-bottom:1px solid var(--border);background:rgba(16,16,18,.9);overflow:hidden;flex-wrap:nowrap}
+.sel{position:relative;flex:none}
 .selectbtn{height:34px;min-width:150px;max-width:210px;border-radius:8px;border:1px solid #3d3d43;background:#232326;color:var(--text);font:inherit;font-size:13px;padding:0 12px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
 .selectbtn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .selectbtn:disabled{opacity:.45;cursor:not-allowed}
 .selectbtn::after{content:"▾";color:var(--muted);font-size:10px;flex:none}
-.opts{display:none;position:absolute;top:38px;left:0;min-width:100%;max-height:340px;overflow:auto;background:#131315;border:1px solid var(--border);border-radius:8px;padding:5px;z-index:30;box-shadow:0 16px 34px rgba(0,0,0,.7)}
+.opts{display:none;position:absolute;top:38px;left:0;min-width:100%;max-height:340px;overflow:auto;background:#131315;border:1px solid var(--border);border-radius:8px;padding:5px;z-index:30;box-shadow:0 16px 34px rgba(0,0,0,.7);scrollbar-width:thin;scrollbar-color:#3a3a42 transparent}
 .sel.open .opts{display:block}
 .opts button{display:block;width:100%;height:27px;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;text-align:left;padding:0 9px;border-radius:5px;cursor:pointer;white-space:nowrap}
 .opts button:hover{background:rgba(255,0,102,.18)}
 .opts button.on{color:var(--accent)}
-.pill{height:32px;border-radius:99px;border:1px solid #3d3d43;background:#1d1d20;color:var(--muted);font:inherit;font-size:12.5px;padding:0 13px;display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+.pill{height:32px;border-radius:99px;border:1px solid #3d3d43;background:#1d1d20;color:var(--muted);font:inherit;font-size:12.5px;padding:0 13px;display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;flex:none}
 .pill i{width:7px;height:7px;border-radius:50%;background:#55555e}
 .pill.ct i{background:var(--ct)}
 .pill.t i{background:var(--t)}
 .pill.on{color:#fff;border-color:rgba(255,0,102,.65);background:rgba(255,0,102,.13)}
 .pill.on i{background:#fff}
-.grow{flex:1}
-.btn{height:34px;border-radius:8px;border:1px solid #3d3d43;background:#232326;color:var(--text);font:inherit;font-size:13px;padding:0 14px;cursor:pointer;display:flex;align-items:center;gap:7px}
+.grow{flex:1;min-width:0}
+.btn{height:34px;border-radius:8px;border:1px solid #3d3d43;background:#232326;color:var(--text);font:inherit;font-size:13px;padding:0 14px;cursor:pointer;display:flex;align-items:center;gap:7px;flex:none}
 .btn:hover{border-color:#6d6d76}
 .btn.accent{border-color:rgba(255,0,102,.7);background:rgba(255,0,102,.15)}
 .btn:disabled{opacity:.42;cursor:not-allowed}
 .btn svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.9}
 .body{flex:1;min-height:0;display:flex;gap:16px;padding:16px 20px 0;justify-content:center}
-.mapcard{position:relative;flex:none;height:100%;aspect-ratio:1/1;max-width:100%;border-radius:14px;border:1px solid var(--border);background:#101012;overflow:hidden}
+.mapcard{position:relative;flex:0 1 auto;height:100%;aspect-ratio:1/1;max-width:100%;min-width:0;margin:0 auto;border-radius:14px;border:1px solid var(--border);background:#101012;overflow:hidden}
 canvas{width:100%;height:100%;background:#171719;display:block;cursor:crosshair}
 canvas.following{cursor:default}
 .chip{position:absolute;background:rgba(12,12,14,.82);border:1px solid var(--border);border-radius:8px;font-size:12px;padding:6px 11px;display:flex;align-items:center;gap:8px;pointer-events:none}
@@ -78,7 +81,7 @@ canvas.following{cursor:default}
 .legend.hidden{display:none}
 .notice{left:50%;transform:translateX(-50%);bottom:14px;font-size:11.5px;color:#c9c9d2;max-width:60%;text-align:center}
 .notice:empty{display:none}
-.panel{width:380px;flex:none;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding-bottom:16px}
+.panel{width:420px;flex:none;display:flex;flex-direction:column;gap:12px;overflow:hidden;padding-bottom:16px}
 .pcard{background:rgba(24,24,26,.97);border:1px solid var(--border);border-radius:12px;padding:14px 16px;min-height:0}
 .pcard.grow{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .phead{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:11px;margin-bottom:10px;border-bottom:1px solid var(--cardline)}
@@ -92,7 +95,10 @@ canvas.following{cursor:default}
 .tg::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#8e8e97;transition:.15s}
 .tg.on{background:rgba(255,0,102,.85)}
 .tg.on::after{left:19px;background:#fff}
-.plist{overflow:auto;flex:1;margin:0 -6px;padding:0 6px}
+.plist{overflow:auto;flex:1;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:#3a3a42 transparent}
+.plist::-webkit-scrollbar{width:8px}
+.plist::-webkit-scrollbar-thumb{background:#3a3a42;border-radius:4px}
+.plist::-webkit-scrollbar-track{background:transparent}
 .prow{display:flex;align-items:center;gap:9px;height:33px;border-radius:7px;padding:0 7px;font-size:12.5px}
 .prow:hover{background:rgba(255,0,102,.1)}
 .prow .av{width:24px;height:24px;border-radius:5px;background:#232327;display:grid;place-items:center;font-size:11px;font-weight:700;color:#a5a5ad;flex:none}
@@ -115,19 +121,20 @@ html.compact .prow{height:26px;font-size:11.5px}
 html.compact .prow .av{width:19px;height:19px;font-size:9.5px}
 html.compact .prow .hp{display:none}
 html.compact .row{min-height:28px;font-size:12.5px}
-@media(max-width:1180px){.panel{width:320px}}
-@media(max-width:980px){.rail{display:none}}
-@media(max-width:820px){.panel{display:none}.mapcard{aspect-ratio:auto;flex:1;height:100%}}
+@media(max-width:1320px){.panel{width:360px}}
+@media(max-width:1000px){.rail{display:none}}
+@media(max-width:760px){.panel{display:none}.mapcard{aspect-ratio:auto;flex:1;height:100%}}
 </style>
 </head>
 <body>
+<div class="stage">
 <div class="app">
   <nav class="rail" id="rail">
-    <button data-tab="overview" title="Overview"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg></button>
-    <button data-tab="players" title="Players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M3 20c0-4 2.7-6.5 6-6.5s6 2.5 6 6.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.8-.4 5.5 1.6 5.5 5.3"/></svg></button>
-    <button data-tab="layers" title="Layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
-    <button data-tab="settings" title="Appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></svg></button>
-    <button class="bottom" id="railpause" title="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button data-tab="overview" title="Overview" aria-label="Overview"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/></svg></button>
+    <button data-tab="players" title="Players" aria-label="Players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M3 20c0-4 2.7-6.5 6-6.5s6 2.5 6 6.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M15.5 14.2c2.8-.4 5.5 1.6 5.5 5.3"/></svg></button>
+    <button data-tab="layers" title="Layers" aria-label="Layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
+    <button data-tab="settings" title="Appearance" aria-label="Appearance"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></svg></button>
+    <button class="bottom" id="railpause" title="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   </nav>
   <div class="frame">
     <header>
@@ -139,12 +146,12 @@ html.compact .row{min-height:28px;font-size:12.5px}
     <div class="toolbar">
       <select id="map" hidden></select>
       <select id="floor" hidden><option value="auto">Auto</option><option value="upper">Upper</option><option value="lower">Lower</option></select>
-      <div class="sel" id="mapsel"><button class="selectbtn" id="mapbtn"><span>Auto (game map)</span></button><div class="opts" id="mapopts"></div></div>
-      <div class="sel" id="floorsel"><button class="selectbtn" id="floorbtn"><span>Auto</span></button><div class="opts" id="flooropts"></div></div>
-      <button class="pill on" data-k="names">Names</button>
-      <button class="pill on" data-k="health">Health</button>
-      <button class="pill ct on" data-k="ct"><i></i>CT</button>
-      <button class="pill t on" data-k="t"><i></i>T</button>
+      <div class="sel" id="mapsel"><button class="selectbtn" id="mapbtn" aria-haspopup="listbox"><span>Auto (game map)</span></button><div class="opts" id="mapopts"></div></div>
+      <div class="sel" id="floorsel"><button class="selectbtn" id="floorbtn" aria-haspopup="listbox"><span>Auto</span></button><div class="opts" id="flooropts"></div></div>
+      <button class="pill on" data-k="names" aria-pressed="true">Names</button>
+      <button class="pill on" data-k="health" aria-pressed="true">Health</button>
+      <button class="pill ct on" data-k="ct" aria-pressed="true"><i></i>CT</button>
+      <button class="pill t on" data-k="t" aria-pressed="true"><i></i>T</button>
       <span class="grow"></span>
       <button class="btn" id="share" disabled title="Local only — sharing arrives later"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></svg>Share</button>
       <button class="btn" id="pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg><span>Pause</span></button>
@@ -169,6 +176,7 @@ html.compact .row{min-height:28px;font-size:12.5px}
     <footer><b id="detail">Waiting for live player positions</b><span class="right" id="fdetail">last update --</span></footer>
   </div>
 </div>
+</div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -188,7 +196,24 @@ const pollMs=50,tracks=new Map();
 let lastSequence=null,lastSnapshotAt=0,hudAt=0;
 let pollTimer=0,inFlight=false,activeRequest=null,animationFrame=0,lastDraw=0;
 const layers={names:true,health:true,ct:true,t:true};
-let zoom=1,panelTab="overview",showLegend=true,compact=false;
+let zoom=1,panelTab="overview",showLegend=true,compact=false,rosterSig="";
+
+/* Offline demo feed. Only used when the page is opened without ?key=, so the
+   served page always prefers real data. */
+const DUST2={pos_x:-2476,pos_y:3239,scale:4.4};
+const routes={tLong:[[.40,.90],[.60,.80],[.70,.68],[.86,.50],[.82,.20]],tMid:[[.40,.90],[.47,.70],[.48,.45],[.50,.26]],tB:[[.40,.90],[.22,.72],[.13,.50],[.17,.18]],ctA:[[.62,.22],[.74,.20],[.82,.18],[.86,.42]],ctB:[[.62,.22],[.42,.21],[.26,.20],[.17,.17]],ctMid:[[.62,.22],[.52,.25],[.48,.42],[.47,.62]]};
+const demoPlayers=[{id:1,name:"you",team:3,hp:100,local:1,route:routes.ctMid,s:.05,p:.1},{id:2,name:"frostbyte",team:3,hp:87,route:routes.ctA,s:.06,p:.55},{id:3,name:"Kessler",team:3,hp:100,route:routes.ctA,s:.045,p:1.2},{id:4,name:"nova_",team:3,hp:64,route:routes.ctB,s:.055,p:.3},{id:5,name:"Halden",team:3,hp:100,route:routes.ctB,s:.04,p:1.6},{id:6,name:"rustik",team:2,hp:42,route:routes.tLong,s:.045,p:.2},{id:7,name:"Vex",team:2,hp:100,route:routes.tLong,s:.05,p:.05},{id:8,name:"m0ss",team:2,hp:91,route:routes.tMid,s:.06,p:.4},{id:9,name:"Drazen",team:2,hp:23,route:routes.tB,s:.048,p:.15},{id:10,name:"quiet1",team:2,hp:100,route:routes.tB,s:.052,p:0}];
+function along(r,d){let tot=0;const seg=[];for(let i=1;i<r.length;i++){const l=Math.hypot(r[i][0]-r[i-1][0],r[i][1]-r[i-1][1]);seg.push(l);tot+=l}let left=d*tot;for(let i=0;i<seg.length;i++){if(left<=seg[i]||i===seg.length-1){const f=seg[i]?Math.min(1,left/seg[i]):0;return[r[i][0]+(r[i+1][0]-r[i][0])*f,r[i][1]+(r[i+1][1]-r[i][1])*f]}left-=seg[i]}return r[r.length-1]}
+let seq=0;
+function mockSnapshot(){
+ const t=performance.now()/1000,meta=mapMeta||DUST2;
+ const nw=mapImage?mapImage.naturalWidth:1024,nh=mapImage?mapImage.naturalHeight:1024;
+ return {status:"Demo data · 10 players",sequence:++seq,map:"de_dust2",players:demoPlayers.map(p=>{
+  const c=(t*p.s+p.p)%2,d=c<1?c:2-c,q=along(p.route,d*d*(3-2*d));
+  return {id:p.id,name:p.name,team:p.team,health:p.hp,local:!!p.local,
+   x:meta.pos_x+q[0]*nw*meta.scale,y:meta.pos_y-q[1]*nh*meta.scale,z:0};
+ })};
+}
 
 function playerKey(p){return p.id!==undefined?String(p.id):String(p.team)+":"+String(p.name);}
 function positionAt(track,now){
@@ -248,7 +273,7 @@ function setMapOptions(ids){
  select.replaceChildren(new Option("Auto (game map)",""));
  for(const name of ids)select.add(new Option(pretty(name),name));
  select.value=previous;
- $("mapbtn").firstChild.textContent=select.selectedOptions[0].text;
+ $("mapbtn").querySelector("span").textContent=select.selectedOptions[0].text;
 }
 setMapOptions(knownMaps);
 function imageFor(url){
@@ -402,7 +427,7 @@ function draw(now=performance.now()){
   $("pstatus").textContent=label;
   $("livetext").textContent=paused?"PAUSED":liveFailure?"OFFLINE":"LIVE";
   $("live").className="live"+(paused?" paused":"")+(liveFailure?" bad":"");
-  if(panelTab!=="settings")renderPanel(shown);
+  refreshPanel(shown);
  }
 }
 async function update(){
@@ -419,88 +444,130 @@ async function update(){
   if(!snapshot||!Array.isArray(snapshot.players))throw Error("Invalid radar data");
   if(!paused&&!document.hidden){liveFailure="";acceptSnapshot(snapshot);requestMap();}
  }catch(e){
-  if(!paused&&!document.hidden)liveFailure=e.name==="AbortError"?"Radar update timed out":String(e.message||e);
-  interval=250;
+  if(!paused&&!document.hidden){
+   // No key means the file was opened directly, not served: fall back to the demo.
+   if(!key){liveFailure="";acceptSnapshot(mockSnapshot());requestMap();}
+   else liveFailure=e.name==="AbortError"?"Radar update timed out":String(e.message||e);
+  }
+  interval=key?250:pollMs;
  }finally{
   clearTimeout(timeout);activeRequest=null;inFlight=false;
   if(!paused&&!document.hidden)pollTimer=setTimeout(update,Math.max(10,interval-(performance.now()-started)));
  }
 }
 
-/* ---------- panel ---------- */
+/* ---------- panel: built once per tab, then patched in place ---------- */
 const LAYER_LABELS={names:"Player names",health:"Health values",ct:"Counter-Terrorists",t:"Terrorists"};
 function roster(){
  const list=(latest.players||[]).filter(p=>p&&Number.isFinite(p.x));
  return list.sort((a,b)=>(a.team||9)-(b.team||9)||String(a.name).localeCompare(String(b.name)));
 }
-function renderPanel(shown){
- if(panelTab==="settings")return;
- const players=roster(),ct=players.filter(p=>p.team===3).length,t=players.filter(p=>p.team===2).length;
+function layerRows(){
+ return Object.keys(layers).map(k=>`<div class="row"><span>${LAYER_LABELS[k]}</span><span class="sp"></span><button class="tg${layers[k]?" on":""}" data-layer="${k}" aria-pressed="${layers[k]}"></button></div>`).join("");
+}
+function buildPanel(){
+ rosterSig="";
+ if(panelTab==="settings"){
+  $("panel").innerHTML=`
+   <div class="pcard"><div class="phead"><h3>Accent</h3><small>theme</small></div>
+    <div class="swatches">${[["#ff0066",1],["#7fc8ff",0],["#a97bff",0],["#5cf2c0",0],["#ffc75c",0],["#ffffff",0]].map(([c,o])=>`<i data-accent="${c}" style="background:${c};${o?"box-shadow:0 0 0 2px #fff":""}"></i>`).join("")}</div>
+   </div>
+   <div class="pcard grow"><div class="phead"><h3>Surface</h3><small>appearance</small></div>
+    <div class="row"><span>Legend</span><span class="sp"></span><button class="tg${showLegend?" on":""}" data-opt="legend"></button></div>
+    <div class="row"><span>Compact rows</span><span class="sp"></span><button class="tg${compact?" on":""}" data-opt="compact"></button></div>
+    <div class="kv" style="margin-top:auto;border-top:1px solid var(--cardline);padding-top:10px"><span>Build</span><b>radar · local</b></div>
+   </div>`;
+  return;
+ }
  if(panelTab==="overview"){
   $("panel").innerHTML=`
    <div class="pcard"><div class="phead"><h3>Match</h3><small>live</small></div>
-    <div class="kv"><span>Map</span><b>${chosenMap()?esc(pretty(chosenMap())):"Unknown"}</b></div>
-    <div class="kv"><span>Level</span><b>${esc($("chipfloor").textContent.replace("· ",""))}</b></div>
-    <div class="kv"><span>Counter-Terrorists</span><b style="color:var(--ct)">${ct}</b></div>
-    <div class="kv"><span>Terrorists</span><b style="color:var(--t)">${t}</b></div>
-    <div class="kv"><span>Rendered</span><b>${shown||0}</b></div>
+    <div class="kv"><span>Map</span><b id="ovMap">—</b></div>
+    <div class="kv"><span>Level</span><b id="ovLevel">—</b></div>
+    <div class="kv"><span>Counter-Terrorists</span><b id="ovCT" style="color:var(--ct)">0</b></div>
+    <div class="kv"><span>Terrorists</span><b id="ovT" style="color:var(--t)">0</b></div>
+    <div class="kv"><span>Rendered</span><b id="ovShown">0</b></div>
     <div class="kv"><span>Refresh</span><b>20 Hz</b></div>
    </div>
-   <div class="pcard grow"><div class="phead"><h3>Layers</h3><small>${Object.values(layers).filter(Boolean).length}/4</small></div>
-    ${Object.keys(layers).map(k=>`<div class="row"><span>${LAYER_LABELS[k]}</span><span class="sp"></span><button class="tg${layers[k]?" on":""}" data-layer="${k}"></button></div>`).join("")}
+   <div class="pcard grow"><div class="phead"><h3>Layers</h3><small id="ovCount">4/4</small></div>
+    <div id="ovLayers">${layerRows()}</div>
     <div class="kv" style="margin-top:auto;border-top:1px solid var(--cardline);padding-top:10px"><span>Interpolation</span><b>35–100 ms</b></div>
    </div>`;
- }else if(panelTab==="players"){
-  $("panel").innerHTML=`
-   <div class="pcard grow"><div class="phead"><h3>Players</h3><small>${players.length}</small></div>
-    <div class="plist">${players.length?players.map(p=>{
-      const team=p.team===3?"ct":p.team===2?"t":"x";
-      const name=String(p.name||"Player").slice(0,40);
-      return `<div class="prow${p.local?" you":""}"><span class="av">${esc(name.charAt(0).toUpperCase())}</span><span class="who"><b>${esc(name)}</b><em>${p.id!==undefined?"#"+esc(p.id):"no id"}</em></span><span class="team ${team}">${p.team===3?"CT":p.team===2?"T":"—"}</span><span class="hp">${Math.round(Number(p.health)||0)} HP</span></div>`;
-    }).join(""):`<div class="kv"><span>No players on the server.</span></div>`}</div>
-   </div>`;
- }else{
-  $("panel").innerHTML=`
-   <div class="pcard grow"><div class="phead"><h3>Layers</h3><small>overlay</small></div>
-    ${Object.keys(layers).map(k=>`<div class="row"><span>${LAYER_LABELS[k]}</span><span class="sp"></span><button class="tg${layers[k]?" on":""}" data-layer="${k}"></button></div>`).join("")}
-    <div class="row"><span>Legend</span><span class="sp"></span><button class="tg${showLegend?" on":""}" data-opt="legend"></button></div>
-    <div class="row"><span>Compact rows</span><span class="sp"></span><button class="tg${compact?" on":""}" data-opt="compact"></button></div>
-    <div class="phead" style="margin-top:16px"><h3>Zoom</h3><small id="pzoomval">${zoom.toFixed(1)}×</small></div>
-    <input class="rng" type="range" min="1" max="2" step=".1" value="${zoom}" id="pzoom" style="--p:${(zoom-1)*100}%">
-    <div class="kv" style="margin-top:8px"><span>Follow local player</span><b>${zoom>1?"on":"zoom in"}</b></div>
-   </div>`;
+  refreshPanel(0);
+  return;
  }
-}
-function renderSettings(){
+ if(panelTab==="players"){
+  $("panel").innerHTML=`
+   <div class="pcard grow"><div class="phead"><h3>Players</h3><small id="plCount">0</small></div>
+    <div class="plist" id="plist"></div>
+   </div>`;
+  refreshPanel(0);
+  return;
+ }
  $("panel").innerHTML=`
-  <div class="pcard"><div class="phead"><h3>Accent</h3><small>theme</small></div>
-   <div class="swatches">${[["#ff0066",1],["#7fc8ff",0],["#a97bff",0],["#5cf2c0",0],["#ffc75c",0],["#ffffff",0]].map(([c,o])=>`<i data-accent="${c}" style="background:${c};${o?"box-shadow:0 0 0 2px #fff":""}"></i>`).join("")}</div>
-  </div>
-  <div class="pcard grow"><div class="phead"><h3>Surface</h3><small>appearance</small></div>
+  <div class="pcard grow"><div class="phead"><h3>Layers</h3><small>overlay</small></div>
+   ${layerRows()}
    <div class="row"><span>Legend</span><span class="sp"></span><button class="tg${showLegend?" on":""}" data-opt="legend"></button></div>
    <div class="row"><span>Compact rows</span><span class="sp"></span><button class="tg${compact?" on":""}" data-opt="compact"></button></div>
-   <div class="kv" style="margin-top:auto;border-top:1px solid var(--cardline);padding-top:10px"><span>Build</span><b>radar · local</b></div>
+   <div class="phead" style="margin-top:16px"><h3>Zoom</h3><small id="pzoomval">${zoom.toFixed(1)}×</small></div>
+   <input class="rng" type="range" min="1" max="2" step=".1" value="${zoom}" id="pzoom" style="--p:${(zoom-1)*100}%" aria-label="Zoom">
+   <div class="kv" style="margin-top:8px"><span>Follow local player</span><b>${zoom>1?"on":"zoom in"}</b></div>
   </div>`;
+}
+function refreshPanel(shown){
+ if(panelTab==="settings")return;
+ const players=roster();
+ if(panelTab==="players"){
+  const sig=players.map(p=>`${p.id}:${p.name}:${p.team}:${p.health}`).join("|");
+  const count=$("plCount");
+  if(count)count.textContent=players.length;
+  if(sig===rosterSig)return;
+  rosterSig=sig;
+  const list=$("plist");
+  if(!list)return;
+  const top=list.scrollTop;
+  list.innerHTML=players.length?players.map(p=>{
+    const team=p.team===3?"ct":p.team===2?"t":"x";
+    const name=String(p.name||"Player").slice(0,40);
+    return `<div class="prow${p.local?" you":""}"><span class="av">${esc(name.charAt(0).toUpperCase())}</span><span class="who"><b>${esc(name)}</b><em>${p.id!==undefined?"#"+esc(p.id):"no id"}</em></span><span class="team ${team}">${p.team===3?"CT":p.team===2?"T":"—"}</span><span class="hp">${Math.round(Number(p.health)||0)} HP</span></div>`;
+  }).join(""):`<div class="kv"><span>No players on the server.</span></div>`;
+  list.scrollTop=top;
+  return;
+ }
+ if(panelTab!=="overview")return;
+ const ct=players.filter(p=>p.team===3).length,t=players.filter(p=>p.team===2).length;
+ const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ set("ovMap",chosenMap()?pretty(chosenMap()):"Unknown");
+ set("ovLevel",$("chipfloor").textContent.replace("· ",""));
+ set("ovCT",ct);set("ovT",t);set("ovShown",shown||0);
+ set("ovCount",Object.values(layers).filter(Boolean).length+"/4");
 }
 
 /* ---------- controls ---------- */
 $("flooropts").innerHTML=["auto","upper","lower"].map(f=>`<button data-floor="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join("");
 function setLayer(k,v){
  layers[k]=v;
- document.querySelector(`.pill[data-k="${k}"]`).classList.toggle("on",v);
- if(panelTab==="overview"||panelTab==="layers")renderPanel(0);
+ const pill=document.querySelector(`.pill[data-k="${k}"]`);
+ pill.classList.toggle("on",v);
+ pill.setAttribute("aria-pressed",String(v));
+ const toggle=document.querySelector(`[data-layer="${k}"]`);
+ if(toggle){toggle.classList.toggle("on",v);toggle.setAttribute("aria-pressed",String(v));}
+ const count=$("ovCount");
+ if(count)count.textContent=Object.values(layers).filter(Boolean).length+"/4";
  draw();
 }
+function closeMenus(){$("mapsel").classList.remove("open");$("floorsel").classList.remove("open");}
 document.addEventListener("click",e=>{
  const pill=e.target.closest(".pill[data-k]");
- if(pill){const k=pill.dataset.k;setLayer(k,!layers[k]);return;}
+ if(pill){setLayer(pill.dataset.k,!layers[pill.dataset.k]);return;}
  const layer=e.target.closest("[data-layer]");
  if(layer){setLayer(layer.dataset.layer,!layers[layer.dataset.layer]);return;}
  const opt=e.target.closest("[data-opt]");
  if(opt){
   if(opt.dataset.opt==="legend"){showLegend=!showLegend;$("legend").classList.toggle("hidden",!showLegend);}
   if(opt.dataset.opt==="compact"){compact=!compact;document.documentElement.classList.toggle("compact",compact);}
-  renderPanel(0);return;
+  opt.classList.toggle("on",opt.dataset.opt==="legend"?showLegend:compact);
+  return;
  }
  const accent=e.target.closest("[data-accent]");
  if(accent){
@@ -512,28 +579,41 @@ document.addEventListener("click",e=>{
  const mapOpt=e.target.closest("[data-map]");
  if(mapOpt){
   $("map").value=mapOpt.dataset.map;
-  $("mapbtn").firstChild.textContent=mapOpt.textContent;
-  $("mapsel").classList.remove("open");mapRequest="";requestMap();return;
+  $("mapbtn").querySelector("span").textContent=mapOpt.textContent;
+  closeMenus();mapRequest="";requestMap();return;
  }
  const floorOpt=e.target.closest("[data-floor]");
  if(floorOpt){
   $("floor").value=floorOpt.dataset.floor;
-  $("floorbtn").firstChild.textContent=floorOpt.textContent;
-  $("floorsel").classList.remove("open");mapRequest="";requestMap();return;
+  $("floorbtn").querySelector("span").textContent=floorOpt.textContent;
+  closeMenus();mapRequest="";requestMap();return;
  }
- if(e.target.closest("#mapbtn")){$("mapsel").classList.toggle("open");$("floorsel").classList.remove("open");return;}
- if(e.target.closest("#floorbtn")&&!$("floorbtn").disabled){$("floorsel").classList.toggle("open");$("mapsel").classList.remove("open");return;}
+ if(e.target.closest("#mapbtn")){$("floorsel").classList.remove("open");$("mapsel").classList.toggle("open");return;}
+ if(e.target.closest("#floorbtn")&&!$("floorbtn").disabled){$("mapsel").classList.remove("open");$("floorsel").classList.toggle("open");return;}
  const tab=e.target.closest("[data-tab]");
  if(tab){
   panelTab=tab.dataset.tab;
   document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b===tab));
-  if(panelTab==="settings")renderSettings();else renderPanel(0);
+  buildPanel();
   return;
  }
- if(!e.target.closest(".sel")){$("mapsel").classList.remove("open");$("floorsel").classList.remove("open");}
+ if(!e.target.closest(".sel"))closeMenus();
+});
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Escape")return;
+ closeMenus();
+ if(panelTab==="settings"){
+  panelTab="overview";
+  document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab==="overview"));
+  buildPanel();
+ }
 });
 document.addEventListener("input",e=>{
- if(e.target.id==="pzoom"){setZoom(+e.target.value);e.target.style.setProperty("--p",(zoom-1)*100+"%");const v=$("pzoomval");if(v)v.textContent=zoom.toFixed(1)+"×";}
+ if(e.target.id==="pzoom"){
+  setZoom(+e.target.value);
+  e.target.style.setProperty("--p",(zoom-1)*100+"%");
+  const v=$("pzoomval");if(v)v.textContent=zoom.toFixed(1)+"×";
+ }
 });
 function setZoom(v){
  zoom=clamp(v,1,2);
@@ -562,7 +642,7 @@ const shareBtn=$("share");
 shareBtn.addEventListener("click",()=>{});
 document.addEventListener("visibilitychange",refreshActivity);
 document.querySelector('[data-tab="overview"]').classList.add("on");
-loadCatalog();startAnimation();update();
+buildPanel();loadCatalog();startAnimation();update();
 </script>
 </body>
 </html>)HTML";
