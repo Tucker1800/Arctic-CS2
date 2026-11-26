@@ -17,7 +17,15 @@ void CArcticMenu::OnRenderMenu(bool* visible) {
     bool localVisible = true;
     base_ui::Render(visible ? visible : &localVisible, &ExitRequested());
 }
-CArcticMenu* GetArcticMenu() { static CArcticMenu menu; return &menu; }
+CArcticMenu* GetArcticMenu() {
+    // A guarded function-local object comes up zeroed under a manual map: the
+    // init guard reads as already-initialised, the constructor never runs and
+    // the vtable pointer stays null, so the first virtual call jumps into heap.
+    // A plain pointer static carries no init guard.
+    static CArcticMenu* menu;
+    if (!menu) menu = new CArcticMenu();
+    return &*menu;
+}
 
 bool GetArcticMenuBounds(ArcticMenuBounds& output) {
     if (!ImGui::GetCurrentContext()) return false;
