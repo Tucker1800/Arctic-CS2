@@ -811,41 +811,75 @@ bool ReadConfigFile(const std::filesystem::path& path) {
         return false;
     }
 }
-bool SaveConfig(const std::string& requested) {
-    const auto name = SafeConfigName(requested);
-    if (name.empty()) {
-        configStatus = "Use letters, numbers, spaces, - or _.";
-        return false;
-    }
-    if (!WriteConfigFile(ConfigDirectory() / (name + ".json"), CaptureConfig()))
-        return false;
-    selectedConfig = name;
-    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
-    RefreshConfigs();
-    configStatus = "Config saved.";
-    return true;
+namespace {
+void ConfigFailure(const char* action, const std::exception& error) {
+    configStatus = std::string(action) + ": " + error.what();
+#ifdef _WIN32
+    OutputDebugStringA(("ARCTIC config: " + configStatus + "\n").c_str());
+#endif
 }
-bool LoadConfig(const std::string& name) {
-    if (name.empty() || SafeConfigName(name) != name) {
-        configStatus = "Invalid config name.";
+}
+
+bool SaveConfig(const std::string& requested) {
+    try {
+        const auto name = SafeConfigName(requested);
+        if (name.empty()) {
+            configStatus = "Use letters, numbers, spaces, - or _.";
+            return false;
+        }
+        if (!WriteConfigFile(ConfigDirectory() / (name + ".json"), CaptureConfig()))
+            return false;
+        selectedConfig = name;
+        std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+        configStatus = "Config saved.";
+        RefreshConfigs();
+        return true;
+    } catch (const std::exception& error) {
+        ConfigFailure("Config save failed", error);
         return false;
     }
-    if (!ReadConfigFile(ConfigDirectory() / (name + ".json")))
+}
+bool LoadConfig(const std::string& requested) {
+    try {
+        const std::string name = requested;
+        if (name.empty() || SafeConfigName(name) != name) {
+            configStatus = "Invalid config name.";
+            return false;
+        }
+        if (!ReadConfigFile(ConfigDirectory() / (name + ".json")))
+            return false;
+        selectedConfig = name;
+        std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+        configStatus = "Config loaded.";
+        return true;
+    } catch (const std::exception& error) {
+        ConfigFailure("Config load failed", error);
         return false;
-    selectedConfig = name;
-    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
-    configStatus = "Config loaded.";
-    return true;
+    }
 }
 void RefreshConfigs() {
-    configNames.clear();
-    std::error_code error;
-    const auto directory = ConfigDirectory();
-    for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
-        if (it->is_regular_file() && it->path().extension() == ".json" &&
-            SafeConfigName(it->path().stem().string()).size())
-            configNames.push_back(it->path().stem().string());
-    std::sort(configNames.begin(), configNames.end());
+    try {
+        std::vector<std::string> names;
+        std::error_code error;
+        const auto directory = ConfigDirectory();
+        if (!std::filesystem::exists(directory, error) && !error) {
+            configNames.clear();
+            return;
+        }
+        if (error) throw std::filesystem::filesystem_error("Cannot locate config directory", directory, error);
+        for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+            std::error_code entryError;
+            if (it->is_regular_file(entryError) && !entryError && it->path().extension() == ".json") {
+                const auto name = it->path().stem().string();
+                if (!SafeConfigName(name).empty()) names.push_back(name);
+            }
+        }
+        if (error) throw std::filesystem::filesystem_error("Cannot list configs", directory, error);
+        std::sort(names.begin(), names.end());
+        configNames.swap(names);
+    } catch (const std::exception& error) {
+        ConfigFailure("Config list refresh failed", error);
+    }
 }
 bool DeleteConfig(const std::string& name) {
     if (SafeConfigName(name).empty())
@@ -899,6 +933,73 @@ void InitializeConfigs() {
     }
 }
 
+namespace {
+enum class ConfigAction { None, Save, Load, Delete, SetDefault, Export, Import };
+struct PendingConfigAction {
+    ConfigAction action = ConfigAction::None;
+    std::string name;
+};
+PendingConfigAction pendingConfigAction;
+
+void QueueConfigAction(ConfigAction action, const char* name = "") {
+    try {
+        pendingConfigAction = {action, name};
+    } catch (const std::exception& error) {
+        ConfigFailure("Could not queue config action", error);
+    }
+}
+struct ConfigChildScope {
+    ~ConfigChildScope() { ImGui::EndChild(); }
+};
+struct ConfigIdScope {
+    explicit ConfigIdScope(const char* id) { ImGui::PushID(id); }
+    ~ConfigIdScope() { ImGui::PopID(); }
+};
+}
+
+void ProcessPendingConfigAction() {
+    auto pending = std::move(pendingConfigAction);
+    pendingConfigAction = {};
+    try {
+        switch (pending.action) {
+        case ConfigAction::None: break;
+        case ConfigAction::Save: SaveConfig(pending.name); break;
+        case ConfigAction::Load: LoadConfig(pending.name); break;
+        case ConfigAction::Delete: DeleteConfig(pending.name); break;
+        case ConfigAction::SetDefault: {
+            if (pending.name.empty() || SafeConfigName(pending.name) != pending.name) {
+                configStatus = "Invalid config name.";
+                break;
+            }
+            const auto directory = ConfigDirectory();
+            if (WriteConfigFile(directory / (pending.name + ".json"), CaptureConfig())) {
+                std::ofstream out(directory / "default.txt", std::ios::trunc);
+                out << pending.name;
+                out.close();
+                configStatus = out ? "Current settings saved as startup default." : "Could not set default.";
+            }
+            break;
+        }
+        case ConfigAction::Export:
+            ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());
+            configStatus = "Current settings copied as JSON.";
+            break;
+        case ConfigAction::Import: {
+            const char* clipboard = ImGui::GetClipboardText();
+            if (!clipboard || std::strlen(clipboard) > 1024 * 1024)
+                throw std::runtime_error("Invalid clipboard size");
+            if (ApplyConfig(ConfigJson::parse(clipboard)))
+                configStatus = "Config imported. Save it to keep it.";
+            break;
+        }
+        }
+    } catch (const std::exception& error) {
+        ConfigFailure("Config action failed", error);
+    } catch (...) {
+        configStatus = "Unknown configuration error.";
+    }
+}
+
 void Render(const PanelContext& context) {
     const float scale = context.scale;
     bool* stopRequested = context.stopRequested;
@@ -926,98 +1027,92 @@ void Render(const PanelContext& context) {
     {
         beginCard("##configCard", "Configurations", 0);
         ImGui::TextDisabled("Saved settings");
-        if (ImGui::BeginChild("##configs", ImVec2(0, 170 * scale), ImGuiChildFlags_Borders,
-                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-            arctic_ui::SmoothChildScroll(scale);
-            if (configNames.empty())
-                ImGui::TextDisabled("No saved configs yet.");
-            std::string deleteName;
-            for (const auto& name : configNames) {
-                ImGui::PushID(name.c_str());
-                const bool selected = selectedConfig == name;
-                const float rowWidth = ImGui::GetContentRegionAvail().x, rowHeight = 28 * scale;
-                const ImVec2 rowAt = ImGui::GetCursorScreenPos();
-                const bool hovered = ImGui::IsMouseHoveringRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight));
-                auto* rowDraw = ImGui::GetWindowDrawList();
-                if (selected || hovered)
-                    rowDraw->AddRectFilled(
-                        rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
-                        ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(), .25f)
-                                                    : arctic_theme::Button()),
-                        7 * scale);
-                if (ImGui::InvisibleButton("Select config", ImVec2(rowWidth - 28 * scale, rowHeight),
-                                           ImGuiButtonFlags_EnableNav)) {
-                    selectedConfig = name;
-                    std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+        try {
+            {
+                const bool listVisible = ImGui::BeginChild("##configs", ImVec2(0, std::max(1.f, 170 * scale)), ImGuiChildFlags_Borders,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                const ConfigChildScope childScope;
+                if (listVisible) {
+                arctic_ui::SmoothChildScroll(scale);
+                if (configNames.empty())
+                    ImGui::TextDisabled("No saved configs yet.");
+                std::string deleteName;
+                for (const auto& name : configNames) {
+                    const ConfigIdScope rowId(name.c_str());
+                    const bool selected = selectedConfig == name;
+                    const float rowWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
+                    const float rowHeight = std::max(1.f, 28 * scale);
+                    const bool showDelete = selected && rowWidth > 32 * scale;
+                    const float selectWidth = std::max(1.f, rowWidth - (showDelete ? 28 * scale : 0.f));
+                    const ImVec2 rowAt = ImGui::GetCursorScreenPos();
+                    const bool hovered = ImGui::IsMouseHoveringRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight));
+                    auto* rowDraw = ImGui::GetWindowDrawList();
+                    if (selected || hovered)
+                        rowDraw->AddRectFilled(
+                            rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
+                            ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(), .25f)
+                                                        : arctic_theme::Button()),
+                            7 * scale);
+                    if (ImGui::InvisibleButton("Select config", ImVec2(selectWidth, rowHeight),
+                                               ImGuiButtonFlags_EnableNav)) {
+                        selectedConfig = name;
+                        std::snprintf(configName, sizeof(configName), "%s", name.c_str());
+                    }
+                    const ImVec2 textSize = ImGui::CalcTextSize(name.c_str());
+                    rowDraw->PushClipRect(rowAt, ImVec2(rowAt.x + selectWidth, rowAt.y + rowHeight), true);
+                    rowDraw->AddText(
+                        ImVec2(rowAt.x + (rowWidth - textSize.x) * .5f, rowAt.y + (rowHeight - textSize.y) * .5f),
+                        ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+                    rowDraw->PopClipRect();
+                    if (ImGui::IsItemFocused())
+                        rowDraw->AddRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
+                                         ImGui::GetColorU32(arctic_theme::HoverAccent()), 7 * scale);
+                    if (showDelete) {
+                        ImGui::SameLine(0, 4 * scale);
+                        const ImVec2 at = ImGui::GetCursorScreenPos();
+                        if (ImGui::InvisibleButton("Delete config", ImVec2(24 * scale, rowHeight),
+                                                   ImGuiButtonFlags_EnableNav))
+                            deleteName = name;
+                        const ImU32 ink =
+                            ImGui::GetColorU32(ImGui::IsItemHovered() ? ImVec4(1, .4f, .45f, 1) : arctic_theme::Muted());
+                        auto point = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + (y + 2) * scale); };
+                        auto* icon = ImGui::GetWindowDrawList();
+                        if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
+                            icon->AddRectFilled(at, point(24, 24), IM_COL32(118, 44, 59, 55), 5 * scale);
+                        icon->AddLine(point(5, 7), point(19, 7), ink, 1.4f * scale);
+                        icon->AddRect(point(8, 4), point(16, 7), ink, 1.5f * scale, 0, 1.4f * scale);
+                        icon->AddRect(point(7, 8), point(17, 20), ink, 2 * scale, 0, 1.4f * scale);
+                        icon->AddLine(point(10, 11), point(10, 17), ink, scale);
+                        icon->AddLine(point(14, 11), point(14, 17), ink, scale);
+                    }
                 }
-                const ImVec2 textSize = ImGui::CalcTextSize(name.c_str());
-                rowDraw->PushClipRect(rowAt, ImVec2(rowAt.x + rowWidth - 28 * scale, rowAt.y + rowHeight), true);
-                rowDraw->AddText(
-                    ImVec2(rowAt.x + (rowWidth - textSize.x) * .5f, rowAt.y + (rowHeight - textSize.y) * .5f),
-                    ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
-                rowDraw->PopClipRect();
-                if (ImGui::IsItemFocused())
-                    rowDraw->AddRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
-                                     ImGui::GetColorU32(arctic_theme::HoverAccent()), 7 * scale);
-                if (selected) {
-                    ImGui::SameLine(0, 4 * scale);
-                    const ImVec2 at = ImGui::GetCursorScreenPos();
-                    if (ImGui::InvisibleButton("Delete config", ImVec2(24 * scale, rowHeight),
-                                               ImGuiButtonFlags_EnableNav))
-                        deleteName = name;
-                    const ImU32 ink =
-                        ImGui::GetColorU32(ImGui::IsItemHovered() ? ImVec4(1, .4f, .45f, 1) : arctic_theme::Muted());
-                    auto point = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + (y + 2) * scale); };
-                    auto* icon = ImGui::GetWindowDrawList();
-                    if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
-                        icon->AddRectFilled(at, point(24, 24), IM_COL32(118, 44, 59, 55), 5 * scale);
-                    icon->AddLine(point(5, 7), point(19, 7), ink, 1.4f * scale);
-                    icon->AddRect(point(8, 4), point(16, 7), ink, 1.5f * scale, 0, 1.4f * scale);
-                    icon->AddRect(point(7, 8), point(17, 20), ink, 2 * scale, 0, 1.4f * scale);
-                    icon->AddLine(point(10, 11), point(10, 17), ink, scale);
-                    icon->AddLine(point(14, 11), point(14, 17), ink, scale);
+                if (!deleteName.empty())
+                    QueueConfigAction(ConfigAction::Delete, deleteName.c_str());
+                arctic_ui::ScrollEndShadow(scale);
                 }
-                ImGui::PopID();
             }
-            if (!deleteName.empty())
-                DeleteConfig(deleteName);
+        } catch (const std::exception& error) {
+            ConfigFailure("Config list rendering failed", error);
         }
-        arctic_ui::ScrollEndShadow(scale);
-        ImGui::EndChild();
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##configName", "Config name", configName, sizeof(configName));
-        if (arctic_ui::Button("Save", ImVec2(158 * scale, 28 * scale)))
-            SaveConfig(configName);
+        const float actionWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
+        const float saveWidth = std::max(1.f, std::min(158 * scale, (actionWidth - ImGui::GetStyle().ItemSpacing.x) * .5f));
+        if (arctic_ui::Button("Save", ImVec2(saveWidth, 28 * scale)))
+            QueueConfigAction(ConfigAction::Save, configName);
         ImGui::SameLine();
         ImGui::BeginDisabled(selectedConfig.empty());
         if (arctic_ui::Button("Load", ImVec2(-1, 28 * scale)))
-            LoadConfig(selectedConfig);
+            QueueConfigAction(ConfigAction::Load, selectedConfig.c_str());
         ImGui::EndDisabled();
         ImGui::BeginDisabled(selectedConfig.empty());
-        if (arctic_ui::Button("Set Default", ImVec2(-1, 28 * scale))) {
-            if (WriteConfigFile(ConfigDirectory() / (selectedConfig + ".json"), CaptureConfig())) {
-                std::ofstream out(ConfigDirectory() / "default.txt", std::ios::trunc);
-                out << selectedConfig;
-                out.close();
-                configStatus = out ? "Current settings saved as startup default." : "Could not set default.";
-            }
-        }
+        if (arctic_ui::Button("Set Default", ImVec2(-1, 28 * scale)))
+            QueueConfigAction(ConfigAction::SetDefault, selectedConfig.c_str());
         ImGui::EndDisabled();
-        if (arctic_ui::Button("Export to Clipboard", ImVec2(-1, 28 * scale))) {
-            ImGui::SetClipboardText(CaptureConfig().dump(2).c_str());
-            configStatus = "Current settings copied as JSON.";
-        }
-        if (arctic_ui::Button("Import from Clipboard", ImVec2(-1, 28 * scale))) {
-            const char* clipboard = ImGui::GetClipboardText();
-            try {
-                if (!clipboard || std::strlen(clipboard) > 1024 * 1024)
-                    throw std::runtime_error("Invalid clipboard size");
-                if (ApplyConfig(ConfigJson::parse(clipboard)))
-                    configStatus = "Config imported. Save it to keep it.";
-            } catch (const std::exception&) {
-                configStatus = "Clipboard does not contain valid config JSON.";
-            }
-        }
+        if (arctic_ui::Button("Export to Clipboard", ImVec2(-1, 28 * scale)))
+            QueueConfigAction(ConfigAction::Export);
+        if (arctic_ui::Button("Import from Clipboard", ImVec2(-1, 28 * scale)))
+            QueueConfigAction(ConfigAction::Import);
         if (context.revealConfig &&
             (context.revealLabel == "Save" || context.revealLabel == "Load" || context.revealLabel == "Set Default" ||
              context.revealLabel == "Export to Clipboard" || context.revealLabel == "Import from Clipboard"))
