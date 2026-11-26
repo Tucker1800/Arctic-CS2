@@ -1385,7 +1385,7 @@ void Render(bool* visible, bool* stopRequested) {
     if (!selectedInitialPage) {
         const auto page = arctic_environment::Read("ARCTIC_PAGE");
         if (!page)
-            activeTab = 1;
+            activeTab = 0;
         if (page) {
             const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players"};
             for (int i = 0; i < 7; ++i)
