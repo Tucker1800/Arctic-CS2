@@ -173,7 +173,7 @@ namespace {
                     ImGui_ImplWin32_WndProcHandler(window, msg, wp, lp);
                     if (menuVisible) {
                         consume = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
-                            (msg >= WM_KEYFIRST && msg <= WM_KEYLAST && wp != VK_INSERT && wp != VK_END);
+                            (msg >= WM_KEYFIRST && msg <= WM_KEYLAST && wp != VK_INSERT);
                         if (msg == WM_INPUT) return DefWindowProcW(window, msg, wp, lp);
                     }
                 }
@@ -473,7 +473,6 @@ namespace {
             if (runtime_diagnostics::Bypassed())bunny_hop::SetContext(nullptr, false, true);
         }
         else if (!f10)lastF10 = false;
-        if (focused && (GetAsyncKeyState(VK_END) & 0x8000))gArcticStopRequested = true;
         {
             std::unique_lock<std::recursive_mutex> lock(renderMutex, std::defer_lock);
             try {
@@ -578,7 +577,6 @@ namespace {
                 if (!next) saveOnClose.store(true, std::memory_order_relaxed);
             }
             lastInsertKey = insertKey;
-            if (GetAsyncKeyState(VK_END) & 0x8000) gArcticStopRequested = true;
         }
         if (!runtime_diagnostics::Bypassed()) {
             workerStage = 1;
