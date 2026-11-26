@@ -1359,6 +1359,7 @@ void Render(bool* visible, bool* stopRequested) {
     static bool queuedQuickReset = false;
     static bool quickConfigFailed = false;
     InitializeConfigs();
+    ProcessPendingConfigAction();
     if (queuedQuickReset) {
         queuedQuickReset = false;
         ResetValues();
