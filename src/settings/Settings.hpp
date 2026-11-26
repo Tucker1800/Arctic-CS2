@@ -25,6 +25,7 @@ bool SaveConfig(const std::string& name);
 bool LoadConfig(const std::string& name);
 bool DeleteConfig(const std::string& name);
 void InitializeConfigs();
+void ProcessPendingConfigAction();
 struct PanelContext {
     float scale;
     bool* stopRequested;
