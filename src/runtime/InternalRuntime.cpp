@@ -84,6 +84,7 @@ namespace {
     Resize originalResize = nullptr;
     void* presentAddress = nullptr;
     void* resizeAddress = nullptr;
+    bool presentFromVtable = false;
     HMODULE moduleHandle = nullptr;
     std::recursive_mutex renderMutex;
     std::atomic<unsigned> runtimeState{ 0 }; // starting, waiting, rendering, stopped, failed
@@ -544,8 +545,57 @@ namespace {
         ArcticLogText("resize: entered");
         std::lock_guard<std::recursive_mutex> lock(renderMutex);
         if (chain == activeChain) target.Reset();
+        // The game detours its own vtable, so a hook on d3d11!Present is never
+        // reached: vtable[8] holds the game detour, not the export. Take Present
+        // from the live chain and drop the export hook so a frame is drawn once.
+        if (!presentFromVtable && chain) {
+            auto* vt = *reinterpret_cast<void***>(chain);
+            if (vt && vt[8] && vt[8] != reinterpret_cast<void*>(OnPresent) &&
+                MH_CreateHook(vt[8], reinterpret_cast<void*>(OnPresent),
+                    reinterpret_cast<void**>(&originalPresent)) == MH_OK &&
+                MH_EnableHook(vt[8]) == MH_OK) {
+                presentFromVtable = true;
+                MH_DisableHook(presentAddress);
+                ArcticLogText("resize: present hooked from vtable");
+            }
+            else ArcticLogText("resize: vtable present hook failed");
+        }
         return originalResize(chain, count, width, height, format, flags);
     }
+    HWND FindGameWindow() {
+        struct Ctx { DWORD pid; HWND found; };
+        Ctx ctx{ GetCurrentProcessId(), nullptr };
+        EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+            auto* p = reinterpret_cast<Ctx*>(lp);
+            DWORD pid = 0;
+            GetWindowThreadProcessId(h, &pid);
+            if (pid == p->pid && IsWindowVisible(h) && !GetWindow(h, GW_OWNER)) {
+                p->found = h;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&ctx));
+        return ctx.found;
+    }
+
+    DWORD WINAPI NudgeThread(void*) {
+        for (int i = 0; i < 20; ++i) {
+            Sleep(400);
+            if (activeChain) return 0;
+            const HWND w = FindGameWindow();
+            if (!w) continue;
+            RECT r{};
+            if (!GetClientRect(w, &r)) continue;
+            SetWindowPos(w, nullptr, 0, 0, r.right - r.left + 1, r.bottom - r.top,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(w, nullptr, 0, 0, r.right - r.left, r.bottom - r.top,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            ArcticLogText("hook: resize nudged");
+            return 0;
+        }
+        return 0;
+    }
+
     bool FindMethods() {
         ArcticLogText("rt: findmethods");
         // Salt with the tick count as well as the base: a previous run that crashed
@@ -684,6 +734,10 @@ bool RunArcticInternal(HMODULE module) {
     if (MH_EnableHook(presentAddress) != MH_OK) {
         MH_DisableHook(resizeAddress);runtimeState = 4;return true;
     }
+    // Nothing calls ResizeBuffers at the main menu, so the vtable hook never
+    // installs and the overlay never starts. Nudge the window one pixel in the
+    // background to force a resize, then put it back.
+    CloseHandle(CreateThread(nullptr, 0, NudgeThread, nullptr, 0, nullptr));
     menu_input::Install();
     ArcticLogText("hook: input installed");
     // Use the existing authenticated loopback GSI server for map identity.
