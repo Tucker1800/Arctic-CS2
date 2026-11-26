@@ -213,12 +213,17 @@ namespace {
         esp_overlay::Shutdown();
         chams::Clear();
         if (ui) {
-            ContextScope current(ui);
+            ImGuiContext* const retiring = ui;
+            ImGuiContext* const previous = ImGui::GetCurrentContext();
+            ImGui::SetCurrentContext(retiring);
             if (texturesReady) catalogue_images::ShutdownDX11();
-            if (dxReady) ImGui_ImplDX11_Shutdown();
-            if (win32Ready) ImGui_ImplWin32_Shutdown();
+            // Backend user data is authoritative, including partial initialization.
+            if (ImGui::GetIO().BackendRendererUserData) ImGui_ImplDX11_Shutdown();
+            if (ImGui::GetIO().BackendPlatformUserData) ImGui_ImplWin32_Shutdown();
             csgo_icons::Reset();
-            ImGui::DestroyContext(ui); ui = nullptr;
+            ImGui::DestroyContext(retiring);
+            ui = nullptr;
+            ImGui::SetCurrentContext(previous == retiring ? nullptr : previous);
         }
         texturesReady = dxReady = win32Ready = false;
         target.Reset();context.Reset();device.Reset();activeChain = nullptr;
@@ -328,12 +333,22 @@ namespace {
     // cost two more foreground-window syscalls every frame.
     void Draw(IDXGISwapChain* chain, bool focused) {
         runtime_perf::Scope frameTimer(runtime_perf::Draw);
+        if (!ui || !dxReady || !win32Ready || !device || !context) {
+            ArcticLogText("draw: incomplete ImGui initialization; requesting normal shutdown");
+            gArcticStopRequested = true;
+            return;
+        }
+        ContextScope current(ui);
+        if (!ImGui::GetIO().BackendRendererUserData || !ImGui::GetIO().BackendPlatformUserData) {
+            ArcticLogText("draw: ImGui backend user data missing; requesting normal shutdown");
+            gArcticStopRequested = true;
+            return;
+        }
         if (!target) {
             ComPtr<ID3D11Texture2D> buffer;
             if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(buffer.GetAddressOf()))) ||
                 FAILED(device->CreateRenderTargetView(buffer.Get(), nullptr, target.GetAddressOf()))) return;
         }
-        ContextScope current(ui);
         const int show = requestedMenu.exchange(-1);
         if (show >= 0) menuVisible = show != 0;
         if (focused)++runtime_perf::foregroundFrames;else ++runtime_perf::backgroundFrames;
@@ -429,13 +444,20 @@ namespace {
     // noinline: inlined into the __try wrapper the C++ handler gets lost and the
     // catch never runs, so destructors are skipped and mutexes stay locked.
     __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool focused) {
-        try { if (ui || Initialize(chain, window)) Draw(chain, focused); }
+        try {
+            if (!ui && !Initialize(chain, window)) return;
+            Draw(chain, focused);
+        }
         catch (const std::exception& e) {
             char buf[320];
             _snprintf_s(buf, sizeof buf, _TRUNCATE, "present: cxx %s", e.what());
             ArcticLogText(buf);
+            gArcticStopRequested = true;
         }
-        catch (...) { ArcticLogText("present: cxx unknown"); }
+        catch (...) {
+            ArcticLogText("present: cxx unknown");
+            gArcticStopRequested = true;
+        }
     }
     // RAII context binding must live outside an SEH function: MSVC rejects
     // C++ object unwinding within the same function as __try/__except (C2712).
