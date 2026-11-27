@@ -1,4 +1,15 @@
 #include <string>
+} // namespace glow
+
+    float4 mask  = maskTex.Sample(linearSampler, uv);
+    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
+    float3 occ = lerp(occludedColour.rgb,
+                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
+                      sampleBackdrop);
+    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
+    float  alpha  = saturate((mask.r + mask.g) * intensity);
+    return float4(colour * alpha, alpha);
+#include <string>
 #include "Glow.h"
 #include <d3dcompiler.h>
 #pragma comment(lib, "d3dcompiler.lib")
