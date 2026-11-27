@@ -621,7 +621,6 @@ extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, co
 // success path, or the loader unloads the module immediately after attach.
 extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     {
-        static std::string crtProbe = "0123456789abcdefghij";
         Log("crtprobe data=%p size=%zu cap=%zu\r\n", (void*)crtProbe.data(), crtProbe.size(), crtProbe.capacity());
     }
     if (reason == DLL_PROCESS_DETACH) {
