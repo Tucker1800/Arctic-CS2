@@ -73,14 +73,8 @@ cbuffer Composite : register(b0) {
 };
 
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target {
-    float4 mask  = maskTex.Sample(linearSampler, uv);
-    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
-    float3 occ = lerp(occludedColour.rgb,
-                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
-                      sampleBackdrop);
-    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
-    float  alpha  = saturate((mask.r + mask.g) * intensity);
-    return float4(colour * alpha, alpha);
+    float4 mask = maskTex.Sample(linearSampler, uv);
+    return float4(mask.r, mask.g, 0, 1); // TEST: show mask
 })";
 struct SavedState {
     ComPtr<ID3D11RenderTargetView> rtv;
