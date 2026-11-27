@@ -245,7 +245,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Combat feedback", "Round Events", "Combat feedback features options settings"},
         {3, "Match utilities", "Animate clan tag", "Match utilities features options settings"},
         {3, "HUD", "Preserve killfeed", "HUD & camera features options settings"},
-        {1, "Visual effects", "Local dynamic light", "HUD & camera features options settings"},
         {1, "Radar", "Live browser radar", "browser radar live overlay"},
         {1, "Radar", "Open live radar", "HUD & camera features options settings"},
         {1, "View", "FOV Changer", "camera field of view"},
@@ -3143,7 +3142,6 @@ void Render(bool* visible, bool* stopRequested) {
                 check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
                 drawVisualEffects();
                 ImGui::EndDisabled();
-                check("dynamicLight", "Local dynamic light", miscDynamicLight);
                 endCard();
             }
             if (child == arctic_sidebar::View) {
