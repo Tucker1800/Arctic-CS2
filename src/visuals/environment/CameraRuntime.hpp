@@ -19,7 +19,8 @@ using CameraCommand=void(__fastcall*)();
 OverrideFn original=nullptr;
 CameraCommand enterThird=nullptr,enterFirst=nullptr;
 void* hookAddress=nullptr;
-bool attempted=false,installed=false;
+bool installed=false;
+ULONGLONG nextCameraAttempt=0;
 std::atomic<bool> fovEnabled{false},thirdEnabled{false},stopping{false},ownsThird{false};
 std::atomic<float> requestedFov{90.f};
 std::atomic<const char*> status{"Camera: off"};
@@ -90,46 +91,106 @@ inline void SetOptions(bool fov,float degrees,bool third) {
 inline const char* Status() { return status.load(); }
 
 inline void Maintain() {
-    if(stopping || attempted || (!fovEnabled && !thirdEnabled))return;
+    if(stopping || installed || (!fovEnabled && !thirdEnabled))return;
+    // A first attempt can run before the game has finished exposing its modules.
+    // Throttle retries instead of permanently disabling the camera on one miss.
+    const ULONGLONG now=GetTickCount64();
+    if(now<nextCameraAttempt)return;
+    nextCameraAttempt=now+2000;
+
     const auto offsets=runtime_offsets::Current();
     constexpr int updatedCameraBuild=14197;
-    if(!offsets || (offsets->build!=build_compatibility::schemaLayoutBuild &&
-       offsets->build!=updatedCameraBuild && offsets->build!=build_compatibility::novemberUpdateBuild) ||
-       offsets->client!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
-       offsets->fields.find("C_CSPlayerPawn::m_bIsScoped")==offsets->fields.end()) {
-        status="Camera: waiting for supported offsets";return;
+    // Current build 14201 has a verified module fingerprint for movement, but
+    // its camera RVAs have NOT been verified. Only bind its FOV hook if the
+    // unique function signature AND embedded FOV field reference still match.
+    const bool currentBuild=offsets && offsets->build==build_compatibility::movementGatherBuild;
+    const bool knownBuild=offsets &&
+        (offsets->build==build_compatibility::schemaLayoutBuild ||
+         offsets->build==updatedCameraBuild ||
+         offsets->build==build_compatibility::novemberUpdateBuild);
+    if(!offsets || (!currentBuild && !knownBuild)) {
+        status="Camera: native bindings unavailable for this build";return;
     }
-    attempted=true;
     boundClient=offsets->client;
     boundBuild=offsets->build;
+    if(!boundClient || boundClient!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
+       offsets->fields.find("C_CSPlayerPawn::m_bIsScoped")==offsets->fields.end()) {
+        status="Camera: waiting for complete offsets";return;
+    }
+
+    if(currentBuild) {
+        IMAGE_DOS_HEADER dos{};
+        IMAGE_NT_HEADERS64 nt{};
+        if(!Read(boundClient,dos) || dos.e_magic!=IMAGE_DOS_SIGNATURE ||
+           dos.e_lfanew<=0 || dos.e_lfanew>4096 ||
+           !Read(boundClient+dos.e_lfanew,nt) ||
+           nt.Signature!=IMAGE_NT_SIGNATURE ||
+           nt.OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+           nt.FileHeader.TimeDateStamp!=0x6b04b843u ||
+           nt.OptionalHeader.SizeOfImage!=0x2996000u) {
+            status="Camera: unverified client module fingerprint";return;
+        }
+    }
+
     const bool november=boundBuild==build_compatibility::novemberUpdateBuild;
     const bool updated=boundBuild==updatedCameraBuild || november;
-    const uintptr_t overrideRva=november ? 0xb929b0 : updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
-    const uintptr_t thirdRva=november ? 0xb59de0 : updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
-    const uintptr_t firstRva=november ? 0xb59d00 : updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
-    cameraInputSlot=november ? 0x2230210 : updated ? 0x222e170 : build_compatibility::cameraInputSlot;
+    const uintptr_t overrideRva=november ? 0xb929b0 :
+        updated ? 0xb91f10 : build_compatibility::overrideViewOffset;
+    const uintptr_t thirdRva=november ? 0xb59de0 :
+        updated ? 0xb59340 : build_compatibility::enterThirdPersonOffset;
+    const uintptr_t firstRva=november ? 0xb59d00 :
+        updated ? 0xb59260 : build_compatibility::enterFirstPersonOffset;
+    cameraInputSlot=november ? 0x2230210 :
+        updated ? 0x222e170 : build_compatibility::cameraInputSlot;
+
     const auto target=M::FindPattern("client.dll",
         "4C 8B DC 49 89 4B 08 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 41 0F 29 73 A8 48 8B F1");
+    if(!target) {
+        status="Camera: OverrideView signature not found or ambiguous";return;
+    }
     constexpr unsigned char fovFieldRef[]={0x4c,0x8d,0xa3,0x98,0x04,0,0};
-    if(reinterpret_cast<uintptr_t>(target)!=boundClient+overrideRva ||
-       !Matches(boundClient+overrideRva+0xa6,fovFieldRef)) {
+    if(currentBuild) {
+        // The instruction displacement may move between patches. Resolve the
+        // hook by the unique prologue, but accept it only if the exact field
+        // access still occurs once within the same function's initial block.
+        unsigned matches=0;
+        for(uintptr_t delta=0x40;delta<=0x180;++delta)
+            if(Matches(reinterpret_cast<uintptr_t>(target)+delta,fovFieldRef))++matches;
+        if(matches!=1) {
+            status="Camera: build 14201 FOV layout did not validate";return;
+        }
+    } else if(reinterpret_cast<uintptr_t>(target)!=boundClient+overrideRva ||
+              !Matches(boundClient+overrideRva+0xa6,fovFieldRef)) {
         status="Camera: render FOV binding did not match";return;
     }
-    constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
-    constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
-    const uintptr_t commandSlot=november ? 0x2552b50 : updated ? 0x254f4c0 : cameraInputSlot;
-    const auto referencesCommandSlot=[&](uintptr_t rva) {
-        std::int32_t displacement=0;
-        return Read(boundClient+rva+7,displacement) &&
-            static_cast<std::intptr_t>(rva+11)+displacement==static_cast<std::intptr_t>(commandSlot);
-    };
-    if(Matches(boundClient+thirdRva,thirdEntry) && Matches(boundClient+firstRva,firstEntry) &&
-       referencesCommandSlot(thirdRva) && referencesCommandSlot(firstRva)) {
-        enterThird=reinterpret_cast<CameraCommand>(boundClient+thirdRva);
-        enterFirst=reinterpret_cast<CameraCommand>(boundClient+firstRva);
+
+    // Keep third-person native calls restricted to the builds whose entry
+    // bytes, shared command interface and ABI were audited. The current-build
+    // FOV signature alone cannot establish command compatibility.
+    enterThird=nullptr;
+    enterFirst=nullptr;
+    if(!currentBuild) {
+        constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
+        constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
+        const uintptr_t commandSlot=november ? 0x2552b50 :
+            updated ? 0x254f4c0 : cameraInputSlot;
+        const auto referencesCommandSlot=[&](uintptr_t rva) {
+            std::int32_t displacement=0;
+            return Read(boundClient+rva+7,displacement) &&
+                static_cast<std::intptr_t>(rva+11)+displacement==
+                    static_cast<std::intptr_t>(commandSlot);
+        };
+        if(Matches(boundClient+thirdRva,thirdEntry) &&
+           Matches(boundClient+firstRva,firstEntry) &&
+           referencesCommandSlot(thirdRva) && referencesCommandSlot(firstRva)) {
+            enterThird=reinterpret_cast<CameraCommand>(boundClient+thirdRva);
+            enterFirst=reinterpret_cast<CameraCommand>(boundClient+firstRva);
+        }
     }
+
     hookAddress=target;
-    if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OverrideView),reinterpret_cast<void**>(&original))!=MH_OK) {
+    if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OverrideView),
+                     reinterpret_cast<void**>(&original))!=MH_OK) {
         status="Camera: hook creation failed";return;
     }
     if(MH_EnableHook(hookAddress)!=MH_OK) {
@@ -137,7 +198,8 @@ inline void Maintain() {
         status="Camera: hook activation failed";return;
     }
     installed=true;
-    status=enterThird?"Camera: FOV and third person ready":"Camera: FOV ready, third-person binding did not match";
+    status=enterThird ? "Camera: FOV and third person ready" :
+        "Camera: FOV ready; third person needs verified native bindings";
 }
 
 inline bool Stop() {
