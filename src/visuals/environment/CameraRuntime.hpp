@@ -215,6 +215,15 @@ bool ApplyThirdPersonPatch(bool requested) {
 
     if(requested) {
         if(!inputValid) {
+            // The input object may disappear during a respawn or map change.
+            // Revert the code patch rather than leaving the reset bypass on.
+            if(thirdPatchOwned) {
+                if(!ChangeResetBranch(0xEB,0x75)) {
+                    status="Camera: lost input; reset branch restore failed";return false;
+                }
+                thirdPatchOwned=false;
+            }
+            thirdFlagOwned=false;
             status="Camera: CS2 input pointer is unavailable";return false;
         }
         if(!thirdPatchOwned) {
