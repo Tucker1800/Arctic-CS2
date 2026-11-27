@@ -4,6 +4,7 @@
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
 #include "src/aim/AimCore.hpp"
@@ -926,7 +927,7 @@ bool ReadAimPunch(const runtime_offsets::Snapshot& offsets, uintptr_t pawn, aim_
            std::abs(punch.pitch) <= 45.f && std::abs(punch.yaw) <= 45.f;
 }
 
-bool project(const Vec3& v, const ImVec2& size, ImVec2& out) {
+bool project(const Vec3& v, const ImVec2& size, ImVec2& out, float* depth = nullptr) {
     float w = matrix[12] * v.x + matrix[13] * v.y + matrix[14] * v.z + matrix[15];
     if (w < 0.01f || !std::isfinite(w))
         return false;
@@ -934,6 +935,7 @@ bool project(const Vec3& v, const ImVec2& size, ImVec2& out) {
     float y = (matrix[4] * v.x + matrix[5] * v.y + matrix[6] * v.z + matrix[7]) / w;
     if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 4 || std::abs(y) > 4)
         return false;
+    if (depth) *depth = std::clamp((matrix[8] * v.x + matrix[9] * v.y + matrix[10] * v.z + matrix[11]) / w, 0.f, 1.f);
     out = ImVec2((x + 1) * size.x * .5f, (1 - y) * size.y * .5f);
     return true;
 }
@@ -2800,7 +2802,8 @@ void Render(HWND game) {
         Vec3 top = position;
         top.z += 72.f;
 
-        const bool feetProjected = project(position, size, feet);
+        float feetDepth = 0.f;
+        const bool feetProjected = project(position, size, feet, &feetDepth);
         const bool offscreen = !feetProjected || feet.x < 0.f || feet.x > size.x || feet.y < 0.f || feet.y > size.y;
         if (settings.offscreenArrows && offscreen && haveViewAngles && haveLocal) {
             const float direction =
@@ -2817,7 +2820,8 @@ void Render(HWND game) {
             visual_enhancements::Line(draw, start, feet, IM_COL32(0, 0, 0, 180), settings.snapStyle, 3.f);
             visual_enhancements::Line(draw, start, feet, settings.snapColour, settings.snapStyle);
         }
-        if (!project(top, size, head))
+        float headDepth = 0.f;
+        if (!project(top, size, head, &headDepth))
             continue;
 
         const float height = feet.y - head.y;
@@ -2833,6 +2837,14 @@ void Render(HWND game) {
         const ImVec2 a(head.x - half, head.y);
 
         const ImVec2 b(head.x + half, feet.y);
+
+        if (glow::studioGlow.enabled) {
+            glow::Target glowTarget{};
+            glowTarget.min = a;
+            glowTarget.max = b;
+            glowTarget.z01 = (headDepth + feetDepth) * .5f;
+            glow::submit(glowTarget);
+        }
 
         // 2D box draw
         const ImU32 accent =

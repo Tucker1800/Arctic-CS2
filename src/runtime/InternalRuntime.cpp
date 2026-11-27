@@ -17,6 +17,7 @@
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/settings/AppConfig.hpp"
 #include "src/runtime/AppActions.hpp"
@@ -103,6 +104,43 @@ namespace {
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11RenderTargetView> target;
     bool menuVisible = false;
+
+    // The scene DSV is only bound while the game renders, never at Present, so
+    // the glow pass has to record it from here.
+    using OMSetTargets = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT,
+        ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
+    OMSetTargets originalOMSetTargets = nullptr;
+    void** omSlot = nullptr;
+
+    void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count,
+        ID3D11RenderTargetView* const* rtvs, ID3D11DepthStencilView* dsv) {
+        glow::on_depth_bound(ctx, dsv);
+        originalOMSetTargets(ctx, count, rtvs, dsv);
+    }
+
+    void InstallDepthHook() {
+        if (omSlot || !context) return;
+        auto* vt = *reinterpret_cast<void***>(context.Get());
+        if (!vt || !vt[33] || vt[33] == reinterpret_cast<void*>(OnOMSetTargets)) return;
+        if (MH_CreateHook(vt[33], reinterpret_cast<void*>(OnOMSetTargets),
+                reinterpret_cast<void**>(&originalOMSetTargets)) == MH_OK &&
+            MH_EnableHook(vt[33]) == MH_OK) {
+            omSlot = &vt[33];
+            ArcticLogText("hook: depth capture installed");
+        }
+        else ArcticLogText("hook: depth capture failed");
+    }
+
+    void RemoveDepthHook() {
+        if (!omSlot || !originalOMSetTargets) return;
+        DWORD previous = 0;
+        if (VirtualProtect(omSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previous)) {
+            *omSlot = reinterpret_cast<void*>(originalOMSetTargets);
+            VirtualProtect(omSlot, sizeof(void*), previous, &previous);
+        }
+        omSlot = nullptr;
+        originalOMSetTargets = nullptr;
+    }
     bool win32Ready = false, dxReady = false, texturesReady = false;
     bool windowCallbackRetained = false;
     std::atomic<bool> menuShown{ false };
@@ -236,6 +274,8 @@ namespace {
         camera_runtime::SetOptions(false, 90.f, false);
         misc_runtime::StopHitSound();
         misc_runtime::Reset();
+        RemoveDepthHook();
+        glow::shutdown();
         esp_overlay::Shutdown();
         chams::Clear();
         if (ui) {
@@ -258,6 +298,9 @@ namespace {
     bool Initialize(IDXGISwapChain* chain, HWND window) {
         if (FAILED(chain->GetDevice(IID_PPV_ARGS(device.GetAddressOf())))) { ArcticLogText("init: GetDevice failed"); return false; }
         device->GetImmediateContext(context.GetAddressOf());
+        glow::set_accent(arctic_theme::Accent());
+        if (!glow::init(device.Get(), chain)) ArcticLogText("init: glow unavailable");
+        InstallDepthHook();
         gameWindow = window;
         auto previous = ImGui::GetCurrentContext();
         ui = ImGui::CreateContext();
@@ -384,6 +427,7 @@ namespace {
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
+        glow::new_frame();
         if (arctic_menu::miscShowWatermark)
             base_ui::RenderWatermark(arctic_menu::miscShowFps, arctic_theme::Accent(),
                 arctic_theme::rgbEnabled, arctic_menu::miscShowClock);
@@ -441,6 +485,7 @@ namespace {
         context->CSGetShader(cs.GetAddressOf(), csInstances, &csCount);
         auto output = target.Get();
         context->OMSetRenderTargets(1, &output, nullptr);
+        glow::draw(context.Get(), chain);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         context->HSSetShader(hs.Get(), hsInstances, hsCount);
         context->DSSetShader(ds.Get(), dsInstances, dsCount);
