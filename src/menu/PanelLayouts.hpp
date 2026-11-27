@@ -7,8 +7,9 @@ namespace panel_layouts {
 using Columns = std::array<std::vector<std::string>, 2>;
 using Layouts = std::array<std::array<Columns, 5>, 7>;
 inline Layouts& Get() {
-    static Layouts layouts;
-    return layouts;
+    static Layouts* layouts;
+    if (!layouts) layouts = new Layouts();
+    return *layouts;
 }
 inline void Reset() {
     Get() = Layouts{};

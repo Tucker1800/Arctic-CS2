@@ -257,7 +257,14 @@ public:
         return entry->second;
     }
 };
-inline Service& Instance() { static Service service; return service; }
+inline Service& Instance() {
+    // Guarded function-local object: under a manual map the init guard reads as
+    // already-initialised, so the constructor never runs and the internal tree
+    // stays null. A plain pointer carries no init guard.
+    static Service* service;
+    if (!service) service = new Service();
+    return *service;
+}
 inline Profile Get(std::uint64_t id, bool request = true) { return Instance().Get(id, request); }
 inline Reputation GetReputation(std::uint64_t id) { return Instance().GetReputation(id); }
 inline void Shutdown() { Instance().Stop(); }

@@ -1236,7 +1236,9 @@ void DrawLiveAreas(ImDrawList* draw, ImVec2 size, ULONGLONG now) {
     // One renderer per effect: DrawLiveEffect owns the ring, the sweep and the
     // countdown, so nothing is drawn twice and the timer cannot disagree
     // with the ring.
-    static gr::EffectRenderStyle effectStyle;
+    static gr::EffectRenderStyle* effectPtr;
+    if (!effectPtr) effectPtr = new gr::EffectRenderStyle();
+    auto& effectStyle = *effectPtr;
     effectStyle.enabled = base_ui::GrenadePredictionEnabled();
     const gr::WorldToScreenFn effectProject = [&](gr::Vec3 world, ImVec2& out) {
         return project({world.x, world.y, world.z}, size, out);

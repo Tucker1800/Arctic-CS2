@@ -136,7 +136,11 @@ namespace {
         }
     }
 }
-GsiServer& Gsi() { static GsiServer server;return server; }
+GsiServer& Gsi() {
+    static GsiServer* server;
+    if (!server) server = new GsiServer();
+    return *server;
+}
 GsiServer::~GsiServer() { Stop(); }
 void GsiServer::Start() {
     if (worker.joinable()) return;

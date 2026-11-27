@@ -558,7 +558,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     }
     const float width = available.x / scale, height = available.y / scale;
     const float gap = 14, pad = 14, panelTop = 118;
-    static arctic_panels::Pair panels;
+    static arctic_panels::Pair* panelsPtr;
+    if (!panelsPtr) panelsPtr = new arctic_panels::Pair();
+    auto& panels = *panelsPtr;
     static int lastFrame = -1;
     if (lastFrame != ImGui::GetFrameCount() - 1 || ImGui::IsKeyPressed(ImGuiKey_Escape)) panels.Cancel();
     lastFrame = ImGui::GetFrameCount();
