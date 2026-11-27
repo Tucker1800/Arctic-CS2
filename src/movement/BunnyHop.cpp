@@ -1,4 +1,4 @@
-#include "src/runtime/ModuleNames.h"
+﻿#include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHopTick.hpp"
@@ -491,16 +491,25 @@ namespace bunny_hop {
                 UninstallStrafe();
                 return;
             }
-            const bool november = offsets->build == build_compatibility::novemberUpdateBuild;
-            const uintptr_t currentMoveRva = november ? 0xb5ba30 : 0xb5af90;
-            const uintptr_t gatherMovementRva = november ? 0xb56340 : 0xb558a0;
+            uintptr_t currentMoveRva = 0, gatherMovementRva = 0;
+            std::uint32_t expectedStamp = 0, expectedImage = 0;
+            if (offsets->build == build_compatibility::novemberUpdateBuild) {
+                currentMoveRva = 0xb5ba30; gatherMovementRva = 0xb56340;
+                expectedStamp = 0x6afd14c1u; expectedImage = 0x298d000u;
+            } else if (offsets->build >= build_compatibility::movementGatherBuild) {
+                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
+                expectedStamp = 0x6b04b843u; expectedImage = 0x2996000u;
+            } else {
+                currentMoveRva = 0xb5af90; gatherMovementRva = 0xb558a0;
+                expectedStamp = 0x6af4a59cu; expectedImage = 0x298a000u;
+            }
             const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
             IMAGE_DOS_HEADER dos{};
             IMAGE_NT_HEADERS64 nt{};
             if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
                 dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
-                nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != (november ? 0x6afd14c1u : 0x6af4a59cu) ||
-                nt.OptionalHeader.SizeOfImage != (november ? 0x298d000u : 0x298a000u)) {
+                nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != expectedStamp ||
+                nt.OptionalHeader.SizeOfImage != expectedImage) {
                 UninstallStrafe();
                 return;
             }

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <cstdint>
 
 namespace build_compatibility {
@@ -13,6 +13,11 @@ namespace build_compatibility {
     // Build 14198 has its own verified input/camera RVAs. Do not retarget those
     // native hooks to latestKnownBuild until the new binaries have been audited.
     inline constexpr int novemberUpdateBuild = 14198;
+    // Build 14201 is the current live client: same gather-movement input path as
+    // 14198 with new entry points, verified against TimeDateStamp 0x6B04B843.
+    // Later builds are admitted here too; MaintainStrafe re-checks the header
+    // pair and bails cleanly if the RVAs no longer line up.
+    inline constexpr int movementGatherBuild = 14201;
     // Movement still uses a fixed button address verified only on the older build.
     inline constexpr int movementFrameBuild = 14195;
 
@@ -36,7 +41,7 @@ namespace build_compatibility {
         return build == fixedLayoutBuild || build == schemaLayoutBuild;
     }
     constexpr bool UsesGatherMovement(int build) {
-        return build == updatedFrameStageBuild || build == novemberUpdateBuild;
+        return build == updatedFrameStageBuild || build == novemberUpdateBuild || build >= movementGatherBuild;
     }
     constexpr bool UsesFrameMovement(int build) {
         return build == movementFrameBuild || UsesGatherMovement(build);
