@@ -179,3 +179,351 @@ bool make_sized(UINT w, UINT h, DXGI_FORMAT backFormat) {
     m_scale = std::max(1.f, static_cast<float>(h) / 1080.f);
     return true;
 }
+void save(ID3D11DeviceContext* ctx, SavedState& s) {
+    ctx->OMGetRenderTargets(1, &s.rtv, &s.dsv);
+    ctx->VSGetShader(&s.vs, nullptr, nullptr);
+    ctx->PSGetShader(&s.ps, nullptr, nullptr);
+    ctx->IAGetInputLayout(&s.layout);
+    ctx->IAGetVertexBuffers(0, 1, &s.vb, &s.vbStride, &s.vbOffset);
+    ctx->VSGetConstantBuffers(0, 1, &s.cb);
+    ctx->PSGetShaderResources(0, 1, &s.srv);
+    ctx->PSGetSamplers(0, 1, &s.sampler);
+    ctx->OMGetBlendState(&s.blend, s.blendFactor, nullptr);
+    ctx->RSGetState(&s.raster);
+    ctx->OMGetDepthStencilState(&s.depth, &s.stencilRef);
+    ctx->IAGetPrimitiveTopology(&s.topology);
+    UINT count = 1;
+    ctx->RSGetViewports(&count, &s.viewport);
+}
+
+void restore(ID3D11DeviceContext* ctx, SavedState& s) {
+    ctx->OMSetRenderTargets(1, &s.rtv, s.dsv.Get());
+    ctx->VSSetShader(s.vs.Get(), nullptr, 0);
+    ctx->PSSetShader(s.ps.Get(), nullptr, 0);
+    ctx->IASetInputLayout(s.layout.Get());
+    ctx->IASetVertexBuffers(0, 1, &s.vb, &s.vbStride, &s.vbOffset);
+    ctx->VSSetConstantBuffers(0, 1, &s.cb);
+    ctx->PSSetShaderResources(0, 1, &s.srv);
+    ctx->PSSetSamplers(0, 1, &s.sampler);
+    ctx->OMSetBlendState(s.blend.Get(), s.blendFactor, 0xFFFFFFFF);
+    ctx->RSSetState(s.raster.Get());
+    ctx->OMSetDepthStencilState(s.depth.Get(), s.stencilRef);
+    ctx->IASetPrimitiveTopology(s.topology);
+    ctx->RSSetViewports(1, &s.viewport);
+}
+void capture_depth(ID3D11DeviceContext* ctx) {
+    if (!m_pendingDsv) return;
+    ComPtr<ID3D11Resource> res;
+    m_pendingDsv->GetResource(&res);
+    ComPtr<ID3D11Texture2D> src;
+    res.As(&src);
+    m_pendingDsv.Reset();
+    if (!src) return;
+
+    D3D11_TEXTURE2D_DESC sd{};
+    src->GetDesc(&sd);
+
+    DXGI_FORMAT family = DXGI_FORMAT_UNKNOWN, srvFmt = DXGI_FORMAT_UNKNOWN;
+    switch (sd.Format) {
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+        family = DXGI_FORMAT_R32G8X24_TYPELESS;
+        srvFmt = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+        break;
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT:
+        family = DXGI_FORMAT_R32_TYPELESS;
+        srvFmt = DXGI_FORMAT_R32_FLOAT;
+        break;
+    default:
+        return;
+    }
+
+    D3D11_TEXTURE2D_DESC have{};
+    if (m_depth) m_depth->GetDesc(&have);
+    if (!m_depth || have.Format != family || have.Width != sd.Width || have.Height != sd.Height) {
+        m_depth.Reset(); m_depthSrv.Reset();
+        D3D11_TEXTURE2D_DESC dd{};
+        dd.Width = sd.Width; dd.Height = sd.Height; dd.MipLevels = 1; dd.ArraySize = 1;
+        dd.Format = family; dd.SampleDesc.Count = 1; dd.Usage = D3D11_USAGE_DEFAULT;
+        dd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(m_dev->CreateTexture2D(&dd, nullptr, &m_depth))) return;
+        D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
+        sv.Format = srvFmt; sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        sv.Texture2D.MipLevels = 1;
+        if (FAILED(m_dev->CreateShaderResourceView(m_depth.Get(), &sv, &m_depthSrv))) {
+            m_depth.Reset();
+            return;
+        }
+    }
+
+    if (sd.SampleDesc.Count > 1)
+        ctx->ResolveSubresource(m_depth.Get(), 0, src.Get(), 0, family);
+    else
+        ctx->CopyResource(m_depth.Get(), src.Get());
+    m_depthValid = true;
+}
+
+} // namespace
+
+bool ready() { return m_ok; }
+bool wants_depth() { return m_ok && studioGlow.enabled; }
+bool init(ID3D11Device* device, IDXGISwapChain* swapchain) {
+    if (m_ok) return true;
+    if (!device || !swapchain) return false;
+
+    m_dev = device;
+    m_swap = swapchain;
+    m_dev->GetImmediateContext(&m_ctx);
+
+    auto vs = compile(kFullscreenVS, "main", "vs_5_0");
+    auto mvs = compile(kMaskVS, "main", "vs_5_0");
+    auto mps = compile(kMaskPS, "main", "ps_5_0");
+    auto bps = compile(kBlurPS, "main", "ps_5_0");
+    auto cps = compile(kCompositePS, "main", "ps_5_0");
+    if (!vs || !mvs || !mps || !bps || !cps) return false;
+
+    if (FAILED(m_dev->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &m_fsVS))) return false;
+    if (FAILED(m_dev->CreateVertexShader(mvs->GetBufferPointer(), mvs->GetBufferSize(), nullptr, &m_maskVS))) return false;
+    if (FAILED(m_dev->CreatePixelShader(mps->GetBufferPointer(), mps->GetBufferSize(), nullptr, &m_maskPS))) return false;
+    if (FAILED(m_dev->CreatePixelShader(bps->GetBufferPointer(), bps->GetBufferSize(), nullptr, &m_blurPS))) return false;
+    if (FAILED(m_dev->CreatePixelShader(cps->GetBufferPointer(), cps->GetBufferSize(), nullptr, &m_compPS))) return false;
+
+    const D3D11_INPUT_ELEMENT_DESC elems[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 }
+    };
+    if (FAILED(m_dev->CreateInputLayout(elems, 1, mvs->GetBufferPointer(), mvs->GetBufferSize(), &m_maskLayout)))
+        return false;
+
+    D3D11_BUFFER_DESC bd{};
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    bd.ByteWidth = sizeof(Vertex) * 6 * kMaxTargets;
+    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_vb))) return false;
+
+    bd.ByteWidth = 16; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_frameCB))) return false;
+    bd.ByteWidth = 16;
+    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_blurCB))) return false;
+    bd.ByteWidth = 48;
+    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_compCB))) return false;
+
+    D3D11_SAMPLER_DESC sd{};
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    if (FAILED(m_dev->CreateSamplerState(&sd, &m_sampler))) return false;
+
+    D3D11_BLEND_DESC bld{};
+    bld.RenderTarget[0].BlendEnable = TRUE;
+    bld.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+    bld.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+    bld.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bld.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bld.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (FAILED(m_dev->CreateBlendState(&bld, &m_additive))) return false;
+
+    D3D11_RASTERIZER_DESC rd{};
+    rd.FillMode = D3D11_FILL_SOLID;
+    rd.CullMode = D3D11_CULL_NONE;
+    rd.DepthClipEnable = TRUE;
+    if (FAILED(m_dev->CreateRasterizerState(&rd, &m_raster))) return false;
+
+    D3D11_DEPTH_STENCIL_DESC dsd{};
+    dsd.DepthEnable = FALSE;
+    dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    dsd.StencilEnable = FALSE;
+    if (FAILED(m_dev->CreateDepthStencilState(&dsd, &m_noDepth))) return false;
+
+    D3D11_TEXTURE2D_DESC bb{};
+    ComPtr<ID3D11Texture2D> back;
+    if (FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), &back))) return false;
+    back->GetDesc(&bb);
+    m_backbuffer = back;
+    m_backFormat = bb.Format;
+    if (FAILED(m_dev->CreateRenderTargetView(back.Get(), nullptr, &m_backRtv))) return false;
+    if (!make_sized(bb.Width, bb.Height, bb.Format)) return false;
+
+    m_ok = true;
+    return true;
+}
+void shutdown() {
+    release_sized();
+    m_depth.Reset(); m_depthSrv.Reset(); m_pendingDsv.Reset();
+    m_backRtv.Reset(); m_backbuffer.Reset();
+    m_fsVS.Reset(); m_maskVS.Reset(); m_maskPS.Reset(); m_blurPS.Reset(); m_compPS.Reset();
+    m_maskLayout.Reset(); m_vb.Reset(); m_frameCB.Reset(); m_blurCB.Reset(); m_compCB.Reset();
+    m_sampler.Reset(); m_additive.Reset(); m_raster.Reset(); m_noDepth.Reset();
+    m_targets.clear(); m_vertices.clear();
+    m_dev.Reset(); m_ctx.Reset(); m_swap.Reset();
+    m_ok = m_depthValid = m_backdropOk = false;
+}
+
+void new_frame() {
+    m_targets.clear();
+    m_vertices.clear();
+    m_depthValid = false;
+}
+
+void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
+    if (!wants_depth()) return;
+    if (!dsv) { m_pendingDsv.Reset(); return; }
+    if (m_pendingDsv.Get() == dsv) return;
+
+    D3D11_DEPTH_STENCIL_VIEW_DESC dd{};
+    dsv->GetDesc(&dd);
+    if (dd.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) return;
+
+    ComPtr<ID3D11Resource> res;
+    dsv->GetResource(&res);
+    ComPtr<ID3D11Texture2D> tex;
+    res.As(&tex);
+    if (!tex) return;
+
+    D3D11_TEXTURE2D_DESC td{};
+    tex->GetDesc(&td);
+    if (td.Width < m_w || td.Height < m_h) return;
+
+    m_pendingDsv = dsv;
+}
+
+void submit(const Target& t) {
+    if (!m_ok || m_targets.size() >= kMaxTargets) return;
+    if (t.max.x - t.min.x < 1.f || t.max.y - t.min.y < 1.f) return;
+    if (t.max.x < 0.f || t.max.y < 0.f || t.min.x > (float)m_w || t.min.y > (float)m_h) return;
+    m_targets.push_back(t);
+}
+
+void set_accent(const ImVec4& colour) { m_accent = colour; }
+void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
+    if (!m_ok || !ctx || !swapchain || !studioGlow.enabled) return;
+
+    D3D11_TEXTURE2D_DESC bb{};
+    ComPtr<ID3D11Texture2D> back;
+    if (FAILED(swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), &back))) return;
+    back->GetDesc(&bb);
+    if (bb.Width != m_w || bb.Height != m_h || back.Get() != m_backbuffer.Get() ||
+        bb.Format != m_backFormat) {
+        m_backbuffer = back;
+        m_backFormat = bb.Format;
+        m_backRtv.Reset();
+        if (FAILED(m_dev->CreateRenderTargetView(back.Get(), nullptr, &m_backRtv))) return;
+        if (!make_sized(bb.Width, bb.Height, bb.Format)) return;
+    }
+
+    capture_depth(ctx);
+    if (m_targets.empty()) return;
+
+    const bool depthSplit = m_depthValid && m_depthSrv;
+    const float pad = std::ceil(studioGlow.thickness * m_scale);
+
+    m_vertices.reserve(m_targets.size() * 6);
+    for (const auto& t : m_targets) {
+        const float x0 = t.min.x - pad, x1 = t.max.x + pad;
+        const float y0 = t.min.y - pad, y1 = t.max.y + pad;
+        const float z = t.z01;
+        m_vertices.push_back({ x0, y0, z }); m_vertices.push_back({ x1, y0, z }); m_vertices.push_back({ x1, y1, z });
+        m_vertices.push_back({ x0, y0, z }); m_vertices.push_back({ x1, y1, z }); m_vertices.push_back({ x0, y1, z });
+    }
+
+    SavedState state;
+    save(ctx, state);
+
+    D3D11_MAPPED_SUBRESOURCE map{};
+    if (FAILED(ctx->Map(m_vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) { restore(ctx, state); return; }
+    std::memcpy(map.pData, m_vertices.data(), m_vertices.size() * sizeof(Vertex));
+    ctx->Unmap(m_vb.Get(), 0);
+
+    const float frame[4] = { (float)m_w, (float)m_h, 0.f, 0.f };
+    ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, frame, 0, 0);
+
+    const bool useBackdrop = studioGlow.alternateSample && m_backdropOk;
+    if (useBackdrop) ctx->CopyResource(m_backdrop.Get(), m_backbuffer.Get());
+
+    D3D11_VIEWPORT vp{ 0.f, 0.f, (float)m_w, (float)m_h, 0.f, 1.f };
+    ctx->RSSetViewports(1, &vp);
+    ctx->RSSetState(m_raster.Get());
+    ctx->OMSetDepthStencilState(m_noDepth.Get(), 0);
+    ctx->PSSetSamplers(0, 1, &m_sampler);
+
+    const float clear[4] = { 0.f, 0.f, 0.f, 0.f };
+
+    {
+        ID3D11RenderTargetView* maskRtv = m_maskRtv.Get();
+        ctx->OMSetRenderTargets(1, &maskRtv, nullptr);
+        ctx->ClearRenderTargetView(maskRtv, clear);
+        ID3D11ShaderResourceView* depthSrv = depthSplit ? m_depthSrv.Get() : nullptr;
+        ctx->PSSetShaderResources(0, 1, &depthSrv);
+        ctx->IASetInputLayout(m_maskLayout.Get());
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        UINT stride = sizeof(Vertex), offset = 0;
+        ID3D11Buffer* vb = m_vb.Get();
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->VSSetShader(m_maskVS.Get(), nullptr, 0);
+        ID3D11Buffer* frameCB = m_frameCB.Get();
+        ctx->VSSetConstantBuffers(0, 1, &frameCB);
+        ctx->PSSetShader(m_maskPS.Get(), nullptr, 0);
+        ctx->Draw((UINT)m_vertices.size(), 0);
+    }
+    ctx->IASetInputLayout(nullptr);
+    ctx->VSSetShader(m_fsVS.Get(), nullptr, 0);
+    ctx->PSSetShader(m_blurPS.Get(), nullptr, 0);
+    ID3D11Buffer* blurCB = m_blurCB.Get();
+    ctx->PSSetConstantBuffers(0, 1, &blurCB);
+
+    const float radius = std::max(1.f, studioGlow.thickness * m_scale * 0.5f);
+
+    {
+        const float hdir[4] = { 1.f / (float)m_w, 0.f, radius, 0.f };
+        ctx->UpdateSubresource(m_blurCB.Get(), 0, nullptr, hdir, 0, 0);
+        ID3D11RenderTargetView* ping = m_pingRtv.Get();
+        ctx->OMSetRenderTargets(1, &ping, nullptr);
+        ctx->ClearRenderTargetView(ping, clear);
+        ID3D11ShaderResourceView* mask = m_maskSrv.Get();
+        ctx->PSSetShaderResources(0, 1, &mask);
+        ctx->Draw(3, 0);
+    }
+
+    {
+        const float vdir[4] = { 0.f, 1.f / (float)m_h, radius, 0.f };
+        ctx->UpdateSubresource(m_blurCB.Get(), 0, nullptr, vdir, 0, 0);
+        ID3D11RenderTargetView* pong = m_pongRtv.Get();
+        ctx->OMSetRenderTargets(1, &pong, nullptr);
+        ctx->ClearRenderTargetView(pong, clear);
+        ID3D11ShaderResourceView* ping = m_pingSrv.Get();
+        ctx->PSSetShaderResources(0, 1, &ping);
+        ctx->Draw(3, 0);
+    }
+    const ImVec4 vis = studioGlow.matchAccent ? m_accent : studioGlow.visible;
+    const ImVec4 occ = studioGlow.matchAccent ? m_accent : studioGlow.occluded;
+
+    auto toLinear = [](float c) { return std::pow(c, 2.2f); };
+    const float comp[12] = {
+        toLinear(vis.x), toLinear(vis.y), toLinear(vis.z), vis.w,
+        toLinear(occ.x), toLinear(occ.y), toLinear(occ.z), occ.w,
+        std::clamp(studioGlow.intensity, 0.f, 1.f), useBackdrop ? 1.f : 0.f, 0.f, 0.f
+    };
+    ctx->UpdateSubresource(m_compCB.Get(), 0, nullptr, comp, 0, 0);
+
+    ID3D11RenderTargetView* target = m_backRtv.Get();
+    ctx->OMSetRenderTargets(1, &target, nullptr);
+    ctx->OMSetBlendState(m_additive.Get(), nullptr, 0xFFFFFFFF);
+    ctx->PSSetShader(m_compPS.Get(), nullptr, 0);
+    ID3D11Buffer* compCB = m_compCB.Get();
+    ctx->PSSetConstantBuffers(0, 1, &compCB);
+
+    ID3D11ShaderResourceView* pair[2] = { m_pongSrv.Get(),
+                                          useBackdrop ? m_backdropSrv.Get() : m_pongSrv.Get() };
+    ctx->PSSetShaderResources(0, 2, pair);
+    ctx->Draw(3, 0);
+
+    ID3D11ShaderResourceView* nullSrvs[2] = { nullptr, nullptr };
+    ctx->PSSetShaderResources(0, 2, nullSrvs);
+    restore(ctx, state);
+}
+
+} // namespace glow
