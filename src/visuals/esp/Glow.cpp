@@ -318,6 +318,8 @@ bool init(ID3D11Device* device, IDXGISwapChain* swapchain) {
     bd.ByteWidth = sizeof(Vertex) * 6 * kMaxTargets;
     if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_vb))) return false;
 
+    bd.Usage = D3D11_USAGE_DEFAULT;
+    bd.CPUAccessFlags = 0;
     bd.ByteWidth = 16; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_frameCB))) return false;
     bd.ByteWidth = 16;
