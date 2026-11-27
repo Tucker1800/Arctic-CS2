@@ -1757,7 +1757,7 @@ void Render(bool* visible, bool* stopRequested) {
         auto* tabStorage = ImGui::GetStateStorage();
         const auto& category = sidebar.category(activeTab);
         int child = sidebar.child(activeTab);
-        const ImVec2 configAt = p(24, 786);
+        const ImVec2 configAt = p(24, 790);
         ImGui::SetCursorScreenPos(configAt);
         static bool resetConfirmRequested = false;
         if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "My config" : selectedConfig.c_str(),
