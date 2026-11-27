@@ -1395,11 +1395,15 @@ LiveChamsSettings GetLiveChamsSettings() {
 }
 
 void Render(bool* visible, bool* stopRequested) {
+    static int lastVisibleFrame = -2;
     if (!visible || !*visible || !stopRequested) {
+        lastVisibleFrame = -2;
         player_list::SetPageVisible(false);
         return;
     }
-    player_list::SetPageVisible(activeTab == 6);
+    const int frame = ImGui::GetFrameCount();
+    const bool opening = lastVisibleFrame != frame && lastVisibleFrame != frame - 1;
+    lastVisibleFrame = frame;
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.
     static std::string queuedQuickLoad;
@@ -1425,6 +1429,9 @@ void Render(bool* visible, bool* stopRequested) {
         queuedQuickLoad.clear();
         quickConfigFailed = !LoadConfig(requested);
     }
+    if (opening && !arctic_environment::Read("ARCTIC_PAGE"))
+        activeTab = 0;
+    player_list::SetPageVisible(activeTab == 6);
     SyncLegacyWorldLabels();
     appearance::options = appearance::SurfaceOnly(appearance::options);
     arctic_theme::rgbEnabled = false;
@@ -3073,6 +3080,8 @@ void Render(bool* visible, bool* stopRequested) {
                  }},
                 {"##espMisc", "Player details", 1,
                  [&] {
+                     DrawStudioGlowControls();
+                     ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
                      const char* weapons[] = {"Off", "Text", "Icons"};
                      select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon);
@@ -3202,8 +3211,6 @@ void Render(bool* visible, bool* stopRequested) {
             if (showPlayerPreview) {
                 const bool previewVisible = beginCard("##playerPreview", "Preview", 2);
                 if (previewVisible) {
-                    DrawStudioGlowControls();
-                    ImGui::Spacing();
                     const ImVec2 area = ImGui::GetContentRegionAvail();
                     if (area.x > 0.f && area.y > 0.f)
                         DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(), area);
