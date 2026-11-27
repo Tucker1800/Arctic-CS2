@@ -38,7 +38,7 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float sceneZ = sceneDepth.Load(int3((int2)pos.xy, 0));
     float bias   = 0.00020;
     float vis    = step(z01, sceneZ + bias);
-    return float4(vis, 1.0 - vis, 0.0, 1.0);
+    return float4(0.0, 1.0, 0.0, 1.0); // TEST: constant mask
 })";
 
 const char* kBlurPS = R"(
@@ -483,6 +483,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     ctx->RSSetViewports(1, &vp);
     ctx->RSSetState(m_raster.Get());
     ctx->OMSetDepthStencilState(m_noDepth.Get(), 0);
+    ctx->OMSetBlendState(m_additive.Get(), nullptr, 0xFFFFFFFF);
     ctx->PSSetSamplers(0, 1, &m_sampler);
 
     const float clear[4] = { 0.f, 0.f, 0.f, 0.f };
