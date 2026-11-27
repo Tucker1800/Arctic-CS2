@@ -1912,7 +1912,9 @@ void Render(bool* visible, bool* stopRequested) {
                           label);
         }
         const bool showPlayerPreview = inlinePreviewOpen;
-        const float previewWidth = previewExtensionWidth - 30.f;
+        // Match the feature-card gap and preserve the same outer right inset.
+        const float previewLeft = contentRight + panelGap;
+        const float previewWidth = frameWidth - (bodyWidth - contentRight) - previewLeft;
         const float settingsWidth = contentWidth;
         const float leftColumnWidth = (settingsWidth - panelGap) * appearance::Split();
         const float rightColumnWidth = settingsWidth - panelGap - leftColumnWidth;
@@ -1973,7 +1975,7 @@ void Render(bool* visible, bool* stopRequested) {
                 }
             }
             const bool fullWidth = !preview && (column < 0 || (layout[0].empty() != layout[1].empty()));
-            const float x = preview ? bodyWidth + 15.f
+            const float x = preview ? previewLeft
                                     : contentLeft + (fullWidth || column == 0 ? 0.f : leftColumnWidth + panelGap);
             const float w = preview     ? previewWidth
                             : fullWidth ? settingsWidth
