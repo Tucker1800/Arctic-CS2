@@ -3062,6 +3062,7 @@ void Render(bool* visible, bool* stopRequested) {
                          if (arctic_ui::MoreButton("##headSizeOptions", optionsAt, scale))
                              ImGui::OpenPopup("##headSizePopup");
                          ImGui::SetCursorScreenPos(nextRow);
+                         ImGui::Dummy(ImVec2(0, 0));
                          openSearchedPopup("##headSizePopup", {"Head circle size"});
                          if (arctic_ui::BeginDropdownPopup("##headSizePopup", optionsAt, 270.f * scale, 22.f * scale,
                                                            scale)) {
