@@ -83,6 +83,7 @@
     <ClCompile Include="src\misc\AutoAccept.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
     <ClCompile Include="src\runtime\HookMemory.cpp" />
+    <ClCompile Include="src\visuals\esp\Glow.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
     <ClCompile Include="src\visuals\chams\Chams.cpp" />
@@ -143,6 +144,7 @@
     <ClInclude Include="src\grenades\grenade_imgui.h" />
     <ClInclude Include="src\grenades\grenade_prediction.h" />
     <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
+    <ClInclude Include="src\visuals\esp\Glow.h" />
     <ClInclude Include="Strafe.hpp" />
     <ClInclude Include="third_party\lootline\game_inventory.h" />
     <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />

@@ -382,6 +382,9 @@
     <ClCompile Include="src\loader\loader.cpp">
       <Filter>Loader</Filter>
     </ClCompile>
+    <ClCompile Include="src\visuals\esp\Glow.cpp">
+      <Filter>Visuals\ESP</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -414,6 +417,10 @@
     </ClInclude>
     <ClInclude Include="src\runtime\HookMemory.h">
       <Filter>Runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="src\misc\VelocityHud.hpp" />
+    <ClInclude Include="src\visuals\esp\Glow.h">
+      <Filter>Visuals\ESP</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

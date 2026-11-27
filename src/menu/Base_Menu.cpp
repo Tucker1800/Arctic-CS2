@@ -3183,7 +3183,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (child == arctic_sidebar::Effects) {
                 beginCard("##effectsCard", "Visual effects", -1);
                 ImGui::BeginDisabled(!espEnabled);
-                check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
+// check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
                 drawVisualEffects();
                 ImGui::EndDisabled();
                 endCard();

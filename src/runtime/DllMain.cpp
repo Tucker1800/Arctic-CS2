@@ -1,3 +1,4 @@
+#include <string>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -619,6 +620,10 @@ extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, co
 // The return value is a BOOL, because this is the DLL entry point. TRUE on every
 // success path, or the loader unloads the module immediately after attach.
 extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
+    {
+        static std::string crtProbe = "0123456789abcdefghij";
+        Log("crtprobe data=%p size=%zu cap=%zu\r\n", (void*)crtProbe.data(), crtProbe.size(), crtProbe.capacity());
+    }
     if (reason == DLL_PROCESS_DETACH) {
         if (reserved) return TRUE;                  // process is terminating
         gArcticStopRequested.store(true, std::memory_order_release);
