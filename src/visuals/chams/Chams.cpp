@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/visuals/chams/Chams.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #include "src/visuals/chams/ChamsPrimitives.hpp"
@@ -77,8 +78,8 @@ bool ResolveFunctions() {
     const auto material=novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
         : updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
         : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
-    const auto tier=updated ? CheckedModule(L"tier0.dll",0x6af4a3e4,0x401000)
-        : CheckedModule(L"tier0.dll",0x6ada3248,0x401000,0x6ae91cdb);
+    const auto tier=updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
+        : CheckedModule(arctic::names::Tier0Dll(),0x6ada3248,0x401000,0x6ae91cdb);
     if(!scene || !material || !tier) {status="Chams: unsupported scene/material modules";return false;}
     uintptr_t entry=0;
     if(!local_memory::Read(scene+0x5e5c90+0x20,&entry,sizeof(entry)) || entry!=scene+0x7d7c0) {

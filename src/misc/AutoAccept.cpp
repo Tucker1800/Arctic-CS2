@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/AutoAcceptCore.hpp"
 #include "src/memory/BuildCompatibility.hpp"
@@ -54,7 +55,7 @@ __int64 __fastcall OnSoundEvent(void* context,const char* name,void* argument,fl
     }
     // Never hold our lock across a game call: it can dispatch another sound.
     if(!requested || stopping || gArcticStopRequested || runtime_diagnostics::Bypassed() || generation!=epoch)return result;
-    if(reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"))!=boundClient) {
+    if(reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()))!=boundClient) {
         status="Auto-accept: client changed; restart required";return result;
     }
     const bool accepted=Accept();

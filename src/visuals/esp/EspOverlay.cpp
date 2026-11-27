@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/visuals/esp/SkeletonPose.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
@@ -545,7 +546,7 @@ bool attach(HWND game, ULONGLONG now) {
     }
     auto snapshot = runtime_offsets::Current();
     if (snapshot && (!snapshot->espReady || pid != GetCurrentProcessId() ||
-                     snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
+                     snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll())) ||
                      snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
                      snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll"))))
         snapshot.reset();
@@ -564,7 +565,7 @@ bool attach(HWND game, ULONGLONG now) {
     attachedPid = pid;
     SelectOffsets(snapshot);
     attachedOffsets = snapshot;
-    client = module(pid, L"client.dll");
+    client = module(pid, arctic::names::ClientDll());
     engine = module(pid, L"engine2.dll");
     int build = 0;
     if (!client || !engine || !read(engine + kBuildNumber, build)) {

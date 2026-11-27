@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -220,7 +221,7 @@ void TickGameThread() {
         hitReady=false;
         if(registered) {
             bool known=false;
-            if(reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"))!=clientBase||!Register(manager,false,known)) {
+            if(reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()))!=clientBase||!Register(manager,false,known)) {
                 status="Sound ESP: listener removal failed";return;
             }
             registered=false;
@@ -232,7 +233,7 @@ void TickGameThread() {
     if(!offsets||!build_compatibility::FrameStageOffset(offsets->build)) {
         status="Sound ESP: unsupported event ABI/build";return;
     }
-    const auto client=GetModuleHandleW(L"client.dll");
+    const auto client=GetModuleHandleW(arctic::names::ClientDll());
     if(reinterpret_cast<uintptr_t>(client)!=offsets->client)return;
     using Factory=void*(__cdecl*)(const char*,int*);
     const auto factory=reinterpret_cast<Factory>(GetProcAddress(client,"CreateInterface"));

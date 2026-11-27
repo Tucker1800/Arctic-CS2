@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include <windows.h>
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/memory/RuntimeOffsetCore.hpp"
@@ -288,7 +289,7 @@ namespace runtime_offsets {
         Trace("rt-sets", static_cast<unsigned long>(EspFields().size()), static_cast<unsigned long>(MiscFields().size()));
         try {
             Image clientHeader, engineHeader, schemaHeader;
-            if (!Header(L"client.dll", clientHeader) || !Header(L"engine2.dll", engineHeader) || !Header(L"schemasystem.dll", schemaHeader))
+            if (!Header(arctic::names::ClientDll(), clientHeader) || !Header(L"engine2.dll", engineHeader) || !Header(L"schemasystem.dll", schemaHeader))
                 throw std::runtime_error("waiting for client/engine/schema modules");
             Trace("rt-headers");
             // Compare module identity as scalars so the common path costs a

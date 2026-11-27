@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/runtime/SdlMenuInput.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "third_party/minhook/include/MinHook.h"
@@ -66,7 +67,7 @@ bool __cdecl Intercept(void* window,bool enabled) {
 namespace menu_input {
 bool Install() {
     if(state.load())return true;
-    HMODULE sdl=GetModuleHandleW(L"SDL3.dll");
+    HMODULE sdl=GetModuleHandleW(arctic::names::Sdl3());
     if(!sdl) return false;
     target=reinterpret_cast<void*>(GetProcAddress(sdl,"SDL_SetWindowRelativeMouseMode"));
     getRelative=reinterpret_cast<GetRelative>(GetProcAddress(sdl,"SDL_GetWindowRelativeMouseMode"));

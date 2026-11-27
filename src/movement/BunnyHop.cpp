@@ -1,3 +1,4 @@
+#include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHopTick.hpp"
@@ -94,7 +95,7 @@ namespace bunny_hop {
             return actual ? actual : offsets.OptionalField("C_BaseEntity::m_MoveType");
         }
         bool CurrentModules(const runtime_offsets::Snapshot& offsets) {
-            return offsets.client == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) &&
+            return offsets.client == reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll())) &&
                 offsets.engine == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) &&
                 offsets.schema == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll"));
         }
@@ -493,7 +494,7 @@ namespace bunny_hop {
             const bool november = offsets->build == build_compatibility::novemberUpdateBuild;
             const uintptr_t currentMoveRva = november ? 0xb5ba30 : 0xb5af90;
             const uintptr_t gatherMovementRva = november ? 0xb56340 : 0xb558a0;
-            const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+            const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
             IMAGE_DOS_HEADER dos{};
             IMAGE_NT_HEADERS64 nt{};
             if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
