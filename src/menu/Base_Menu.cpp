@@ -1966,6 +1966,23 @@ void Render(bool* visible, bool* stopRequested) {
             draggedPanel.clear();
         }
 
+        // Closes any card left open when the frame scope exits, so an exception
+        // unwinding past endCard() cannot desync the ImGui child stack.
+        struct CardGuard {
+            int* open;
+            float scale;
+            ~CardGuard() {
+                while (*open > 0) {
+                    --*open;
+                    arctic_ui::ScrollEndShadow(scale);
+                    ImGui::EndChild();
+                    ImGui::PopStyleColor(2);
+                    ImGui::PopStyleVar(2);
+                }
+            }
+        };
+        int openCards = 0;
+        const CardGuard cardGuard{&openCards, scale};
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
             const bool movable = !preview && !settingsSearch[0] && validPanels.count(id);
@@ -2027,6 +2044,7 @@ void Render(bool* visible, bool* stopRequested) {
             const bool childVisible = ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
                               (activeTab == 4 ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
                                   ImGuiWindowFlags_NoScrollWithMouse);
+            ++openCards;
             if (childVisible)
                 arctic_ui::SmoothChildScroll(scale);
             ImGui::PopStyleColor(2);
@@ -2061,6 +2079,8 @@ void Render(bool* visible, bool* stopRequested) {
             return childVisible;
         };
         auto endCard = [&]() {
+            if (openCards > 0)
+                --openCards;
             arctic_ui::ScrollEndShadow(scale);
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
