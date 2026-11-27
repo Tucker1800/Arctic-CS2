@@ -77,21 +77,24 @@ inline ImVec4 TabSurface() {
     return Tone(Accent(), .20f);
 }
 inline void Background(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale) {
-    const int style = appearance::options.background;
-    if (style == 0)
+    const auto& look = appearance::options;
+    const int style = look.background;
+    const float opacity = (1.f - std::clamp(look.backgroundTransparency, 0.f, 1.f)) * look.opacity;
+    if (style <= 0 || style > 7 || opacity <= 0.f || scale <= 0.f || max.x <= min.x || max.y <= min.y)
         return;
     draw->PushClipRect(min, max, true);
-    const auto ink = ImGui::GetColorU32(Translucent(Accent(), .06f * appearance::options.opacity));
+    const auto ink = ImGui::GetColorU32(ImVec4(look.backgroundR, look.backgroundG, look.backgroundB, opacity));
+    const float step = std::max(5.f, 26.f * scale);
+    const float stroke = std::max(1.f, scale);
     if (style == 1) {
         draw->AddRectFilledMultiColor(min, max, ink, 0, 0, ink);
     } else if (style == 2) {
-        const float step = 26.f * scale;
-        for (float x = min.x; x < max.x; x += step)
-            draw->AddLine({x, min.y}, {x, max.y}, ink);
-        for (float y = min.y; y < max.y; y += step)
-            draw->AddLine({min.x, y}, {max.x, y}, ink);
-    } else {
-        const float radius = 18.f * scale, dy = radius * 1.7320508f;
+        for (float x = min.x + step * .5f; x < max.x; x += step)
+            draw->AddLine({x, min.y}, {x, max.y}, ink, stroke);
+        for (float y = min.y + step * .5f; y < max.y; y += step)
+            draw->AddLine({min.x, y}, {max.x, y}, ink, stroke);
+    } else if (style == 3) {
+        const float radius = std::max(4.f, 18.f * scale), dy = radius * 1.7320508f;
         int column = 0;
         for (float x = min.x; x < max.x + radius; x += radius * 1.5f, ++column)
             for (float y = min.y + (column % 2) * dy * .5f; y < max.y + dy; y += dy) {
@@ -100,7 +103,25 @@ inline void Background(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale) {
                     const float angle = i * 1.04719755f;
                     points[i] = {x + std::cos(angle) * radius, y + std::sin(angle) * radius};
                 }
-                draw->AddPolyline(points, 6, ink, ImDrawFlags_Closed, scale);
+                draw->AddPolyline(points, 6, ink, ImDrawFlags_Closed, stroke);
+            }
+    } else if (style == 4 || style == 7) {
+        const float height = max.y - min.y;
+        for (float x = min.x - height; x < max.x; x += step) {
+            draw->AddLine({x, max.y}, {x + height, min.y}, ink, stroke);
+            if (style == 7)
+                draw->AddLine({x, min.y}, {x + height, max.y}, ink, stroke);
+        }
+    } else {
+        for (float x = min.x + step * .5f; x < max.x; x += step)
+            for (float y = min.y + step * .5f; y < max.y; y += step) {
+                if (style == 5)
+                    draw->AddCircleFilled({x, y}, std::max(1.f, 1.6f * scale), ink, 8);
+                else {
+                    const float radius = step * .27f;
+                    const ImVec2 points[] = {{x, y - radius}, {x + radius, y}, {x, y + radius}, {x - radius, y}};
+                    draw->AddPolyline(points, 4, ink, ImDrawFlags_Closed, stroke);
+                }
             }
     }
     draw->PopClipRect();
