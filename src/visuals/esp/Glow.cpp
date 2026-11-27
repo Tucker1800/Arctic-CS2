@@ -202,7 +202,7 @@ bool make_sized(UINT w, UINT h, DXGI_FORMAT backFormat) {
     return true;
 }
 void save(ID3D11DeviceContext* ctx, SavedState& s) {
-    ctx->OMGetRenderTargets(1, &s.rtv, &s.dsv);
+    ctx->OMGetRenderTargets(1, s.rtv.GetAddressOf(), s.dsv.GetAddressOf());
     ctx->VSGetShader(&s.vs, nullptr, nullptr);
     ctx->PSGetShader(&s.ps, nullptr, nullptr);
     ctx->IAGetInputLayout(&s.layout);
@@ -219,7 +219,7 @@ void save(ID3D11DeviceContext* ctx, SavedState& s) {
 }
 
 void restore(ID3D11DeviceContext* ctx, SavedState& s) {
-    ctx->OMSetRenderTargets(1, &s.rtv, s.dsv.Get());
+    if (s.rtv) ctx->OMSetRenderTargets(1, s.rtv.GetAddressOf(), s.dsv.Get());
     ctx->VSSetShader(s.vs.Get(), nullptr, 0);
     ctx->PSSetShader(s.ps.Get(), nullptr, 0);
     ctx->IASetInputLayout(s.layout.Get());
@@ -568,6 +568,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     ctx->PSSetShaderResources(0, 2, nullSrvs);
     stage("composite");
     restore(ctx, state);
+    stage("restored");
 }
 
 } // namespace glow
