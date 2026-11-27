@@ -41,7 +41,7 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float d      = sceneZ - z01;
     float vis    = step(abs(d), tol);
     float occ    = step(d, -tol);
-    return float4(sceneZ, sceneZ, sceneZ, 1.0); // TEST: depth
+    return float4(vis, occ, 0.0, 1.0);
 })";
 
 const char* kBlurPS = R"(
@@ -76,8 +76,14 @@ cbuffer Composite : register(b0) {
 };
 
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target {
-    float4 mask = maskTex.Sample(linearSampler, uv);
-    return float4(mask.r, mask.r, mask.r, 1.0); // TEST: greyscale
+    float4 mask  = maskTex.Sample(linearSampler, uv);
+    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
+    float3 occ = lerp(occludedColour.rgb,
+                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
+                      sampleBackdrop);
+    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
+    float  alpha  = saturate((mask.r + mask.g) * intensity);
+    return float4(colour * alpha, alpha);
 })";
 struct SavedState {
     ComPtr<ID3D11RenderTargetView> rtv;
@@ -278,9 +284,19 @@ if (!src) { dstage("c-nosrc"); return; }
         family = DXGI_FORMAT_R32_TYPELESS;
         srvFmt = DXGI_FORMAT_R32_FLOAT;
         break;
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+        family = DXGI_FORMAT_R24G8_TYPELESS;
+        srvFmt = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+        break;
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_D16_UNORM:
+        family = DXGI_FORMAT_R16_TYPELESS;
+        srvFmt = DXGI_FORMAT_R16_UNORM;
+        break;
     default:
-        return;
         dstage("c-badfmt");
+        return;
     }
 
     D3D11_TEXTURE2D_DESC have{};
