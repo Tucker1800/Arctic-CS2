@@ -22,3 +22,6 @@
 # Local OS and generated IDE artefacts
 Thumbs.db
 *.tlog
+
+# Local-only diagnostic text
+dis.txt
