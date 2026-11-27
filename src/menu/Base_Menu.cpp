@@ -681,27 +681,6 @@ struct StudioGlowOptions {
 };
 StudioGlowOptions studioGlow;
 
-void DrawStudioGlowControls() {
-    ImGui::Checkbox("Player glow (preview)", &studioGlow.enabled);
-    if (!studioGlow.enabled)
-        return;
-    ImGui::Indent();
-    ImGui::Checkbox("Match menu colour", &studioGlow.matchAccent);
-    ImGui::Checkbox("Occluded colour sample", &studioGlow.alternateSample);
-    ImGui::BeginDisabled(studioGlow.matchAccent);
-    ImGui::ColorEdit4("Visible colour", &studioGlow.visible.x, ImGuiColorEditFlags_NoInputs);
-    ImGui::ColorEdit4("Occluded colour", &studioGlow.occluded.x, ImGuiColorEditFlags_NoInputs);
-    ImGui::EndDisabled();
-    ImGui::SetNextItemWidth(-1.f);
-    ImGui::TextUnformatted("Glow intensity");
-    ImGui::SetNextItemWidth(-1.f);
-    ImGui::SliderFloat("##studioGlowIntensity", &studioGlow.intensity, 0.f, 1.f, "%.2f");
-    ImGui::TextUnformatted("Glow thickness");
-    ImGui::SetNextItemWidth(-1.f);
-    ImGui::SliderFloat("##studioGlowThickness", &studioGlow.thickness, 1.f, 8.f, "%.1f px");
-    ImGui::Unindent();
-}
-
 // Render the 36-frame turntable inside the existing ESP preview panel.
 // When no turntable textures are registered, retain the original PNG preview.
 void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
@@ -2166,7 +2145,8 @@ void Render(bool* visible, bool* stopRequested) {
                         }
                     }
                     ImGui::PushID(target);
-                    if (arctic_colour::Draw(&target->x, scale, true, resetColour))
+                    if (arctic_colour::Draw(&target->x, scale, true, resetColour) &&
+                        target != &studioGlow.visible && target != &studioGlow.occluded)
                         profileSaved = false;
                     ImGui::PopID();
                 }
@@ -2174,7 +2154,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
         };
         auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr,
-                         bool always = false) {
+                         bool always = false, bool markProfileDirty = true) {
             if (!always && !matches(title))
                 return false;
             ImGui::PushID(id);
@@ -2206,7 +2186,7 @@ void Render(bool* visible, bool* stopRequested) {
                                        (spaciousControls ? 64.f : 50.f) * scale,
                                    at.y - (spaciousControls ? 2.f : 0.f) * scale);
             const bool changed = arctic_ui::Toggle("##toggle", togglePos, &value, toggleScale);
-            if (changed)
+            if (changed && markProfileDirty)
                 profileSaved = false;
             ImGui::EndGroup();
             reveal(title);
@@ -3100,7 +3080,50 @@ void Render(bool* visible, bool* stopRequested) {
                  }},
                 {"##espMisc", "Player details", 1,
                  [&] {
-                     DrawStudioGlowControls();
+                     // Preview-only controls reuse the same menu widgets as neighbouring rows.
+                     check("studioGlowEnabled", "Player glow (preview)", studioGlow.enabled, nullptr, true, false);
+                     if (studioGlow.enabled) {
+                         check("studioGlowAccent", "Match menu colour", studioGlow.matchAccent, nullptr, true, false);
+                         check("studioGlowSample", "Occluded colour sample", studioGlow.alternateSample, nullptr, true, false);
+                         auto previewColour = [&](const char* id, const char* title, ImVec4& colour) {
+                             ImGui::PushID(id);
+                             ImGui::BeginGroup();
+                             const ImVec2 at = ImGui::GetCursorScreenPos();
+                             ImGui::GetWindowDrawList()->AddText(
+                                 ImGui::GetFont(), spaciousControls ? appearance::Font(15) * scale : appearance::Font(13) * scale,
+                                 ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
+                             const ImVec2 more(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() -
+                                                  (spaciousControls ? 64.f : 50.f) * scale,
+                                              at.y);
+                             if (arctic_ui::MoreButton("##colour", more, scale)) {
+                                 editedColour = &colour;
+                                 editedColourEnabled = nullptr;
+                                 editedColourTitle = title;
+                                 editedColourPopupPos = more;
+                                 openColourPicker = true;
+                             }
+                             ImGui::EndGroup();
+                             ImGui::PopID();
+                         };
+                         ImGui::BeginDisabled(studioGlow.matchAccent);
+                         previewColour("studioGlowVisible", "Visible colour", studioGlow.visible);
+                         previewColour("studioGlowOccluded", "Occluded colour", studioGlow.occluded);
+                         ImGui::EndDisabled();
+                         auto previewSlider = [&](const char* id, const char* title, float& value,
+                                                  float min, float max, const char* format) {
+                             ImGui::TextUnformatted(title);
+                             const ImVec2 labelAt = ImGui::GetItemRectMin();
+                             char number[24];
+                             std::snprintf(number, sizeof(number), format, value);
+                             arctic_ui::SliderValue(number,
+                                 ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, labelAt.y),
+                                 scale, ThemeText());
+                             ImGui::SetNextItemWidth(-1);
+                             arctic_ui::SliderFloat(id, &value, min, max, scale);
+                         };
+                         previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
+                         previewSlider("##studioGlowThickness", "Glow thickness", studioGlow.thickness, 1.f, 8.f, "%.1f px");
+                     }
                      ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
                      const char* weapons[] = {"Off", "Text", "Icons"};
