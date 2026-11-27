@@ -30,6 +30,7 @@
 #include "src/menu/ArcticUiControls.hpp"
 // <glow:auto>
 #include "src/menu/StudioGlowPreview.hpp"
+#include "src/visuals/esp/Glow.h"
 // </glow:auto>
 #include "src/menu/Skin_Changer.h"
 #include "imgui.h"
@@ -676,8 +677,8 @@ std::array<ImTextureID, 36> characterRotationFrames{};
 bool characterRotationEnabled = false;
 
 // <glow:auto>
-// Studio-only glow controls. These values are not consumed by game rendering.
-studio_glow_preview::Options studioGlow;
+// Studio glow controls. The runtime renderer reads this same block.
+using glow::studioGlow;
 // </glow:auto>
 
 // Render the 36-frame turntable inside the existing ESP preview panel.
