@@ -3229,6 +3229,8 @@ void Render(bool* visible, bool* stopRequested) {
                             profileSaved = false;
                         ImGui::EndDisabled();
                         check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
+                        if (miscFovEnabled || miscThirdPerson)
+                            ImGui::TextWrapped("%s", arctic_menu::miscCameraStatus.load(std::memory_order_relaxed));
                         arctic_ui::EndDropdownPopup();
                     }
                     reveal("Camera options");

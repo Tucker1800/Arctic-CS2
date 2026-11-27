@@ -685,6 +685,7 @@ namespace {
             workerStage = 2;auto_accept::Maintain();
             workerStage = 3;bunny_hop::Maintain();
             workerStage = 4;camera_runtime::Maintain();
+            arctic_menu::miscCameraStatus.store(camera_runtime::Status(),std::memory_order_relaxed);
             workerStage = 5;runtime_perf::Measure(runtime_perf::WorkerSetup, [] {skin_runtime::Update();});
         }
         workerStage = 6;
