@@ -789,7 +789,8 @@ void RefreshPlayerRoster(uintptr_t list) {
 }
 
 void update() {
-    player_list::ClearPlayers();
+    // The previous roster stays until RefreshPlayerRoster publishes, so an
+    // early return during a round transition does not blank the list mid-frame.
     uintptr_t list = 0, local = 0;
     float view[16]{};
     std::vector<Player> next;
