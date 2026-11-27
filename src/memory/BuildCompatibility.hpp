@@ -31,7 +31,8 @@ namespace build_compatibility {
     inline constexpr uintptr_t fixedBoneLookupOffset = 0x954090;
     inline constexpr uintptr_t fixedClientTickOffset = 0x398;
     inline constexpr uintptr_t overrideViewOffset = 0xb9e390;
-    inline constexpr uintptr_t renderFovOffset = 0x498;
+    // CViewSetup orthographic-top bound, NOT camera field of view.
+    inline constexpr uintptr_t orthoTopOffset = 0x498;
     inline constexpr uintptr_t cameraInputSlot = 0x2240c80;
     inline constexpr uintptr_t thirdPersonFlagOffset = 0x229;
     inline constexpr uintptr_t enterThirdPersonOffset = 0xb65a70;
