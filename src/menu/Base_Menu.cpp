@@ -669,6 +669,39 @@ void DrawTrajectoryPreview(ImDrawList* dl, ImVec2 at, ImVec2 size, ImU32 colour,
 std::array<ImTextureID, 36> characterRotationFrames{};
 bool characterRotationEnabled = false;
 
+// Studio-only glow controls. These values are not consumed by game rendering.
+struct StudioGlowOptions {
+    bool enabled = false;
+    bool alternateSample = false;
+    bool matchAccent = false;
+    ImVec4 visible = {1.f, .12f, .46f, 1.f};
+    ImVec4 occluded = {.25f, .55f, 1.f, 1.f};
+    float intensity = .65f;
+    float thickness = 3.f;
+};
+StudioGlowOptions studioGlow;
+
+void DrawStudioGlowControls() {
+    ImGui::Checkbox("Player glow (preview)", &studioGlow.enabled);
+    if (!studioGlow.enabled)
+        return;
+    ImGui::Indent();
+    ImGui::Checkbox("Match menu colour", &studioGlow.matchAccent);
+    ImGui::Checkbox("Occluded colour sample", &studioGlow.alternateSample);
+    ImGui::BeginDisabled(studioGlow.matchAccent);
+    ImGui::ColorEdit4("Visible colour", &studioGlow.visible.x, ImGuiColorEditFlags_NoInputs);
+    ImGui::ColorEdit4("Occluded colour", &studioGlow.occluded.x, ImGuiColorEditFlags_NoInputs);
+    ImGui::EndDisabled();
+    ImGui::SetNextItemWidth(-1.f);
+    ImGui::TextUnformatted("Glow intensity");
+    ImGui::SetNextItemWidth(-1.f);
+    ImGui::SliderFloat("##studioGlowIntensity", &studioGlow.intensity, 0.f, 1.f, "%.2f");
+    ImGui::TextUnformatted("Glow thickness");
+    ImGui::SetNextItemWidth(-1.f);
+    ImGui::SliderFloat("##studioGlowThickness", &studioGlow.thickness, 1.f, 8.f, "%.1f px");
+    ImGui::Unindent();
+}
+
 // Render the 36-frame turntable inside the existing ESP preview panel.
 // When no turntable textures are registered, retain the original PNG preview.
 void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
@@ -734,6 +767,22 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     };
     if (mask)
         quad(mask, IM_COL32(0, 0, 0, 70), 2 * scale, 4 * scale);
+    if (studioGlow.enabled && mask) {
+        const ImVec4 tint = studioGlow.matchAccent ? arctic_theme::Accent()
+            : studioGlow.alternateSample ? studioGlow.occluded : studioGlow.visible;
+        const float strength = std::clamp(studioGlow.intensity, 0.f, 1.f);
+        const float radius = std::clamp(studioGlow.thickness, 1.f, 8.f) * scale;
+        for (int ring = 3; ring >= 1; --ring) {
+            ImVec4 halo = tint;
+            halo.w *= strength * .075f * (4 - ring);
+            const float distance = radius * float(ring) / 3.f;
+            for (int i = 0; i < 12; ++i) {
+                const float angle = float(i) * .5235987756f;
+                quad(mask, ImGui::ColorConvertFloat4ToU32(halo),
+                    std::cos(angle) * distance, std::sin(angle) * distance);
+            }
+        }
+    }
     quad(character, IM_COL32_WHITE);
 
     // Tight static silhouette bounds, independent of the arm/weapon edges.
@@ -1346,11 +1395,15 @@ LiveChamsSettings GetLiveChamsSettings() {
 }
 
 void Render(bool* visible, bool* stopRequested) {
+    static int lastVisibleFrame = -2;
     if (!visible || !*visible || !stopRequested) {
+        lastVisibleFrame = -2;
         player_list::SetPageVisible(false);
         return;
     }
-    player_list::SetPageVisible(activeTab == 6);
+    const int frame = ImGui::GetFrameCount();
+    const bool opening = lastVisibleFrame != frame && lastVisibleFrame != frame - 1;
+    lastVisibleFrame = frame;
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.
     static std::string queuedQuickLoad;
@@ -1359,6 +1412,7 @@ void Render(bool* visible, bool* stopRequested) {
     static bool queuedQuickReset = false;
     static bool quickConfigFailed = false;
     InitializeConfigs();
+    ProcessPendingConfigAction();
     if (queuedQuickReset) {
         queuedQuickReset = false;
         ResetValues();
@@ -1375,6 +1429,9 @@ void Render(bool* visible, bool* stopRequested) {
         queuedQuickLoad.clear();
         quickConfigFailed = !LoadConfig(requested);
     }
+    if (opening && !arctic_environment::Read("ARCTIC_PAGE"))
+        activeTab = 0;
+    player_list::SetPageVisible(activeTab == 6);
     SyncLegacyWorldLabels();
     appearance::options = appearance::SurfaceOnly(appearance::options);
     arctic_theme::rgbEnabled = false;
@@ -1384,7 +1441,7 @@ void Render(bool* visible, bool* stopRequested) {
     if (!selectedInitialPage) {
         const auto page = arctic_environment::Read("ARCTIC_PAGE");
         if (!page)
-            activeTab = 1;
+            activeTab = 0;
         if (page) {
             const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players"};
             for (int i = 0; i < 7; ++i)
@@ -1862,7 +1919,9 @@ void Render(bool* visible, bool* stopRequested) {
                           label);
         }
         const bool showPlayerPreview = inlinePreviewOpen;
-        const float previewWidth = previewExtensionWidth - 30.f;
+        // Match the feature-card gap and preserve the same outer right inset.
+        const float previewLeft = contentRight + panelGap;
+        const float previewWidth = frameWidth - (bodyWidth - contentRight) - previewLeft;
         const float settingsWidth = contentWidth;
         const float leftColumnWidth = (settingsWidth - panelGap) * appearance::Split();
         const float rightColumnWidth = settingsWidth - panelGap - leftColumnWidth;
@@ -1923,7 +1982,7 @@ void Render(bool* visible, bool* stopRequested) {
                 }
             }
             const bool fullWidth = !preview && (column < 0 || (layout[0].empty() != layout[1].empty()));
-            const float x = preview ? bodyWidth + 15.f
+            const float x = preview ? previewLeft
                                     : contentLeft + (fullWidth || column == 0 ? 0.f : leftColumnWidth + panelGap);
             const float w = preview     ? previewWidth
                             : fullWidth ? settingsWidth
@@ -3021,6 +3080,8 @@ void Render(bool* visible, bool* stopRequested) {
                  }},
                 {"##espMisc", "Player details", 1,
                  [&] {
+                     DrawStudioGlowControls();
+                     ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
                      const char* weapons[] = {"Off", "Text", "Icons"};
                      select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon);
@@ -3148,10 +3209,12 @@ void Render(bool* visible, bool* stopRequested) {
             // Inline right-hand preview extends the window; closing it restores
             // the original compact width without affecting either settings column.
             if (showPlayerPreview) {
-                beginCard("##playerPreview", "Preview", 2);
-                const ImVec2 area = ImGui::GetContentRegionAvail();
-                if (area.x > 0.f && area.y > 0.f)
-                    DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(), area);
+                const bool previewVisible = beginCard("##playerPreview", "Preview", 2);
+                if (previewVisible) {
+                    const ImVec2 area = ImGui::GetContentRegionAvail();
+                    if (area.x > 0.f && area.y > 0.f)
+                        DrawVisualsCharacterPreview(ImGui::GetCursorScreenPos(), area);
+                }
                 endCard();
             }
             ImGui::PopFont();
@@ -3443,7 +3506,7 @@ void Render(bool* visible, bool* stopRequested) {
         } else {
             arctic_settings::Render({scale, stopRequested, activeTab == searchRevealTab, searchRevealLabel,
                                      [&](const char* id, const char* title, int column, int row, int rows) {
-                                         beginCard(id, title, column, row, rows);
+                                         return beginCard(id, title, column, row, rows);
                                      },
                                      endCard,
                                      [&](const char* id, const char* label, bool& value) { check(id, label, value); },
