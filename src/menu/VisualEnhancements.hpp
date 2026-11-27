@@ -33,14 +33,22 @@ inline void Box(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, fl
         return;
     }
     if (style == 0) {
-        const float edge = std::min((b.x-a.x)*.14f,(b.y-a.y)*.06f);
-        const ImU32 accent = IM_COL32(255,0,102,(color >> IM_COL32_A_SHIFT)&255u);
-        draw->AddRect(a,b,IM_COL32(0,0,0,65),0.f,0,line+scale);
-        draw->AddRect(a,b,color,0.f,0,line);
-        draw->AddLine({b.x-edge,a.y},{b.x,a.y},accent,2.f*line);
-        draw->AddLine({b.x,a.y},{b.x,a.y+edge},accent,2.f*line);
-        draw->AddLine({a.x,b.y-edge},{a.x,b.y},accent,2.f*line);
-        draw->AddLine({a.x,b.y},{a.x+edge,b.y},accent,2.f*line);
+        const float edge = std::min((b.x - a.x) * .14f, (b.y - a.y) * .06f);
+        ImVec4 shade = ImGui::ColorConvertU32ToFloat4(color);
+        shade.x *= .72f;
+        shade.y *= .72f;
+        shade.z *= .72f;
+        const ImU32 cornerColor = ImGui::ColorConvertFloat4ToU32(shade);
+        draw->AddRect(a, b, IM_COL32(0, 0, 0, 65), 0.f, 0, line + scale);
+        draw->AddRect(a, b, color, 0.f, 0, line);
+        for (int ix = 0; ix < 2; ++ix)
+            for (int iy = 0; iy < 2; ++iy) {
+                const ImVec2 corner(ix ? b.x : a.x, iy ? b.y : a.y);
+                const ImVec2 points[] = {{corner.x + (ix ? -edge : edge), corner.y},
+                                         corner,
+                                         {corner.x, corner.y + (iy ? -edge : edge)}};
+                draw->AddPolyline(points, 3, cornerColor, line * 1.6f);
+            }
         return;
     }
     const float length = std::min(b.x - a.x, b.y - a.y) * .18f;
