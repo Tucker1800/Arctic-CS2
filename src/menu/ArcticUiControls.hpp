@@ -249,7 +249,7 @@ inline bool BeginDropdownPopup(const char* id, ImVec2 at, float width, float hei
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * scale, 8 * scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 5 * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(5) * scale);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Panel());
     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(), .30f));
@@ -283,10 +283,10 @@ inline void EndSliderStyle(float progress, float scale) {
     progress = std::clamp(progress, 0.f, 1.f);
     const float x = left + (right - left) * progress;
     draw->AddRectFilled(ImVec2(left, y - 2.f * scale), ImVec2(right, y + 2.f * scale),
-                        ImGui::GetColorU32(arctic_theme::Surface(3.f)), 2.f * scale);
+                        ImGui::GetColorU32(arctic_theme::Surface(3.f)), appearance::Round(2.f) * scale);
     const int fillStart = draw->VtxBuffer.Size;
     if (progress > 0.f)
-        GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale), 2.f * scale,
+        GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale), appearance::Round(2.f) * scale,
                      ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .85f)),
                      ImGui::GetColorU32(arctic_theme::Accent()));
 
