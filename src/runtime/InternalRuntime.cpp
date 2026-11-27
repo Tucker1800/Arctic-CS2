@@ -85,6 +85,9 @@ namespace {
     void* presentAddress = nullptr;
     void* resizeAddress = nullptr;
     bool presentFromVtable = false;
+    // The vtable slot is outside our image, so it has to be put back before the
+    // module can be released or the next frame jumps into freed code.
+    void** presentSlot = nullptr;
     HMODULE moduleHandle = nullptr;
     std::recursive_mutex renderMutex;
     std::atomic<unsigned> runtimeState{ 0 }; // starting, waiting, rendering, stopped, failed
@@ -199,6 +202,17 @@ namespace {
         return DefWindowProcW(window, msg, wp, lp);
     }
     void Cleanup() {
+        if (presentSlot && originalPresent) {
+            DWORD previousProtect = 0;
+            if (VirtualProtect(presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previousProtect)) {
+                *presentSlot = reinterpret_cast<void*>(originalPresent);
+                VirtualProtect(presentSlot, sizeof(void*), previousProtect, &previousProtect);
+            }
+            else ArcticLogText("cleanup: vtable restore failed");
+            presentSlot = nullptr;
+            presentFromVtable = false;
+            ArcticLogText("cleanup: present restored");
+        }
         if (gameWindow && oldWindowProc && IsWindow(gameWindow)) {
             const auto current = GetWindowLongPtrW(gameWindow, GWLP_WNDPROC);
             if (current == reinterpret_cast<LONG_PTR>(WindowProc)) {
@@ -554,6 +568,7 @@ namespace {
                 MH_CreateHook(vt[8], reinterpret_cast<void*>(OnPresent),
                     reinterpret_cast<void**>(&originalPresent)) == MH_OK &&
                 MH_EnableHook(vt[8]) == MH_OK) {
+                presentSlot = &vt[8];
                 presentFromVtable = true;
                 MH_DisableHook(presentAddress);
                 ArcticLogText("resize: present hooked from vtable");
