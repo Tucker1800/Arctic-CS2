@@ -30,6 +30,12 @@ CameraCommand enterThird = nullptr, enterFirst = nullptr;
 void* fovHookAddress = nullptr;
 void* viewHookAddress = nullptr;
 bool fovInstalled = false, viewInstalled = false;
+// Third-person state for the exact build-14201 client module. Only the
+// camera callback modifies the reset branch; Stop() restores it on shutdown.
+std::atomic<bool> thirdPatchReady{false};
+uintptr_t thirdResetBranch = 0, thirdInputGlobal = 0;
+std::mutex thirdPatchMutex;
+bool thirdPatchOwned = false, thirdFlagOwned = false;
 ULONGLONG nextCameraAttempt = 0;
 std::atomic<bool> fovEnabled{false}, thirdEnabled{false}, stopping{false}, ownsThird{false};
 std::atomic<float> requestedFov{90.f};
@@ -65,7 +71,18 @@ bool LocalPlayerUnscoped(const runtime_offsets::Snapshot& offsets) {
         Read(pawn+scoped,zoom) && zoom==0;
 }
 
+bool ApplyThirdPersonPatch(bool enabled);
+
 float __fastcall GetRenderFov(uintptr_t camera) {
+    if(thirdPatchReady.load(std::memory_order_acquire)) {
+        const auto offsets=runtime_offsets::Current();
+        const bool valid=!stopping && !runtime_diagnostics::Bypassed() &&
+            thirdEnabled && offsets && offsets->build==boundBuild.load() &&
+            offsets->client==boundClient.load() &&
+            boundClient.load()==reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) &&
+            LocalPlayerUnscoped(*offsets);
+        ApplyThirdPersonPatch(valid);
+    }
     const float gameFov=originalFov ? originalFov(camera) : 90.f;
     if(stopping || !fovEnabled || runtime_diagnostics::Bypassed() ||
        !std::isfinite(gameFov) || gameFov<1.f || gameFov>179.f)
@@ -130,6 +147,113 @@ bool SupportedBuild(const runtime_offsets::Snapshot& offsets) {
         nt.OptionalHeader.SizeOfImage==0x2996000u;
 }
 
+
+// The supplied signature describes an existing JNE at +7. Only this exact
+// byte sequence, on an exact PE-fingerprinted client, may be toggled to JMP.
+// A signature mismatch is expected after game updates and never patched.
+bool PrepareThirdPersonPatch(const runtime_offsets::Snapshot& offsets) {
+    if(offsets.build!=build_compatibility::movementGatherBuild ||
+       !SupportedBuild(offsets)) {
+        status="Camera: third person requires verified client build";return false;
+    }
+    const auto input=offsets.globals.find("dwCSGOInput");
+    if(input==offsets.globals.end()) {
+        status="Camera: dwCSGOInput unresolved";return false;
+    }
+    // The global signature is MOV [RIP+disp32],RAX: it stores a pointer to
+    // CCSGOInput. Resolve the pointer before adding the third-person field.
+    const uintptr_t slot=offsets.client+input->second;
+    uintptr_t object=0;
+    std::uint8_t flag=0xff;
+    if(!Read(slot,object) || !object ||
+       !Read(object+build_compatibility::thirdPersonFlagOffset,flag) || flag>1) {
+        status="Camera: CS2 input object/flag not valid";return false;
+    }
+    const auto found=M::FindPattern("client.dll",
+        "48 8B 40 08 44 38 20 75 10 44 88 67 01");
+    if(!found) {
+        status="Camera: third-person reset signature absent/ambiguous";return false;
+    }
+    const uintptr_t branch=reinterpret_cast<uintptr_t>(found)+7;
+    std::uint8_t current=0;
+    if(!Read(branch,current) || current!=0x75) {
+        status="Camera: third-person branch not JNE; patch skipped";return false;
+    }
+    thirdInputGlobal=slot;
+    thirdResetBranch=branch;
+    thirdPatchReady.store(true,std::memory_order_release);
+    return true;
+}
+
+bool ChangeResetBranch(std::uint8_t expected,std::uint8_t replacement) {
+    std::uint8_t current=0;
+    if(!Read(thirdResetBranch,current) || current!=expected)return false;
+    DWORD oldProtection=0;
+    auto* const byte=reinterpret_cast<void*>(thirdResetBranch);
+    if(!VirtualProtect(byte,1,PAGE_EXECUTE_READWRITE,&oldProtection))return false;
+    const bool written=local_memory::Write(thirdResetBranch,&replacement,1);
+    if(written)FlushInstructionCache(GetCurrentProcess(),byte,1);
+    DWORD ignored=0;
+    const bool protectionRestored=VirtualProtect(byte,1,oldProtection,&ignored)!=0;
+    std::uint8_t verify=0;
+    return written && protectionRestored &&
+        Read(thirdResetBranch,verify) && verify==replacement;
+}
+
+// Serialise all instruction writes. Called on the existing camera callback,
+// with a final forced restore from Stop(), rather than UI/render controls.
+bool ApplyThirdPersonPatch(bool requested) {
+    std::lock_guard<std::mutex> lock(thirdPatchMutex);
+    if(!thirdPatchReady.load(std::memory_order_acquire))return true;
+    if(boundClient.load()!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")))
+        return false;
+
+    uintptr_t object=0;
+    std::uint8_t flag=0xff;
+    const bool inputValid=Read(thirdInputGlobal,object) && object &&
+        Read(object+build_compatibility::thirdPersonFlagOffset,flag) && flag<=1;
+
+    if(requested) {
+        if(!inputValid) {
+            status="Camera: CS2 input pointer is unavailable";return false;
+        }
+        if(!thirdPatchOwned) {
+            const bool patched=ChangeResetBranch(0x75,0xEB);
+            // A failed page-protection restore may still have written the byte.
+            // Track that state so we can restore it rather than leave JMP live.
+            std::uint8_t byte=0;
+            if(Read(thirdResetBranch,byte) && byte==0xEB)thirdPatchOwned=true;
+            if(!patched || !thirdPatchOwned) {
+                status="Camera: third-person reset patch failed";return false;
+            }
+        }
+        if(flag!=1) {
+            constexpr std::uint8_t on=1;
+            if(!local_memory::Write(object+build_compatibility::thirdPersonFlagOffset,&on,1)) {
+                status="Camera: third-person input flag write failed";return false;
+            }
+            thirdFlagOwned=true;
+        }
+        return true;
+    }
+
+    // Never require the input object to remain valid to restore code bytes:
+    // a map transition can destroy the object while our patch still exists.
+    bool inputRestored=true;
+    if(thirdFlagOwned && inputValid && flag!=0) {
+        constexpr std::uint8_t off=0;
+        inputRestored=local_memory::Write(object+build_compatibility::thirdPersonFlagOffset,&off,1);
+    }
+    if(inputRestored)thirdFlagOwned=false;
+    bool codeRestored=true;
+    if(thirdPatchOwned) {
+        codeRestored=ChangeResetBranch(0xEB,0x75);
+        if(codeRestored)thirdPatchOwned=false;
+        else status="Camera: third-person reset patch restore failed";
+    }
+    return inputRestored && codeRestored;
+}
+
 bool InstallFov() {
     // GetRenderFov is a float-returning member: do not reuse the unrelated
     // OverrideView hook or write the ortho-top field at setup + 0x498.
@@ -151,7 +275,12 @@ bool InstallFov() {
     return true;
 }
 
-bool InstallThirdPerson(int build) {
+bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
+    const int build=offsets.build;
+    // Build 14201 uses the exact-validated reset patch and game input flag,
+    // not a guessed third-person native function address.
+    if(build==build_compatibility::movementGatherBuild)
+        return PrepareThirdPersonPatch(offsets);
     // Native input/camera transitions are verified only for 14196-14198.
     // Do not reuse their RVAs or structure offsets in later builds.
     if(!KnownLegacyCamera(build)) {
@@ -220,7 +349,9 @@ inline const char* Status() {return status.load(std::memory_order_relaxed);}
 
 inline void Maintain() {
     if(stopping || (!fovEnabled && !thirdEnabled))return;
-    if((!fovEnabled || fovInstalled) && (!thirdEnabled || viewInstalled))return;
+    if((!fovEnabled || fovInstalled) &&
+       (!thirdEnabled || viewInstalled ||
+        (thirdPatchReady.load(std::memory_order_acquire) && fovInstalled)))return;
     const ULONGLONG now=GetTickCount64();
     if(now<nextCameraAttempt)return;
     nextCameraAttempt=now+5000;
@@ -235,23 +366,32 @@ inline void Maintain() {
     }
     boundClient=offsets->client;
     boundBuild=offsets->build;
-    if(fovEnabled && !fovInstalled)InstallFov();
-    if(thirdEnabled && !viewInstalled)InstallThirdPerson(offsets->build);
+    const bool needsFovCallback=thirdEnabled &&
+        offsets->build==build_compatibility::movementGatherBuild;
+    if((fovEnabled || needsFovCallback) && !fovInstalled)InstallFov();
+    const bool thirdReady=viewInstalled ||
+        thirdPatchReady.load(std::memory_order_acquire);
+    if(thirdEnabled && !thirdReady && (!needsFovCallback || fovInstalled))
+        InstallThirdPerson(*offsets);
 
-    if(fovInstalled && viewInstalled)
+    const bool allThirdReady=viewInstalled ||
+        thirdPatchReady.load(std::memory_order_acquire);
+    if(fovInstalled && allThirdReady && fovEnabled)
         status="Camera: FOV and third person ready";
-    else if(fovInstalled && thirdEnabled)
-        status="Camera: FOV ready; third-person bindings unavailable";
-    else if(fovInstalled)
+    else if(fovInstalled && allThirdReady)
+        status="Camera: third person ready";
+    else if(fovInstalled && !thirdEnabled)
         status="Camera: FOV ready";
-    else if(viewInstalled && fovEnabled)
-        status="Camera: third person ready; FOV getter not found";
-    else if(viewInstalled)
+    else if(viewInstalled && !fovEnabled)
         status="Camera: third person ready";
 }
 
 inline bool Stop() {
     stopping=true;
+    // Revert the reset-branch patch before detaching its driving getter.
+    // A failed restore must prevent unloading while our JMP is still active.
+    if(thirdPatchReady.load(std::memory_order_acquire) &&
+       !ApplyThirdPersonPatch(false))return false;
     // Undo any camera transition on the game thread before detaching the hook.
     const ULONGLONG deadline=GetTickCount64()+250;
     while(ownsThird && GetTickCount64()<deadline)Sleep(5);
