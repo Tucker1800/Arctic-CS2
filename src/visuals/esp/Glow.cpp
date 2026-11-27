@@ -1,3 +1,4 @@
+#include <string>
 #include "Glow.h"
 #include <d3dcompiler.h>
 #pragma comment(lib, "d3dcompiler.lib")
@@ -139,6 +140,22 @@ ComPtr<ID3DBlob> compile(const char* src, const char* entry, const char* profile
         return nullptr;
     }
     return blob;
+}
+
+void stage(const char* s) {
+    static int n = 0;
+    if (n > 40) return;
+    ++n;
+    wchar_t p[MAX_PATH]{};
+    if (!GetTempPathW(MAX_PATH, p)) return;
+    const std::wstring path = std::wstring(p) + L"glow-stage.log";
+    HANDLE f = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD w = 0;
+    WriteFile(f, s, static_cast<DWORD>(std::strlen(s)), &w, nullptr);
+    WriteFile(f, "\r\n", 2, &w, nullptr);
+    CloseHandle(f);
 }
 
 void release_sized() {
@@ -389,6 +406,7 @@ void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
     if (td.Width < m_w || td.Height < m_h) return;
 
     m_pendingDsv = dsv;
+    stage("dsv captured");
 }
 
 void submit(const Target& t) {
@@ -401,6 +419,7 @@ void submit(const Target& t) {
 void set_accent(const ImVec4& colour) { m_accent = colour; }
 void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     if (!m_ok || !ctx || !swapchain || !studioGlow.enabled) return;
+    stage("enter");
 
     D3D11_TEXTURE2D_DESC bb{};
     ComPtr<ID3D11Texture2D> back;
@@ -416,6 +435,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     }
 
     capture_depth(ctx);
+    stage("captured");
     if (m_targets.empty()) return;
 
     const bool depthSplit = m_depthValid && m_depthSrv;
@@ -437,6 +457,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     if (FAILED(ctx->Map(m_vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) { restore(ctx, state); return; }
     std::memcpy(map.pData, m_vertices.data(), m_vertices.size() * sizeof(Vertex));
     ctx->Unmap(m_vb.Get(), 0);
+    stage("mapped");
 
     const float frame[4] = { (float)m_w, (float)m_h, 0.f, 0.f };
     ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, frame, 0, 0);
@@ -468,6 +489,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
         ctx->VSSetConstantBuffers(0, 1, &frameCB);
         ctx->PSSetShader(m_maskPS.Get(), nullptr, 0);
         ctx->Draw((UINT)m_vertices.size(), 0);
+    stage("mask");
     }
     ctx->IASetInputLayout(nullptr);
     ctx->VSSetShader(m_fsVS.Get(), nullptr, 0);
@@ -498,6 +520,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
         ctx->PSSetShaderResources(0, 1, &ping);
         ctx->Draw(3, 0);
     }
+    stage("blur");
     const ImVec4 vis = studioGlow.matchAccent ? m_accent : studioGlow.visible;
     const ImVec4 occ = studioGlow.matchAccent ? m_accent : studioGlow.occluded;
 
@@ -523,6 +546,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
 
     ID3D11ShaderResourceView* nullSrvs[2] = { nullptr, nullptr };
     ctx->PSSetShaderResources(0, 2, nullSrvs);
+    stage("composite");
     restore(ctx, state);
 }
 
