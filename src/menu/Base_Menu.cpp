@@ -1519,15 +1519,14 @@ void Render(bool* visible, bool* stopRequested) {
         const ImVec2 frameMin(pixelSnap(rawMin.x), pixelSnap(rawMin.y));
         const ImVec2 frameMax(pixelSnap(rawMax.x), pixelSnap(rawMax.y));
         const float frameRadius = appearance::Round(std::max(13.f, std::round(25.f * scale)));
-        // Subtle background transparency preserves the charcoal theme
-        // without obscuring the game beneath the menu.
+        // Keep the canvas opaque at full opacity; the appearance slider controls transparency.
         draw->AddRectFilled(
             frameMin, frameMax,
-            ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(), .94f * appearance::options.opacity)),
+            ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(), appearance::options.opacity)),
             frameRadius);
         draw->AddRectFilled(
             frameMin, {frameMax.x, pixelSnap(p(0, 76).y)},
-            ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header(), .96f * appearance::options.opacity)),
+            ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header(), appearance::options.opacity)),
             frameRadius, ImDrawFlags_RoundCornersTop);
         draw->AddRect({frameMin.x + .5f, frameMin.y + .5f}, {frameMax.x - .5f, frameMax.y - .5f}, border,
                       std::max(0.f, frameRadius - .5f), 0, 1.f);
