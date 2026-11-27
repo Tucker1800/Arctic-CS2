@@ -10,10 +10,10 @@ public:
     explicit PopupStyle(float scale) {
         const auto accent = arctic_theme::Accent();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {14 * scale, 14 * scale});
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 12 * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(12) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6 * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 7 * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(6) * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7) * scale);
         ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Surface(1.4f));
         ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Tone(accent, 1.f, .65f));
         ImGui::PushStyleColor(ImGuiCol_SliderGrab, accent);

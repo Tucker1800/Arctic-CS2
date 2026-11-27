@@ -10,12 +10,12 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
     const ImVec2 bottomRight(topLeft.x + width, topLeft.y + height);
     draw->AddRectFilled(ImVec2(topLeft.x + 2.f, topLeft.y + 4.f),
                         ImVec2(bottomRight.x + 2.f, bottomRight.y + 4.f),
-                        IM_COL32(0, 0, 0, 65), 8.f);
-    draw->AddRectFilled(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Translucent(arctic_theme::Surface(), .97f)), 8.f);
-    draw->AddRect(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Border()), 8.f);
+                        IM_COL32(0, 0, 0, 65), appearance::Round(8.f));
+    draw->AddRectFilled(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Translucent(arctic_theme::Surface(), .97f)), appearance::Round(8.f));
+    draw->AddRect(topLeft, bottomRight, ImGui::ColorConvertFloat4ToU32(arctic_theme::Border()), appearance::Round(8.f));
     draw->AddRectFilled(ImVec2(topLeft.x + 9.f, topLeft.y + 10.f),
                         ImVec2(topLeft.x + 12.f, bottomRight.y - 10.f),
-                        ImGui::ColorConvertFloat4ToU32(accent), 1.5f);
+                        ImGui::ColorConvertFloat4ToU32(accent), appearance::Round(1.5f));
 }
 
 // Screen-space branding, independent of menu visibility and game state.

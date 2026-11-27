@@ -1502,7 +1502,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         auto p = [&](float x, float y) { return ImVec2(origin.x + x * scale, origin.y + y * scale); };
         auto box = [&](float x, float y, float w, float h, ImU32 colour, float radius = 0.f) {
-            draw->AddRectFilled(p(x, y), p(x + w, y + h), colour, radius * scale);
+            draw->AddRectFilled(p(x, y), p(x + w, y + h), colour, appearance::Round(radius) * scale);
         };
         auto text = [&](float x, float y, const char* value, float size, ImU32 colour) {
             draw->AddText(ImGui::GetFont(), appearance::Font(size) * scale, p(x, y), colour, value);
@@ -1560,12 +1560,15 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::SetWindowPos(ImVec2(host.x + delta.x, host.y + delta.y));
         }
         ImGui::PushFont(ImGui::GetFont(), 13.f * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(5.f) * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f) * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, appearance::Round(4.f) * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, appearance::Round(4.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 6 * scale));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 7 * scale * appearance::Density()));
         auto& settingsSearch = menuSearchQuery;
         ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(8.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 14 * scale));
         ImGui::SetCursorScreenPos(p(590, 16));
         ImGui::SetNextItemWidth((frameWidth - 618) * scale);
@@ -1613,7 +1616,7 @@ void Render(bool* visible, bool* stopRequested) {
             const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
             ImGui::GetWindowDrawList()->AddRect(ImVec2(min.x - 3 * scale, min.y - 2 * scale),
                                                 ImVec2(max.x + 3 * scale, max.y + 2 * scale),
-                                                ImGui::GetColorU32(arctic_theme::HoverAccent()), 4 * scale, 0, scale);
+                                                ImGui::GetColorU32(arctic_theme::HoverAccent()), appearance::Round(4.f) * scale, 0, scale);
         };
         // Opening a search result can reveal settings nested inside a
         // popup. Open it in the same ID stack as its normal button.
@@ -2362,7 +2365,7 @@ void Render(bool* visible, bool* stopRequested) {
                                 ImGui::PushStyleColor(ImGuiCol_Header, tint(.14f));
                                 ImGui::PushStyleColor(ImGuiCol_HeaderHovered, tint(.20f));
                                 ImGui::PushStyleColor(ImGuiCol_HeaderActive, tint(.27f));
-                                ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, 7.f * scale);
+                                ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f) * scale);
                                 if (ImGui::Selectable("##playerRow", rowId == selectedRow, 0, ImVec2(0, rowH)))
                                     selectedRow = rowId;
                                 ImGui::PopStyleVar();
@@ -2371,7 +2374,7 @@ void Render(bool* visible, bool* stopRequested) {
                                 const float right = ImGui::GetItemRectMax().x - 7.f * scale;
                                 if (rowId == selectedRow)
                                     list->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), tint(.50f),
-                                                  7.f * scale);
+                                                  appearance::Round(7.f) * scale);
                                 const ImVec2 iconMin(at.x + 5.f * scale, at.y + 3.f * scale);
                                 const ImVec2 iconMax(iconMin.x + 28.f * scale, iconMin.y + 28.f * scale);
                                 ImTextureID avatar = ImTextureID();
@@ -2382,7 +2385,7 @@ void Render(bool* visible, bool* stopRequested) {
                                                           5.f * scale);
                                 } else {
                                     list->AddRectFilled(iconMin, iconMax, ImGui::GetColorU32(arctic_theme::Surface(1.8f)),
-                                                        6.f * scale);
+                                                        appearance::Round(6.f) * scale);
                                     const char initials[] = {entry.name.empty() ? '?' : entry.name.front(), '\0'};
                                     list->AddText(ImVec2(iconMin.x + 9 * scale, iconMin.y + 5 * scale),
                                                   ImGui::GetColorU32(arctic_theme::Text()), initials);
@@ -2390,7 +2393,7 @@ void Render(bool* visible, bool* stopRequested) {
                                 const char* team = entry.team == 3 ? "CT" : entry.team == 2 ? "T" : "Unknown";
                                 const float teamWidth = ImGui::CalcTextSize(team).x;
                                 list->AddRectFilled({right - teamWidth - 8.f * scale, at.y + scale},
-                                                    {right, at.y + 17.f * scale}, tint(.15f), 4.f * scale);
+                                                    {right, at.y + 17.f * scale}, tint(.15f), appearance::Round(4.f) * scale);
                                 list->AddText({right - teamWidth - 4.f * scale, at.y + scale}, ThemeText(), team);
                                 const bool priority = player_list::Get(entry.steamId).prioritiseTarget;
                                 const std::string health =
@@ -2436,13 +2439,13 @@ void Render(bool* visible, bool* stopRequested) {
                     const ImVec2 end(at.x + side, at.y + side);
                     auto* header = ImGui::GetWindowDrawList();
                     if (avatar != ImTextureID()) {
-                        header->AddImageRounded(avatar, at, end, {0, 0}, {1, 1}, IM_COL32_WHITE, 7.f * scale);
+                        header->AddImageRounded(avatar, at, end, {0, 0}, {1, 1}, IM_COL32_WHITE, appearance::Round(7.f) * scale);
                     } else {
-                        header->AddRectFilled(at, end, ImGui::GetColorU32(arctic_theme::Surface(1.8f)), 7.f * scale);
+                        header->AddRectFilled(at, end, ImGui::GetColorU32(arctic_theme::Surface(1.8f)), appearance::Round(7.f) * scale);
                         const auto mark = ImGui::CalcTextSize("?");
                         header->AddText({at.x + (side - mark.x) * .5f, at.y + (side - mark.y) * .5f}, ThemeMuted(), "?");
                     }
-                    header->AddRect(at, end, tint(.50f), 7.f * scale);
+                    header->AddRect(at, end, tint(.50f), appearance::Round(7.f) * scale);
                     ImGui::Dummy({side, side});
                     ImGui::SameLine();
                     ImGui::BeginGroup();
@@ -2774,10 +2777,10 @@ void Render(bool* visible, bool* stopRequested) {
                                                               std::max(0.f, display.x - panelSize.x)),
                                                    menuPosition.y + (menuSize.y - panelSize.y) * .5f),
                                             ImGuiCond_Always);
-                    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f * scale);
+                    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(8.f) * scale);
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scale);
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.f * scale, 12.f * scale));
-                    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.f * scale);
+                    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f) * scale);
                     ImGui::PushStyleColor(ImGuiCol_WindowBg, arctic_theme::Translucent(arctic_theme::Surface()));
                     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                     ImGui::PushStyleColor(ImGuiCol_TitleBg, arctic_theme::Header());
@@ -3592,7 +3595,7 @@ void Render(bool* visible, bool* stopRequested) {
         if (!colourPickerDrawn)
             drawLiveColourPicker();
         ImGui::PopStyleVar(); // Page fade.
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleVar(6);
         ImGui::PopFont();
     }
     ImGui::End();
