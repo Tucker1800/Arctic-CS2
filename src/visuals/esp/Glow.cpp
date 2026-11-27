@@ -386,7 +386,8 @@ void shutdown() {
 }
 
 void new_frame() {
-    ++gFrame;
+    if (!studioGlow.enabled) gFrame = 0;
+    else ++gFrame;
     m_targets.clear();
     m_vertices.clear();
     m_depthValid = false;
