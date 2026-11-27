@@ -41,7 +41,7 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float d      = sceneZ - z01;
     float vis    = step(abs(d), tol);
     float occ    = step(d, -tol);
-    return float4(vis, occ, 0.0, 1.0);
+    return float4(sceneZ, sceneZ, sceneZ, 1.0); // TEST: depth
 })";
 
 const char* kBlurPS = R"(
@@ -76,14 +76,8 @@ cbuffer Composite : register(b0) {
 };
 
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target {
-    float4 mask  = maskTex.Sample(linearSampler, uv);
-    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
-    float3 occ = lerp(occludedColour.rgb,
-                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
-                      sampleBackdrop);
-    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
-    float  alpha  = saturate((mask.r + mask.g) * intensity);
-    return float4(colour * alpha, alpha);
+    float4 mask = maskTex.Sample(linearSampler, uv);
+    return float4(mask.r, mask.r, mask.r, 1.0); // TEST: greyscale
 })";
 struct SavedState {
     ComPtr<ID3D11RenderTargetView> rtv;
