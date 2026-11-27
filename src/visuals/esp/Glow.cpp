@@ -142,21 +142,9 @@ ComPtr<ID3DBlob> compile(const char* src, const char* entry, const char* profile
     return blob;
 }
 
-void stagen(const char* tag, unsigned v) {
-    char b[64];
-    _snprintf_s(b, sizeof b, _TRUNCATE, "%s %u", tag, v);
-    stage(b);
-}
-
-void stagen(const char* tag, unsigned v) {
-    char b[64];
-    _snprintf_s(b, sizeof b, _TRUNCATE, "%s %u", tag, v);
-    stage(b);
-}
-
 void stage(const char* s) {
     static int n = 0;
-    if (n > 40) return;
+    if (n > 400) return;
     ++n;
     wchar_t p[MAX_PATH]{};
     if (!GetTempPathW(MAX_PATH, p)) return;
@@ -168,6 +156,12 @@ void stage(const char* s) {
     WriteFile(f, s, static_cast<DWORD>(std::strlen(s)), &w, nullptr);
     WriteFile(f, "\r\n", 2, &w, nullptr);
     CloseHandle(f);
+}
+
+void stagen(const char* tag, unsigned v) {
+    char b[64];
+    _snprintf_s(b, sizeof b, _TRUNCATE, "%s %u", tag, v);
+    stage(b);
 }
 
 void release_sized() {
@@ -422,6 +416,14 @@ void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
 }
 
 void submit(const Target& t) {
+    stage("submit");
+    if (!m_ok || m_targets.size() >= kMaxTargets) { stage("rej-ready"); return; }
+    if (t.max.x - t.min.x < 1.f || t.max.y - t.min.y < 1.f) { stage("rej-size"); return; }
+    if (t.max.x < 0.f || t.max.y < 0.f || t.min.x > (float)m_w || t.min.y > (float)m_h) { stage("rej-screen"); return; }
+    stage("submit");
+    if (!m_ok || m_targets.size() >= kMaxTargets) { stage("rej-ready"); return; }
+    if (t.max.x - t.min.x < 1.f || t.max.y - t.min.y < 1.f) { stage("rej-size"); return; }
+    if (t.max.x < 0.f || t.max.y < 0.f || t.min.x > (float)m_w || t.min.y > (float)m_h) { stage("rej-screen"); return; }
     if (!m_ok || m_targets.size() >= kMaxTargets) return;
     if (t.max.x - t.min.x < 1.f || t.max.y - t.min.y < 1.f) return;
     if (t.max.x < 0.f || t.max.y < 0.f || t.min.x > (float)m_w || t.min.y > (float)m_h) return;
@@ -451,8 +453,6 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     if (m_targets.empty()) return;
     stagen("targets", static_cast<unsigned>(m_targets.size()));
     stagen("dim", m_w);
-    stagen("targets", static_cast<unsigned>(m_targets.size()));
-    stagen("dim", m_w);
 
     const bool depthSplit = m_depthValid && m_depthSrv;
     const float pad = std::ceil(studioGlow.thickness * m_scale);
@@ -466,7 +466,6 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
         m_vertices.push_back({ x0, y0, z }); m_vertices.push_back({ x1, y1, z }); m_vertices.push_back({ x0, y1, z });
     }
 
-    stage("verts");
     stage("verts");
     SavedState state;
     save(ctx, state);
