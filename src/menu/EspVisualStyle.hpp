@@ -100,18 +100,21 @@ inline void OffscreenArrow(ImDrawList* draw, ImVec2 screen, float relativeYaw,
 }
 inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scale=1.f) {
     const float corner=std::clamp(std::min((b.x-a.x)*.24f,(b.y-a.y)*.12f),4.f*scale,13.f*scale);
-    draw->AddRect(ImVec2(a.x-scale,a.y-scale),ImVec2(b.x+scale,b.y+scale),IM_COL32(1,5,14,235),0,0,3*scale);
+    draw->AddRect(a,b,IM_COL32(0,0,0,65),0,0,2.15f*scale);
+    ImVec4 shade=ImGui::ColorConvertU32ToFloat4(colour);
+    shade.x*=.85f; shade.y*=.85f; shade.z*=.85f;
+    const ImU32 cornerColour=ImGui::ColorConvertFloat4ToU32(shade);
     draw->AddRect(a,b,colour,0,0,1.15f*scale);
     for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy) {
         const float x=ix?b.x:a.x,y=iy?b.y:a.y,sx=ix?-1.f:1.f,sy=iy?-1.f:1.f;
-        draw->AddLine(ImVec2(x,y),ImVec2(x+sx*corner,y),IM_COL32(0,0,0,255),1.75f*scale);
+        draw->AddLine(ImVec2(x,y),ImVec2(x+sx*corner,y),cornerColour,1.84f*scale);
         draw->AddLine(ImVec2(x,y),ImVec2(x,y+sy*corner),IM_COL32(0,0,0,255),1.75f*scale);
     }
 }
 inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 colour,float scale=1.f) {
     const float x=a.x-7*scale,w=3*scale,h=(b.y-a.y)*std::clamp(health/100.f,0.f,1.f);
-    draw->AddRectFilled(ImVec2(x-scale,a.y-scale),ImVec2(x+w+scale,b.y+scale),IM_COL32(1,6,17,225),scale);
-    draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(36,48,71,185));
+    draw->AddRectFilled(ImVec2(x-scale,a.y-scale),ImVec2(x+w+scale,b.y+scale),IM_COL32(18,18,21,210),scale);
+    draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(30,30,34,170));
     draw->AddRectFilled(ImVec2(x,b.y-h),ImVec2(x+w,b.y),colour);
 }
 inline float BadgeInset(ImVec2 a, ImVec2 b) {
