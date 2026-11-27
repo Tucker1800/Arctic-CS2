@@ -406,4 +406,64 @@ inline bool SliderValue(const char* id, const char* text, ImVec2 right, float sc
     return changed;
 }
 
+
+ // Shared ARCTIC confirmation modal. Return true only after explicit confirmation.
+inline bool ResetSettingsModal(const char* id, float scale) {
+    if (!ImGui::IsPopupOpen(id))
+        return false;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
+    ImGui::SetNextWindowSizeConstraints({360.f * scale, 0.f}, {360.f * scale, FLT_MAX});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(12.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(12.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.f * scale, 18.f * scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {10.f * scale, 12.f * scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f) * scale);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, arctic_theme::Panel());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Panel());
+    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0, 0, 0, .48f));
+    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Text());
+    bool confirmed = false;
+    if (ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_AlwaysAutoResize |
+                                            ImGuiWindowFlags_NoSavedSettings)) {
+        const auto at = ImGui::GetWindowPos();
+        const auto size = ImGui::GetWindowSize();
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddLine({at.x + 12.f * scale, at.y + 5.f * scale},
+                      {at.x + size.x - 12.f * scale, at.y + 5.f * scale},
+                      ImGui::GetColorU32(arctic_theme::Accent()), 2.f * scale);
+        ImGui::TextColored(arctic_theme::Accent(), "ARCTIC  |  CONFIGURATION");
+        ImGui::TextUnformatted("Reset settings?");
+        ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Muted());
+        ImGui::TextWrapped("Restore the current settings to their defaults?");
+        ImGui::PopStyleColor();
+        ImGui::Separator();
+        const float width = (ImGui::GetContentRegionAvail().x - 10.f * scale) * .5f;
+        const ImVec2 buttonSize(width, 34.f * scale);
+        ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
+        if (ImGui::Button("Cancel", buttonSize) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            ImGui::CloseCurrentPopup();
+        ImGui::SetItemDefaultFocus();
+        ImGui::PopStyleColor(3);
+        ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Accent(), .85f));
+        if (ImGui::Button("Reset settings", buttonSize)) {
+            confirmed = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::PopStyleColor(3);
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar(7);
+    return confirmed;
+}
+
 } // namespace arctic_ui
