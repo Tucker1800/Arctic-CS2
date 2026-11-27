@@ -3499,7 +3499,7 @@ void Render(bool* visible, bool* stopRequested) {
         } else {
             arctic_settings::Render({scale, stopRequested, activeTab == searchRevealTab, searchRevealLabel,
                                      [&](const char* id, const char* title, int column, int row, int rows) {
-                                         beginCard(id, title, column, row, rows);
+                                         return beginCard(id, title, column, row, rows);
                                      },
                                      endCard,
                                      [&](const char* id, const char* label, bool& value) { check(id, label, value); },
