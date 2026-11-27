@@ -10,6 +10,7 @@
 #include "src/visuals/esp/PlayerStats.hpp"
 #include <bitset>
 #include "src/misc/HitSounds.hpp"
+#include "src/runtime/Lazy_Static.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -1405,8 +1406,8 @@ void Render(bool* visible, bool* stopRequested) {
     lastVisibleFrame = frame;
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.
-    static std::string queuedQuickLoad;
-    static std::string queuedQuickSave;
+    auto& queuedQuickLoad = arctic::lazyStatic<std::string>();
+    auto& queuedQuickSave = arctic::lazyStatic<std::string>();
     static bool queuedQuickSaveRequested = false;
     static bool queuedQuickReset = false;
     static bool quickConfigFailed = false;
@@ -1614,8 +1615,8 @@ void Render(bool* visible, bool* stopRequested) {
                            [](unsigned char c) { return char(std::tolower(c)); });
             return query.empty() || label.find(query) != std::string::npos;
         };
-        static std::string cachedSearch;
-        static MenuSearchResponse searchResponse;
+        auto& cachedSearch = arctic::lazyStatic<std::string>();
+        auto& searchResponse = arctic::lazyStatic<MenuSearchResponse>();
         if (searchEdited || cachedSearch != settingsSearch) {
             cachedSearch = settingsSearch;
             searchResponse = SearchEntireMenu(cachedSearch);
@@ -1929,7 +1930,7 @@ void Render(bool* visible, bool* stopRequested) {
         float panelTop = contentTop;
         using PanelColumns = panel_layouts::Columns;
         auto& panelLayouts = panel_layouts::Get();
-        static std::string draggedPanel;
+        auto& draggedPanel = arctic::lazyStatic<std::string>();
         static int dragTab = -1;
         static bool dragCancelled = false;
         struct PanelBounds {
@@ -2305,7 +2306,7 @@ void Render(bool* visible, bool* stopRequested) {
             const auto players = player_list::Players();
             static char playerSearch[64] = {};
             static int playerSort = 0;
-            static std::string selectedRow;
+            auto& selectedRow = arctic::lazyStatic<std::string>();
             const ImVec4 playerAccent = arctic_theme::Accent();
             const auto tint = [&](float opacity) {
                 return ImGui::GetColorU32(arctic_theme::Tone(playerAccent, 1.f, opacity));
