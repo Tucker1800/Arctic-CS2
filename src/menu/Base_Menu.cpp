@@ -1378,15 +1378,10 @@ LiveChamsSettings GetLiveChamsSettings() {
 }
 
 void Render(bool* visible, bool* stopRequested) {
-    static int lastVisibleFrame = -2;
     if (!visible || !*visible || !stopRequested) {
-        lastVisibleFrame = -2;
         player_list::SetPageVisible(false);
         return;
     }
-    const int frame = ImGui::GetFrameCount();
-    const bool opening = lastVisibleFrame != frame && lastVisibleFrame != frame - 1;
-    lastVisibleFrame = frame;
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.
     auto& queuedQuickLoad = arctic::lazyStatic<std::string>();
@@ -1412,8 +1407,6 @@ void Render(bool* visible, bool* stopRequested) {
         queuedQuickLoad.clear();
         quickConfigFailed = !LoadConfig(requested);
     }
-    if (opening && !arctic_environment::Read("ARCTIC_PAGE"))
-        activeTab = 0;
     player_list::SetPageVisible(activeTab == 6);
     SyncLegacyWorldLabels();
     appearance::options = appearance::SurfaceOnly(appearance::options);
