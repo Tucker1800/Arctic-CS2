@@ -162,7 +162,7 @@ void stagen(const char* tag, unsigned v) {
 
 void dstage(const char* s) {
     static int n = 0;
-    if (n > 80) return;
+    if (n > 5000) return;
     ++n;
     wchar_t p[MAX_PATH]{};
     if (!GetTempPathW(MAX_PATH, p)) return;
