@@ -141,6 +141,17 @@ namespace {
                 menuVisible ? 1 : 0, arctic_menu::activeTab, workerStage.load());
         }
         ArcticLogText(buf);
+        if (record.ExceptionCode == 0xE06D7363 && record.NumberParameters >= 2) {
+            // MSVC C++ throw: ExceptionInformation[1] is the thrown object, and a
+            // std::exception keeps its what() pointer right behind the vtable.
+            const auto* object = reinterpret_cast<const std::uintptr_t*>(record.ExceptionInformation[1]);
+            const char* message = object ? reinterpret_cast<const char*>(object[1]) : nullptr;
+            if (message) {
+                char text[200]{};
+                for (int i = 0; i < 199 && message[i]; ++i) text[i] = message[i];
+                if (text[0]) ArcticLogText(text);
+            }
+        }
         // The exception context is still live inside the filter, so the faulting
         // frame can be read straight off RSP. RtlCaptureStackBackTrace would start
         // from this filter's own frame and depends on the unwind tables resolving
