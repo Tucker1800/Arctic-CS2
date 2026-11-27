@@ -1809,17 +1809,8 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::OpenPopup("Reset settings?");
             resetConfirmRequested = false;
         }
-        if (ImGui::BeginPopupModal("Reset settings?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Reset current settings to defaults?");
-            if (ImGui::Button("Reset settings")) {
-                queuedQuickReset = true;
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel"))
-                ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
+        if (arctic_ui::ResetSettingsModal("Reset settings?", scale))
+            queuedQuickReset = true;
         const ImGuiID lastTabId = ImGui::GetID("##lastContentTab");
         const ImGuiID tabTimeId = ImGui::GetID("##tabFadeTime");
         const int pageKey = activeTab * 8 + child;
