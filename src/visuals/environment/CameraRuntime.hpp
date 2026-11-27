@@ -204,6 +204,9 @@ bool ChangeResetBranch(std::uint8_t expected,std::uint8_t replacement) {
 // with a final forced restore from Stop(), rather than UI/render controls.
 bool ApplyThirdPersonPatch(bool requested) {
     std::lock_guard<std::mutex> lock(thirdPatchMutex);
+    // Stop() may race a camera callback that sampled the old toggle. The
+    // final shutdown decision must be rechecked while holding this lock.
+    if(stopping.load(std::memory_order_acquire))requested=false;
     if(!thirdPatchReady.load(std::memory_order_acquire))return true;
     if(boundClient.load()!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")))
         return false;
