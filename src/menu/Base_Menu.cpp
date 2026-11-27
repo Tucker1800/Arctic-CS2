@@ -3206,7 +3206,11 @@ void Render(bool* visible, bool* stopRequested) {
                         profileSaved = false;
                     reveal("Crosshair thickness");
                 }
-                if (matches("Camera options")) {
+                if (matches("Camera options") || matches("FOV Changer") ||
+                    matches("Camera FOV") || matches("Third Person") ||
+                    (searchPopupPending && searchRevealTab == activeTab &&
+                     (searchRevealLabel == "Camera options" || searchRevealLabel == "FOV Changer" ||
+                      searchRevealLabel == "Camera FOV" || searchRevealLabel == "Third Person"))) {
                     const auto at = ImGui::GetCursorScreenPos();
                     const float width = ImGui::GetContentRegionAvail().x, height = ImGui::GetFrameHeight();
                     if (arctic_ui::DropdownButton("cameraOptions", "Camera options", width, scale))
@@ -3214,6 +3218,7 @@ void Render(bool* visible, bool* stopRequested) {
                     openSearchedPopup("##miscCamera", {"Camera options", "FOV Changer", "Camera FOV", "Third Person"});
                     if (arctic_ui::BeginDropdownPopup("##miscCamera", at, width, height, scale)) {
                         check("cameraFovEnabled", "FOV Changer", miscFovEnabled, nullptr, true);
+                        reveal("FOV Changer");
                         ImGui::BeginDisabled(!miscFovEnabled);
                         ImGui::TextUnformatted("Camera FOV");
                         const auto label = ImGui::GetItemRectMin();
@@ -3228,7 +3233,9 @@ void Render(bool* visible, bool* stopRequested) {
                         if (arctic_ui::SliderFloat("##cameraFov", &miscCameraFov, 20.f, 160.f, scale))
                             profileSaved = false;
                         ImGui::EndDisabled();
+                        reveal("Camera FOV");
                         check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
+                        reveal("Third Person");
                         if (miscFovEnabled || miscThirdPerson)
                             ImGui::TextWrapped("%s", arctic_menu::miscCameraStatus.load(std::memory_order_relaxed));
                         arctic_ui::EndDropdownPopup();
