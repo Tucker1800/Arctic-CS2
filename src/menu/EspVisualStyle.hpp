@@ -8,6 +8,8 @@
 
 // Shared by live ESP and the menu preview; sizes stay constant at normal UI scale.
 namespace esp_style {
+inline constexpr float PlayerLabelSize = 10.f;
+inline constexpr float WeaponIconSize = 13.f;
 // Fill the projected cuboid silhouette once, so overlapping faces do not
 // multiply opacity. Reject partial/invalid projections at the near plane.
 inline bool FillBox3D(ImDrawList* draw,const ImVec2* corners,const bool* valid,ImU32 colour) {
@@ -131,7 +133,7 @@ inline void BadgeEdges(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale, ImU32 background, ImU32 accent) {
+                     float scale, ImU32 accent) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
@@ -145,7 +147,6 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
         ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
     const ImVec2 end(at.x+width, at.y+height);
-    TagSegmentBackground(draw,at,end,at.x,end.x,background);
     BadgeEdges(draw,at,end,scale,accent);
     if (fontIcon) {
         const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);

@@ -422,7 +422,7 @@ void new_frame() {
 
 void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
     if (!wants_depth()) return;
-    if (!dsv) { dstage("d-null"); m_pendingDsv.Reset(); return; }
+    if (!dsv) { dstage("d-null"); return; }
     if (m_pendingDsv.Get() == dsv) return;
 
     D3D11_DEPTH_STENCIL_VIEW_DESC dd{};

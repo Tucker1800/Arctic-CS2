@@ -2749,7 +2749,6 @@ void Render(HWND game) {
             ++worldTags;
             esp_style::WorldTag(draw, ImGui::GetFont(), 12.f, label.c_str(), screen.x, tagTop - 4.f, colour, worldMode,
                                 csgo_icons::font, csgo_icons::Glyph(weapon.kind == 3 ? "c4" : label), 1.f,
-                                weapon.kind == 3 ? settings.bombBackground : settings.droppedWeaponBackground,
                                 ImGui::GetColorU32(arctic_theme::Accent()));
         }
     }
@@ -3028,7 +3027,7 @@ void Render(HWND game) {
         if (settings.name) {
             const auto& layout = settings.layout[esp_layout::Name];
             const auto name = UppercaseLabel(p.name);
-            const float textSize = labelSize * layout.scale;
+            const float textSize = esp_style::PlayerLabelSize * layout.scale;
             const float x = layoutCenterX + layout.x * layoutHeight;
             const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
             const float width = labelFont->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * layout.scale;
@@ -3130,15 +3129,15 @@ void Render(HWND game) {
         const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit) + int(hasAmmo);
         if (segmentCount > 0) {
             const auto& layout = settings.layout[esp_layout::Details];
-            const float detailSize = labelSize * layout.scale;
+            const float detailSize = esp_style::PlayerLabelSize * layout.scale;
             const float padX = 9.f * layout.scale;
             const float gap = 7.f * layout.scale;
             const float separatorW = 1.f;
-            const float stripHeight = detailSize + 9.f * labelScale * layout.scale;
+            const float stripHeight = detailSize + 6.f * layout.scale;
             const char weaponGlyph = hasWeapon && weaponMode == 2 ? csgo_icons::Glyph(weaponText) : '\0';
             const bool fontIcon = weaponGlyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(weaponGlyph);
             const char iconText[2] = {weaponGlyph, '\0'};
-            const float iconSize = 18.f * labelScale * layout.scale;
+            const float iconSize = esp_style::WeaponIconSize * layout.scale;
             auto measureDetail = [&](const char* text) {
                 return labelFont->CalcTextSizeA(detailSize, FLT_MAX, 0.f, text);
             };

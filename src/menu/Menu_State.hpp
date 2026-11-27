@@ -165,11 +165,11 @@ struct EspPalette {
     ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
     ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
     ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 weapon = ImVec4(.96f, .96f, .96f, 1.f);
-    ImVec4 world[4] = {ImVec4(.96f, .96f, .96f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
+    ImVec4 weapon = ImVec4(1.f, 1.f, 1.f, 1.f);
+    ImVec4 world[4] = {ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
                        ImVec4(1.f, .85f, .25f, 1.f)};
     ImVec4 details[5] = {ImVec4(1.f, .25f, .45f, 1.f), ImVec4(1.f, .94f, .35f, 1.f), ImVec4(.3f, 1.f, .65f, 1.f),
-                         ImVec4(.96f, .96f, .96f, 1.f), ImVec4(.65f, .7f, 1.f, 1.f)};
+                         ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(.65f, .7f, 1.f, 1.f)};
 };
 
 inline EspPalette espPalette;

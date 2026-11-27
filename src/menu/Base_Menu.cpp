@@ -912,7 +912,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         };
         if (espLeft[1]) {
             const auto& layout = espLayout[esp_layout::Name];
-            const float textSize = size * layout.scale, tagScale = scale * layout.scale;
+            const float textSize = esp_style::PlayerLabelSize * scale * layout.scale, tagScale = scale * layout.scale;
             const float x = layoutCenterX + layout.x * layoutHeight,
                         top = box.min.y + 3.f * scale + layout.y * layoutHeight;
             const float width = font->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
@@ -1022,7 +1022,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             // Weapon, Distance, Defuse Kit. The icon mode uses the existing
             // CS weapon icon font; the other two sections remain text.
             auto& layout = espLayout[esp_layout::Details];
-            const float detailSize = size * layout.scale, detailScale = scale * layout.scale;
+            const float detailSize = esp_style::PlayerLabelSize * scale * layout.scale, detailScale = scale * layout.scale;
             struct TagPart {
                 const char* label;
                 ImFont* face;
@@ -1039,7 +1039,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                     return;
                 if (!face)
                     face = font;
-                const float advance = face->CalcTextSizeA(detailSize, 10000.f, 0.f, label).x;
+                const float advance = face->CalcTextSizeA(face == csgo_icons::font ? esp_style::WeaponIconSize * detailScale : detailSize, 10000.f, 0.f, label).x;
                 parts[count++] = {label, face, colour, background, advance};
             };
             if (weapon) {
@@ -1084,7 +1084,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ImGui::GetColorU32(arctic_theme::Accent()));
             float x = boxMin.x + padX;
             for (int i = 0; i < count; ++i) {
-                draw->AddText(parts[i].face, detailSize, ImVec2(x, y + padY), parts[i].colour, parts[i].label);
+                const float partSize = parts[i].face == csgo_icons::font ? esp_style::WeaponIconSize * detailScale : detailSize;
+                draw->AddText(parts[i].face, partSize, ImVec2(x, y + (tagHeight - partSize) * .5f), parts[i].colour, parts[i].label);
                 x += parts[i].width;
                 if (i + 1 < count) {
                     // Thin separator keeps the pill compact without relying
@@ -1153,24 +1154,22 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
     const auto color = [](const ImVec4& c) { return ImGui::ColorConvertFloat4ToU32(c); };
     ImFont* font = ImGui::GetFont();
     const float fontSize = 12.f * tagScale;
-    auto item = [&](const char* label, const char* itemName, float x, float y, int mode, ImU32 tint, ImU32 background) {
+    auto item = [&](const char* label, const char* itemName, float x, float y, int mode, ImU32 tint) {
         if (mode == 0)
             return;
         const ImVec2 anchor = point(x, y);
         esp_style::WorldTag(draw, font, fontSize, label, anchor.x, anchor.y, tint, mode, csgo_icons::font,
-                            csgo_icons::Glyph(itemName), tagScale, background, ImGui::GetColorU32(arctic_theme::Accent()));
+                            csgo_icons::Glyph(itemName), tagScale, ImGui::GetColorU32(arctic_theme::Accent()));
     };
     // The weapon toggle controls BOTH the AK-47 and the USP-S.
     if (espRight[0] && droppedWeaponLabelMode > 0 && espRange >= 8.f) {
         const ImU32 tint = color(espPalette.world[0]);
-        item("AK-47", "ak47", 470, 337, droppedWeaponLabelMode, tint, color(espPalette.droppedWeaponBackground));
-        item("USP-S", "usp silencer", 1359.5f, 373, droppedWeaponLabelMode, tint,
-             color(espPalette.droppedWeaponBackground));
+        item("AK-47", "ak47", 470, 337, droppedWeaponLabelMode, tint);
+        item("USP-S", "usp silencer", 1359.5f, 373, droppedWeaponLabelMode, tint);
     }
     // The dropped-bomb toggle controls C4 independently.
     if (espDetails[3] && droppedBombLabelMode > 0 && espRange >= 6.f)
-        item("C4", "c4", 942, 452, droppedBombLabelMode, color(espPalette.details[3]),
-             color(espPalette.bombBackground));
+        item("C4", "c4", 942, 452, droppedBombLabelMode, color(espPalette.details[3]));
     // Existing World extras still preview their current settings.
     if (espDetails[1])
         DrawTrajectoryPreview(draw, at, available, color(espPalette.details[1]), scale);
