@@ -426,7 +426,8 @@ namespace {
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE) return;
         const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
-        if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64)) { Log("shim: cfg no load config\r\n"); return; }
+        Log("shim: cfg dir va=%llX size=%lX need=%llX\r\n", (unsigned long long)dir.VirtualAddress, (unsigned long)dir.Size, (unsigned long long)sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64));
+        if (!dir.VirtualAddress || dir.Size < 0x80) { Log("shim: cfg no load config\r\n"); return; }
         auto* cfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
         auto* slot = reinterpret_cast<void**>(cfg->GuardCFCheckFunctionPointer);
         if (!slot) { Log("shim: cfg no check slot\r\n"); return; }
