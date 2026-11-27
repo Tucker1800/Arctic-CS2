@@ -431,7 +431,9 @@ namespace {
         auto* cfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
         auto* slot = reinterpret_cast<void**>(cfg->GuardCFCheckFunctionPointer);
         if (!slot) { Log("shim: cfg no check slot\r\n"); return; }
-        if (*slot) { Log("shim: cfg check already set\r\n"); return; }
+        PROCESS_MITIGATION_CONTROL_FLOW_GUARD_POLICY policy{};
+        const bool policyOn = GetProcessMitigationPolicy(GetCurrentProcess(), ProcessControlFlowGuardPolicy, &policy, sizeof policy) && policy.EnableControlFlowGuard;
+        if (*slot && !policyOn) { Log("shim: cfg check already set, policy off\r\n"); return; }
         const auto ntdll = GetModuleHandleW(L"ntdll.dll");
         void* check = ntdll ? reinterpret_cast<void*>(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
         if (!check && ntdll) {
