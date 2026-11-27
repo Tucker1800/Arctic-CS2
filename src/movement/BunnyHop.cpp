@@ -426,7 +426,9 @@ namespace bunny_hop {
 
             const auto offsets = runtime_offsets::Current();
             if (!offsets || !CurrentModules(*offsets) ||
-                reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client + (offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c)) {
+                reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client +
+                    (offsets->build >= build_compatibility::movementGatherBuild ? 0xb6086c :
+                     offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c)) {
                 ++wrongReturn;
                 originalGatherMovement(input, slot);
                 return;
@@ -447,6 +449,7 @@ namespace bunny_hop {
 
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
             if (!originalCurrentMove) return;
+            if (LogDue()) LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load())));
             const auto window = gameWindow.load();
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
                 (!airStrafeRequested.load() && !requested.load()) || runtime_diagnostics::Bypassed() ||
@@ -524,12 +527,14 @@ namespace bunny_hop {
             }
             strafeMoveAddress = reinterpret_cast<void*>(client + currentMoveRva);
             strafeGatherAddress = reinterpret_cast<void*>(client + gatherMovementRva);
+            LogLine("hook create gather");
             const auto gatherCreated = MH_CreateHook(strafeGatherAddress,
                 reinterpret_cast<void*>(OnGatherMovement), reinterpret_cast<void**>(&originalGatherMovement));
             if (gatherCreated != MH_OK) {
                 UninstallStrafe();
                 return;
             }
+            LogLine("hook create move");
             const auto moveCreated = MH_CreateHook(strafeMoveAddress,
                 reinterpret_cast<void*>(OnCurrentMove), reinterpret_cast<void**>(&originalCurrentMove));
             if (moveCreated != MH_OK) {
@@ -537,11 +542,13 @@ namespace bunny_hop {
                 return;
             }
             // Enable both detours in one MinHook thread suspension.
+            LogLine("hook enable");
             if (MH_QueueEnableHook(strafeGatherAddress) != MH_OK ||
                 MH_QueueEnableHook(strafeMoveAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
                 UninstallStrafe();
                 return;
             }
+            LogLine("install ok");
             strafeInstalled = true;
         }
 
