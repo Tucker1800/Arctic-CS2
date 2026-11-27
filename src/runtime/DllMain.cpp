@@ -44,7 +44,7 @@ extern "C" {
 // a "/GUARD:NO" linker pragma, and the build system is left to own that flag.
 
 // ---- build knobs ----------------------------------------------------------
-#define ARCTIC_LOGGING     1    // 1 = debug, 0 = silent release
+#define ARCTIC_LOGGING     0    // 1 = debug, 0 = silent release
 // Keep the log across unloads so a failed reinject can still be diagnosed.
 #define ARCTIC_KEEP_LOG    1
 // Self-release the mapping instead of returning to the injector. Off for a kernel
