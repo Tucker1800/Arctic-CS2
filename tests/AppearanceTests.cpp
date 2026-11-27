@@ -11,7 +11,7 @@ int main() {
     using namespace arctic_settings;
     using namespace arctic_menu;
     ResetAppearance();
-    assert(appearance::Round(9) == 9 && appearance::UiScale() == 1 && appearance::Split() == .5f);
+    assert(std::abs(appearance::Round(9) - 5.4f) < .001f && appearance::UiScale() == 1 && appearance::Split() == .5f);
     appearance::options.background = 3;
     appearance::options.backgroundTransparency = .4f;
     appearance::options.backgroundR = .3f;
@@ -75,7 +75,7 @@ int main() {
     appearance::Visit(defaults, [&](const char* key, const auto&) { legacy["settings"].erase(key); });
     legacy.erase("menuLayouts");
     assert(ApplyConfig(legacy));
-    assert(appearance::options.background == 0 && appearance::options.opacity == 1.f &&
+    assert(appearance::options.background == 0 && appearance::options.opacity == .95f &&
            appearance::options.fontScale == 1.f);
     assert(panel_layouts::Get()[1][0][0].empty());
     ResetAppearance();

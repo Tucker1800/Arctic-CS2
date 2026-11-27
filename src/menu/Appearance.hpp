@@ -6,7 +6,7 @@
 
 namespace appearance {
 struct Options {
-    float opacity = 1.f, glow = .5f, rounding = 10.f, fontScale = 1.f, animationSpeed = 1.f, previewBrightness = 1.f;
+    float opacity = .95f, glow = .5f, rounding = 6.f, fontScale = 1.f, animationSpeed = 1.f, previewBrightness = 1.f;
     int background = 0, border = 0, uiScale = 1, density = 1, tabStyle = 0, accentEffect = 0, previewBackground = 0,
         layoutPreset = 0;
     bool tabSlides = true, tabFades = true;

@@ -1059,7 +1059,7 @@ void Render(const PanelContext& context) {
                                 rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
                                 ImGui::GetColorU32(selected ? arctic_theme::Translucent(arctic_theme::Accent(), .25f)
                                                             : arctic_theme::Button()),
-                                7 * scale);
+                                appearance::Round(7.f) * scale);
                         if (ImGui::InvisibleButton("Select config", ImVec2(selectWidth, rowHeight),
                                                    ImGuiButtonFlags_EnableNav)) {
                             selectedConfig = name;
@@ -1073,7 +1073,7 @@ void Render(const PanelContext& context) {
                         rowDraw->PopClipRect();
                         if (ImGui::IsItemFocused())
                             rowDraw->AddRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight),
-                                             ImGui::GetColorU32(arctic_theme::HoverAccent()), 7 * scale);
+                                             ImGui::GetColorU32(arctic_theme::HoverAccent()), appearance::Round(7.f) * scale);
                         if (showDelete) {
                             ImGui::SameLine(0, 4 * scale);
                             const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1085,7 +1085,7 @@ void Render(const PanelContext& context) {
                             auto point = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + (y + 2) * scale); };
                             auto* icon = ImGui::GetWindowDrawList();
                             if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
-                                icon->AddRectFilled(at, point(24, 24), IM_COL32(118, 44, 59, 55), 5 * scale);
+                                icon->AddRectFilled(at, point(24, 24), IM_COL32(118, 44, 59, 55), appearance::Round(5.f) * scale);
                             icon->AddLine(point(5, 7), point(19, 7), ink, 1.4f * scale);
                             icon->AddRect(point(8, 4), point(16, 7), ink, 1.5f * scale, 0, 1.4f * scale);
                             icon->AddRect(point(7, 8), point(17, 20), ink, 2 * scale, 0, 1.4f * scale);

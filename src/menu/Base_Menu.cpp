@@ -1486,8 +1486,10 @@ void Render(bool* visible, bool* stopRequested) {
     ImVec2 menuPosition;
     ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
     ImGui::SetNextWindowPos(
-        ImVec2((display.x - (frameWidth + dockOffset) * scale) * .5f, (display.y - menuSize.y) * .5f),
-        ImGuiCond_FirstUseEver);
+        ImVec2(std::clamp((display.x - menuSize.x) * .5f - dockOffset * scale, 0.f,
+                          std::max(0.f, display.x - (frameWidth + dockOffset) * scale)),
+               (display.y - menuSize.y) * .5f),
+        ImGuiCond_Appearing);
     // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, activeTab == 4 ? 5.f * scale : 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
