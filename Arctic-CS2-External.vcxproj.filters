@@ -153,6 +153,11 @@
     <ClCompile Include="src\menu\Base_Menu.cpp">
       <Filter>Menu</Filter>
     </ClCompile>
+    <!-- <glow:auto> -->
+    <ClCompile Include="src\menu\StudioGlowPreview.cpp">
+      <Filter>Menu</Filter>
+    </ClCompile>
+    <!-- </glow:auto> -->
     <ClCompile Include="src\menu\AimProfileRuntime.cpp">
       <Filter>Menu</Filter>
     </ClCompile>
@@ -228,6 +233,11 @@
     <ClInclude Include="src\menu\Base_Menu.h">
       <Filter>Menu</Filter>
     </ClInclude>
+    <!-- <glow:auto> -->
+    <ClInclude Include="src\menu\StudioGlowPreview.hpp">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <!-- </glow:auto> -->
     <ClInclude Include="src\menu\Menu_State.hpp">
       <Filter>Menu</Filter>
     </ClInclude>

@@ -111,6 +111,9 @@
     <ClCompile Include="src\game-state\GameStateHud.cpp" />
     <ClCompile Include="src\menu\CArcticMenu.cpp" />
     <ClCompile Include="src\menu\Base_Menu.cpp" />
+    <!-- <glow:auto> -->
+    <ClCompile Include="src\menu\StudioGlowPreview.cpp" />
+    <!-- </glow:auto> -->
     <ClCompile Include="src\menu\AimProfileRuntime.cpp" />
     <ClCompile Include="src\settings\Settings.cpp" />
     <ClCompile Include="src\catalogue\Catalogue_Images.cpp" />
@@ -153,6 +156,9 @@
     <ClInclude Include="src\runtime\ModuleQuiescence.hpp" />
     <ClInclude Include="src\menu\CArcticMenu.hpp" />
     <ClInclude Include="src\menu\Base_Menu.h" />
+    <!-- <glow:auto> -->
+    <ClInclude Include="src\menu\StudioGlowPreview.hpp" />
+    <!-- </glow:auto> -->
     <ClInclude Include="src\menu\Menu_State.hpp" />
     <ClInclude Include="src\menu\ArcticUiControls.hpp" />
     <ClInclude Include="src\menu\Skin_Changer.h" />

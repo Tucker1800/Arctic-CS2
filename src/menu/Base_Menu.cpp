@@ -28,6 +28,9 @@
 #include "src/menu/Base_Menu.h"
 #include "src/grenades/grenade_prediction.h"
 #include "src/menu/ArcticUiControls.hpp"
+// <glow:auto>
+#include "src/menu/StudioGlowPreview.hpp"
+// </glow:auto>
 #include "src/menu/Skin_Changer.h"
 #include "imgui.h"
 #include <functional>
@@ -669,17 +672,10 @@ void DrawTrajectoryPreview(ImDrawList* dl, ImVec2 at, ImVec2 size, ImU32 colour,
 std::array<ImTextureID, 36> characterRotationFrames{};
 bool characterRotationEnabled = false;
 
+// <glow:auto>
 // Studio-only glow controls. These values are not consumed by game rendering.
-struct StudioGlowOptions {
-    bool enabled = false;
-    bool alternateSample = false;
-    bool matchAccent = false;
-    ImVec4 visible = {1.f, .12f, .46f, 1.f};
-    ImVec4 occluded = {.25f, .55f, 1.f, 1.f};
-    float intensity = .65f;
-    float thickness = 3.f;
-};
-StudioGlowOptions studioGlow;
+studio_glow_preview::Options studioGlow;
+// </glow:auto>
 
 // Render the 36-frame turntable inside the existing ESP preview panel.
 // When no turntable textures are registered, retain the original PNG preview.
@@ -763,6 +759,10 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         }
     }
     quad(character, IM_COL32_WHITE);
+    // <glow:auto>
+    if (studioGlow.enabled)
+        studio_glow_preview::DrawAdditionalPreview(studioGlow, arctic_theme::Accent(), topLeft, bottomRight);
+    // </glow:auto>
 
     // Tight static silhouette bounds, independent of the arm/weapon edges.
     const float cx0 = centerX;
