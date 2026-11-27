@@ -133,32 +133,21 @@ inline void BadgeEdges(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 
     draw->AddLine({b.x,a.y},{b.x-inset,b.y},accent,1.5f*scale);
 }
 // mode: 0 = Off, 1 = Text, 2 = Icons.
+// World items use bare, centered text or glyphs; player badges are unchanged.
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale, ImU32 accent) {
+                     float scale, ImU32 /*accent*/) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
     const bool fontIcon = mode==2 && glyph && iconFont &&
         iconFont->IsGlyphInFont(static_cast<ImWchar>(static_cast<unsigned char>(glyph)));
-    const float contentWidth = fontIcon
-        ? iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol).x
-        : textFont->CalcTextSizeA(textSize,FLT_MAX,0.f,text).x;
-    const float width=contentWidth+14.f*scale;
-    const float height=fontIcon
-        ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
-    const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
-    const ImVec2 end(at.x+width, at.y+height);
-    BadgeEdges(draw,at,end,scale,accent);
-    if (fontIcon) {
-        const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);
-        const ImVec2 pos(std::floor(centreX-measured.x*.5f),std::floor(at.y+(height-measured.y)*.5f));
-        draw->AddText(iconFont,iconSize,ImVec2(pos.x+scale,pos.y+scale),IM_COL32(0,0,0,255),symbol);
-        draw->AddText(iconFont,iconSize,pos,colour,symbol);
-    } else {
-        OutlinedLabel(draw,textFont,textSize,text,centreX,at.y+(height-textSize)*.5f,colour,scale);
-    }
+    ImFont* font = fontIcon ? iconFont : textFont;
+    const float size = fontIcon ? iconSize : textSize;
+    const char* label = fontIcon ? symbol : text;
+    const float height = font->CalcTextSizeA(size,FLT_MAX,0.f,label).y;
+    OutlinedLabel(draw,font,size,label,centreX,top-height-3.f*scale,colour,scale);
 }
 
 inline void PlayerName(ImDrawList* draw, ImFont* font, float size, const char* text,
