@@ -44,7 +44,7 @@ extern "C" {
 // a "/GUARD:NO" linker pragma, and the build system is left to own that flag.
 
 // ---- build knobs ----------------------------------------------------------
-#define ARCTIC_LOGGING     0    // 1 = debug, 0 = silent release
+#define ARCTIC_LOGGING     1    // compiled in; gated at runtime by ARCTIC_LOG
 // Keep the log across unloads so a failed reinject can still be diagnosed.
 #define ARCTIC_KEEP_LOG    1
 // Self-release the mapping instead of returning to the injector. Off for a kernel
@@ -162,9 +162,21 @@ namespace {
         UnlockLog();
     }
 
+    // Runtime logging: on when ARCTIC_LOG is set or %TEMP%\arctic-log.on exists.
+    // Both are reachable from outside the game process, which is where support
+    // has to turn this on. Off by default so a normal run writes nothing.
+    bool gLogEnabled = false;
+    bool LogEnabled() {
+        if (GetEnvironmentVariableW(L"ARCTIC_LOG", nullptr, 0) > 1) return true;
+        wchar_t dir[MAX_PATH]{};
+        if (!GetTempPathW(MAX_PATH, dir)) return false;
+        const std::wstring marker = std::wstring(dir) + L"arctic-log.on";
+        return GetFileAttributesW(marker.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     // Exclusive while writing: the entry and the overlay thread both log, and append
     // data does not keep two lines from interleaving.
     void Log(const char* fmt, ...) {
+        if (!gLogEnabled) return;
         char buf[512];
         va_list a;
         va_start(a, fmt);
@@ -666,6 +678,7 @@ extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, co
 // The return value is a BOOL, because this is the DLL entry point. TRUE on every
 // success path, or the loader unloads the module immediately after attach.
 extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
+    gLogEnabled = LogEnabled();
     {
         static std::string crtProbe;
         crtProbe.reserve(31);
