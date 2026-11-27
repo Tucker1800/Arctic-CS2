@@ -3,6 +3,7 @@
 #include "src/menu/EspLayout.hpp"
 #include <string>
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include "src/aim/AimCore.hpp"
 #include "src/aim/AimProfiles.hpp"
@@ -198,6 +199,8 @@ inline ImVec4 espArmorColour{0.2f, 0.55f, 1.f, 1.f};
 inline ImVec4 espPlayerStatusColour{1, 1, 1, 1};
 inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false;
 inline float miscCameraFov = 90.f;
+// Published by the game worker; read by the menu without crossing render state.
+inline std::atomic<const char*> miscCameraStatus{"Camera: off"};
 inline constexpr std::size_t namePreviewTextCapacity = 65;
 inline std::string miscPreviewName;
 inline std::string miscPreviewTag;
