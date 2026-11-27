@@ -449,7 +449,7 @@ namespace bunny_hop {
 
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
             if (!originalCurrentMove) return;
-            if (LogDue()) LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load())));
+            { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }
             const auto window = gameWindow.load();
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
                 (!airStrafeRequested.load() && !requested.load()) || runtime_diagnostics::Bypassed() ||
