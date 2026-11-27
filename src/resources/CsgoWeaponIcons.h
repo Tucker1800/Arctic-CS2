@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #pragma once
 #include "imgui.h"
 #ifdef _WIN32
@@ -23,7 +24,7 @@ inline void Reset() {font=nullptr;lastError.clear();}
 // Backing store for the disk fallback. The atlas does not own the data, so it has
 // to outlive the call and must not move.
 inline std::vector<std::uint8_t>& DiskBuffer() {
-    static std::vector<std::uint8_t> buffer;
+    auto& buffer = arctic::lazyStatic<std::vector<std::uint8_t>>();
     return buffer;
 }
 

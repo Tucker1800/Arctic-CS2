@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #pragma once
 #include <windows.h>
 #include <cstddef>
@@ -12,8 +13,8 @@ namespace resources {
     // the returned pointer (the offsets pointer is used on every refresh tick), so
     // the storage has to outlive the call and must not move.
     inline std::vector<std::uint8_t>& FallbackBuffer(const wchar_t* leaf) {
-        static std::vector<std::uint8_t> offsets;
-        static std::vector<std::uint8_t> icons;
+        auto& offsets = arctic::lazyStatic<std::vector<std::uint8_t>>();
+        auto& icons = arctic::lazyStatic<std::vector<std::uint8_t>>();
         if (leaf && std::wcscmp(leaf, L"Runtime-Offsets.json") == 0) return offsets;
         return icons;
     }

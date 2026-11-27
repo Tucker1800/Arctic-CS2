@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "resolver.h"
 #include <vector>
 #include <string>
@@ -118,7 +119,7 @@ namespace resolver {
         for (const auto& slot : g_slots)
             report += std::string(slot.ok ? "RESOLVED " : "UNRESOLVED ") + slot.name +
                 (slot.required ? " (required)\n" : " (optional)\n");
-        static std::string lastReport;
+        auto& lastReport = arctic::lazyStatic<std::string>();
         if (report == lastReport) return;
         HANDLE f = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
             OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

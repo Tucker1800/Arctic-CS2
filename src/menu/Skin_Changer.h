@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #pragma once
 #include "src/menu/ArcticUiControls.hpp"
 #include "src/menu/PanelDrag.hpp"
@@ -391,9 +392,9 @@ inline BaseArtwork FindBaseArtwork(const cs2_catalogue::Data& db,const cs2_catal
 inline void RenderLoadouts(float scale, bool* profileSaved) {
     static char studioName[49] = {};
     static char studioFilter[64] = {};
-    static std::string studioSelected;
-    static std::string studioStatus;
-    static std::string pendingOverwrite;
+    auto& studioSelected = arctic::lazyStatic<std::string>();
+    auto& studioStatus = arctic::lazyStatic<std::string>();
+    auto& pendingOverwrite = arctic::lazyStatic<std::string>();
     const auto saveLoadout = [&](const std::string& name) {
         if (SaveStudio(name)) {
             studioSelected = name;
