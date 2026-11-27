@@ -166,7 +166,8 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {2, "Catalogue", "Gloves", "glove"},
         {2, "Catalogue", "Other", ""},
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
-        {1, "View", "Camera options", "fov field of view"},
+        {1, "View", "Camera options", "fov field of view third person camera"},
+        {1, "View", "Third Person", "third person camera shoulder chase view"},
         {3, "HUD", "Speed counter", "velocity movement hud"},
         {3, "HUD", "Speed history", "velocity graph chart hud"},
         {1, "View", "Custom crosshair", "dot cross ring"},
@@ -1349,7 +1350,7 @@ LiveMiscSettings GetLiveMiscSettings() {
             miscLogEvents[2],
             miscUntrustedMode && miscMovement[0],
             miscFovEnabled,
-            false,
+            miscThirdPerson,
             miscCameraFov,
             miscHitSoundFile,
             miscHitSoundVolume,
@@ -3210,7 +3211,7 @@ void Render(bool* visible, bool* stopRequested) {
                     const float width = ImGui::GetContentRegionAvail().x, height = ImGui::GetFrameHeight();
                     if (arctic_ui::DropdownButton("cameraOptions", "Camera options", width, scale))
                         ImGui::OpenPopup("##miscCamera");
-                    openSearchedPopup("##miscCamera", {"Camera options", "FOV Changer", "Camera FOV"});
+                    openSearchedPopup("##miscCamera", {"Camera options", "FOV Changer", "Camera FOV", "Third Person"});
                     if (arctic_ui::BeginDropdownPopup("##miscCamera", at, width, height, scale)) {
                         check("cameraFovEnabled", "FOV Changer", miscFovEnabled, nullptr, true);
                         ImGui::BeginDisabled(!miscFovEnabled);
@@ -3227,6 +3228,7 @@ void Render(bool* visible, bool* stopRequested) {
                         if (arctic_ui::SliderFloat("##cameraFov", &miscCameraFov, 20.f, 160.f, scale))
                             profileSaved = false;
                         ImGui::EndDisabled();
+                        check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
                         arctic_ui::EndDropdownPopup();
                     }
                     reveal("Camera options");
