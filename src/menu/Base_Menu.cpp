@@ -542,6 +542,8 @@ void ResetValues() {
     miscBrowserRadar = false;
     miscPreserveKillfeed = miscDynamicLight = false;
     miscSpeedCounter = miscSpeedGraph = false;
+    spectatorHudX = 1.f;
+    spectatorHudY = 0.f;
     miscSpeedHudX = 1.f;
     miscSpeedHudY = 0.f;
     espPlayerStatus = false;

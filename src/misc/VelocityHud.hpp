@@ -1,6 +1,6 @@
 #pragma once
 #include "imgui.h"
-#include "src/menu/Watermark.h"
+#include "src/menu/HudPlacement.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -45,39 +45,9 @@ public:
         if (scale <= 0.f) return false;
         const float width = 240.f * scale;
         const float height = (graph ? 108.f : 48.f) * scale;
-        const float inset = base_ui::WatermarkInset;
-        const float travelX = std::max(0.f, size.x - width - 2.f * inset);
-        const float travelY = std::max(0.f, size.y - height - 2.f * inset);
-        positionX = std::clamp(positionX, 0.f, 1.f);
-        positionY = std::clamp(positionY, 0.f, 1.f);
-        ImVec2 at(viewport->Pos.x + inset + travelX * positionX,
-                  viewport->Pos.y + inset + travelY * positionY);
-        bool moved = false;
-        if (editable) {
-            ImGui::SetNextWindowPos(at, ImGuiCond_Always);
-            ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_Always);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-            const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-                ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
-            if (ImGui::Begin("##ArcticSpeedHudDrag", nullptr, flags)) {
-                ImGui::SetCursorScreenPos(at);
-                ImGui::InvisibleButton("##dragSpeedHud", ImVec2(width, height));
-                if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-                if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-                    const ImVec2 delta = ImGui::GetIO().MouseDelta;
-                    if (travelX > 0.f) positionX = std::clamp(positionX + delta.x / travelX, 0.f, 1.f);
-                    if (travelY > 0.f) positionY = std::clamp(positionY + delta.y / travelY, 0.f, 1.f);
-                    moved = delta.x != 0.f || delta.y != 0.f;
-                }
-            }
-            ImGui::End();
-            ImGui::PopStyleVar();
-            at = ImVec2(viewport->Pos.x + inset + travelX * positionX,
-                        viewport->Pos.y + inset + travelY * positionY);
-        }
+        ImVec2 at;
+        const bool moved = hud_placement::Place("##ArcticSpeedHudDrag", width, height, positionX, positionY,
+            editable, positionX == 1.f && positionY == 0.f, at);
         const ImVec2 end(at.x + width, at.y + height);
         auto* draw = ImGui::GetForegroundDrawList();
         draw->AddRectFilled(at, end, background, 8.f * scale);

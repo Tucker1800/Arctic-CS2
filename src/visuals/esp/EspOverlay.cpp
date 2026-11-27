@@ -14,7 +14,8 @@
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/game-state/GsiServer.hpp"
 #include "src/menu/Base_Menu.h"
-#include "src/menu/Watermark.h"
+#include "src/menu/HudPlacement.hpp"
+#include "src/menu/Menu_State.hpp"
 #include "imgui.h"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/grenades/grenade_prediction.h"
@@ -2213,8 +2214,16 @@ static void DrawSpectators() {
         width = std::max(width, ImGui::CalcTextSize(row.c_str()).x);
     width = std::min(width + 38.f, std::max(1.f, viewport->Size.x - 2.f * base_ui::WatermarkInset));
     const float height = 22.f + ImGui::GetTextLineHeight() + lineHeight * (rows.size() - 1);
-    const ImVec2 panel(viewport->Pos.x + viewport->Size.x - base_ui::WatermarkInset - width,
-                       viewport->Pos.y + base_ui::WatermarkInset);
+    ImVec2 panel;
+    if (hud_placement::Place("##ArcticSpectatorHudDrag", width, height,
+            arctic_menu::spectatorHudX, arctic_menu::spectatorHudY,
+            ImGui::GetIO().MouseDrawCursor, false, panel))
+        arctic_menu::profileSaved = false;
+    hud_placement::spectatorFrame = ImGui::GetFrameCount();
+    hud_placement::spectatorLeft = panel.x;
+    hud_placement::spectatorRight = panel.x + width;
+    hud_placement::spectatorTop = panel.y;
+    hud_placement::spectatorBottom = panel.y + height;
     ImDrawList* panelDraw = ImGui::GetForegroundDrawList();
     base_ui::DrawWatermarkPanel(panelDraw, panel, width, height);
     panelDraw->PushClipRect(panel, ImVec2(panel.x + width - 10.f, panel.y + height), true);

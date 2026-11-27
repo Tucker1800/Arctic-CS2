@@ -119,6 +119,8 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscDynamicLight", miscDynamicLight);
     visit("miscSpeedCounter", miscSpeedCounter);
     visit("miscSpeedGraph", miscSpeedGraph);
+    visit("spectatorHudX", spectatorHudX);
+    visit("spectatorHudY", spectatorHudY);
     visit("miscSpeedHudX", miscSpeedHudX);
     visit("miscSpeedHudY", miscSpeedHudY);
     for (int i = 0; i < esp_layout::Count; ++i) {
@@ -431,6 +433,8 @@ bool ApplyConfig(const ConfigJson& j) {
             values["miscSpeedCounter"] = false;
         if (!values.contains("miscSpeedGraph"))
             values["miscSpeedGraph"] = false;
+        if (!values.contains("spectatorHudX")) values["spectatorHudX"] = 1.f;
+        if (!values.contains("spectatorHudY")) values["spectatorHudY"] = 0.f;
         if (!values.contains("miscSpeedHudX"))
             values["miscSpeedHudX"] = 1.f;
         if (!values.contains("miscSpeedHudY"))
