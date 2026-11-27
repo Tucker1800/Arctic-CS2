@@ -35,8 +35,10 @@ std::atomic<bool> fovEnabled{false}, thirdEnabled{false}, stopping{false}, ownsT
 std::atomic<float> requestedFov{90.f};
 std::atomic<const char*> status{"Camera: off"};
 std::mutex callbackMutex;
-uintptr_t boundClient = 0, cameraInputSlot = 0;
-int boundBuild = 0;
+// Hooks read these from another thread; do not race the worker on retries.
+std::atomic<uintptr_t> boundClient{0};
+std::atomic<int> boundBuild{0};
+uintptr_t cameraInputSlot = 0;
 
 template<class T> bool Read(uintptr_t address,T& value) {
     return address && local_memory::Read(address,&value,sizeof(value));
