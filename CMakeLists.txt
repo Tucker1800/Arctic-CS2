@@ -43,6 +43,9 @@ add_library(ArcticCS2Overlay SHARED
         src/visuals/esp/EspOverlay.cpp
         src/menu/CArcticMenu.cpp
         src/menu/Base_Menu.cpp
+        # <glow:auto>
+        src/menu/StudioGlowPreview.cpp
+        # </glow:auto>
         src/menu/AimProfileRuntime.cpp
         src/settings/Settings.cpp
         src/catalogue/Catalogue_Images.cpp
