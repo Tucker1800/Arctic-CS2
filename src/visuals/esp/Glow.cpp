@@ -38,7 +38,7 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float sceneZ = sceneDepth.Load(int3((int2)pos.xy, 0));
     float bias   = 0.00020;
     float vis    = step(z01, sceneZ + bias);
-    return float4(0.0, 1.0, 0.0, 1.0); // TEST: constant mask
+    return float4(vis, 1.0 - vis, 0.0, 1.0);
 })";
 
 const char* kBlurPS = R"(
@@ -73,8 +73,14 @@ cbuffer Composite : register(b0) {
 };
 
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target {
-    float4 mask = maskTex.Sample(linearSampler, uv);
-    return float4(mask.r, mask.g, 0, 1); // TEST: show mask
+    float4 mask  = maskTex.Sample(linearSampler, uv);
+    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
+    float3 occ = lerp(occludedColour.rgb,
+                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
+                      sampleBackdrop);
+    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
+    float  alpha  = saturate((mask.r + mask.g) * intensity);
+    return float4(colour * alpha, alpha);
 })";
 struct SavedState {
     ComPtr<ID3D11RenderTargetView> rtv;
@@ -318,6 +324,8 @@ bool init(ID3D11Device* device, IDXGISwapChain* swapchain) {
     bd.ByteWidth = sizeof(Vertex) * 6 * kMaxTargets;
     if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_vb))) return false;
 
+    bd.Usage = D3D11_USAGE_DEFAULT;
+    bd.CPUAccessFlags = 0;
     bd.Usage = D3D11_USAGE_DEFAULT;
     bd.CPUAccessFlags = 0;
     bd.ByteWidth = 16; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
