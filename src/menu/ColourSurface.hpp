@@ -85,8 +85,30 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     float transparency = 1.f - look.opacity;
     slider("opacity", "Panel transparency", transparency, 0.f, .65f, true);
     look.opacity = 1.f - transparency;
-    const char* backgrounds[] = {"Plain", "Gradient", "Grid", "Hex"};
-    choice("background", "Background style", look.background, backgrounds, 4);
+    const char* backgrounds[] = {"Plain", "Gradient", "Grid", "Hex", "Diagonal", "Dots", "Diamonds", "Crosshatch"};
+    choice("background", "Background style", look.background, backgrounds, 8);
+    slider("backgroundTransparency", "Background transparency", look.backgroundTransparency, 0.f, 1.f, true);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Background colour");
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 42 * scale);
+    if (arctic_ui::MoreButton("##backgroundColour", ImGui::GetCursorScreenPos(), scale))
+        ImGui::OpenPopup("##backgroundColourPicker");
+    reveal("Background colour");
+    {
+        arctic_colour::PopupStyle pickerStyle(scale);
+        if (ImGui::BeginPopup("##backgroundColourPicker")) {
+            ImVec4 colour(look.backgroundR, look.backgroundG, look.backgroundB, 1.f);
+            constexpr float defaults[] = {.24f, .24f, .26f, 1.f};
+            if (arctic_colour::Draw(&colour.x, scale, false, defaults)) {
+                look.backgroundR = colour.x;
+                look.backgroundG = colour.y;
+                look.backgroundB = colour.z;
+                modified = true;
+            }
+            ImGui::EndPopup();
+        }
+    }
     slider("rounding", "Corner rounding", look.rounding, 0, 20);
     return modified;
 }

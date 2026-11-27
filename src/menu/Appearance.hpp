@@ -6,10 +6,11 @@
 
 namespace appearance {
 struct Options {
-    float opacity = 1.f, glow = .5f, rounding = 10.f, fontScale = 1.f, animationSpeed = 1.f, previewBrightness = 1.f;
+    float opacity = .95f, glow = .5f, rounding = 6.f, fontScale = 1.f, animationSpeed = 1.f, previewBrightness = 1.f;
     int background = 0, border = 0, uiScale = 1, density = 1, tabStyle = 0, accentEffect = 0, previewBackground = 0,
         layoutPreset = 0;
     bool tabSlides = true, tabFades = true;
+    float backgroundTransparency = .65f, backgroundR = .24f, backgroundG = .24f, backgroundB = .26f;
 };
 inline Options SurfaceOnly(const Options& source) {
     Options result;
@@ -17,6 +18,10 @@ inline Options SurfaceOnly(const Options& source) {
     result.glow = source.glow;
     result.rounding = source.rounding;
     result.background = source.background;
+    result.backgroundTransparency = source.backgroundTransparency;
+    result.backgroundR = source.backgroundR;
+    result.backgroundG = source.backgroundG;
+    result.backgroundB = source.backgroundB;
     result.border = source.border;
     return result;
 }
@@ -29,6 +34,10 @@ template <class Visitor> void Visit(Options& value, Visitor visit) {
     visit("appearance.animationSpeed", value.animationSpeed);
     visit("appearance.previewBrightness", value.previewBrightness);
     visit("appearance.background", value.background);
+    visit("appearance.backgroundTransparency", value.backgroundTransparency);
+    visit("appearance.backgroundR", value.backgroundR);
+    visit("appearance.backgroundG", value.backgroundG);
+    visit("appearance.backgroundB", value.backgroundB);
     visit("appearance.border", value.border);
     visit("appearance.uiScale", value.uiScale);
     visit("appearance.density", value.density);
@@ -58,7 +67,9 @@ inline bool Bounds(std::string_view key, double& low, double& high) {
     } else if (field == "previewBrightness") {
         low = .3;
         high = 1.8;
-    } else if (field == "background" || field == "accentEffect")
+    } else if (field == "background")
+        high = 7;
+    else if (field == "accentEffect")
         high = 3;
     else if (field == "border" || field == "uiScale" || field == "density" || field == "tabStyle" ||
              field == "previewBackground" || field == "layoutPreset")

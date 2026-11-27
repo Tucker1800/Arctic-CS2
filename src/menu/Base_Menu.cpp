@@ -287,7 +287,9 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {4, "Colour & surface", "Accent preset", "appearance pink ice blue violet mint amber white custom"},
         {4, "Colour & surface", "Accent colour", "appearance customise theme menu look"},
         {4, "Colour & surface", "Panel transparency", "appearance opacity transparent surface"},
-        {4, "Colour & surface", "Background style", "appearance plain gradient grid hex"},
+        {4, "Colour & surface", "Background style", "appearance plain gradient grid hex diagonal dots diamonds crosshatch"},
+        {4, "Colour & surface", "Background transparency", "pattern opacity"},
+        {4, "Colour & surface", "Background colour", "pattern color tint"},
         {4, "Colour & surface", "Corner rounding", "appearance rounded sharp square frame radius"},
         {4, "Navigation", "Settings", "configuration options theme rgb session"},
         {4, "Navigation", "Configurations", "Navigation features options settings"},
@@ -1484,8 +1486,10 @@ void Render(bool* visible, bool* stopRequested) {
     ImVec2 menuPosition;
     ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
     ImGui::SetNextWindowPos(
-        ImVec2((display.x - (frameWidth + dockOffset) * scale) * .5f, (display.y - menuSize.y) * .5f),
-        ImGuiCond_FirstUseEver);
+        ImVec2(std::clamp((display.x - menuSize.x) * .5f - dockOffset * scale, 0.f,
+                          std::max(0.f, display.x - (frameWidth + dockOffset) * scale)),
+               (display.y - menuSize.y) * .5f),
+        ImGuiCond_Appearing);
     // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, activeTab == 4 ? 5.f * scale : 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
