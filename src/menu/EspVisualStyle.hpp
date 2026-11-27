@@ -112,13 +112,26 @@ inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 
     draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(36,48,71,185));
     draw->AddRectFilled(ImVec2(x,b.y-h),ImVec2(x+w,b.y),colour);
 }
-// World entity labels use the same navy plate, border, spacing and outline
-// as the player NameTag. Unsupported font glyphs gracefully fall back to text.
+inline float BadgeInset(ImVec2 a, ImVec2 b) {
+    return std::min((b.y-a.y)*.38f,(b.x-a.x)*.18f);
+}
+inline void TagSegmentBackground(ImDrawList* draw, ImVec2 a, ImVec2 b,
+                                 float left, float right, ImU32 colour) {
+    const float inset = BadgeInset(a,b);
+    draw->PushClipRect({left,a.y},{right,b.y},true);
+    draw->AddQuadFilled(a,{b.x,a.y},{b.x-inset,b.y},{a.x+inset,b.y},colour);
+    draw->PopClipRect();
+}
+inline void BadgeEdges(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 accent) {
+    const float inset = BadgeInset(a,b);
+    draw->AddLine(a,{a.x+inset,b.y},accent,1.5f*scale);
+    draw->AddLine({b.x,a.y},{b.x-inset,b.y},accent,1.5f*scale);
+}
 // mode: 0 = Off, 1 = Text, 2 = Icons.
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale=1.f, ImU32 background=IM_COL32(18,18,21,218)) {
+                     float scale, ImU32 background, ImU32 accent) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
@@ -131,11 +144,9 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     const float height=fontIcon
         ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
-    const float cut = 4.f * scale;
-    draw->AddQuadFilled(at, {at.x+width,at.y}, {at.x+width-cut,at.y+height},
-                        {at.x+cut,at.y+height}, background);
-    draw->AddLine({at.x+cut,at.y+height}, {at.x+cut+6.f*scale,at.y+height},
-                  IM_COL32(255,0,102,(colour>>IM_COL32_A_SHIFT)&255u),scale);
+    const ImVec2 end(at.x+width, at.y+height);
+    TagSegmentBackground(draw,at,end,at.x,end.x,background);
+    BadgeEdges(draw,at,end,scale,accent);
     if (fontIcon) {
         const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);
         const ImVec2 pos(std::floor(centreX-measured.x*.5f),std::floor(at.y+(height-measured.y)*.5f));
@@ -146,11 +157,12 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     }
 }
 
-inline void TagSegmentBackground(ImDrawList* draw, ImVec2 min, ImVec2 max,
-                                 float left, float right, ImU32 colour, float rounding) {
-    draw->PushClipRect(ImVec2(left, min.y), ImVec2(right, max.y), true);
-    draw->AddRectFilled(min, max, colour, rounding);
-    draw->PopClipRect();
+inline void PlayerName(ImDrawList* draw, ImFont* font, float size, const char* text,
+                       float centreX, float y, ImU32 colour, ImU32 accent, float scale) {
+    const float width=font->CalcTextSizeA(size,FLT_MAX,0,text).x;
+    const float x=std::floor(centreX-width*.5f-5.f*scale);
+    draw->AddRectFilled({x-2.f*scale,y},{x,y+size},accent);
+    OutlinedLabel(draw,font,size,text,centreX,y,colour,scale);
 }
 
 inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colour, float size, float scale=1.f) {

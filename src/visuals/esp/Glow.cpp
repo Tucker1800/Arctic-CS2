@@ -160,6 +160,28 @@ void stagen(const char* tag, unsigned v) {
     stage(b);
 }
 
+void dstage(const char* s) {
+    static int n = 0;
+    if (n > 80) return;
+    ++n;
+    wchar_t p[MAX_PATH]{};
+    if (!GetTempPathW(MAX_PATH, p)) return;
+    const std::wstring path = std::wstring(p) + L"glow-stage.log";
+    HANDLE f = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+        OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD w = 0;
+    WriteFile(f, s, static_cast<DWORD>(std::strlen(s)), &w, nullptr);
+    WriteFile(f, "\r\n", 2, &w, nullptr);
+    CloseHandle(f);
+}
+
+void dstagen(const char* tag, unsigned v) {
+    char b[64];
+    _snprintf_s(b, sizeof b, _TRUNCATE, "%s %u", tag, v);
+    dstage(b);
+}
+
 void release_sized() {
     m_mask.Reset(); m_ping.Reset(); m_pong.Reset(); m_backdrop.Reset();
     m_maskRtv.Reset(); m_pingRtv.Reset(); m_pongRtv.Reset();
@@ -237,10 +259,12 @@ void capture_depth(ID3D11DeviceContext* ctx) {
     ComPtr<ID3D11Texture2D> src;
     res.As(&src);
     m_pendingDsv.Reset();
-    if (!src) return;
+if (!src) { dstage("c-nosrc"); return; }
 
     D3D11_TEXTURE2D_DESC sd{};
     src->GetDesc(&sd);
+    dstagen("c-fmt", sd.Format);
+    dstagen("c-size", sd.Width);
 
     DXGI_FORMAT family = DXGI_FORMAT_UNKNOWN, srvFmt = DXGI_FORMAT_UNKNOWN;
     switch (sd.Format) {
@@ -256,6 +280,7 @@ void capture_depth(ID3D11DeviceContext* ctx) {
         break;
     default:
         return;
+        dstage("c-badfmt");
     }
 
     D3D11_TEXTURE2D_DESC have{};
@@ -266,7 +291,7 @@ void capture_depth(ID3D11DeviceContext* ctx) {
         dd.Width = sd.Width; dd.Height = sd.Height; dd.MipLevels = 1; dd.ArraySize = 1;
         dd.Format = family; dd.SampleDesc.Count = 1; dd.Usage = D3D11_USAGE_DEFAULT;
         dd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&dd, nullptr, &m_depth))) return;
+if (FAILED(m_dev->CreateTexture2D(&dd, nullptr, &m_depth))) { dstage("c-create"); return; }
         D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
         sv.Format = srvFmt; sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
         sv.Texture2D.MipLevels = 1;
@@ -280,6 +305,7 @@ void capture_depth(ID3D11DeviceContext* ctx) {
         ctx->ResolveSubresource(m_depth.Get(), 0, src.Get(), 0, family);
     else
         ctx->CopyResource(m_depth.Get(), src.Get());
+dstage("c-ok");
     m_depthValid = true;
 }
 
@@ -396,12 +422,12 @@ void new_frame() {
 
 void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
     if (!wants_depth()) return;
-    if (!dsv) { m_pendingDsv.Reset(); return; }
+    if (!dsv) { dstage("d-null"); m_pendingDsv.Reset(); return; }
     if (m_pendingDsv.Get() == dsv) return;
 
     D3D11_DEPTH_STENCIL_VIEW_DESC dd{};
     dsv->GetDesc(&dd);
-    if (dd.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) return;
+    if (dd.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) { dstagen("d-vdim", dd.ViewDimension); return; }
 
     ComPtr<ID3D11Resource> res;
     dsv->GetResource(&res);
@@ -411,9 +437,10 @@ void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
 
     D3D11_TEXTURE2D_DESC td{};
     tex->GetDesc(&td);
-    if (td.Width < m_w || td.Height < m_h) return;
+    if (td.Width < m_w || td.Height < m_h) { dstagen("d-small", td.Width); return; }
 
     m_pendingDsv = dsv;
+    dstage("d-ok");
     stage("dsv captured");
 }
 

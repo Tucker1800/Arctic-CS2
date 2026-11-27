@@ -2749,7 +2749,8 @@ void Render(HWND game) {
             ++worldTags;
             esp_style::WorldTag(draw, ImGui::GetFont(), 12.f, label.c_str(), screen.x, tagTop - 4.f, colour, worldMode,
                                 csgo_icons::font, csgo_icons::Glyph(weapon.kind == 3 ? "c4" : label), 1.f,
-                                weapon.kind == 3 ? settings.bombBackground : settings.droppedWeaponBackground);
+                                weapon.kind == 3 ? settings.bombBackground : settings.droppedWeaponBackground,
+                                ImGui::GetColorU32(arctic_theme::Accent()));
         }
     }
 
@@ -3035,10 +3036,13 @@ void Render(HWND game) {
                 layoutBox, bars, layout,
                 {{x - width * .5f, top - textSize - 14.f * layout.scale}, {x + width * .5f, top - 7.f * layout.scale}},
                 1.f);
-            const auto rect = *nameBounds;
-            esp_style::NameTag(draw, labelFont, textSize, name.c_str(), (rect.min.x + rect.max.x) * .5f,
-                               rect.max.y + 7.f * layout.scale, settings.nameColour, layout.scale,
-                               settings.nameBackground);
+            auto& rect = *nameBounds;
+            const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
+            rect.min.x = centreX - width * .5f;
+            rect.max.x = centreX + width * .5f;
+            esp_style::PlayerName(draw, labelFont, textSize, name.c_str(), centreX,
+                                  rect.min.y + 3.f * layout.scale, settings.nameColour,
+                                  ImGui::GetColorU32(arctic_theme::Accent()), layout.scale);
         }
 
         // A single compact information strip below the player.
@@ -3158,7 +3162,7 @@ void Render(HWND game) {
             int remainingSegments = segmentCount;
             const auto fillSegment = [&](float width, ImU32 colour) {
                 const float right = --remainingSegments ? segmentX + width + gap + separatorW * .5f : stripMax.x;
-                esp_style::TagSegmentBackground(draw, stripMin, stripMax, segmentLeft, right, colour, 4.f);
+                esp_style::TagSegmentBackground(draw, stripMin, stripMax, segmentLeft, right, colour);
                 segmentLeft = right;
                 segmentX += width + 2.f * gap + separatorW;
             };
@@ -3170,14 +3174,14 @@ void Render(HWND game) {
                 fillSegment(distanceW, settings.distanceBackground);
             if (hasKit)
                 fillSegment(kitW, settings.kitBackground);
-            draw->AddRect(stripMin, stripMax, IM_COL32(66, 101, 194, 185), 4.f);
+            esp_style::BadgeEdges(draw, stripMin, stripMax, layout.scale, ImGui::GetColorU32(arctic_theme::Accent()));
 
             float cursorX = leftX + padX;
             const float textY = topY + (stripHeight - detailSize) * 0.5f;
             auto separator = [&]() {
                 cursorX += gap;
                 draw->AddLine(ImVec2(cursorX, topY + 5.f), ImVec2(cursorX, topY + stripHeight - 5.f),
-                              IM_COL32(109, 140, 192, 180), separatorW);
+                              IM_COL32(245, 245, 245, 75), separatorW);
                 cursorX += separatorW + gap;
             };
             auto textSegment = [&](const char* content, float width, ImU32 colour) {

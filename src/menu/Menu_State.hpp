@@ -151,25 +151,25 @@ inline bool settingsRight[4] = {false, false, false, false};
 // Color palette for ESP and Chams.
 struct EspPalette {
     ImVec4 nameBackground{0.f, 0.f, 0.f, 0.f};
-    ImVec4 weaponBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
-    ImVec4 distanceBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
-    ImVec4 kitBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
-    ImVec4 droppedWeaponBackground{6.f / 255, 16.f / 255, 37.f / 255, 218.f / 255};
-    ImVec4 bombBackground{6.f / 255, 16.f / 255, 37.f / 255, 218.f / 255};
-    ImVec4 box = ImVec4(1.f, .19f, .39f, 1.f);
-    ImVec4 name = ImVec4(.95f, .97f, 1.f, 1.f);
+    ImVec4 weaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
+    ImVec4 distanceBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
+    ImVec4 kitBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
+    ImVec4 droppedWeaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
+    ImVec4 bombBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
+    ImVec4 box = ImVec4(.96f, .96f, .96f, 1.f);
+    ImVec4 name = ImVec4(.96f, .96f, .96f, 1.f);
     ImVec4 health = ImVec4(.25f, .96f, .53f, 1.f);
     ImVec4 box3d = ImVec4(.65f, .42f, 1.f, 1.f);
-    ImVec4 skeleton = ImVec4(.4f, .8f, 1.f, 1.f);
+    ImVec4 skeleton = ImVec4(.96f, .96f, .96f, 1.f);
     ImVec4 distance = ImVec4(.65f, .85f, 1.f, 1.f);
     ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
     ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
     ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 weapon = ImVec4(.3f, 1.f, .55f, 1.f);
-    ImVec4 world[4] = {ImVec4(.3f, 1.f, .55f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
+    ImVec4 weapon = ImVec4(.96f, .96f, .96f, 1.f);
+    ImVec4 world[4] = {ImVec4(.96f, .96f, .96f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
                        ImVec4(1.f, .85f, .25f, 1.f)};
     ImVec4 details[5] = {ImVec4(1.f, .25f, .45f, 1.f), ImVec4(1.f, .94f, .35f, 1.f), ImVec4(.3f, 1.f, .65f, 1.f),
-                         ImVec4(1.f, .7f, .2f, 1.f), ImVec4(.65f, .7f, 1.f, 1.f)};
+                         ImVec4(.96f, .96f, .96f, 1.f), ImVec4(.65f, .7f, 1.f, 1.f)};
 };
 
 inline EspPalette espPalette;

@@ -33,13 +33,14 @@ inline void Box(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, fl
         return;
     }
     if (style == 0) {
-        // Separate one-pixel outer and inner borders keep the coloured stroke
-        // crisp, including the straight edges of the full 2D box.
-        draw->AddRect({a.x - line, a.y - line}, {b.x + line, b.y + line}, outline, 0.f, 0, scale);
-        const ImVec2 innerA{a.x + line, a.y + line}, innerB{b.x - line, b.y - line};
-        if (RectValid(innerA, innerB))
-            draw->AddRect(innerA, innerB, outline, 0.f, 0, scale);
-        draw->AddRect(a, b, color, 0.f, 0, line);
+        const float edge = std::min((b.x-a.x)*.14f,(b.y-a.y)*.06f);
+        const ImU32 accent = IM_COL32(255,0,102,(color >> IM_COL32_A_SHIFT)&255u);
+        draw->AddRect(a,b,IM_COL32(0,0,0,65),0.f,0,line+scale);
+        draw->AddRect(a,b,color,0.f,0,line);
+        draw->AddLine({b.x-edge,a.y},{b.x,a.y},accent,2.f*line);
+        draw->AddLine({b.x,a.y},{b.x,a.y+edge},accent,2.f*line);
+        draw->AddLine({a.x,b.y-edge},{a.x,b.y},accent,2.f*line);
+        draw->AddLine({a.x,b.y},{a.x+edge,b.y},accent,2.f*line);
         return;
     }
     const float length = std::min(b.x - a.x, b.y - a.y) * .18f;

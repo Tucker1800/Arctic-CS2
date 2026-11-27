@@ -919,10 +919,13 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             nameBounds = esp_layout::PlaceLabel(
                 box, bars, layout,
                 {{x - width * .5f, top - textSize - 14.f * tagScale}, {x + width * .5f, top - 7.f * tagScale}}, scale);
-            const auto rect = *nameBounds;
-            esp_style::NameTag(draw, font, textSize, "Enemy", (rect.min.x + rect.max.x) * .5f,
-                               rect.max.y + 7.f * tagScale, ink(espPalette.name), tagScale,
-                               ink(espPalette.nameBackground));
+            auto& rect = *nameBounds;
+            const float centreX = (box.min.x + box.max.x) * .5f;
+            rect.min.x = centreX - width * .5f;
+            rect.max.x = centreX + width * .5f;
+            esp_style::PlayerName(draw, font, textSize, "Enemy", centreX,
+                                  rect.min.y + 3.f * tagScale, ink(espPalette.name),
+                                  ImGui::GetColorU32(arctic_theme::Accent()), tagScale);
             editPlacement("##moveName", esp_layout::Name, rect);
         }
         // Demonstrate live bar motion in the draggable character preview.
@@ -1075,10 +1078,10 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             for (int i = 0; i < count; ++i) {
                 esp_style::TagSegmentBackground(draw, boxMin, boxMax, i ? segmentX - gap * .5f : boxMin.x,
                                                 i + 1 < count ? segmentX + parts[i].width + gap * .5f : boxMax.x,
-                                                parts[i].background, 4.f * scale);
+                                                parts[i].background);
                 segmentX += parts[i].width + gap;
             }
-            draw->AddRect(boxMin, boxMax, ImGui::GetColorU32(arctic_theme::Border()), 4.f * scale, 0, 1.f * scale);
+            esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ImGui::GetColorU32(arctic_theme::Accent()));
             float x = boxMin.x + padX;
             for (int i = 0; i < count; ++i) {
                 draw->AddText(parts[i].face, detailSize, ImVec2(x, y + padY), parts[i].colour, parts[i].label);
@@ -1155,7 +1158,7 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
             return;
         const ImVec2 anchor = point(x, y);
         esp_style::WorldTag(draw, font, fontSize, label, anchor.x, anchor.y, tint, mode, csgo_icons::font,
-                            csgo_icons::Glyph(itemName), tagScale, background);
+                            csgo_icons::Glyph(itemName), tagScale, background, ImGui::GetColorU32(arctic_theme::Accent()));
     };
     // The weapon toggle controls BOTH the AK-47 and the USP-S.
     if (espRight[0] && droppedWeaponLabelMode > 0 && espRange >= 8.f) {
