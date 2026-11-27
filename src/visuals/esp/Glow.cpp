@@ -43,7 +43,6 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float occ    = step(d, -tol);
     return float4(vis, occ, 0.0, 1.0);
 })";
-})";
 
 const char* kBlurPS = R"(
 Texture2D<float4> maskTex : register(t0);

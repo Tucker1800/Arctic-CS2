@@ -20,7 +20,7 @@ inline GlowStyle studioGlow;
 // One screen-space silhouette source. z01 = clip z / w of the sampled body point.
 struct Target {
     ImVec2 min, max;
-    float z01 = 0.f;
+    float zTop = 0.f, zBottom = 0.f;
 };
 
 bool init(ID3D11Device* device, IDXGISwapChain* swapchain);
