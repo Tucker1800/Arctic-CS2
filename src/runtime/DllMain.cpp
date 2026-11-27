@@ -1,3 +1,4 @@
+#include <exception>
 #include <string>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -455,6 +456,15 @@ namespace {
     // A manual map skips the loader, so the image CFG check-function pointer is never
     // filled in. Point it at the process validator before marking targets: with
     // /guard:cf and a null slot, every indirect call fast-fails.
+    // An uncaught throw inside a mapped image aborts the process. Log it and park the
+    // thread so the game survives a dead menu instead of dying outright.
+    void InstallTerminateHandler() {
+        std::set_terminate([] {
+            Log("shim: std::terminate\r\n");
+            CloseLog();
+            ExitThread(0);
+        });
+    }
     bool IsHostProcess() {
         char client[sizeof(kClientDll.d)], tier0[sizeof(kTier0Dll.d)];
         Dec(kClientDll, client);
@@ -731,6 +741,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     Log("shim: loader=%d\r\n", loaderMapped);
 
     if (!loaderMapped) {
+        InstallTerminateHandler();
         const bool registered = RegisterExceptionTable(self);
         Log("shim: RtlAddFunctionTable=%d\r\n", registered);
         if (!registered) Log("shim: no exception table, unwinds will kill the process\r\n");
