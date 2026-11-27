@@ -416,9 +416,42 @@ namespace {
         }
     }
 
-    // True only for the CS2 host. Module presence survives a renamed exe.
-    // Every step is logged: the whole call chain is shim-dependent under a manual
-    // map, so a null here and the step it came from have to be distinguishable.
+    // A manual map skips the loader, so the image CFG check-function pointer is never
+    // filled in. Point it at the process validator before marking targets: with
+    // /guard:cf and a null slot, every indirect call fast-fails.
+    void InstallCfgCheck(HMODULE self) {
+        if (!self) return;
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+        const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
+        if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64)) { Log("shim: cfg no load config\r\n"); return; }
+        auto* cfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
+        auto* slot = reinterpret_cast<void**>(cfg->GuardCFCheckFunctionPointer);
+        if (!slot) { Log("shim: cfg no check slot\r\n"); return; }
+        if (*slot) { Log("shim: cfg check already set\r\n"); return; }
+        const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+        void* check = ntdll ? reinterpret_cast<void*>(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
+        if (!check && ntdll) {
+            const auto* ndos = reinterpret_cast<const IMAGE_DOS_HEADER*>(ntdll);
+            const auto* nnt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(ntdll) + ndos->e_lfanew);
+            const auto& ndir = nnt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
+            if (ndir.VirtualAddress && ndir.Size >= sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64)) {
+                auto* ncfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(ntdll) + ndir.VirtualAddress);
+                if (ncfg->GuardCFCheckFunctionPointer) check = *reinterpret_cast<void**>(ncfg->GuardCFCheckFunctionPointer);
+            }
+        }
+        if (!check) { Log("shim: cfg check unresolved\r\n"); return; }
+        DWORD old = 0;
+        if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) { Log("shim: cfg slot not writable\r\n"); return; }
+        *slot = check;
+        VirtualProtect(slot, sizeof(void*), old, &old);
+        Log("shim: cfg check installed\r\n");
+    }
+    // A manual map skips the loader, so the image CFG check-function pointer is never
+    // filled in. Point it at the process validator before marking targets: with
+    // /guard:cf and a null slot, every indirect call fast-fails.
     bool IsHostProcess() {
         char client[sizeof(kClientDll.d)], tier0[sizeof(kTier0Dll.d)];
         Dec(kClientDll, client);
@@ -701,6 +734,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 
         // Runs whether or not the table registered: a CFG fast-fail is independent
         // of unwind support.
+        InstallCfgCheck(self);
         MarkImageValidTarget(self);
     }
 
