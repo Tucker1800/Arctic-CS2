@@ -142,10 +142,9 @@ ComPtr<ID3DBlob> compile(const char* src, const char* entry, const char* profile
     return blob;
 }
 
+int gFrame = 0;
 void stage(const char* s) {
-    static int n = 0;
-    if (n > 400) return;
-    ++n;
+    if (gFrame >= 3) return;
     wchar_t p[MAX_PATH]{};
     if (!GetTempPathW(MAX_PATH, p)) return;
     const std::wstring path = std::wstring(p) + L"glow-stage.log";
@@ -387,6 +386,7 @@ void shutdown() {
 }
 
 void new_frame() {
+    ++gFrame;
     m_targets.clear();
     m_vertices.clear();
     m_depthValid = false;
