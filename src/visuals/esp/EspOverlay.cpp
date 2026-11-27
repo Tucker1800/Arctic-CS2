@@ -2851,7 +2851,8 @@ void Render(HWND game) {
             glow::Target glowTarget{};
             glowTarget.min = a;
             glowTarget.max = b;
-            glowTarget.z01 = (headDepth + feetDepth) * .5f;
+            glowTarget.zTop = headDepth;
+            glowTarget.zBottom = feetDepth;
             glow::submit(glowTarget);
         }
 

@@ -59,7 +59,7 @@ bool build_target(const float corners[8][3], W2S&& world_to_screen, Target& out)
     if (hits < 2) return false;
     out.min = ImVec2(minX, minY);
     out.max = ImVec2(maxX, maxY);
-    out.z01 = zSum / static_cast<float>(hits);
+    out.zTop = out.zBottom = zSum / static_cast<float>(hits);
     return true;
 }
 } // namespace glow

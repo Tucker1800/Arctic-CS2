@@ -31,14 +31,18 @@ VSOut main(VSIn i) {
 })";
 
 const char* kMaskPS = R"(
+cbuffer Frame : register(b0) { float2 screenSize; float2 pad0; };
 Texture2D<float> sceneDepth : register(t0);
 SamplerState linearSampler : register(s0);
 
 float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float sceneZ = sceneDepth.Load(int3((int2)pos.xy, 0));
-    float bias   = 0.00020;
-    float vis    = step(z01, sceneZ + bias);
-    return float4(vis, 1.0 - vis, 0.0, 1.0);
+    float tol    = max(pad0.x, 0.0004);
+    float d      = sceneZ - z01;
+    float vis    = step(abs(d), tol);
+    float occ    = step(d, -tol);
+    return float4(vis, occ, 0.0, 1.0);
+})";
 })";
 
 const char* kBlurPS = R"(
@@ -462,13 +466,17 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     const bool depthSplit = m_depthValid && m_depthSrv;
     const float pad = std::ceil(studioGlow.thickness * m_scale);
 
+    float tol = 0.0008f;
+    for (const auto& t : m_targets) tol = std::max(tol, std::fabs(t.zTop - t.zBottom) * 0.45f);
+    tol = std::min(tol, 0.02f);
+
     m_vertices.reserve(m_targets.size() * 6);
     for (const auto& t : m_targets) {
         const float x0 = t.min.x - pad, x1 = t.max.x + pad;
         const float y0 = t.min.y - pad, y1 = t.max.y + pad;
-        const float z = t.z01;
-        m_vertices.push_back({ x0, y0, z }); m_vertices.push_back({ x1, y0, z }); m_vertices.push_back({ x1, y1, z });
-        m_vertices.push_back({ x0, y0, z }); m_vertices.push_back({ x1, y1, z }); m_vertices.push_back({ x0, y1, z });
+        const float zt = t.zTop, zb = t.zBottom;
+        m_vertices.push_back({ x0, y0, zt }); m_vertices.push_back({ x1, y0, zt }); m_vertices.push_back({ x1, y1, zb });
+        m_vertices.push_back({ x0, y0, zt }); m_vertices.push_back({ x1, y1, zb }); m_vertices.push_back({ x0, y1, zb });
     }
 
     stage("verts");
@@ -483,7 +491,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     ctx->Unmap(m_vb.Get(), 0);
     stage("mapped");
 
-    const float frame[4] = { (float)m_w, (float)m_h, 0.f, 0.f };
+    const float frame[4] = { (float)m_w, (float)m_h, tol, 0.f };
     ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, frame, 0, 0);
 
     const bool useBackdrop = studioGlow.alternateSample && m_backdropOk;

@@ -37,11 +37,8 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
                           float centreX, float y, ImU32 colour, float scale=1.f) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const ImVec2 at(std::floor(centreX-measured.x*.5f),std::floor(y));
-    const ImU32 black=IM_COL32(0,0,0,255);
-    draw->AddText(font,size,ImVec2(at.x-scale,at.y),black,text);
-    draw->AddText(font,size,ImVec2(at.x+scale,at.y),black,text);
-    draw->AddText(font,size,ImVec2(at.x,at.y-scale),black,text);
-    draw->AddText(font,size,ImVec2(at.x,at.y+scale),black,text);
+    const unsigned opacity = (colour >> IM_COL32_A_SHIFT) & 255u;
+    draw->AddText(font,size,{at.x+scale,at.y+scale},IM_COL32(0,0,0,opacity*3/5),text);
     draw->AddText(font,size,at,colour,text);
 }
 // Optional presentation-only effects; no additional game-state reads.
@@ -121,7 +118,7 @@ inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale=1.f, ImU32 background=IM_COL32(6,16,37,218)) {
+                     float scale=1.f, ImU32 background=IM_COL32(18,18,21,218)) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
@@ -134,8 +131,11 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     const float height=fontIcon
         ? std::max(textSize+7.f*scale,iconSize+5.f*scale) : textSize+7.f*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7.f*scale));
-    draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),background,4.f*scale);
-    draw->AddRect(at,ImVec2(at.x+width,at.y+height),IM_COL32(66,101,194,185),4.f*scale);
+    const float cut = 4.f * scale;
+    draw->AddQuadFilled(at, {at.x+width,at.y}, {at.x+width-cut,at.y+height},
+                        {at.x+cut,at.y+height}, background);
+    draw->AddLine({at.x+cut,at.y+height}, {at.x+cut+6.f*scale,at.y+height},
+                  IM_COL32(255,0,102,(colour>>IM_COL32_A_SHIFT)&255u),scale);
     if (fontIcon) {
         const ImVec2 measured=iconFont->CalcTextSizeA(iconSize,FLT_MAX,0.f,symbol);
         const ImVec2 pos(std::floor(centreX-measured.x*.5f),std::floor(at.y+(height-measured.y)*.5f));
@@ -160,12 +160,12 @@ inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colo
 }
 
 inline void NameTag(ImDrawList* draw, ImFont* font, float size, const char* text,float centreX,
-                    float top, ImU32 colour,float scale=1.f, ImU32 background=IM_COL32(6,16,37,218)) {
+                    float top, ImU32 colour,float scale=1.f, ImU32 background=IM_COL32(18,18,21,218)) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const float width=measured.x+14*scale,height=size+7*scale;
     const ImVec2 at(std::floor(centreX-width*.5f),std::floor(top-height-7*scale));
     draw->AddRectFilled(at,ImVec2(at.x+width,at.y+height),background,4*scale);
-    draw->AddRect(at,ImVec2(at.x+width,at.y+height),IM_COL32(66,101,194,185),4*scale);
+    draw->AddLine({at.x+2*scale,at.y+4*scale},{at.x+2*scale,at.y+height-4*scale},IM_COL32(255,0,102,(colour>>IM_COL32_A_SHIFT)&255u),2*scale);
     OutlinedLabel(draw,font,size,text,centreX,at.y+3*scale,colour,scale);
 }
 }

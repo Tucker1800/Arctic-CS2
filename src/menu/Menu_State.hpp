@@ -150,7 +150,7 @@ inline bool settingsRight[4] = {false, false, false, false};
 
 // Color palette for ESP and Chams.
 struct EspPalette {
-    ImVec4 nameBackground{6.f / 255, 16.f / 255, 37.f / 255, 218.f / 255};
+    ImVec4 nameBackground{0.f, 0.f, 0.f, 0.f};
     ImVec4 weaponBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
     ImVec4 distanceBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
     ImVec4 kitBackground{6.f / 255, 16.f / 255, 37.f / 255, 225.f / 255};
