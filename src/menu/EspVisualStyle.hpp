@@ -120,7 +120,7 @@ inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scal
 inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 colour,float scale=1.f) {
     const float x=a.x-7*scale,w=3*scale,h=(b.y-a.y)*std::clamp(health/100.f,0.f,1.f);
     draw->AddRectFilled(ImVec2(x-scale,a.y-scale),ImVec2(x+w+scale,b.y+scale),IM_COL32(18,18,21,210),scale);
-    draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(30,30,34,170));
+    draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(34,34,38,170));
     draw->AddRectFilled(ImVec2(x,b.y-h),ImVec2(x+w,b.y),colour);
 }
 inline float BadgeInset(ImVec2 a, ImVec2 b) {
