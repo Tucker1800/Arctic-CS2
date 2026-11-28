@@ -2941,17 +2941,17 @@ void Render(HWND game) {
         }
         m.barsUpdated = now;
         const bool showArmor = settings.armorBar && (armor > 0 || m.shownArmor > .1f);
-        const float conceptScale = settings.barStyle == 3 ? esp_style::DynamicLabelScale(layoutBox.max.y-layoutBox.min.y) : 1.f;
-        const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, settings.barStyle == 3, conceptScale, settings.barValues);
-        if (settings.barStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
+        const float conceptScale = esp_style::DynamicLabelScale(layoutBox.max.y-layoutBox.min.y);
+        const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, settings.barStyle == 3, conceptScale, settings.barValues, settings.armorBarStyle, settings.armorBarValues);
+        if (settings.barStyle == 3 || settings.armorBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
         if (settings.health)
             visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Health], bars.edges[esp_layout::Health],
                                            m.shownHealth, settings.healthColour, settings.barStyle, settings.barValues,
-                                           settings.layout[esp_layout::Health].scale * conceptScale, true);
+                                           settings.layout[esp_layout::Health].scale * (settings.barStyle == 3 ? conceptScale : 1.f), true);
         if (showArmor)
             visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Armor], bars.edges[esp_layout::Armor],
-                                           m.shownArmor, settings.armorColour, settings.barStyle, settings.barValues,
-                                           settings.layout[esp_layout::Armor].scale * conceptScale, false);
+                                           m.shownArmor, settings.armorColour, settings.armorBarStyle, settings.armorBarValues,
+                                           settings.layout[esp_layout::Armor].scale * (settings.armorBarStyle == 3 ? conceptScale : 1.f), false);
         const float layoutHeight = layoutBox.max.y - layoutBox.min.y;
         const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
         std::optional<esp_layout::Rect> nameBounds;

@@ -45,6 +45,8 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("espBarStyle", espBarStyle);
     visit("espSnapStyle", espSnapStyle);
     visit("espBarValues", espBarValues);
+    visit("espArmorBarStyle", espArmorBarStyle);
+    visit("espArmorBarValues", espArmorBarValues);
     visit("espSnapOrigin", espSnapOrigin);
     visit("espBoxThickness", espBoxThickness);
     visit("espHealthBoxColour", espHealthBoxColour);
@@ -420,6 +422,10 @@ bool ApplyConfig(const ConfigJson& j) {
             values["colour.offscreen.a"] = arrowColour.w;
         if (!values.contains("espBarValues"))
             values["espBarValues"] = false;
+        if (!values.contains("espArmorBarStyle"))
+            values["espArmorBarStyle"] = values["espBarStyle"];
+        if (!values.contains("espArmorBarValues"))
+            values["espArmorBarValues"] = values["espBarValues"];
         if (!values.contains("miscCrosshair"))
             values["miscCrosshair"] = 0;
         if (!values.contains("miscCrosshairSize"))
@@ -651,7 +657,7 @@ bool ApplyConfig(const ConfigJson& j) {
                     high = 0.8f;
                 } else if (key == "chamsMode")
                     high = 12;
-                else if (key == "espBarStyle")
+                else if (key == "espBarStyle" || key == "espArmorBarStyle")
                     high = 3;
                 else if (key == "espBoxStyle")
                     high = 2;

@@ -125,7 +125,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Visual effects", "Model tint", "tint model colour experimental"},
         {1, "Player visuals", "Player name", "names"},
         {1, "Player visuals", "Name accent", "name accent colour color"},
-        {1, "Player visuals", "Health & Armour", "hp"},
+        {1, "Player visuals", "Health bar", "hp health and armour"},
         {1, "Player visuals", "Skeleton", "bones"},
         {1, "Player indicators", "Distance label", "range metres"},
         {5, "World entities", "Hostages", ""},
@@ -140,11 +140,14 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "View", "Crosshair thickness", "custom crosshair width"},
         {3, "HUD", "Clock on watermark", "time overlay"},
         {1, "Player visuals", "Box style", "full corners rounded"},
-        {1, "Player visuals", "Bar style", "solid gradient segmented"},
-        {1, "Player visuals", "Bar values", "health armour numbers"},
+        {1, "Player visuals", "Health bar style", "classic gradient segmented dual"},
+        {1, "Player visuals", "Health bar values", "health numbers"},
+        {1, "Player visuals", "Armour bar style", "armor classic gradient segmented dual"},
+        {1, "Player visuals", "Armour bar values", "armor numbers"},
         {1, "Player indicators", "Snap line style", "solid dashed"},
         {1, "Player indicators", "Snap lines", ""},
-        {1, "Player details", "Weapon", "text icons weapon label"},
+        {1, "Player visuals", "Weapon", "text icons weapon label"},
+        {1, "Player visuals", "Weapon badge accent", "weapon accent colour color"},
         {5, "Grenades & environment", "Trajectory options", "grenade path prediction"},
         {5, "Grenades & environment", "Path thickness", "grenade trajectory width"},
         {5, "Grenades & environment", "Bounce markers", "grenade trajectory collisions"},
@@ -224,7 +227,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Chams", "Chams", "materials highlight visible hidden model"},
         {1, "Player visuals", "Box", "esp outline player rectangle"},
         {1, "Player visuals", "Box type", "Player visuals features options settings"},
-        {1, "Player visuals", "Armor bar", "Player visuals features options settings"},
+        {1, "Player visuals", "Armour bar", "armor health player visuals features options settings"},
         {1, "Player visuals", "Head circle", "Player visuals features options settings"},
         {1, "Player visuals", "Head circle size", "Player visuals features options settings"},
         {1, "Visual effects", "Health-based box colour", "Visual effects features options settings"},
@@ -519,10 +522,10 @@ void ResetValues() {
     editedColour = nullptr;
     editedColourEnabled = nullptr;
     espPalette = EspPalette();
-    espBarStyle = 3;
+    espBarStyle = espArmorBarStyle = 3;
     espBoxStyle = espSnapStyle = espSnapOrigin = 0;
     espBoxThickness = 1.f;
-    espBarValues = true;
+    espBarValues = espArmorBarValues = true;
     espHealthBoxColour = espBoxGlow = espSkeletonJoints = false;
     espBoxGlowStrength = .45f;
     espOffscreenArrows = espOffscreenDistance = false;
@@ -849,8 +852,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                   espHeadCircleSize, scale);
         const float layoutWidth = box.max.x - box.min.x, layoutHeight = box.max.y - box.min.y;
         const float layoutCenterX = (box.min.x + box.max.x) * .5f, layoutCenterY = (box.min.y + box.max.y) * .5f;
-        const float conceptScale = espBarStyle == 3 ? esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f)) : 1.f;
-        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3, conceptScale, espBarValues);
+        const float conceptScale = esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f));
+        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3, conceptScale, espBarValues, espArmorBarStyle, espArmorBarValues);
         std::optional<esp_layout::Rect> nameBounds;
         auto editPlacement = [&](const char* id, esp_layout::Element element, esp_layout::Rect bounds) {
             const ImVec2 min(std::max(bounds.min.x, at.x), std::max(bounds.min.y, at.y));
@@ -952,15 +955,17 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                    : phase < 5.4f ? transition(phase, 3.8f, 5.4f, 15.f, 65.f)
                                    : phase < 6.1f ? 65.f
                                                   : transition(phase, 6.1f, 7.5f, 65.f, 75.f);
-        if (espBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
+        if (espBarStyle == 3 || espArmorBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
         for (auto element : {esp_layout::Health, esp_layout::Armor}) {
             if ((element == esp_layout::Health && !espLeft[2]) || (element == esp_layout::Armor && !espArmorBar))
                 continue;
             const auto rect = bars.bounds[element];
-            const float barScale = scale * espLayout[element].scale * conceptScale;
             const bool health = element == esp_layout::Health;
+            const int style = health ? espBarStyle : espArmorBarStyle;
+            const bool values = health ? espBarValues : espArmorBarValues;
+            const float barScale = scale * espLayout[element].scale * (style == 3 ? conceptScale : 1.f);
             visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? previewHealth : previewArmor,
-                                           ink(health ? espPalette.health : espArmorColour), espBarStyle, espBarValues,
+                                           ink(health ? espPalette.health : espArmorColour), style, values,
                                            barScale, health);
             editPlacement(
                 health ? "##moveHealth" : "##moveArmor", element,
@@ -1345,7 +1350,8 @@ LiveEspSettings GetLiveEspSettings() {
             espStatusFlashed,
             ImGui::ColorConvertFloat4ToU32(espPalette.joints),
             ImGui::ColorConvertFloat4ToU32(espPalette.nameAccent),
-            ImGui::ColorConvertFloat4ToU32(espPalette.badgeAccent)};
+            ImGui::ColorConvertFloat4ToU32(espPalette.badgeAccent),
+            espArmorBarStyle, espArmorBarValues};
 }
 
 sound_esp::Settings GetLiveSoundSettings() {
@@ -2117,8 +2123,6 @@ void Render(bool* visible, bool* stopRequested) {
                         ImGui::Separator();
                     }
                     ImVec4* background = nullptr;
-                    if (editedColour == &espPalette.name)
-                        background = &espPalette.nameBackground;
                     if (editedColour == &espPalette.weapon)
                         background = &espPalette.weaponBackground;
                     if (editedColour == &espPalette.distance)
@@ -3067,13 +3071,30 @@ void Render(bool* visible, bool* stopRequested) {
                          colourRow("nameAccent", "Name accent", espPalette.nameAccent);
                          reveal("Name accent");
                      });
-                     colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
-                     check("health", "Health & Armour", espLeft[2], &espPalette.health);
-                     arctic_ui::ExpandedOptions("##healthOptions", true, scale, [&] {
-                         check("armorBar", "Armor bar", espArmorBar, &espArmorColour);
-                         const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
-                         select("barStyle", "Bar style", barStyles, 4, espBarStyle, nullptr, false);
-                         check("barValues", "Bar values", espBarValues);
+                     const auto revealOptions = [&](const char* label) {
+                         return searchRevealTab == activeTab && searchRevealLabel == label &&
+                                ImGui::GetTime() <= searchHighlightUntil;
+                     };
+                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
+                     check("health", "Health bar", espLeft[2], &espPalette.health);
+                     arctic_ui::ExpandedOptions("##healthOptions", espLeft[2] ||
+                         revealOptions("Health bar style") || revealOptions("Health bar values"), scale, [&] {
+                         select("barStyle", "Health bar style", barStyles, 4, espBarStyle, nullptr, false);
+                         check("barValues", "Health bar values", espBarValues);
+                     });
+                     check("armorBar", "Armour bar", espArmorBar, &espArmorColour);
+                     arctic_ui::ExpandedOptions("##armourOptions", espArmorBar ||
+                         revealOptions("Armour bar style") || revealOptions("Armour bar values"), scale, [&] {
+                         select("barStyle", "Armour bar style", barStyles, 4, espArmorBarStyle, nullptr, false);
+                         check("barValues", "Armour bar values", espArmorBarValues);
+                     });
+                     const char* weapons[] = {"Off", "Text", "Icons"};
+                     select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon);
+                     espExtras[2] = weaponLabelMode != 0;
+                     arctic_ui::ExpandedOptions("##weaponOptions", weaponLabelMode != 0 ||
+                         revealOptions("Weapon badge accent"), scale, [&] {
+                         colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
+                         reveal("Weapon badge accent");
                      });
                      check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton);
                      arctic_ui::ExpandedOptions("##skeletonOptions", espExtras[1], scale, [&] {
@@ -3141,9 +3162,6 @@ void Render(bool* visible, bool* stopRequested) {
                      }
                      ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
-                     const char* weapons[] = {"Off", "Text", "Icons"};
-                     select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon);
-                     espExtras[2] = weaponLabelMode != 0;
                      check("defuseKit", "Defuse kit", espDetails[2], &espPalette.details[2]);
                      check("playerStatus", "Player status", espPlayerStatus, &espPlayerStatusColour);
                      check("ammoCount", "Ammo count", espAmmoCount, &espPalette.weapon);

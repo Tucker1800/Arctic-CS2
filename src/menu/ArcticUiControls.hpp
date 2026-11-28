@@ -267,8 +267,19 @@ inline ImVec4 DropdownSurface() {
 // Inline option panels resize to their contents and do not consume space when closed.
 template <class Render>
 inline void ExpandedOptions(const char* id, bool open, float scale, Render&& render) {
-    const float fade = DropdownFade(id, open);
-    if (!open) return;
+    auto* storage = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetID(id);
+    const ImGuiID progressKey = key ^ 0x65AC041Bu, frameKey = key ^ 0x314BC829u;
+    const int frame = ImGui::GetFrameCount();
+    float progress = storage->GetFloat(progressKey, 0.f);
+    if (storage->GetInt(frameKey, -100) < frame - 1) progress = 0.f;
+    storage->SetInt(frameKey, frame);
+    const float step = std::min(ImGui::GetIO().DeltaTime, .05f) /
+        std::max(.06f, appearance::Duration(.16f));
+    progress = std::clamp(progress + (open ? step : -step), 0.f, 1.f);
+    storage->SetFloat(progressKey, progress);
+    if (!open && progress <= 0.f) return;
+    const float fade = std::max(.01f, progress * progress * (3.f - 2.f * progress));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(7.f) * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.f);
@@ -276,8 +287,11 @@ inline void ExpandedOptions(const char* id, bool open, float scale, Render&& ren
     ImGui::PushStyleColor(ImGuiCol_ChildBg, DropdownSurface());
     if (ImGui::BeginChild(id, ImVec2(0.f, 0.f),
             ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                (open ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoInputs))) {
+        if (!open) ImGui::BeginDisabled();
         render();
+        if (!open) ImGui::EndDisabled();
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();

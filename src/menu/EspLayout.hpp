@@ -57,20 +57,25 @@ inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float dist
     }
 }
 
-inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false, float compactScale = 1.f, bool barValues = true) {
+inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool healthCompact = false, float compactScale = 1.f, bool healthValues = true,
+                      int armorStyle = -1, int armorValues = -1) {
     Bars bars;
     for (Element element:{Health,Armor}) {
         if ((element==Health && !health) || (element==Armor && !armor))continue;
         const auto& placement=layout[element];
+        const bool armorCompact = armorStyle < 0 ? healthCompact : armorStyle == 3;
+        const bool compact = element == Health ? healthCompact : armorCompact;
+        const bool barValues = element == Health || armorValues < 0 ? healthValues : armorValues != 0;
         const Edge edge = compact && placement.edge < 0 ? Left : BarEdge(placement,element);
         if (compact) {
             const float unit = scale * placement.scale * compactScale;
-            const bool second = element == Armor && health && bars.edges[Health] == edge;
+            const bool sameEdge = element == Armor && health && bars.edges[Health] == edge;
+            const bool second = sameEdge && healthCompact;
             const float gap = 4.f * scale;
             const bool side = Vertical(edge);
             // With values hidden, keep only the icon and fill; release label space.
             const float width = (barValues ? 38.f : 18.f) * unit, height = (side ? 24.f : 14.f) * unit;
-            const float offset = gap + (!side && second ? bars.inset[edge] : 0.f);
+            const float offset = gap + (sameEdge && (!side || !second) ? bars.inset[edge] : 0.f);
             Rect row = AlongEdge(box, edge, width, height, offset, 0.f);
             if (side) {
                 const float top = second ? bars.bounds[Health].max.y + 2.f * scale

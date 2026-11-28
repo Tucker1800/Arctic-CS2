@@ -36,6 +36,8 @@ inline float espBoxGlowStrength = .45f;
 inline bool espOffscreenArrows = false, espOffscreenDistance = false;
 inline float espOffscreenArrowSize = 13.f;
 inline bool espBarValues = true;
+inline int espArmorBarStyle = 3;
+inline bool espArmorBarValues = true;
 inline bool soundEspEnabled = false, soundEspEnemies = false, soundEspFriendly = false,
             soundEspTeammatesEnemies = false;
 inline ImVec4 soundEspEnemyColour{1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f};
