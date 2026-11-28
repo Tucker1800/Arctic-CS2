@@ -43,6 +43,7 @@ struct Bars {
     std::array<float,EdgeCount> inset{};
     std::array<Rect,Count> bounds{};
     std::array<Edge,Count> edges{};
+    std::array<Rect,EdgeCount> conceptTracks{};
 };
 
 inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float distance, float alignment) {
@@ -56,24 +57,29 @@ inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float dist
     }
 }
 
-inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false) {
+inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false, float compactScale = 1.f) {
     Bars bars;
     for (Element element:{Health,Armor}) {
         if ((element==Health && !health) || (element==Armor && !armor))continue;
         const auto& placement=layout[element];
         const Edge edge = compact && placement.edge < 0 ? Left : BarEdge(placement,element);
         if (compact) {
-            const float unit = scale * placement.scale;
-            const float width = 38.f * unit, height = 12.f * unit;
+            const float unit = scale * placement.scale * compactScale;
             const bool second = element == Armor && health && bars.edges[Health] == edge;
             const float gap = 4.f * scale;
             const bool side = Vertical(edge);
+            const float width = 38.f * unit, height = (side ? 24.f : 14.f) * unit;
             const float offset = gap + (!side && second ? bars.inset[edge] : 0.f);
             Rect row = AlongEdge(box, edge, width, height, offset, 0.f);
-            if (side && second) {
-                const float shift = bars.bounds[Health].max.y + gap - row.min.y;
-                row.min.y += shift;
-                row.max.y += shift;
+            if (side) {
+                const float top = second ? bars.bounds[Health].max.y + 2.f * scale
+                                         : box.min.y + 4.f * scale;
+                row.min.y = top;
+                row.max.y = top + height;
+                // The reference has a single narrow tail below the stacked indicators.
+                const float trackX = edge == Left ? row.max.x - 2.f * unit : row.min.x + 2.f * unit;
+                bars.conceptTracks[edge] = {{trackX - .5f * scale, row.max.y + 2.f * scale},
+                                            {trackX + .5f * scale, box.max.y - 4.f * scale}};
             }
             bars.bounds[element] = row;
             bars.edges[element] = edge;
