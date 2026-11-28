@@ -290,10 +290,10 @@ void InstallLoadoutUnlock() {
         __except (CaptureException(GetExceptionInformation())) {}
         return DefWindowProcW(window, msg, wp, lp);
     }
-    void Cleanup() {
-    glow::engine::removeHook();
-    if (g_loadoutAddr) { MH_DisableHook(g_loadoutAddr); MH_RemoveHook(g_loadoutAddr); g_loadoutAddr = nullptr; }
-    glow::engine::stopTicker();
+    void Cleanup() { glow::engine::diag("cl: enter\n");
+    glow::engine::diag("cl: glowhook\n"); glow::engine::removeHook();
+    if (g_loadoutAddr) { MH_DisableHook(g_loadoutAddr); MH_RemoveHook(g_loadoutAddr); g_loadoutAddr = nullptr; } glow::engine::diag("cl: loadout\n");
+    glow::engine::diag("cl: ticker\n"); glow::engine::stopTicker();
         if (presentSlot && originalPresent) {
             DWORD previousProtect = 0;
             if (VirtualProtect(presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previousProtect)) {
@@ -317,10 +317,10 @@ void InstallLoadoutUnlock() {
         camera_runtime::SetOptions(false, 90.f, false);
         misc_runtime::StopHitSound();
         misc_runtime::Reset();
-        RemoveDepthHook();
-        glow::shutdown();
-        esp_overlay::Shutdown();
-        chams::Clear();
+        glow::engine::diag("cl: depth\n"); RemoveDepthHook();
+        glow::engine::diag("cl: glowdown\n"); glow::shutdown();
+        glow::engine::diag("cl: esp\n"); esp_overlay::Shutdown();
+        glow::engine::diag("cl: chams\n"); chams::Clear();
         if (ui) {
             ImGuiContext* const retiring = ui;
             ImGuiContext* const previous = ImGui::GetCurrentContext();
@@ -334,7 +334,7 @@ void InstallLoadoutUnlock() {
             ui = nullptr;
             ImGui::SetCurrentContext(previous == retiring ? nullptr : previous);
         }
-        texturesReady = dxReady = win32Ready = false;
+        glow::engine::diag("cl: done\n"); texturesReady = dxReady = win32Ready = false;
         target.Reset();context.Reset();device.Reset();activeChain = nullptr;
         menuVisible = false;
     }
@@ -875,7 +875,7 @@ bool RunArcticInternal(HMODULE module) {
             catch (...) {}
 #endif
         }
-        ~GsiLifetime() { Gsi().Stop(); }
+        ~GsiLifetime() { Gsi().Stop(); glow::engine::diag("wd: gsi\n"); }
     } gsiLifetime;
 
     // Hardening last, once every setup hook exists. Pages drop to RX only after
@@ -949,11 +949,11 @@ bool RunArcticInternal(HMODULE module) {
     const bool resizeRemoved = resizeStatus == MH_OK || resizeStatus == MH_ERROR_DISABLED || resizeStatus == MH_ERROR_NOT_CREATED;
     const bool mouseRemoved = menu_input::Disable();
     const bool skinsRemoved = skin_runtime::Stop();
-    const bool chamsRemoved = chams::Stop();
+    glow::engine::diag("wd: stopping\n"); const bool chamsRemoved = chams::Stop();
     // This worker otherwise remains in Run/select/recv with a return address in
     // our image throughout the drain. Its RAII destructor runs too late (and
     // never runs at all on the pinned failure path).
-    Gsi().Stop();
+    Gsi().Stop(); glow::engine::diag("wd: gsi\n");
     runtimeState = 3;
 
     const bool cleanupReady = presentRemoved && resizeRemoved && mouseRemoved &&
@@ -965,10 +965,10 @@ bool RunArcticInternal(HMODULE module) {
     bool uninitializeAttempted = false;
     MH_STATUS uninitializeStatus = MH_UNKNOWN;
     if (cleanupReady) {
-        callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
+        glow::engine::diag("wd: drain\n"); callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
         if (callbacksDrained) {
-            uninitializeAttempted = true;
-            uninitializeStatus = MH_Uninitialize();
+            uninitializeAttempted = true; glow::engine::diag("wd: uninit\n");
+            Sleep(150); uninitializeStatus = MH_Uninitialize(); glow::engine::diag("wd: uninit done\n");
         }
     }
     if (cleanupReady && callbacksDrained && uninitializeStatus == MH_OK) {
@@ -978,6 +978,7 @@ bool RunArcticInternal(HMODULE module) {
             std::filesystem::remove(ConfigDirectory() / LitW(kStopFile), error);
         }
         catch (...) {}
+        glow::engine::diag("wd: returning\n");
         return false;
     }
 
