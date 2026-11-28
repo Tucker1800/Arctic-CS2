@@ -56,12 +56,30 @@ inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float dist
     }
 }
 
-inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale) {
+inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false) {
     Bars bars;
     for (Element element:{Health,Armor}) {
         if ((element==Health && !health) || (element==Armor && !armor))continue;
         const auto& placement=layout[element];
-        const Edge edge=BarEdge(placement,element);
+        const Edge edge = compact && placement.edge < 0 ? Left : BarEdge(placement,element);
+        if (compact) {
+            const float unit = scale * placement.scale;
+            const float width = 38.f * unit, height = 12.f * unit;
+            const bool second = element == Armor && health && bars.edges[Health] == edge;
+            const float gap = 4.f * scale;
+            const bool side = Vertical(edge);
+            const float offset = gap + (!side && second ? bars.inset[edge] : 0.f);
+            Rect row = AlongEdge(box, edge, width, height, offset, 0.f);
+            if (side && second) {
+                const float shift = bars.bounds[Health].max.y + gap - row.min.y;
+                row.min.y += shift;
+                row.max.y += shift;
+            }
+            bars.bounds[element] = row;
+            bars.edges[element] = edge;
+            bars.inset[edge] = std::max(bars.inset[edge], offset + (side ? width : height));
+            continue;
+        }
         const float thickness=3.f*scale*placement.scale;
         const float length=(Vertical(edge) ? box.max.y-box.min.y : box.max.x-box.min.x)*placement.scale;
         const float distance=3.f*scale+bars.inset[edge]+scale*placement.scale;

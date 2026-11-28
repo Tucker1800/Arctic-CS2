@@ -2747,7 +2747,7 @@ void Render(HWND game) {
             draw->AddText(ImVec2(screen.x - measure.x * .5f, tagTop), colour, label.c_str());
         } else {
             ++worldTags;
-            esp_style::WorldTag(draw, ImGui::GetFont(), 12.f, label.c_str(), screen.x, tagTop - 4.f, colour, worldMode,
+            esp_style::WorldTag(draw, esp_style::LabelFont(), 12.f, label.c_str(), screen.x, tagTop - 4.f, colour, worldMode,
                                 csgo_icons::font, csgo_icons::Glyph(weapon.kind == 3 ? "c4" : label), 1.f,
                                 ImGui::GetColorU32(arctic_theme::Accent()));
         }
@@ -2869,7 +2869,7 @@ void Render(HWND game) {
                                      std::clamp(settings.boxThickness, .5f, 4.f));
         }
 
-        ImFont* labelFont = ImGui::GetFont();
+        ImFont* labelFont = esp_style::LabelFont();
         const float labelScale = std::clamp((b.y - a.y) / 100.f, 0.65f, 1.25f);
         const float labelSize = 12.f * labelScale;
 
@@ -2941,15 +2941,15 @@ void Render(HWND game) {
         }
         m.barsUpdated = now;
         const bool showArmor = settings.armorBar && (armor > 0 || m.shownArmor > .1f);
-        const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f);
+        const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, settings.barStyle == 3);
         if (settings.health)
             visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Health], bars.edges[esp_layout::Health],
                                            m.shownHealth, settings.healthColour, settings.barStyle, settings.barValues,
-                                           settings.layout[esp_layout::Health].scale);
+                                           settings.layout[esp_layout::Health].scale, true);
         if (showArmor)
             visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Armor], bars.edges[esp_layout::Armor],
                                            m.shownArmor, settings.armorColour, settings.barStyle, settings.barValues,
-                                           settings.layout[esp_layout::Armor].scale);
+                                           settings.layout[esp_layout::Armor].scale, false);
         const float layoutHeight = layoutBox.max.y - layoutBox.min.y;
         const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
         std::optional<esp_layout::Rect> nameBounds;
@@ -2996,7 +2996,7 @@ void Render(HWND game) {
                             if (!screen(i, at))
                                 continue;
                             draw->AddCircleFilled(at, 3.2f, IM_COL32(0, 0, 0, 195), 12);
-                            draw->AddCircleFilled(at, 1.8f, settings.skeletonColour, 12);
+                            draw->AddCircleFilled(at, 1.8f, settings.jointsColour, 12);
                         }
                 }
                 const auto eyeAngles = attachedOffsets->OptionalField("C_CSPlayerPawn::m_angEyeAngles");
@@ -3030,7 +3030,7 @@ void Render(HWND game) {
             const float textSize = esp_style::PlayerLabelSize * layout.scale;
             const float x = layoutCenterX + layout.x * layoutHeight;
             const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
-            const float width = labelFont->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * layout.scale;
+            const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * layout.scale;
             nameBounds = esp_layout::PlaceLabel(
                 layoutBox, bars, layout,
                 {{x - width * .5f, top - textSize - 14.f * layout.scale}, {x + width * .5f, top - 7.f * layout.scale}},
@@ -3039,9 +3039,9 @@ void Render(HWND game) {
             const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             rect.min.x = centreX - width * .5f;
             rect.max.x = centreX + width * .5f;
-            esp_style::PlayerName(draw, labelFont, textSize, name.c_str(), centreX,
+            esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, name.c_str(), centreX,
                                   rect.min.y + 3.f * layout.scale, settings.nameColour,
-                                  ImGui::GetColorU32(arctic_theme::Accent()), layout.scale);
+                                  settings.nameAccent, layout.scale);
         }
 
         // A single compact information strip below the player.
@@ -3173,7 +3173,7 @@ void Render(HWND game) {
                 fillSegment(distanceW, settings.distanceBackground);
             if (hasKit)
                 fillSegment(kitW, settings.kitBackground);
-            esp_style::BadgeEdges(draw, stripMin, stripMax, layout.scale, ImGui::GetColorU32(arctic_theme::Accent()));
+            esp_style::BadgeEdges(draw, stripMin, stripMax, layout.scale, settings.badgeAccent);
 
             float cursorX = leftX + padX;
             const float textY = topY + (stripHeight - detailSize) * 0.5f;

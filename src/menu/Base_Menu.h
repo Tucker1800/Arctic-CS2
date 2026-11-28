@@ -109,6 +109,7 @@ struct LiveEspSettings {
     float viewDirectionLength = 50.f;
     ImU32 viewDirectionColour = IM_COL32_WHITE;
     bool statusScoped = true, statusDefusing = true, statusReloading = true, statusFlashed = true;
+    ImU32 jointsColour = IM_COL32(245,245,245,255), nameAccent = IM_COL32(255,0,102,255), badgeAccent = IM_COL32(255,0,102,255);
 };
 
 LiveEspSettings GetLiveEspSettings();

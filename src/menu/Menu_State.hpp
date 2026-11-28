@@ -28,14 +28,14 @@ inline bool espRight[4] = {false, false, false, false};
 inline bool espExtras[5] = {false, false, false, false, false};
 inline bool espDetails[5] = {false, false, false, false, false};
 inline float espRange = 50.f;
-inline int espBoxStyle = 0, espBarStyle = 0, espSnapStyle = 0;
+inline int espBoxStyle = 0, espBarStyle = 3, espSnapStyle = 0;
 inline int espSnapOrigin = 0; // Bottom, centre, top.
 inline float espBoxThickness = 1.f;
 inline bool espHealthBoxColour = false, espBoxGlow = false, espSkeletonJoints = false;
 inline float espBoxGlowStrength = .45f;
 inline bool espOffscreenArrows = false, espOffscreenDistance = false;
 inline float espOffscreenArrowSize = 13.f;
-inline bool espBarValues = false;
+inline bool espBarValues = true;
 inline bool soundEspEnabled = false, soundEspEnemies = false, soundEspFriendly = false,
             soundEspTeammatesEnemies = false;
 inline ImVec4 soundEspEnemyColour{1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f};
@@ -150,18 +150,21 @@ inline bool settingsRight[4] = {false, false, false, false};
 
 // Color palette for ESP and Chams.
 struct EspPalette {
+    ImVec4 joints{.96f,.96f,.96f,1.f};
+    ImVec4 nameAccent{1.f,0.f,.4f,1.f};
+    ImVec4 badgeAccent{1.f,0.f,.4f,1.f};
     ImVec4 nameBackground{0.f, 0.f, 0.f, 0.f};
     ImVec4 weaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
     ImVec4 distanceBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
     ImVec4 kitBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
     ImVec4 droppedWeaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
     ImVec4 bombBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
-    ImVec4 box = ImVec4(.96f, .96f, .96f, 1.f);
+    ImVec4 box = ImVec4(1.f, 0.f, .4f, 1.f);
     ImVec4 name = ImVec4(.96f, .96f, .96f, 1.f);
-    ImVec4 health = ImVec4(.25f, .96f, .53f, 1.f);
+    ImVec4 health = ImVec4(1.f, 0.f, .4f, 1.f);
     ImVec4 box3d = ImVec4(.65f, .42f, 1.f, 1.f);
-    ImVec4 skeleton = ImVec4(.96f, .96f, .96f, 1.f);
-    ImVec4 distance = ImVec4(.65f, .85f, 1.f, 1.f);
+    ImVec4 skeleton = ImVec4(1.f, 209.f/255.f, 227.f/255.f, 1.f);
+    ImVec4 distance = ImVec4(.96f, .96f, .96f, 1.f);
     ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
     ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
     ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
@@ -175,7 +178,7 @@ struct EspPalette {
 inline EspPalette espPalette;
 inline bool espBoxFill = false;
 inline bool espExperimentalTint = false;
-inline bool espPlayerStatus = false, espArmorBar = false;
+inline bool espPlayerStatus = false, espArmorBar = true;
 inline esp_layout::Layout espLayout{};
 inline bool espHeadCircle = false;
 inline float grenadePathThickness = 1.5f;
@@ -196,7 +199,7 @@ inline float spectatorHudX = 1.f, spectatorHudY = 0.f;
 inline float miscSpeedHudX = 1.f, miscSpeedHudY = 0.f; // Top-right, inset like watermark.
 inline int miscCrosshair = 0;
 inline float miscCrosshairSize = 5.f, miscCrosshairThickness = 1.5f;
-inline ImVec4 espArmorColour{0.2f, 0.55f, 1.f, 1.f};
+inline ImVec4 espArmorColour{.8f, 0.f, 82.f/255.f, 1.f};
 inline ImVec4 espPlayerStatusColour{1, 1, 1, 1};
 inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false;
 inline float miscCameraFov = 90.f;

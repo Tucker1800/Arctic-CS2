@@ -161,6 +161,9 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     colour("colour.health", espPalette.health);
     colour("colour.box3d", espPalette.box3d);
     colour("colour.skeleton", espPalette.skeleton);
+    colour("colour.joints", espPalette.joints);
+    colour("colour.nameAccent", espPalette.nameAccent);
+    colour("colour.badgeAccent", espPalette.badgeAccent);
     colour("colour.distance", espPalette.distance);
     colour("colour.team", espPalette.team);
     colour("colour.snap", espPalette.snap);
@@ -465,6 +468,12 @@ bool ApplyConfig(const ConfigJson& j) {
             if (!values.contains(key))
                 values[key] = true;
         for (const char* channel : {"r", "g", "b", "a"}) {
+            for (const char* prefix : {"colour.joints.", "colour.nameAccent.", "colour.badgeAccent."}) {
+                const std::string newKey = std::string(prefix) + channel;
+                if (!values.contains(newKey))
+                    values[newKey] = newKey.starts_with("colour.joints.") ? (*channel == 'a' ? 1.f : .96f)
+                        : (*channel == 'g' ? 0.f : *channel == 'b' ? .4f : 1.f);
+            }
             const std::string key = std::string("colour.viewDirection.") + channel;
             if (!values.contains(key))
                 values[key] = 1.f;
@@ -642,7 +651,9 @@ bool ApplyConfig(const ConfigJson& j) {
                     high = 0.8f;
                 } else if (key == "chamsMode")
                     high = 12;
-                else if (key == "espBoxStyle" || key == "espBarStyle")
+                else if (key == "espBarStyle")
+                    high = 3;
+                else if (key == "espBoxStyle")
                     high = 2;
                 else if (key == "weaponLabelMode")
                     high = 2;

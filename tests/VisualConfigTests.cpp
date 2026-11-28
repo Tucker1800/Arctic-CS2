@@ -13,11 +13,21 @@ int main() {
     espStatusScoped = false;
     espStatusFlashed = false;
     espViewDirectionColour = {.2f, .3f, .4f, .5f};
+    espBarStyle = 3;
+    espPalette.box = {.1f,.2f,.3f,.4f};
     const auto saved = CaptureConfig();
+    espBarStyle = 0;
+    espPalette.box = {};
     espAmmoCount = espViewDirection = false;
     espSkeletonThickness = 1.f;
     grenadePathGlow = false;
     assert(ApplyConfig(saved));
+    assert(espBarStyle == 3 && espPalette.box.x == .1f && espPalette.box.w == .4f);
+    for (int style : {0,1,2}) {
+        auto oldStyle = saved;
+        oldStyle["settings"]["espBarStyle"] = style;
+        assert(ApplyConfig(oldStyle) && espBarStyle == style);
+    }
     assert(espAmmoCount && espViewDirection && espSkeletonThickness == 2.5f && espViewDirectionLength == 120.f);
     assert(grenadePathGlow && grenadePathThickness == 3.f && !grenadeBounceMarkers);
     assert(!espStatusScoped && !espStatusFlashed && espViewDirectionColour.w == .5f);
