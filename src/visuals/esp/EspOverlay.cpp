@@ -2299,7 +2299,7 @@ namespace esp_overlay {
                 const float textSize = esp_style::PlayerLabelSize * nameScale;
                 const float x = layoutCenterX + layout.x * layoutHeight;
                 const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
-                const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
+                const float width = esp_style::LabelFont()->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
                 nameBounds = esp_layout::PlaceLabel(
                     layoutBox, bars, layout,
                     {{x - width * .5f, top - textSize - 14.f * nameScale}, {x + width * .5f, top - 7.f * nameScale}},
@@ -2308,7 +2308,7 @@ namespace esp_overlay {
                 const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
                 rect.min.x = centreX - width * .5f;
                 rect.max.x = centreX + width * .5f;
-                esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, name.c_str(), centreX,
+                esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, name.c_str(), centreX,
                                       rect.min.y + 3.f * nameScale, settings.nameColour,
                                       settings.nameAccent, nameScale);
             }
