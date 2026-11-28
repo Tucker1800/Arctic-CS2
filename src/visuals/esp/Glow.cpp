@@ -654,7 +654,7 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     auto ch = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
     const uint32_t packed = ch(c.x) | (ch(c.y) << 8) | (ch(c.z) << 16) | (ch(alpha) << 24);
     *field<uint32_t>(pawn, g_offGlow, g_offColour) = packed;
-    if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 2;
+    if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 3;
     if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1.f;
     if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = 0;
     if (g_offRangeMin >= 0) *field<int32_t>(pawn, g_offGlow, g_offRangeMin) = 0;
