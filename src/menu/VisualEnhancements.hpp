@@ -71,7 +71,7 @@ inline void Bar(ImDrawList* draw, ImVec2 a, ImVec2 b, float ratio, bool vertical
         return;
     ratio = std::clamp(ratio, 0.f, 1.f);
     draw->AddRectFilled({a.x - scale, a.y - scale}, {b.x + scale, b.y + scale}, IM_COL32(18, 18, 21, 210), scale);
-    draw->AddRectFilled(a, b, IM_COL32(30, 30, 34, 170));
+    draw->AddRectFilled(a, b, IM_COL32(34, 34, 38, 170));
     if (ratio <= 0)
         return;
     const float length = vertical ? b.y - a.y : b.x - a.x;
