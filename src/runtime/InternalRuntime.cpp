@@ -516,6 +516,7 @@ void InstallLoadoutUnlock() {
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());
         if (arctic_menu::skyboxEnabled) {char sb[192];wsprintfA(sb,"sky: %s\n",sky::Status());glow::engine::diag(sb);}
+        if (base_ui::GrenadePredictionEnabled()) {char tb[256];wsprintfA(tb,"traj: %s\n",esp_overlay::TrajectoryStatus().c_str());glow::engine::diag(tb);}
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});
         const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
         runtime_perf::Measure(runtime_perf::Trigger, [&] {esp_overlay::UpdateTrigger(gameWindow, inputBlocked);});

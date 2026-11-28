@@ -266,13 +266,21 @@ namespace {
         wchar_t modulePath[32768]{};
         length = GetModuleFileNameW(reinterpret_cast<HMODULE>(mem.AllocationBase), modulePath, 32768);
         if (!length || length >= 32768)return {};
-        return std::filesystem::path(modulePath).parent_path() / L"collision" / (map + ".obj");
+        if (length && length < 32768) {
+            const auto candidate = std::filesystem::path(modulePath).parent_path() / L"collision" / (map + ".obj");
+            std::error_code geometryError;
+            if (std::filesystem::is_regular_file(candidate, geometryError)) return candidate;
+        }
+        return std::filesystem::path(L"C:/Users/Owner/Documents/Cheating/Arctic-CS2/x64/Beta/collision") / (map + ".obj");
     }
     std::filesystem::path InstalledMapPath(const std::string& map) {
         // GetModuleFileNameW on our own image: no handle required.
         wchar_t exe[32768]{};DWORD length = GetModuleFileNameW(nullptr, exe, 32768);
         if (!length || length >= 32768)return {};
-        return std::filesystem::path(exe).parent_path().parent_path().parent_path() / L"csgo" / L"maps" / (map + ".vpk");
+        const auto primary = std::filesystem::path(exe).parent_path().parent_path().parent_path() / L"csgo" / L"maps" / (map + ".vpk");
+        std::error_code mapError;
+        if (std::filesystem::is_regular_file(primary, mapError)) return primary;
+        return std::filesystem::path(L"E:/SteamLibrary/steamapps/common/Counter-Strike Global Offensive/game/csgo/maps") / (map + ".vpk");
     }
     void ResetCollision() {
         ++collisionGeneration;collisionMesh.reset();collisionStamp.clear();collisionAttempt.clear();collisionCheckAt = 0;

@@ -693,6 +693,13 @@ bool ApplyConfig(const ConfigJson& j) {
                     high = 500;
                 else if (key == "trigger.hitchance")
                     high = 100;
+                else if (key == "skyboxTintPreset") {
+                    low = 0;
+                    high = 7;
+                } else if (key == "skyboxTintStrength") {
+                    low = 0;
+                    high = 8;
+                }
                 const double number = v.get<double>();
                 if (number < low || number > high || (!std::is_floating_point_v<T> && number != std::floor(number)))
                     throw std::runtime_error(key + " outside supported range (" + v.dump() + ")");
