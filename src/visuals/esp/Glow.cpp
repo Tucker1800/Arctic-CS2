@@ -441,6 +441,7 @@ void shutdown() {
 }
 
 void new_frame() {
+    engine::tick();
     m_pendingDsv.Reset();
     m_bindTotal = 0;
     if (!studioGlow.enabled) gFrame = 0;
