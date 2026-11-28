@@ -112,7 +112,9 @@ ComPtr<ID3D11Texture2D>       m_mask, m_ping, m_pong, m_backdrop, m_depth;
 ComPtr<ID3D11RenderTargetView> m_maskRtv, m_pingRtv, m_pongRtv;
 ComPtr<ID3D11ShaderResourceView> m_maskSrv, m_pingSrv, m_pongSrv, m_backdropSrv, m_depthSrv;
 ComPtr<ID3D11DepthStencilView> m_pendingDsv;
-bool m_armed = false;
+struct BindEntry { ID3D11DepthStencilView* p; unsigned count; };
+BindEntry m_binds[8];
+int m_bindTotal = 0;
 
 ComPtr<ID3D11VertexShader> m_fsVS, m_maskVS;
 ComPtr<ID3D11PixelShader>  m_maskPS, m_blurPS, m_compPS;
@@ -255,13 +257,19 @@ void restore(ID3D11DeviceContext* ctx, SavedState& s) {
     ctx->RSSetViewports(1, &s.viewport);
 }
 void capture_depth(ID3D11DeviceContext* ctx) {
+    if (!m_pendingDsv && m_bindTotal) {
+        unsigned best = 0;
+        for (int i = 0; i < m_bindTotal; ++i)
+            if (m_binds[i].count > best) { best = m_binds[i].count; m_pendingDsv = m_binds[i].p; }
+        dstagen("c-pick", best);
+    }
+    m_bindTotal = 0;
     if (!m_pendingDsv) return;
     ComPtr<ID3D11Resource> res;
     m_pendingDsv->GetResource(&res);
     ComPtr<ID3D11Texture2D> src;
     res.As(&src);
-    m_pendingDsv.Reset();
-if (!src) { dstage("c-nosrc"); return; }
+    m_bindTotal = 0;
 
     D3D11_TEXTURE2D_DESC sd{};
     src->GetDesc(&sd);
@@ -426,7 +434,6 @@ void shutdown() {
 
 void new_frame() {
     m_pendingDsv.Reset();
-    m_armed = true;
     if (!studioGlow.enabled) gFrame = 0;
     else ++gFrame;
     m_targets.clear();
@@ -435,14 +442,14 @@ void new_frame() {
 }
 
 void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
-    if (!wants_depth()) return;
-    if (!m_armed) return;
-    if (!dsv) { dstage("d-null"); return; }
-    if (m_pendingDsv.Get() == dsv) return;
+    if (!wants_depth() || !dsv) return;
+
+    for (int i = 0; i < m_bindTotal; ++i)
+        if (m_binds[i].p == dsv) { ++m_binds[i].count; return; }
 
     D3D11_DEPTH_STENCIL_VIEW_DESC dd{};
     dsv->GetDesc(&dd);
-    if (dd.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) { dstagen("d-vdim", dd.ViewDimension); return; }
+    if (dd.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D) return;
 
     ComPtr<ID3D11Resource> res;
     dsv->GetResource(&res);
@@ -452,12 +459,12 @@ void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
 
     D3D11_TEXTURE2D_DESC td{};
     tex->GetDesc(&td);
-    if (td.Width < m_w || td.Height < m_h) { dstagen("d-small", td.Width); return; }
+    if (td.Width < m_w || td.Height < m_h) return;
 
-    m_pendingDsv = dsv;
-    m_armed = false;
-    dstage("d-ok");
-    stage("dsv captured");
+    if (m_bindTotal >= 8) return;
+    m_binds[m_bindTotal].p = dsv;
+    m_binds[m_bindTotal].count = 1;
+    ++m_bindTotal;
 }
 
 void submit(const Target& t) {
