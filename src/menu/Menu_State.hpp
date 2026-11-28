@@ -203,7 +203,7 @@ inline int miscCrosshair = 0;
 inline float miscCrosshairSize = 5.f, miscCrosshairThickness = 1.5f;
 inline ImVec4 espArmorColour{.8f, 0.f, 82.f/255.f, 1.f};
 inline ImVec4 espPlayerStatusColour{1, 1, 1, 1};
-inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false;
+inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false, miscUnlockLoadout = false;
 inline float miscCameraFov = 90.f;
 // Published by the game worker; read by the menu without crossing render state.
 inline std::atomic<const char*> miscCameraStatus{"Camera: off"};

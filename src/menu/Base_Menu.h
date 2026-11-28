@@ -51,6 +51,7 @@ struct LiveMiscSettings {
     bool browserRadar = false;
     bool preserveKillfeed = false, dynamicLight = false;
     float crosshairSize = 5.f, crosshairThickness = 1.5f;
+    bool unlockLoadout = false;
 };
 LiveMiscSettings GetLiveMiscSettings();
 bool GrenadePredictionEnabled();

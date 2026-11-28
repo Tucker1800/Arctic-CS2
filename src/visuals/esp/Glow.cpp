@@ -705,9 +705,16 @@ void start() {
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
 void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.push_back(QEntry{ pawn, c, a }); }
+void queueFromSettings(void* pawn) {
+    if (!pawn || !studioGlow.enabled) return;
+    const ImVec4& c = studioGlow.matchAccent ? m_accent : studioGlow.visible;
+    const float a = std::clamp(studioGlow.visible.w * studioGlow.intensity, 0.f, 1.f);
+    queue(pawn, c, a);
+}
 void tick() {
     std::vector<QEntry> local;
     { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
+    static unsigned tk = 0; ++tk; if ((tk % 120) == 0) { char b[64]; wsprintfA(b, "tick q=%u\n", (unsigned)local.size()); diag(b); }
     for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
 }
 using DrawGlowFn = __int64(__fastcall*)(__int64);
@@ -715,12 +722,20 @@ DrawGlowFn g_origDrawGlow = nullptr;
 void* g_drawGlowAddr = nullptr;
 
 __int64 __fastcall onDrawGlow(__int64 a1) {
+    static unsigned calls = 0;
+    ++calls;
     const __int64 ret = g_origDrawGlow(a1);
     tick();
+    if ((calls % 120) == 0) { char b[64]; wsprintfA(b, "drawglow %u\n", calls); diag(b); }
     return ret;
 }
 
 extern "C" void WINAPI ArcticLogText(const char* text);
+void diag(const char* text) {
+    HANDLE h = CreateFileA("C:\\Users\\Owner\\Documents\\Cheating\\Arctic-CS2\\glowdiag.txt", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD n = 0; WriteFile(h, text, (DWORD)strlen(text), &n, nullptr); CloseHandle(h);
+}
 int installHook() {
     if (g_drawGlowAddr) return 1;
     HMODULE client = GetModuleHandleW(L"client.dll");
@@ -737,16 +752,16 @@ int installHook() {
         ++hits;
         size_t j = i;
         while (j > 0 && (base[j - 1] == 0xCC || base[j - 1] == 0x90)) --j;
-        if (hits <= 8) { wsprintfA(buf, "glow: guard %X entry %X hit %d\n", (unsigned)i, (unsigned)j, hits); ArcticLogText(buf); }
+        if (hits <= 8) { wsprintfA(buf, "glow: guard %X entry %X hit %d\n", (unsigned)i, (unsigned)j, hits); diag(buf); }
         if (!entry) entry = base + j;
     }
     wsprintfA(buf, "glow: total %d\n", hits);
-    ArcticLogText(buf);
+    diag(buf);
     if (!entry) return 3;
     g_drawGlowAddr = entry;
     const MH_STATUS st = MH_CreateHook(g_drawGlowAddr, reinterpret_cast<void*>(onDrawGlow), reinterpret_cast<void**>(&g_origDrawGlow));
     wsprintfA(buf, "glow: create %d\n", (int)st);
-    ArcticLogText(buf);
+    diag(buf);
     if (st != MH_OK) { g_drawGlowAddr = nullptr; return 4; }
     MH_EnableHook(g_drawGlowAddr);
     return 0;
@@ -761,3 +776,4 @@ void removeHook() {
 
 } // namespace engine
 } // namespace glow
+

@@ -1,4 +1,4 @@
-﻿#include "src/visuals/esp/SkeletonPose.hpp"
+#include "src/visuals/esp/SkeletonPose.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
@@ -670,7 +670,7 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
-            if (glow::engine::ready()) { if (glow::studioGlow.enabled) glow::engine::applyFromSettings(reinterpret_cast<void*>(p.pawn)); else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
+            if (glow::engine::ready()) { if (glow::studioGlow.enabled) glow::engine::queueFromSettings(reinterpret_cast<void*>(p.pawn)); else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
@@ -2476,4 +2476,3 @@ namespace esp_overlay {
             triggerGate.Reset();triggerLocalPawn = 0;triggerPaused = false;triggerStatus = "Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2";
         }
     }
-}

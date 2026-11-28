@@ -605,6 +605,7 @@ void ResetValues() {
     miscHitSoundVolume = 100.f;
     miscFovEnabled = false;
     miscThirdPerson = false;
+    miscUnlockLoadout = false;
     miscCameraFov = 90.f;
     for (bool& enabled : miscFeatures)
         enabled = false;
@@ -1331,7 +1332,8 @@ LiveMiscSettings GetLiveMiscSettings() {
             miscPreserveKillfeed,
             miscDynamicLight,
             miscCrosshairSize,
-            miscCrosshairThickness};
+            miscCrosshairThickness,
+            miscUnlockLoadout};
 }
 
 LiveChamsSettings GetLiveChamsSettings() {
@@ -3230,6 +3232,8 @@ void Render(bool* visible, bool* stopRequested) {
                         ImGui::EndDisabled();
                         reveal("Camera FOV");
                         check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
+                        check("miscUnlockLoadout", "Unlock Loadout", miscUnlockLoadout, nullptr, true);
+                        reveal("Unlock Loadout");
                         reveal("Third Person");
                         if (miscFovEnabled || miscThirdPerson)
                             ImGui::TextWrapped("%s", arctic_menu::miscCameraStatus.load(std::memory_order_relaxed));

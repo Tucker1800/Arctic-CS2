@@ -153,6 +153,7 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscHitSoundVolume", miscHitSoundVolume);
     visit("miscFovEnabled", miscFovEnabled);
     visit("miscThirdPerson", miscThirdPerson);
+    visit("miscUnlockLoadout", miscUnlockLoadout);
     visit("miscCameraFov", miscCameraFov);
     visit("miscPreviewName", miscPreviewName);
     visit("miscPreviewTag", miscPreviewTag);
@@ -507,6 +508,8 @@ bool ApplyConfig(const ConfigJson& j) {
             values["miscFovEnabled"] = false;
         if (!values.contains("miscThirdPerson"))
             values["miscThirdPerson"] = false;
+        if (!values.contains("miscUnlockLoadout"))
+            values["miscUnlockLoadout"] = false;
         if (!values.contains("miscCameraFov"))
             values["miscCameraFov"] = 90.f;
         if (!values.contains("aim.targetLock"))
