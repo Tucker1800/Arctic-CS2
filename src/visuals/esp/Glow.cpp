@@ -117,6 +117,7 @@ ComPtr<ID3D11Texture2D>       m_mask, m_ping, m_pong, m_backdrop, m_depth;
 ComPtr<ID3D11RenderTargetView> m_maskRtv, m_pingRtv, m_pongRtv;
 ComPtr<ID3D11ShaderResourceView> m_maskSrv, m_pingSrv, m_pongSrv, m_backdropSrv, m_depthSrv;
 ComPtr<ID3D11DepthStencilView> m_pendingDsv;
+bool m_armed = false;
 
 ComPtr<ID3D11VertexShader> m_fsVS, m_maskVS;
 ComPtr<ID3D11PixelShader>  m_maskPS, m_blurPS, m_compPS;
@@ -429,6 +430,8 @@ void shutdown() {
 }
 
 void new_frame() {
+    m_pendingDsv.Reset();
+    m_armed = true;
     if (!studioGlow.enabled) gFrame = 0;
     else ++gFrame;
     m_targets.clear();
@@ -438,6 +441,7 @@ void new_frame() {
 
 void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
     if (!wants_depth()) return;
+    if (!m_armed) return;
     if (!dsv) { dstage("d-null"); return; }
     if (m_pendingDsv.Get() == dsv) return;
 
@@ -456,6 +460,7 @@ void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
     if (td.Width < m_w || td.Height < m_h) { dstagen("d-small", td.Width); return; }
 
     m_pendingDsv = dsv;
+    m_armed = false;
     dstage("d-ok");
     stage("dsv captured");
 }
