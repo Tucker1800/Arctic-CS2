@@ -1,3 +1,7 @@
+#include <thread>
+#include <chrono>
+#include <thread>
+#include <chrono>
 #include <string>
 #include "Glow.h"
 #include <d3dcompiler.h>
@@ -677,7 +681,7 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 3;
     if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1e6f;
     // *field<float>(pawn, g_offGlow, 76) = 1e6f;  // m_flGlowStartTime
-    if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = 0;
+    if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = static_cast<int32_t>(std::clamp(studioGlow.thickness, 0.f, 20.f) * 20.f);
     if (g_offRangeMin >= 0) *field<int32_t>(pawn, g_offGlow, g_offRangeMin) = 0;
     *field<int32_t>(pawn, g_offGlow, 52) = -1;
     *field<bool>(pawn, g_offGlow, 80) = true;
@@ -698,9 +702,17 @@ namespace {
 }
 std::thread g_thread;
 std::atomic<bool> g_started{ false };
+void tick();
 void start() {
     if (g_started.exchange(true)) return;
     scanEnableGlow();
+    g_thread = std::thread([] {
+        while (g_started.load()) {
+            tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+    g_thread.detach();
 }
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
@@ -726,7 +738,7 @@ __int64 __fastcall onDrawGlow(__int64 a1) {
     ++calls;
     const __int64 ret = g_origDrawGlow(a1);
     tick();
-    if ((calls % 120) == 0) { char b[64]; wsprintfA(b, "drawglow %u\n", calls); diag(b); }
+    if (calls <= 3 || (calls % 120) == 0) { char b[64]; wsprintfA(b, "drawglow %u\n", calls); diag(b); }
     return ret;
 }
 
@@ -763,7 +775,7 @@ int installHook() {
     wsprintfA(buf, "glow: create %d\n", (int)st);
     diag(buf);
     if (st != MH_OK) { g_drawGlowAddr = nullptr; return 4; }
-    MH_EnableHook(g_drawGlowAddr);
+    { const MH_STATUS en = MH_EnableHook(g_drawGlowAddr); char eb[64]; wsprintfA(eb, "glow: enable %d\n", (int)en); diag(eb); }
     return 0;
 }
 
