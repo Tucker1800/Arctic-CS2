@@ -848,7 +848,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                   espHeadCircleSize, scale);
         const float layoutWidth = box.max.x - box.min.x, layoutHeight = box.max.y - box.min.y;
         const float layoutCenterX = (box.min.x + box.max.x) * .5f, layoutCenterY = (box.min.y + box.max.y) * .5f;
-        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3);
+        const float conceptScale = espBarStyle == 3 ? esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f)) : 1.f;
+        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3, conceptScale);
         std::optional<esp_layout::Rect> nameBounds;
         auto editPlacement = [&](const char* id, esp_layout::Element element, esp_layout::Rect bounds) {
             const ImVec2 min(std::max(bounds.min.x, at.x), std::max(bounds.min.y, at.y));
@@ -950,11 +951,12 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                    : phase < 5.4f ? transition(phase, 3.8f, 5.4f, 15.f, 65.f)
                                    : phase < 6.1f ? 65.f
                                                   : transition(phase, 6.1f, 7.5f, 65.f, 75.f);
+        if (espBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
         for (auto element : {esp_layout::Health, esp_layout::Armor}) {
             if ((element == esp_layout::Health && !espLeft[2]) || (element == esp_layout::Armor && !espArmorBar))
                 continue;
             const auto rect = bars.bounds[element];
-            const float barScale = scale * espLayout[element].scale;
+            const float barScale = scale * espLayout[element].scale * conceptScale;
             const bool health = element == esp_layout::Health;
             visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? previewHealth : previewArmor,
                                            ink(health ? espPalette.health : espArmorColour), espBarStyle, espBarValues,
