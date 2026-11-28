@@ -264,12 +264,43 @@ inline float DropdownFade(const char* id, bool open) {
 inline ImVec4 DropdownSurface() {
     return arctic_theme::Tone(arctic_theme::Panel(), .78f, appearance::options.opacity);
 }
-// Inline option panels resize to their contents and do not consume space when closed.
+// One active settings section per parent panel. The header never changes feature enablement.
+inline bool AccordionTrigger(const char* id, ImVec2 at, float width, float height, float scale,
+                             bool reveal = false) {
+    auto* storage = ImGui::GetStateStorage();
+    const ImGuiID group = ImGui::GetID("##arcticAccordionActive");
+    const ImGuiID key = ImGui::GetID(id);
+    ImGuiID active = static_cast<ImGuiID>(storage->GetInt(group, 0));
+    if (reveal) active = key;
+    const ImVec2 saved = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::PushID(id);
+    if (ImGui::InvisibleButton("##expand", {width,height}, ImGuiButtonFlags_EnableNav))
+        active = active == key ? 0 : key;
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    storage->SetInt(group, static_cast<int>(active));
+    const bool open = active == key;
+    const float x = at.x + 5.f*scale, y = at.y + height*.5f, r=3.f*scale;
+    const ImU32 ink = ImGui::GetColorU32(open ? arctic_theme::Accent() :
+                                         hovered ? arctic_theme::Text() : arctic_theme::Muted());
+    ImVec2 points[3];
+    if (open) {
+        points[0]={x-r,y-r*.5f}; points[1]={x,y+r*.5f}; points[2]={x+r,y-r*.5f};
+    } else {
+        points[0]={x-r*.5f,y-r}; points[1]={x+r*.5f,y}; points[2]={x-r*.5f,y+r};
+    }
+    ImGui::GetWindowDrawList()->AddPolyline(points,3,ink,0,1.25f*scale);
+    ImGui::SetCursorScreenPos(saved);
+    return open;
+}
+// Transparent, indented options with an accent guide and animated height.
 template <class Render>
 inline void ExpandedOptions(const char* id, bool open, float scale, Render&& render) {
     auto* storage = ImGui::GetStateStorage();
     const ImGuiID key = ImGui::GetID(id);
     const ImGuiID progressKey = key ^ 0x65AC041Bu, frameKey = key ^ 0x314BC829u;
+    const ImGuiID heightKey = key ^ 0x3A82C415u;
     const int frame = ImGui::GetFrameCount();
     float progress = storage->GetFloat(progressKey, 0.f);
     if (storage->GetInt(frameKey, -100) < frame - 1) progress = 0.f;
@@ -281,10 +312,13 @@ inline void ExpandedOptions(const char* id, bool open, float scale, Render&& ren
     if (!open && progress <= 0.f) return;
     const float fade = std::max(.01f, progress * progress * (3.f - 2.f * progress));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(7.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(9.f * scale, 7.f * scale));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, DropdownSurface());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.f * scale, 5.f * scale));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0,0,0,0));
+    const float measuredHeight = storage->GetFloat(heightKey, 0.f);
+    if (measuredHeight > 0.f && progress < 1.f)
+        ImGui::SetNextWindowSizeConstraints({0.f,0.f},{FLT_MAX,std::max(1.f,measuredHeight*fade)});
     if (ImGui::BeginChild(id, ImVec2(0.f, 0.f),
             ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
@@ -292,6 +326,15 @@ inline void ExpandedOptions(const char* id, bool open, float scale, Render&& ren
         if (!open) ImGui::BeginDisabled();
         render();
         if (!open) ImGui::EndDisabled();
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const float contentHeight = ImGui::GetCursorScreenPos().y-pos.y+5.f*scale;
+        // Do not let clipped transition frames replace the fully measured height.
+        if (progress >= 1.f || measuredHeight <= 0.f)
+            storage->SetFloat(heightKey,std::max(12.f*scale,contentHeight));
+        const float h = ImGui::GetWindowHeight();
+        if (h > 8.f*scale)
+            ImGui::GetWindowDrawList()->AddLine({pos.x+5.f*scale,pos.y+4.f*scale},
+                {pos.x+5.f*scale,pos.y+h-4.f*scale},ImGui::GetColorU32(arctic_theme::Accent()),1.5f*scale);
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();

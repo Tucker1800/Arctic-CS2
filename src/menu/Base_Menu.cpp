@@ -2188,7 +2188,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopID();
         };
         auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr,
-                         bool always = false, bool markProfileDirty = true) {
+                         bool always = false, bool markProfileDirty = true, const char* display = nullptr, bool expandable = false) {
             if (!always && !matches(title))
                 return false;
             ImGui::PushID(id);
@@ -2196,7 +2196,7 @@ void Render(bool* visible, bool* stopRequested) {
             const ImVec2 at = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddText(
                 ImGui::GetFont(), spaciousControls ? appearance::Font(15) * scale : appearance::Font(13) * scale,
-                ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
+                ImVec2(at.x + (expandable ? 14.f*scale : 0.f), at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), display ? display : title);
             if (colour) {
                 ImGui::SetCursorPosX(ImGui::GetWindowWidth() - (spaciousControls ? 104.f : 76.f) * scale);
                 const bool clicked =
@@ -2228,12 +2228,13 @@ void Render(bool* visible, bool* stopRequested) {
             return changed;
         };
         auto select = [&](const char* id, const char* title, const char* const* options, int count, int& value,
-                          ImVec4* colour = nullptr, bool showMore = true) {
+                          ImVec4* colour = nullptr, bool showMore = true, const char* display = nullptr, bool expandable = false) {
             if (!matches(title))
                 return;
             ImGui::PushID(id);
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(title);
+            if (expandable) ImGui::SetCursorPosX(ImGui::GetCursorPosX()+14.f*scale);
+            ImGui::TextUnformatted(display ? display : title);
             ImGui::SameLine(ImGui::GetWindowWidth() * .49f);
             const ImVec2 rowAt = ImGui::GetCursorScreenPos();
             const float moreWidth = showMore ? 28 * scale : 0;
@@ -3035,115 +3036,100 @@ void Render(bool* visible, bool* stopRequested) {
                      check("master", "ESP enabled", espEnabled, nullptr, true);
                      ImGui::BeginDisabled(!espEnabled);
                      check("team", "Team check", espExtras[4]);
-                     bool boxEnabled = espLeft[0] || espLeft[3];
-                     check("box", "Box", boxEnabled);
-                     if (boxEnabled) {
-                         if (!espLeft[0] && !espLeft[3])
-                             espLeft[0] = true;
-                         // Move advanced Box settings into the row's overflow menu;
-                         // toggling Box no longer pushes Player name / Health below.
-                         const ImVec2 nextRow = ImGui::GetCursorScreenPos();
-                         const ImVec2 optionsAt{ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 102.f * scale,
-                                                ImGui::GetItemRectMin().y + 2.f * scale};
-                         if (arctic_ui::MoreButton("##boxOptionsButton", optionsAt, scale))
-                             ImGui::OpenPopup("##boxAdvanced");
-                         ImGui::SetCursorScreenPos(nextRow);
-                         openSearchedPopup("##boxAdvanced", {"Box type", "Box style", "Box fill"});
-                         if (arctic_ui::BeginDropdownPopup("##boxAdvanced", optionsAt, 330.f * scale, 22.f * scale,
-                                                           scale)) {
-                             ImGui::TextUnformatted("Box settings");
-                             ImGui::Separator();
-                             int boxType = espLeft[3] ? 1 : 0;
-                             const char* boxTypes[] = {"2D", "3D"};
-                             select("boxType", "Box type", boxTypes, 2, boxType,
-                                    boxType == 1 ? &espPalette.box3d : &espPalette.box);
-                             espLeft[0] = boxType == 0;
-                             espLeft[3] = boxType == 1;
-                             if (boxType == 0) {
-                                 const char* boxStyles[] = {"Full", "Corners", "Rounded"};
-                                 select("boxStyle", "Box style", boxStyles, 3, espBoxStyle, nullptr, false);
-                             }
-                             check("boxFill", "Box fill", espBoxFill, &espBoxFillColour);
-                             arctic_ui::EndDropdownPopup();
-                         }
-                     } else {
-                         espLeft[0] = espLeft[3] = false;
-                     }
-                     check("name", "Player name", espLeft[1], &espPalette.name);
-                     arctic_ui::ExpandedOptions("##nameOptions", espLeft[1] ||
-                         (searchRevealTab == activeTab && searchRevealLabel == "Name accent" &&
-                          ImGui::GetTime() <= searchHighlightUntil), scale, [&] {
-                         colourRow("nameAccent", "Name accent", espPalette.nameAccent);
-                         reveal("Name accent");
-                     });
                      const auto revealOptions = [&](const char* label) {
                          return searchRevealTab == activeTab && searchRevealLabel == label &&
                                 ImGui::GetTime() <= searchHighlightUntil;
                      };
+                     const auto accordion = [&](const char* id, bool reveal = false) {
+                         return arctic_ui::AccordionTrigger(id, ImGui::GetCursorScreenPos(),
+                             ImGui::GetContentRegionAvail().x*.45f, 18.f*scale, scale, reveal);
+                     };
+                     bool boxEnabled = espLeft[0] || espLeft[3];
+                     const bool boxOpen = accordion("##boxAccordion", revealOptions("Box type") ||
+                         revealOptions("Box style") || revealOptions("Box fill"));
+                     check("box", "Box", boxEnabled, nullptr, false, true, nullptr, true);
+                     if (boxEnabled && !espLeft[0] && !espLeft[3]) espLeft[0] = true;
+                     if (!boxEnabled) espLeft[0] = espLeft[3] = false;
+                     arctic_ui::ExpandedOptions("##boxOptions", boxOpen, scale, [&] {
+                         ImGui::BeginDisabled(!boxEnabled);
+                         int boxType = espLeft[3] ? 1 : 0;
+                         const char* types[] = {"2D", "3D"};
+                         select("boxType", "Box type", types, 2, boxType,
+                             boxType == 1 ? &espPalette.box3d : &espPalette.box);
+                         if (boxEnabled) { espLeft[0] = boxType == 0; espLeft[3] = boxType == 1; }
+                         if (boxType == 0) {
+                             const char* styles[] = {"Full", "Corners", "Rounded"};
+                             select("boxStyle", "Box style", styles, 3, espBoxStyle, nullptr, false);
+                         }
+                         check("boxFill", "Box fill", espBoxFill, &espBoxFillColour);
+                         ImGui::EndDisabled();
+                     });
+                     const bool nameOpen = accordion("##nameAccordion", revealOptions("Name accent"));
+                     check("name", "Player name", espLeft[1], &espPalette.name, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##nameOptions", nameOpen, scale, [&] {
+                         colourRow("nameAccent", "Name accent", espPalette.nameAccent);
+                         reveal("Name accent");
+                     });
                      const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
-                     check("health", "Health bar", espLeft[2], &espPalette.health);
-                     arctic_ui::ExpandedOptions("##healthOptions", espLeft[2] ||
-                         revealOptions("Health bar style") || revealOptions("Health bar values"), scale, [&] {
-                         select("barStyle", "Health bar style", barStyles, 4, espBarStyle, nullptr, false);
-                         check("barValues", "Health bar values", espBarValues);
+                     const bool healthOpen = accordion("##healthAccordion", revealOptions("Health bar style") ||
+                         revealOptions("Health bar values"));
+                     check("health", "Health bar", espLeft[2], &espPalette.health, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##healthOptions", healthOpen, scale, [&] {
+                         select("barStyle", "Health bar style", barStyles, 4, espBarStyle, nullptr, false, "Bar style");
+                         check("barValues", "Health bar values", espBarValues, nullptr, false, true, "Show values");
                      });
-                     check("armorBar", "Armour bar", espArmorBar, &espArmorColour);
-                     arctic_ui::ExpandedOptions("##armourOptions", espArmorBar ||
-                         revealOptions("Armour bar style") || revealOptions("Armour bar values"), scale, [&] {
-                         select("barStyle", "Armour bar style", barStyles, 4, espArmorBarStyle, nullptr, false);
-                         check("barValues", "Armour bar values", espArmorBarValues);
+                     const bool armourOpen = accordion("##armourAccordion", revealOptions("Armour bar style") ||
+                         revealOptions("Armour bar values"));
+                     check("armorBar", "Armour bar", espArmorBar, &espArmorColour, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##armourOptions", armourOpen, scale, [&] {
+                         select("barStyle", "Armour bar style", barStyles, 4, espArmorBarStyle, nullptr, false, "Bar style");
+                         check("barValues", "Armour bar values", espArmorBarValues, nullptr, false, true, "Show values");
                      });
+                     const bool weaponOpen = accordion("##weaponAccordion", revealOptions("Weapon badge accent"));
                      const char* weapons[] = {"Off", "Text", "Icons"};
-                     select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon);
+                     select("weapon", "Weapon", weapons, 3, weaponLabelMode, &espPalette.weapon, true, nullptr, true);
                      espExtras[2] = weaponLabelMode != 0;
-                     arctic_ui::ExpandedOptions("##weaponOptions", weaponLabelMode != 0 ||
-                         revealOptions("Weapon badge accent"), scale, [&] {
+                     arctic_ui::ExpandedOptions("##weaponOptions", weaponOpen, scale, [&] {
                          colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
                          reveal("Weapon badge accent");
                      });
-                     check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton);
-                     arctic_ui::ExpandedOptions("##skeletonOptions", espExtras[1], scale, [&] {
-                         ImGui::TextUnformatted("Skeleton thickness");
+                     const bool skeletonOpen = accordion("##skeletonAccordion", revealOptions("Skeleton thickness"));
+                     check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##skeletonOptions", skeletonOpen, scale, [&] {
+                         ImGui::TextUnformatted("Thickness");
                          ImGui::SetNextItemWidth(-1);
                          if (arctic_ui::SliderFloat("##skeletonThickness", &espSkeletonThickness, .5f, 4.f, scale))
                              profileSaved = false;
                          reveal("Skeleton thickness");
                      });
-                     check("viewDirection", "View direction", espViewDirection, &espViewDirectionColour);
-                     arctic_ui::ExpandedOptions("##viewDirectionOptions", espViewDirection, scale, [&] {
-                         ImGui::TextUnformatted("View line length");
+                     const bool viewOpen = accordion("##viewAccordion", revealOptions("View line length"));
+                     check("viewDirection", "View direction", espViewDirection, &espViewDirectionColour, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##viewDirectionOptions", viewOpen, scale, [&] {
+                         ImGui::TextUnformatted("Length");
                          ImGui::SetNextItemWidth(-1);
                          if (arctic_ui::SliderFloat("##viewLength", &espViewDirectionLength, 10.f, 200.f, scale))
                              profileSaved = false;
                          reveal("View line length");
                      });
-                     check("headCircle", "Head circle", espHeadCircle, &espHeadCircleColour);
-                     if (espHeadCircle && matches("Head circle")) {
-                         const ImVec2 nextRow = ImGui::GetCursorScreenPos();
-                         const ImVec2 optionsAt{ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 102.f * scale,
-                                                ImGui::GetItemRectMin().y + 2.f * scale};
-                         if (arctic_ui::MoreButton("##headSizeOptions", optionsAt, scale))
-                             ImGui::OpenPopup("##headSizePopup");
-                         ImGui::SetCursorScreenPos(nextRow);
-                         ImGui::Dummy(ImVec2(0, 0));
-                         openSearchedPopup("##headSizePopup", {"Head circle size"});
-                         if (arctic_ui::BeginDropdownPopup("##headSizePopup", optionsAt, 270.f * scale, 22.f * scale,
-                                                           scale)) {
-                             ImGui::Text("Head circle size  %.0f%%", espHeadCircleSize * 100.f);
-                             ImGui::SetNextItemWidth(-1);
-                             if (arctic_ui::SliderFloat("##headCircleSize", &espHeadCircleSize, .5f, 2.f, scale))
-                                 profileSaved = false;
-                             arctic_ui::EndDropdownPopup();
-                         }
-                     }
+                     const bool headOpen = accordion("##headAccordion", revealOptions("Head circle size"));
+                     check("headCircle", "Head circle", espHeadCircle, &espHeadCircleColour, false, true, nullptr, true);
+                     arctic_ui::ExpandedOptions("##headSizeOptions", headOpen, scale, [&] {
+                         ImGui::Text("Size  %.0f%%", espHeadCircleSize * 100.f);
+                         ImGui::SetNextItemWidth(-1);
+                         if (arctic_ui::SliderFloat("##headCircleSize", &espHeadCircleSize, .5f, 2.f, scale))
+                             profileSaved = false;
+                         reveal("Head circle size");
+                     });
 
                      ImGui::EndDisabled();
                  }},
                 {"##espMisc", "Player details", 1,
                  [&] {
                      // Preview-only controls reuse the same menu widgets as neighbouring rows.
-                     check("studioGlowEnabled", "Player glow (preview)", studioGlow.enabled, nullptr, true, false);
-                     if (studioGlow.enabled) {
+                     const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", ImGui::GetCursorScreenPos(),
+                         ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale);
+                     check("studioGlowEnabled", "Player glow (preview)", studioGlow.enabled, nullptr, true, false, nullptr, true);
+                     arctic_ui::ExpandedOptions("##glowOptions",glowOpen,scale,[&] {
                          check("studioGlowAccent", "Match menu colour", studioGlow.matchAccent, nullptr, true, false);
                          check("studioGlowSample", "Occluded colour sample", studioGlow.alternateSample, nullptr, true, false);
                          ImGui::BeginDisabled(studioGlow.matchAccent);
@@ -3164,7 +3150,7 @@ void Render(bool* visible, bool* stopRequested) {
                          };
                          previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
                          previewSlider("##studioGlowThickness", "Glow thickness", studioGlow.thickness, 1.f, 8.f, "%.1f px");
-                     }
+                     });
                      ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
                      check("defuseKit", "Defuse kit", espDetails[2], &espPalette.details[2]);
@@ -3229,17 +3215,21 @@ void Render(bool* visible, bool* stopRequested) {
             if (child == arctic_sidebar::View) {
                 beginCard("##viewCamera", "Camera & crosshair", 0);
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
+                const bool crosshairOpen = arctic_ui::AccordionTrigger("##crosshairAccordion",ImGui::GetCursorScreenPos(),
+                    ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale,
+                    searchRevealTab == activeTab && ImGui::GetTime() <= searchHighlightUntil &&
+                    (searchRevealLabel == "Crosshair size" || searchRevealLabel == "Crosshair thickness"));
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
-                       miscCrosshair);
-                arctic_ui::ExpandedOptions("##crosshairSettings", miscCrosshair != 0, scale, [&] {
-                    if (miscCrosshair && matches("Crosshair size")) {
+                       miscCrosshair,nullptr,true,nullptr,true);
+                arctic_ui::ExpandedOptions("##crosshairSettings", crosshairOpen, scale, [&] {
+                    if (matches("Crosshair size")) {
                         ImGui::Text("Crosshair size  %.1f px", miscCrosshairSize);
                         ImGui::SetNextItemWidth(-1);
                         if (arctic_ui::SliderFloat("##crosshairSize", &miscCrosshairSize, 2.f, 16.f, scale))
                             profileSaved = false;
                         reveal("Crosshair size");
                     }
-                    if (miscCrosshair > 1 && matches("Crosshair thickness")) {
+                    if (matches("Crosshair thickness")) {
                         ImGui::Text("Crosshair thickness  %.1f px", miscCrosshairThickness);
                         ImGui::SetNextItemWidth(-1);
                         if (arctic_ui::SliderFloat("##crosshairThickness", &miscCrosshairThickness, .5f, 4.f, scale))
