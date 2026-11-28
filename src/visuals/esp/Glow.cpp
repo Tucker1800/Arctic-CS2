@@ -711,8 +711,8 @@ void start() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });
-    g_thread.detach();
 }
+void stopTicker() { g_started.store(false); if (g_thread.joinable()) g_thread.join(); }
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
 void flush() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); g_queue.clear(); }
