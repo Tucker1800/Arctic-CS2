@@ -2387,25 +2387,24 @@ namespace esp_overlay {
                 int count=0;
                 const char glyph=hasWeapon && weaponMode==2?csgo_icons::Glyph(weaponText):'\0';
                 const char iconText[]={glyph,'\0'};
-                const auto add=[&](const char* label,ImFont* face,float size,bool matching,
-                                   ImU32 colour=IM_COL32_WHITE,ImU32 background=0) {
-                    parts[count++]={label,face,size,matching,colour,background};
+                const auto add=[&](const char* label,ImFont* face,float size) {
+                    parts[count++]={label,face,size};
                 };
                 if(hasWeapon) {
                     const bool icon=weaponMode==2 && glyph && csgo_icons::font &&
                         csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
-                    add(icon?iconText:weaponText.c_str(),icon?csgo_icons::font:labelFont,icon?iconSize:detailSize,true);
+                    add(icon?iconText:weaponText.c_str(),icon?csgo_icons::font:labelFont,icon?iconSize:detailSize);
                 }
-                if(hasAmmo) add(ammoText.c_str(),labelFont,detailSize,true);
-                if(hasDistance) add(distanceText,labelFont,detailSize,false,settings.distanceColour,settings.distanceBackground);
-                if(hasKit) add("KIT",labelFont,detailSize,true);
-                const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale);
+                if(hasAmmo) add(ammoText.c_str(),labelFont,detailSize);
+                if(hasDistance) add(distanceText,labelFont,detailSize);
+                if(hasKit) add("KIT",labelFont,detailSize);
+                const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale,hasWeapon);
                 const float initialX=layoutCenterX+layout.x*layoutHeight-extent.x*.5f;
                 const float initialY=layoutBox.max.y+5.f+layout.y*layoutHeight;
                 const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,
                     {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
                     1.f,nameBounds?&*nameBounds:nullptr);
-                esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,settings.badgeAccent);
+                esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,settings.badgeAccent,hasWeapon);
             }
 
         }

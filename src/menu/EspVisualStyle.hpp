@@ -153,42 +153,63 @@ inline void BadgeEdges(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 
     draw->AddLine(a,{a.x+inset,b.y},accent,1.5f*scale);
     draw->AddLine({b.x,a.y},{b.x-inset,b.y},accent,1.5f*scale);
 }
-// Measure and render the same independent detail badges in preview and live ESP.
+// One weapon badge and one merged ammo/distance/kit strip, shared by preview and live ESP.
 struct DetailBadgePart {
     const char* label;
     ImFont* font;
     float size;
-    bool matching;
-    ImU32 colour;
-    ImU32 background;
 };
-inline ImVec2 DetailBadgesSize(const DetailBadgePart* parts, int count, float scale) {
-    float width=0.f, height=0.f;
+inline ImVec2 MeasureDetailStrip(const DetailBadgePart* parts,int count,float scale) {
+    if(count<=0) return {0.f,0.f};
+    float width=16.f*scale,height=0.f;
     for(int i=0;i<count;++i) {
         const auto& p=parts[i];
         const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        width+=extent.x+16.f*scale;
+        width+=extent.x;
         height=std::max(height,extent.y+4.f*scale);
     }
-    return {width+std::max(0,count-1)*4.f*scale,height};
+    return {width+(count-1)*8.f*scale,height};
 }
-inline void DrawDetailBadges(ImDrawList* draw, ImVec2 at, const DetailBadgePart* parts,
-                             int count, float scale, ImU32 accent) {
-    const float height=DetailBadgesSize(parts,count,scale).y;
+inline ImVec2 DetailBadgesSize(const DetailBadgePart* parts,int count,float scale,bool hasWeapon) {
+    if(count<=0) return {0.f,0.f};
+    const int first=hasWeapon?1:0;
+    const ImVec2 weapon=MeasureDetailStrip(parts,first,scale);
+    const ImVec2 details=MeasureDetailStrip(parts+first,count-first,scale);
+    return {weapon.x+details.x+(first && count>first?6.f*scale:0.f),
+            std::max(weapon.y,details.y)};
+}
+inline void DrawDetailStrip(ImDrawList* draw,ImVec2 at,float width,float height,
+                            const DetailBadgePart* parts,int count,float scale,ImU32 accent) {
+    if(!draw || count<=0) return;
+    WeaponBadge(draw,at,{at.x+width,at.y+height},scale,accent);
+    float x=at.x+8.f*scale;
     for(int i=0;i<count;++i) {
         const auto& p=parts[i];
         const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        const float width=extent.x+16.f*scale;
-        const ImVec2 end(at.x+width,at.y+height);
-        if(p.matching) {
-            WeaponBadge(draw,at,end,scale,accent);
-        } else {
-            TagSegmentBackground(draw,at,end,at.x,end.x,p.background);
-            BadgeEdges(draw,at,end,scale,accent);
+        OutlinedLabel(draw,p.font,p.size,p.label,x+extent.x*.5f,
+                      at.y+(height-extent.y)*.5f,IM_COL32_WHITE,scale);
+        x+=extent.x;
+        if(i+1<count) {
+            x+=4.f*scale;
+            const float inset=std::min(3.f*scale,height*.25f);
+            draw->AddLine({x,at.y+inset},{x,at.y+height-inset},accent,std::max(1.f,scale));
+            x+=4.f*scale;
         }
-        OutlinedLabel(draw,p.font,p.size,p.label,at.x+width*.5f,
-                      at.y+(height-extent.y)*.5f,p.matching?IM_COL32_WHITE:p.colour,scale);
-        at.x=end.x+4.f*scale;
+    }
+}
+inline void DrawDetailBadges(ImDrawList* draw,ImVec2 at,const DetailBadgePart* parts,
+                             int count,float scale,ImU32 accent,bool hasWeapon) {
+    if(!draw || count<=0) return;
+    const float height=DetailBadgesSize(parts,count,scale,hasWeapon).y;
+    const int first=hasWeapon?1:0;
+    if(first) {
+        const float width=MeasureDetailStrip(parts,1,scale).x;
+        DrawDetailStrip(draw,at,width,height,parts,1,scale,accent);
+        at.x+=width+6.f*scale;
+    }
+    if(count>first) {
+        const float width=MeasureDetailStrip(parts+first,count-first,scale).x;
+        DrawDetailStrip(draw,at,width,height,parts+first,count-first,scale,accent);
     }
 }
 // mode: 0 = Off, 1 = Text, 2 = Icons.

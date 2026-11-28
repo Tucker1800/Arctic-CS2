@@ -1037,25 +1037,24 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             int count=0;
             const char glyph=csgo_icons::Glyph("ak47");
             const char iconText[]={glyph,'\0'};
-            const auto add = [&](const char* label, ImFont* face, float size, bool matching,
-                                 ImU32 colour=IM_COL32_WHITE, ImU32 background=0) {
-                parts[count++]={label,face,size,matching,colour,background};
+            const auto add = [&](const char* label, ImFont* face, float size) {
+                parts[count++]={label,face,size};
             };
             if(weapon) {
                 const bool icon=weaponLabelMode==2 && glyph && csgo_icons::font &&
                     csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
-                add(icon?iconText:"AK-47",icon?csgo_icons::font:detailFont,icon?iconSize:detailSize,true);
+                add(icon?iconText:"AK-47",icon?csgo_icons::font:detailFont,icon?iconSize:detailSize);
             }
-            if(espAmmoCount) add("30 AMMO",detailFont,detailSize,true);
-            if(distance) add("12 m",detailFont,detailSize,false,ink(espPalette.distance),ink(espPalette.distanceBackground));
-            if(kit) add("KIT",detailFont,detailSize,true);
-            const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale);
+            if(espAmmoCount) add("30 AMMO",detailFont,detailSize);
+            if(distance) add("12 m",detailFont,detailSize);
+            if(kit) add("KIT",detailFont,detailSize);
+            const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale,weapon);
             const float initialX=layoutCenterX+layout.x*layoutHeight-extent.x*.5f;
             const float initialY=box.max.y+5.f*scale+layout.y*layoutHeight;
             const auto tag=esp_layout::PlaceLabel(box,bars,layout,
                 {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
                 scale,nameBounds?&*nameBounds:nullptr);
-            esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,ink(espPalette.badgeAccent));
+            esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,ink(espPalette.badgeAccent),weapon);
             editPlacement("##moveDetails", esp_layout::Details, tag);
         }
     }
