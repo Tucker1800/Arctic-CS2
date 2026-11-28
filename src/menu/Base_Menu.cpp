@@ -2088,6 +2088,20 @@ void Render(bool* visible, bool* stopRequested) {
                         resetColour = editedColour == model ? &openingModel.x : &openingGlow.x;
                         ImGui::Separator();
                     }
+                    if (editedColour == &studioGlow.visible || editedColour == &studioGlow.occluded) {
+                        static ImVec4 openingVisible, openingOccluded;
+                        if (ImGui::IsWindowAppearing()) {
+                            openingVisible = studioGlow.visible;
+                            openingOccluded = studioGlow.occluded;
+                        }
+                        if (ImGui::RadioButton("Visible", editedColour == &studioGlow.visible))
+                            editedColour = &studioGlow.visible;
+                        ImGui::SameLine();
+                        if (ImGui::RadioButton("Occluded", editedColour == &studioGlow.occluded))
+                            editedColour = &studioGlow.occluded;
+                        resetColour = editedColour == &studioGlow.visible ? &openingVisible.x : &openingOccluded.x;
+                        ImGui::Separator();
+                    }
                     ImVec4* background = nullptr;
                     if (editedColour == &espPalette.weapon)
                         background = &espPalette.weaponBackground;
@@ -3089,14 +3103,8 @@ void Render(bool* visible, bool* stopRequested) {
                      // Preview-only controls reuse the same menu widgets as neighbouring rows.
                      const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", ImGui::GetCursorScreenPos(),
                          ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale);
-                     check("studioGlowEnabled", "Player glow", studioGlow.enabled, nullptr, true, false, nullptr, true);
+                     check("studioGlowEnabled", "Player glow", studioGlow.enabled, &studioGlow.visible, true, false, nullptr, true);
                      arctic_ui::ExpandedOptions("##glowOptions",glowOpen,scale,[&] {
-                         check("studioGlowAccent", "Match menu colour", studioGlow.matchAccent, nullptr, true, false);
-                         check("studioGlowSample", "Occluded colour sample", studioGlow.alternateSample, nullptr, true, false);
-                         ImGui::BeginDisabled(studioGlow.matchAccent);
-                         colourRow("studioGlowVisible", "Visible colour", studioGlow.visible);
-                         colourRow("studioGlowOccluded", "Occluded colour", studioGlow.occluded);
-                         ImGui::EndDisabled();
                          auto previewSlider = [&](const char* id, const char* title, float& value,
                                                   float min, float max, const char* format) {
                              ImGui::TextUnformatted(title);
