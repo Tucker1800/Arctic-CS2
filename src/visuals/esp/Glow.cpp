@@ -454,6 +454,7 @@ void new_frame() {
 }
 
 void on_depth_bound(ID3D11DeviceContext* /*ctx*/, ID3D11DepthStencilView* dsv) {
+    engine::tick();
     if (!wants_depth() || !dsv) return;
 
     for (int i = 0; i < m_bindTotal; ++i)
@@ -654,18 +655,38 @@ void setOffsets(int g, int c, int gl, int t, int ti, int r, int rm) {
     g_offGlow = g; g_offColour = c; g_offGlowing = gl;
     g_offType = t; g_offTime = ti; g_offRange = r; g_offRangeMin = rm;
 }
+using EnableGlowFn = void(__fastcall*)(void*);
+EnableGlowFn g_enableGlow = nullptr;
+void scanEnableGlow() {
+    if (g_enableGlow) return;
+    HMODULE mod = GetModuleHandleA("client.dll");
+    if (!mod) return;
+    auto* base = reinterpret_cast<uint8_t*>(mod);
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const size_t size = nt->OptionalHeader.SizeOfImage;
+    const uint8_t pat[] = { 0x80, 0x79, 0x51, 0x00, 0x75, 0x11, 0xC6, 0x41, 0x51, 0x01 };
+    for (size_t i = 0; i + sizeof(pat) < size; ++i) {
+        if (base[i] != pat[0] || memcmp(base + i, pat, sizeof(pat)) != 0) continue;
+        size_t s = i;
+        g_enableGlow = reinterpret_cast<EnableGlowFn>(base + i);
+
+        return;
+    }
+}
 void apply(void* pawn, const ImVec4& c, float alpha) {
     if (!ready() || !pawn) return;
+    if (g_enableGlow) g_enableGlow(field<uint8_t>(pawn, g_offGlow, 0));
     auto ch = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
     const uint32_t packed = ch(c.x) | (ch(c.y) << 8) | (ch(c.z) << 16) | (ch(alpha) << 24);
     *field<uint32_t>(pawn, g_offGlow, g_offColour) = packed;
     if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 3;
     if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1e6f;
+    // *field<float>(pawn, g_offGlow, 76) = 1e6f;  // m_flGlowStartTime
     if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = 0;
     if (g_offRangeMin >= 0) *field<int32_t>(pawn, g_offGlow, g_offRangeMin) = 0;
     *field<int32_t>(pawn, g_offGlow, 52) = -1;
     *field<bool>(pawn, g_offGlow, 80) = true;
-    *field<bool>(pawn, g_offGlow, g_offGlowing) = true;
+    if (g_enableGlow) g_enableGlow(field<uint8_t>(pawn, g_offGlow, 0)); else *field<bool>(pawn, g_offGlow, g_offGlowing) = true;
 }
 void clear(void* pawn) { if (!ready() || !pawn) return; *field<bool>(pawn, g_offGlow, g_offGlowing) = false; }
 namespace {
@@ -677,17 +698,19 @@ std::thread g_thread;
 std::atomic<bool> g_started{ false };
 void start() {
     if (g_started.exchange(true)) return;
+    scanEnableGlow();
     g_thread = std::thread([] {
         for (;;) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
             std::vector<QEntry> local;
             { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
             for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
         }
         });
 }
-void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.clear(); }
-void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.push_back(QEntry{ pawn, c, a }); }
+void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
+void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
+void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.push_back(QEntry{ pawn, c, a }); }
 void tick() {
     std::vector<QEntry> local;
     { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
