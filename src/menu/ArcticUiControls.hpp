@@ -125,7 +125,12 @@ inline void SmoothChildScroll(float scale) {
     }
     target = std::clamp(target, 0.f, maximum);
 
-    const float wheel = ImGui::IsWindowHovered() && !ImGui::GetIO().KeyShift ? ImGui::GetIO().MouseWheel : 0.f;
+    // Accordion children are part of this scroll surface. Accept wheel input
+    // over them as well as over the parent, but leave floating popups alone.
+    const bool hoverScrollSurface = ImGui::IsWindowHovered(
+        ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_NoPopupHierarchy);
+    const float wheel = hoverScrollSurface && !ImGui::GetIO().KeyShift
+        ? ImGui::GetIO().MouseWheel : 0.f;
     if (maximum > 0.f && wheel != 0.f) {
         if (!active)
             target = current;
