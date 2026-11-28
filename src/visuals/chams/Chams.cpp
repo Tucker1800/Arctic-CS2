@@ -60,6 +60,10 @@ uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWOR
        (nt.FileHeader.TimeDateStamp!=timestamp && nt.FileHeader.TimeDateStamp!=alternateTimestamp) || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
     return base;
 }
+void cdiag(const char* text) {
+    HANDLE ch=CreateFileA("C:\\Users\\Owner\\Documents\\Cheating\\Arctic-CS2\\glowdiag.txt",FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(ch!=INVALID_HANDLE_VALUE) {DWORD w=0; SetFilePointer(ch,0,nullptr,FILE_END); WriteFile(ch,text,(DWORD)strlen(text),&w,nullptr); CloseHandle(ch);}
+}
 
 // Checks if the given pointer points to an executable memory region. This is used to validate that function pointers we are hooking into are valid and executable.
 bool Executable(uintptr_t p) {
@@ -80,6 +84,12 @@ bool ResolveFunctions() {
         : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
     const auto tier=updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
         : CheckedModule(arctic::names::Tier0Dll(),0x6ada3248,0x401000,0x6ae91cdb);
+    {
+        auto raw=[&](const wchar_t* n,DWORD& ts,DWORD& sz){ts=sz=0;const auto b=reinterpret_cast<uintptr_t>(GetModuleHandleW(n));IMAGE_DOS_HEADER d{};IMAGE_NT_HEADERS64 t{};if(!b||!local_memory::Read(b,&d,sizeof(d))||d.e_lfanew<0||!local_memory::Read(b+d.e_lfanew,&t,sizeof(t)))return;ts=t.FileHeader.TimeDateStamp;sz=t.OptionalHeader.SizeOfImage;};
+        DWORD a=0,b2=0,c=0,d2=0,e=0,f=0;
+        raw(L"scenesystem.dll",a,b2);raw(L"materialsystem2.dll",c,d2);raw(arctic::names::Tier0Dll(),e,f);
+        char mbuf[256];wsprintfA(mbuf,"chamsmods scene=%08lx/%lx mat=%08lx/%lx tier=%08lx/%lx\n",a,b2,c,d2,e,f);cdiag(mbuf);
+    }
     if(!scene || !material || !tier) {status="Chams: unsupported scene/material modules";return false;}
     uintptr_t entry=0;
     if(!local_memory::Read(scene+0x5e5c90+0x20,&entry,sizeof(entry)) || entry!=scene+0x7d7c0) {
