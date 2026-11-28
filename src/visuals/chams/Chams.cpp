@@ -42,7 +42,7 @@ std::mutex snapshotMutex;
 base_ui::LiveChamsSettings settings;
 std::vector<esp_overlay::ChamsTarget> targets;
 ULONGLONG sampledAt=0;
-std::string status="Chams: off";
+    if(!playerOn) {Clear();status=std::string("Chams: off style=")+std::to_string(config.style)+" vis="+std::to_string(config.visible)+" hid="+std::to_string(config.behindWalls);return;}
 // Retain engine resource bindings until process exit: queued GPU/scene work can
 // outlive our hooks. Never invoke engine resource destruction during DLL detach.
 struct Material {uintptr_t binding=0,object=0;};
@@ -231,9 +231,9 @@ void Update() {
     if(installed && !generationReady) {Clear();status="Chams: scene hook enable failed; restart required";return;}
     const auto config=base_ui::GetLiveChamsSettings();
     const bool playerOn=chams_presets::IsEnabledStyle(config.style) && (config.visible || config.behindWalls);
-    if(!playerOn) {Clear();status="Chams: off";return;}
+    if(!playerOn) {Clear();status=std::string("Chams: off style=")+std::to_string(config.style)+" vis="+std::to_string(config.visible)+" hid="+std::to_string(config.behindWalls);return;}
     std::vector<esp_overlay::ChamsTarget> next;
-    if(!esp_overlay::ChamsTargets(next)) {Clear();status="Chams: waiting for supported game/player data";return;}
+    if(!esp_overlay::ChamsTargets(next)) {Clear();status=std::string("Chams: waiting style=")+std::to_string(config.style)+" vis="+std::to_string(config.visible)+" hid="+std::to_string(config.behindWalls);return;}
     if(!installed) {
         if(GetTickCount64()<retryAfter) return;
         retryAfter=GetTickCount64()+3000;

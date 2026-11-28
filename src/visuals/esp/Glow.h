@@ -78,7 +78,7 @@ bool build_target(const float corners[8][3], W2S&& world_to_screen, Target& out)
 namespace glow { namespace engine {
 int installHook();
     void diag(const char* text);
-    void queueFromSettings(void* pawn);
+    void queueFromSettings(void* pawn, float distance);
 void removeHook();
 } }
 

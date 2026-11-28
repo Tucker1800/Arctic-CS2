@@ -1,5 +1,4 @@
-#include <thread>
-#include <chrono>
+#include <algorithm>
 #include <thread>
 #include <chrono>
 #include <string>
@@ -717,10 +716,13 @@ void start() {
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
 void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.push_back(QEntry{ pawn, c, a }); }
-void queueFromSettings(void* pawn) {
+void queueFromSettings(void* pawn, float distance) {
     if (!pawn || !studioGlow.enabled) return;
     const ImVec4& c = studioGlow.matchAccent ? m_accent : studioGlow.visible;
-    const float a = std::clamp(studioGlow.visible.w * studioGlow.intensity, 0.f, 1.f);
+    const float reach = std::clamp(studioGlow.distance, 1.f, 150.f);
+    const float t = 1.f - std::clamp(distance / reach, 0.f, 1.f);
+    const float a = std::clamp(studioGlow.visible.w * studioGlow.intensity * t * t, 0.f, 1.f);
+    if (a <= 0.002f) return;
     queue(pawn, c, a);
 }
 void tick() {
@@ -788,4 +790,3 @@ void removeHook() {
 
 } // namespace engine
 } // namespace glow
-
