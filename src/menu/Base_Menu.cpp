@@ -1122,7 +1122,7 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
     };
     // The weapon toggle controls BOTH the AK-47 and the USP-S.
     if (espRight[0] && droppedWeaponLabelMode > 0 && espRange >= 8.f) {
-        const ImU32 tint = color(espPalette.world[0]);
+        const ImU32 tint = IM_COL32_WHITE;
         item("AK-47", "ak47", 470, 337, droppedWeaponLabelMode, tint);
         item("USP-S", "usp silencer", 1359.5f, 373, droppedWeaponLabelMode, tint);
     }
@@ -3278,7 +3278,7 @@ void Render(bool* visible, bool* stopRequested) {
             beginCard("##worldLoot", "Dropped items", 0, 1, 2);
             ImGui::BeginDisabled(!espEnabled);
             const char* worldModes[] = {"Off", "Text", "Icons"};
-            select("droppedWeapons", "Dropped weapons", worldModes, 3, droppedWeaponLabelMode, &espPalette.world[0]);
+            select("droppedWeapons", "Dropped weapons", worldModes, 3, droppedWeaponLabelMode, nullptr, false);
             espRight[0] = droppedWeaponLabelMode != 0;
             select("droppedBomb", "Dropped bomb", worldModes, 3, droppedBombLabelMode, &espPalette.details[3]);
             espDetails[3] = droppedBombLabelMode != 0;

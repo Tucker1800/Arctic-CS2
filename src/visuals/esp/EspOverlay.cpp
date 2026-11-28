@@ -1,4 +1,5 @@
-﻿#include "src/visuals/esp/SoundEsp.hpp"
+﻿#include "src/visuals/esp/SkeletonPose.hpp"
+#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
@@ -2013,7 +2014,7 @@ namespace esp_overlay {
 
             if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) { worldSkip = weapon.name + ": off screen"; continue; }
             const ImU32 colour = weapon.kind == 2 ? settings.hostageColour :
-                weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
+                weapon.kind == 3 ? settings.bombColour : IM_COL32_WHITE;
             ImVec2 boxMin, boxMax;
             float tagTop = screen.y;
             if (projectWorldBounds(weapon, pos, size, boxMin, boxMax)) {
@@ -2220,59 +2221,62 @@ namespace esp_overlay {
             const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             std::optional<esp_layout::Rect> nameBounds;
             bool headCircleDrawn = false;
-            if ((settings.skeleton || settings.headCircle) && attachedPid == GetCurrentProcessId() &&
-                (!attachedOffsets || !attachedOffsets->schemaLayout ||
-                    attachedOffsets->build == build_compatibility::schemaLayoutBuild)) {
-                const bool useIndexedBones = attachedOffsets && attachedOffsets->schemaLayout;
-                uintptr_t boneArrayOffset = 0x1c0;
-                if (useIndexedBones) {
-                    const auto modelState = attachedOffsets->fields.find("CSkeletonInstance::m_modelState");
-                    boneArrayOffset = modelState != attachedOffsets->fields.end() && modelState->second
-                        ? modelState->second + 0x80 : 0;
-                }
-                // Each world-space bone transform is 32 bytes.
-                uintptr_t bones = 0;
-                Vec3 root{};
-                if (boneArrayOffset && read(p.node + boneArrayOffset, bones) && bones && read(bones, root) &&
-                    std::hypot(root.x - position.x, root.y - position.y, root.z - position.z) < 160.f) {
-                    constexpr int links[][2] = { { 6,5 },{ 5,4 },{ 4,2 },{ 2,0 },
-                        { 5,8 },{ 8,9 },{ 9,10 },{ 5,13 },{ 13,14 },{ 14,15 },
-                        { 0,22 },{ 22,23 },{ 23,24 },{ 0,25 },{ 25,26 },{ 26,27 } };
-                    // Logical link slots are not engine bone indices. Verified
-                    // against live build 14196 poses: bone 0 is the ground root,
-                    // pelvis is 1, and the legs occupy 17..22 (not 22..27).
-                    struct Joint { int slot;int schemaIndex;const char* name; };
-                    constexpr Joint joints[] = { { 0,1,"pelvis" },{ 2,2,"spine_0" },{ 4,4,"spine_2" },{ 5,6,"neck_0" },{ 6,7,"head" },
-                        { 8,9,"arm_upper_L" },{ 9,10,"arm_lower_L" },{ 10,11,"hand_L" },
-                        { 13,13,"arm_upper_R" },{ 14,14,"arm_lower_R" },{ 15,15,"hand_R" },
-                        { 22,17,"leg_upper_L" },{ 23,18,"leg_lower_L" },{ 24,19,"ankle_L" },
-                        { 25,20,"leg_upper_R" },{ 26,21,"leg_lower_R" },{ 27,22,"ankle_R" } };
-                    int indices[28];std::fill(std::begin(indices), std::end(indices), -1);
-                    for (const auto& joint : joints) if (settings.skeleton || joint.slot == 6)
-                        indices[joint.slot] = useIndexedBones ? joint.schemaIndex :
-                        NamedBone(p.pawn, client + build_compatibility::fixedBoneLookupOffset, joint.name);
-                    Vec3 points[28]{};bool valid[28]{};
-                    for (int i = 0;i < 28;++i) {
-                        if (indices[i] < 0 || !read(bones + uintptr_t(indices[i]) * 32, points[i])) continue;
-                        const auto& q = points[i];
-                        const float dx = q.x - position.x, dy = q.y - position.y, dz = q.z - position.z;
-                        valid[i] = std::isfinite(dx) && std::isfinite(dy) && std::isfinite(dz) &&
-                            dx * dx + dy * dy + dz * dz < 160.f * 160.f;
+            if ((settings.skeleton || settings.headCircle || settings.viewDirection) && attachedOffsets &&
+                attachedPid == GetCurrentProcessId()) {
+                const bool indexed = attachedOffsets->schemaLayout;
+                const auto modelState = attachedOffsets->OptionalField("CSkeletonInstance::m_modelState");
+                const uintptr_t cacheOffset = indexed ? (modelState ? modelState + 0x80 : 0) : 0x1c0;
+                uintptr_t cache = 0;
+                if (cacheOffset && read(p.node + cacheOffset, cache) && cache) {
+                    std::array<int, 17> indices{};
+                    for (std::size_t i = 0; i < indices.size(); ++i) {
+                        const auto& joint = skeleton_esp::joints[i];
+                        indices[i] =
+                            indexed ? joint.index
+                                    : NamedBone(p.pawn, client + build_compatibility::fixedBoneLookupOffset, joint.name);
                     }
-                    ImVec2 headCenter;
-                    if (settings.headCircle && valid[6] && project(points[6], size, headCenter)) {
-                        esp_style::HeadCircle(draw, headCenter, height, settings.headCircleColour, settings.headCircleSize);
+                    const auto pose = skeleton_esp::Read(cache, {position.x, position.y, position.z}, indices,
+                                                         [&](uintptr_t address, void* output, std::size_t bytes) {
+                                                             return readRaw(address, output, bytes);
+                                                         });
+                    const auto screen = [&](int joint, ImVec2& result) {
+                        const auto q = pose.points[joint];
+                        return pose.valid[joint] && project({q.x, q.y, q.z}, size, result);
+                    };
+                    ImVec2 head{};
+                    if (settings.headCircle && screen(4, head)) {
+                        esp_style::HeadCircle(draw, head, height, settings.headCircleColour, settings.headCircleSize);
                         headCircleDrawn = true;
                     }
-                    if (settings.skeleton) for (const auto& link : links) {
-                        const int i = link[0], j = link[1];ImVec2 from, to;
-                        if (!valid[i] || !valid[j]) continue;
-                        const auto& u = points[i];const auto& v = points[j];
-                        const float dx = u.x - v.x, dy = u.y - v.y, dz = u.z - v.z;
-                        if (dx * dx + dy * dy + dz * dz > 80.f * 80.f) continue;
-                        if (project(u, size, from) && project(v, size, to)) {
+                    if (settings.skeleton) {
+                        const float thickness = std::clamp(settings.skeletonThickness, .5f, 4.f);
+                        for (const auto& link : skeleton_esp::links) {
+                            ImVec2 from{}, to{};
+                            if (!pose.Link(link[0], link[1]) || !screen(link[0], from) || !screen(link[1], to))
+                                continue;
+                            draw->AddLine(from, to, IM_COL32(0, 0, 0, 180), thickness + 1.6f);
+                            draw->AddLine(from, to, settings.skeletonColour, thickness);
+                        }
+                        if (settings.skeletonJoints)
+                            for (int i = 0; i < 17; ++i) {
+                                ImVec2 at{};
+                                if (!screen(i, at))
+                                    continue;
+                                draw->AddCircleFilled(at, 3.2f, IM_COL32(0, 0, 0, 195), 12);
+                                draw->AddCircleFilled(at, 1.8f, settings.jointsColour, 12);
+                            }
+                    }
+                    const auto eyeAngles = attachedOffsets->OptionalField("C_CSPlayerPawn::m_angEyeAngles");
+                    Vec3 angles{};
+                    if (settings.viewDirection && pose.valid[4] && eyeAngles && read(p.pawn + eyeAngles, angles) &&
+                        aim_core::Finite({angles.x, angles.y, angles.z}) && std::abs(angles.x) <= 90.f &&
+                        std::abs(angles.y) <= 360.f) {
+                        const auto end =
+                            skeleton_esp::ViewEnd(pose.points[4], angles.x, angles.y, settings.viewDirectionLength);
+                        ImVec2 from{}, to{};
+                        if (screen(4, from) && project({end.x, end.y, end.z}, size, to)) {
                             draw->AddLine(from, to, IM_COL32(0, 0, 0, 180), 3.f);
-                            draw->AddLine(from, to, settings.skeletonColour, 1.4f);
+                            draw->AddLine(from, to, settings.viewDirectionColour, 1.4f);
                         }
                     }
                 }
@@ -2281,10 +2285,10 @@ namespace esp_overlay {
                 const auto viewOffset = attachedOffsets->OptionalField("C_BaseModelEntity::m_vecViewOffset");
                 Vec3 eye{};
                 ImVec2 eyeScreen;
-                if (viewOffset && read(p.pawn + viewOffset, eye) && std::isfinite(eye.x) &&
-                    std::isfinite(eye.y) && std::abs(eye.x) <= 32.f && std::abs(eye.y) <= 32.f &&
-                    eye.z >= 16.f && eye.z <= 80.f &&
-                    project({ position.x + eye.x,position.y + eye.y,position.z + eye.z }, size, eyeScreen))
+                if (viewOffset && read(p.pawn + viewOffset + 0x10, eye.x) && read(p.pawn + viewOffset + 0x18, eye.y) &&
+                    read(p.pawn + viewOffset + 0x20, eye.z) && std::isfinite(eye.x) && std::isfinite(eye.y) &&
+                    std::abs(eye.x) <= 32.f && std::abs(eye.y) <= 32.f && eye.z >= 16.f && eye.z <= 80.f &&
+                    project({position.x + eye.x, position.y + eye.y, position.z + eye.z}, size, eyeScreen))
                     esp_style::HeadCircle(draw, eyeScreen, height, settings.headCircleColour, settings.headCircleSize);
             }
             if (settings.name) {
