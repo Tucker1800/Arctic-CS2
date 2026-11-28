@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <cstdint>
@@ -74,3 +74,9 @@ bool build_target(const float corners[8][3], W2S&& world_to_screen, Target& out)
     return true;
 }
 } // namespace glow
+
+namespace glow { namespace engine {
+int installHook();
+void removeHook();
+} }
+

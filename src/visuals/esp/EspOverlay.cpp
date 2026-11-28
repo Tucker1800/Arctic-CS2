@@ -2094,7 +2094,17 @@ namespace esp_overlay {
                     glow::Target gt{};
                     gt.min = ImVec2(head.x - gw * .5f, head.y);
                     gt.max = ImVec2(head.x + gw * .5f, feet.y);
-                    glow::submit(gt);
+                    // glow::submit(gt);
+                }
+            }
+            if (glow::studioGlow.enabled) {
+                const float gh = feet.y - head.y;
+                if (gh > 4.f) {
+                    const float gw = gh * .5f;
+                    glow::Target gt{};
+                    gt.min = ImVec2(head.x - gw * .5f, head.y);
+                    gt.max = ImVec2(head.x + gw * .5f, feet.y);
+                    // glow::submit(gt);
                 }
             }
 

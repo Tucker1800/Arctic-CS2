@@ -1,7 +1,8 @@
-﻿#include <string>
+#include <string>
 #include "Glow.h"
 #include <d3dcompiler.h>
 #pragma comment(lib, "d3dcompiler.lib")
+#include "third_party/minhook/include/MinHook.h"
 #include <cmath>
 #include <atomic>
 #include <thread>
@@ -438,7 +439,6 @@ void shutdown() {
 }
 
 void new_frame() {
-    engine::tick();
     m_pendingDsv.Reset();
     m_bindTotal = 0;
     if (!studioGlow.enabled) gFrame = 0;
@@ -701,14 +701,6 @@ std::atomic<bool> g_started{ false };
 void start() {
     if (g_started.exchange(true)) return;
     scanEnableGlow();
-    g_thread = std::thread([] {
-        for (;;) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            std::vector<QEntry> local;
-            { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
-            for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
-        }
-        });
 }
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
@@ -718,5 +710,53 @@ void tick() {
     { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
     for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
 }
+using DrawGlowFn = __int64(__fastcall*)(__int64);
+DrawGlowFn g_origDrawGlow = nullptr;
+void* g_drawGlowAddr = nullptr;
+
+__int64 __fastcall onDrawGlow(__int64 a1) {
+    const __int64 ret = g_origDrawGlow(a1);
+    tick();
+    return ret;
+}
+
+int installHook() {
+    if (g_drawGlowAddr) return 1;
+    HMODULE client = GetModuleHandleW(L"client.dll");
+    if (!client) return 2;
+    auto* base = reinterpret_cast<uint8_t*>(client);
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const size_t size = nt->OptionalHeader.SizeOfImage;
+    const uint8_t sig[] = { 0x80, 0x79, 0x51, 0x00, 0x75, 0x11, 0xC6, 0x41, 0x51, 0x01 };
+    char buf[128];
+    int hits = 0;
+    void* entry = nullptr;
+    for (size_t i = 0; i + sizeof(sig) + 8 < size; ++i) {
+        if (memcmp(base + i, sig, sizeof(sig)) != 0) continue;
+        ++hits;
+        size_t j = i;
+        while (j > 0 && (base[j - 1] == 0xCC || base[j - 1] == 0x90)) --j;
+        if (hits <= 8) { wsprintfA(buf, "glow: guard %X entry %X hit %d\n", (unsigned)i, (unsigned)j, hits); ArcticLogText(buf); }
+        if (!entry) entry = base + j;
+    }
+    wsprintfA(buf, "glow: total %d\n", hits);
+    ArcticLogText(buf);
+    if (!entry) return 3;
+    g_drawGlowAddr = entry;
+    const MH_STATUS st = MH_CreateHook(g_drawGlowAddr, reinterpret_cast<void*>(onDrawGlow), reinterpret_cast<void**>(&g_origDrawGlow));
+    wsprintfA(buf, "glow: create %d\n", (int)st);
+    ArcticLogText(buf);
+    if (st != MH_OK) { g_drawGlowAddr = nullptr; return 4; }
+    MH_EnableHook(g_drawGlowAddr);
+    return 0;
+}
+
+void removeHook() {
+    if (!g_drawGlowAddr) return;
+    MH_DisableHook(g_drawGlowAddr);
+    MH_RemoveHook(g_drawGlowAddr);
+    g_drawGlowAddr = nullptr;
+}
+
 } // namespace engine
 } // namespace glow

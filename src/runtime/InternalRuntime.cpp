@@ -252,6 +252,7 @@ namespace {
         return DefWindowProcW(window, msg, wp, lp);
     }
     void Cleanup() {
+    glow::engine::removeHook();
         if (presentSlot && originalPresent) {
             DWORD previousProtect = 0;
             if (VirtualProtect(presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previousProtect)) {
@@ -302,6 +303,7 @@ namespace {
         glow::set_accent(arctic_theme::Accent());
         if (!glow::init(device.Get(), chain)) ArcticLogText("init: glow unavailable");
         InstallDepthHook();
+        { const int hs = glow::engine::installHook(); char hb[64]; wsprintfA(hb, "glow: installHook -> %d\n", hs); ArcticLogText(hb); }
         gameWindow = window;
         auto previous = ImGui::GetCurrentContext();
         ui = ImGui::CreateContext();
