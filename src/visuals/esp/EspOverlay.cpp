@@ -328,7 +328,11 @@ namespace {
 
     int controllersFound = 0, pawnsFound = 0;
 
-    struct Motion { Vec3 pos{}, velocity{}; ULONGLONG changed = 0, seen = 0; bool initialized = false; };
+    struct Motion { Vec3 pos{}, velocity{}; ULONGLONG changed = 0, seen = 0; bool initialized = false;
+        float shownHealth = 100.f, shownArmor = 0.f;
+        ULONGLONG barsUpdated = 0;
+        bool barsInitialized = false;
+    };
 
     std::unordered_map<uintptr_t, Motion> motion;
 
@@ -2025,7 +2029,7 @@ namespace esp_overlay {
             }
             else {
                 ++worldTags;
-                esp_style::WorldTag(draw, ImGui::GetFont(), 12.f, label.c_str(), screen.x,
+                esp_style::WorldTag(draw, esp_style::LabelFont(), 12.f, label.c_str(), screen.x,
                     tagTop - 4.f, colour, worldMode, csgo_icons::font, csgo_icons::Glyph(weapon.kind == 3 ? "c4" : label), 1.f,
                     weapon.kind == 3 ? settings.bombBackground : settings.droppedWeaponBackground);
             }
@@ -2096,27 +2100,33 @@ namespace esp_overlay {
 
 
             // 2D box draw
-            const ImU32 accent = settings.boxColour;
+            const ImU32 accent =
+                settings.healthBoxColour ? esp_style::HealthBoxColour(p.health, settings.boxColour) : settings.boxColour;
 
             if (settings.box2d) {
-                visual_enhancements::Box(draw, a, b, accent, settings.boxStyle, 1.f, settings.boxFill ? settings.boxFillColour : 0);
+                if (settings.boxGlow)
+                    esp_style::SoftBoxGlow(draw, a, b, accent, settings.boxGlowStrength,
+                                           settings.boxStyle == 2 ? 6.f : 0.f);
+                visual_enhancements::Box(draw, a, b, accent, settings.boxStyle, 1.f,
+                                         settings.boxFill ? settings.boxFillColour : 0,
+                                         std::clamp(settings.boxThickness, .5f, 4.f));
             }
 
-            ImFont* labelFont = ImGui::GetFont();
+            ImFont* labelFont = esp_style::LabelFont();
             const float labelScale = std::clamp((b.y - a.y) / 100.f, 0.65f, 1.25f);
             const float labelSize = 12.f * labelScale;
 
-            esp_layout::Rect layoutBox{ a,b };
+            esp_layout::Rect layoutBox{a, b};
             if (settings.box3d) {
-                ImVec2 corners[8]; bool valid[8];
-                for (int i = 0;i < 8;++i) {
-                    const Vec3 corner{ position.x + (i & 1 ? 16.f : -16.f),
-                                      position.y + (i & 2 ? 16.f : -16.f),
-                                      position.z + (i & 4 ? 72.f : 0.f) };
+                ImVec2 corners[8];
+                bool valid[8];
+                for (int i = 0; i < 8; ++i) {
+                    const Vec3 corner{position.x + (i & 1 ? 16.f : -16.f), position.y + (i & 2 ? 16.f : -16.f),
+                                      position.z + (i & 4 ? 72.f : 0.f)};
                     valid[i] = project(corner, size, corners[i]);
                 }
-                if (!settings.box2d && std::all_of(std::begin(valid), std::end(valid), [](bool v) {return v;})) {
-                    esp_layout::Rect projectedBox{ corners[0],corners[0] };
+                if (!settings.box2d && std::all_of(std::begin(valid), std::end(valid), [](bool v) { return v; })) {
+                    esp_layout::Rect projectedBox{corners[0], corners[0]};
                     for (const auto& corner : corners) {
                         projectedBox.min.x = std::min(projectedBox.min.x, corner.x);
                         projectedBox.min.y = std::min(projectedBox.min.y, corner.y);
@@ -2128,13 +2138,23 @@ namespace esp_overlay {
                     if (width > 1.f && width <= size.x * 2.f && projectedHeight > 1.f && projectedHeight <= size.y * 2.f)
                         layoutBox = projectedBox;
                 }
-                if (settings.boxFill)esp_style::FillBox3D(draw, corners, valid, settings.boxFillColour);
-                static constexpr int edges[][2] = { { 0,1 },{ 0,2 },{ 1,3 },{ 2,3 },
-                    { 4,5 },{ 4,6 },{ 5,7 },{ 6,7 },{ 0,4 },{ 1,5 },{ 2,6 },{ 3,7 } };
-                for (const auto& edge : edges) if (valid[edge[0]] && valid[edge[1]]) {
-                    draw->AddLine(corners[edge[0]], corners[edge[1]], IM_COL32(0, 0, 0, 220), 3.f);
-                    draw->AddLine(corners[edge[0]], corners[edge[1]], settings.boxColour, 1.f);
-                }
+                if (settings.boxFill)
+                    esp_style::FillBox3D(draw, corners, valid, settings.boxFillColour);
+                static constexpr int edges[][2] = {{0, 1}, {0, 2}, {1, 3}, {2, 3}, {4, 5}, {4, 6},
+                                                   {5, 7}, {6, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+                for (const auto& edge : edges)
+                    if (valid[edge[0]] && valid[edge[1]]) {
+                        const float width = std::clamp(settings.boxThickness, .5f, 4.f);
+                        if (settings.boxGlow) {
+                            const unsigned alpha = unsigned(std::clamp(
+                                36.f * settings.boxGlowStrength * float((accent >> IM_COL32_A_SHIFT) & 255u) / 255.f, 0.f,
+                                255.f));
+                            draw->AddLine(corners[edge[0]], corners[edge[1]],
+                                          (accent & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT), width + 6.f);
+                        }
+                        draw->AddLine(corners[edge[0]], corners[edge[1]], IM_COL32(0, 0, 0, 220), width + 2.f);
+                        draw->AddLine(corners[edge[0]], corners[edge[1]], accent, width);
+                    }
             }
 
             int armor = 0;
@@ -2142,13 +2162,38 @@ namespace esp_overlay {
                 const auto offset = attachedOffsets->OptionalField("C_CSPlayerPawn::m_ArmorValue");
                 if (!offset || !read(p.pawn + offset, armor) || armor < 0 || armor>100)armor = 0;
             }
-            const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, armor > 0, 1.f);
+            const float actualHealth = float(std::clamp(p.health, 0, 100));
+            const float actualArmor = float(std::clamp(armor, 0, 100));
+            // Follow value changes with frame-rate-independent easing (~250 ms
+            // for most of the transition). Each pawn animates independently.
+            // Snap on first observation or after a long gap to avoid stale bars.
+            if (!m.barsInitialized || !m.barsUpdated || now < m.barsUpdated || now - m.barsUpdated > 750) {
+                m.shownHealth = actualHealth;
+                m.shownArmor = actualArmor;
+                m.barsInitialized = true;
+            } else {
+                const float dt = std::min(float(now - m.barsUpdated) * .001f, .05f);
+                const float blend = 1.f - std::exp(-12.f * dt);
+                m.shownHealth += (actualHealth - m.shownHealth) * blend;
+                m.shownArmor += (actualArmor - m.shownArmor) * blend;
+                if (std::abs(actualHealth - m.shownHealth) < .1f)
+                    m.shownHealth = actualHealth;
+                if (std::abs(actualArmor - m.shownArmor) < .1f)
+                    m.shownArmor = actualArmor;
+            }
+            m.barsUpdated = now;
+            const bool showArmor = settings.armorBar && (armor > 0 || m.shownArmor > .1f);
+            const float conceptScale = esp_style::DynamicLabelScale(layoutBox.max.y-layoutBox.min.y);
+            const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, settings.barStyle == 3, conceptScale, settings.barValues, settings.armorBarStyle, settings.armorBarValues);
+            if (settings.barStyle == 3 || settings.armorBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
             if (settings.health)
                 visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Health], bars.edges[esp_layout::Health],
-                    p.health, settings.healthColour, settings.barStyle, settings.barValues, settings.layout[esp_layout::Health].scale);
-            if (armor > 0)
+                                               m.shownHealth, settings.healthColour, settings.barStyle, settings.barValues,
+                                               settings.layout[esp_layout::Health].scale * (settings.barStyle == 3 ? conceptScale : 1.f), true);
+            if (showArmor)
                 visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Armor], bars.edges[esp_layout::Armor],
-                    armor, settings.armorColour, settings.barStyle, settings.barValues, settings.layout[esp_layout::Armor].scale);
+                                               m.shownArmor, settings.armorColour, settings.armorBarStyle, settings.armorBarValues,
+                                               settings.layout[esp_layout::Armor].scale * (settings.armorBarStyle == 3 ? conceptScale : 1.f), false);
             const float layoutHeight = layoutBox.max.y - layoutBox.min.y;
             const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             std::optional<esp_layout::Rect> nameBounds;
@@ -2223,15 +2268,22 @@ namespace esp_overlay {
             if (settings.name) {
                 const auto& layout = settings.layout[esp_layout::Name];
                 const auto name = UppercaseLabel(p.name);
-                const float textSize = labelSize * layout.scale;
+                const float nameScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
+                const float textSize = esp_style::PlayerLabelSize * nameScale;
                 const float x = layoutCenterX + layout.x * layoutHeight;
                 const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
-                const float width = labelFont->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * layout.scale;
-                nameBounds = esp_layout::PlaceLabel(layoutBox, bars, layout,
-                    { { x - width * .5f,top - textSize - 14.f * layout.scale },{ x + width * .5f,top - 7.f * layout.scale } }, 1.f);
-                const auto rect = *nameBounds;
-                esp_style::NameTag(draw, labelFont, textSize, name.c_str(), (rect.min.x + rect.max.x) * .5f,
-                    rect.max.y + 7.f * layout.scale, settings.nameColour, layout.scale, settings.nameBackground);
+                const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
+                nameBounds = esp_layout::PlaceLabel(
+                    layoutBox, bars, layout,
+                    {{x - width * .5f, top - textSize - 14.f * nameScale}, {x + width * .5f, top - 7.f * nameScale}},
+                    1.f);
+                auto& rect = *nameBounds;
+                const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
+                rect.min.x = centreX - width * .5f;
+                rect.max.x = centreX + width * .5f;
+                esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, name.c_str(), centreX,
+                                      rect.min.y + 3.f * nameScale, settings.nameColour,
+                                      settings.nameAccent, nameScale);
             }
 
             // A single compact information strip below the player.
@@ -2287,85 +2339,116 @@ namespace esp_overlay {
             if (hasDistance)
                 std::snprintf(distanceText, sizeof(distanceText), "%.0f m", distanceMetres);
 
+            std::string ammoText;
+            if (settings.ammoCount && attachedOffsets && entityList) {
+                const auto clipOffset = attachedOffsets->OptionalField("C_BasePlayerWeapon::m_iClip1");
+                uintptr_t services = 0;
+                std::uint32_t handle = 0;
+                int clip = -1;
+                if (clipOffset && read(p.pawn + kWeaponServices, services) && services &&
+                    read(services + kActiveWeapon, handle) && handle && handle != 0xffffffffu) {
+                    const auto weapon = resolve(entityList, handle);
+                    if (weapon && read(weapon + clipOffset, clip) && clip >= 0 && clip <= 250)
+                        ammoText = std::to_string(clip) + " AMMO";
+                }
+            }
             const int weaponMode = base_ui::GetWeaponLabelMode();
             const bool hasWeapon = !weaponText.empty() && weaponMode != 0;
-            const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit);
+            const bool hasAmmo = !ammoText.empty();
+            const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit) + int(hasAmmo);
             if (segmentCount > 0) {
                 const auto& layout = settings.layout[esp_layout::Details];
-                const float detailSize = labelSize * layout.scale;
-                const float padX = 9.f * layout.scale;
-                const float gap = 7.f * layout.scale;
+                const float detailScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
+                const float detailSize = esp_style::PlayerLabelSize * detailScale;
+                const float padX = 9.f * detailScale;
+                const float gap = 7.f * detailScale;
                 const float separatorW = 1.f;
-                const float stripHeight = detailSize + 9.f * labelScale * layout.scale;
+                const float stripHeight = std::max(detailSize, esp_style::WeaponIconSize * detailScale) + 4.f * detailScale;
                 const char weaponGlyph = hasWeapon && weaponMode == 2 ? csgo_icons::Glyph(weaponText) : '\0';
                 const bool fontIcon = weaponGlyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(weaponGlyph);
-                const char iconText[2] = { weaponGlyph, '\0' };
-                const float iconSize = 18.f * labelScale * layout.scale;
-                auto measureDetail = [&](const char* text) {return labelFont->CalcTextSizeA(detailSize, FLT_MAX, 0.f, text);};
-                const float iconW = fontIcon ? csgo_icons::font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText).x : measureDetail(weaponText.c_str()).x;
+                const char iconText[2] = {weaponGlyph, '\0'};
+                const float iconSize = esp_style::WeaponIconSize * detailScale;
+                auto measureDetail = [&](const char* text) {
+                    return labelFont->CalcTextSizeA(detailSize, FLT_MAX, 0.f, text);
+                };
+                const float iconW = fontIcon ? csgo_icons::font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText).x
+                                             : measureDetail(weaponText.c_str()).x;
                 const float weaponW = hasWeapon ? (weaponMode == 2 ? iconW : measureDetail(weaponText.c_str()).x) : 0.f;
                 const float distanceW = hasDistance ? measureDetail(distanceText).x : 0.f;
                 const float kitW = hasKit ? measureDetail("KIT").x : 0.f;
-                const float totalW = weaponW + distanceW + kitW +
-                    (segmentCount - 1) * (2.f * gap + separatorW) + 2.f * padX;
+                const float ammoW = hasAmmo ? measureDetail(ammoText.c_str()).x : 0.f;
+                const float totalW =
+                    weaponW + distanceW + kitW + ammoW + (segmentCount - 1) * (2.f * gap + separatorW) + 2.f * padX;
                 const float initialX = layoutCenterX + layout.x * layoutHeight - totalW * .5f;
                 const float initialY = layoutBox.max.y + 5.f + layout.y * layoutHeight;
                 const auto tag = esp_layout::PlaceLabel(layoutBox, bars, layout,
-                    { { initialX,initialY },{ initialX + totalW,initialY + stripHeight } }, 1.f,
-                    nameBounds ? &*nameBounds : nullptr);
+                                                        {{initialX, initialY}, {initialX + totalW, initialY + stripHeight}},
+                                                        1.f, nameBounds ? &*nameBounds : nullptr);
                 const auto stripMin = tag.min, stripMax = tag.max;
                 const float leftX = stripMin.x, topY = stripMin.y;
                 float segmentLeft = stripMin.x;
                 float segmentX = leftX + padX;
                 int remainingSegments = segmentCount;
                 const auto fillSegment = [&](float width, ImU32 colour) {
-                    const float right = --remainingSegments
-                        ? segmentX + width + gap + separatorW * .5f : stripMax.x;
+                    const float right = --remainingSegments ? segmentX + width + gap + separatorW * .5f : stripMax.x;
                     esp_style::TagSegmentBackground(draw, stripMin, stripMax, segmentLeft, right, colour);
                     segmentLeft = right;
                     segmentX += width + 2.f * gap + separatorW;
-                    };
-                if (hasWeapon) fillSegment(weaponW, settings.weaponBackground);
-                if (hasDistance) fillSegment(distanceW, settings.distanceBackground);
-                if (hasKit) fillSegment(kitW, settings.kitBackground);
-                draw->AddRect(stripMin, stripMax, IM_COL32(66, 101, 194, 185), 4.f);
+                };
+                if (hasWeapon)
+                    fillSegment(weaponW, settings.weaponBackground);
+                if (hasAmmo)
+                    fillSegment(ammoW, settings.weaponBackground);
+                if (hasDistance)
+                    fillSegment(distanceW, settings.distanceBackground);
+                if (hasKit)
+                    fillSegment(kitW, settings.kitBackground);
+                esp_style::BadgeEdges(draw, stripMin, stripMax, detailScale, settings.badgeAccent);
 
                 float cursorX = leftX + padX;
                 const float textY = topY + (stripHeight - detailSize) * 0.5f;
                 auto separator = [&]() {
                     cursorX += gap;
-                    draw->AddLine(ImVec2(cursorX, topY + 5.f),
-                        ImVec2(cursorX, topY + stripHeight - 5.f),
-                        IM_COL32(109, 140, 192, 180), separatorW);
+                    draw->AddLine(ImVec2(cursorX, topY + 5.f), ImVec2(cursorX, topY + stripHeight - 5.f),
+                                  IM_COL32(245, 245, 245, 75), separatorW);
                     cursorX += separatorW + gap;
-                    };
+                };
                 auto textSegment = [&](const char* content, float width, ImU32 colour) {
-                    esp_style::OutlinedLabel(draw, labelFont, detailSize, content, cursorX + width * .5f, textY, colour, layout.scale);
+                    esp_style::OutlinedLabel(draw, labelFont, detailSize, content, cursorX + width * .5f, textY, colour,
+                                             detailScale);
                     cursorX += width;
-                    };
+                };
                 bool previousSegment = false;
                 if (hasWeapon) {
                     if (weaponMode == 2 && fontIcon) {
                         ImFont* iconFont = csgo_icons::font;
                         const ImVec2 glyphSize = iconFont->CalcTextSizeA(iconSize, FLT_MAX, 0.f, iconText);
                         const ImVec2 iconPos(cursorX + (weaponW - glyphSize.x) * 0.5f,
-                            topY + (stripHeight - glyphSize.y) * 0.5f);
-                        draw->AddText(iconFont, iconSize, ImVec2(iconPos.x + 1.f, iconPos.y + 1.f), IM_COL32(0, 0, 0, 255), iconText);
+                                             topY + (stripHeight - glyphSize.y) * 0.5f);
+                        draw->AddText(iconFont, iconSize, ImVec2(iconPos.x + 1.f, iconPos.y + 1.f), IM_COL32(0, 0, 0, 255),
+                                      iconText);
                         draw->AddText(iconFont, iconSize, iconPos, settings.playerWeaponColour, iconText);
                         cursorX += weaponW;
-                    }
-                    else {
+                    } else {
                         textSegment(weaponText.c_str(), weaponW, settings.playerWeaponColour);
                     }
                     previousSegment = true;
                 }
+                if (hasAmmo) {
+                    if (previousSegment)
+                        separator();
+                    textSegment(ammoText.c_str(), ammoW, settings.playerWeaponColour);
+                    previousSegment = true;
+                }
                 if (hasDistance) {
-                    if (previousSegment) separator();
+                    if (previousSegment)
+                        separator();
                     textSegment(distanceText, distanceW, settings.distanceColour);
                     previousSegment = true;
                 }
                 if (hasKit) {
-                    if (previousSegment) separator();
+                    if (previousSegment)
+                        separator();
                     textSegment("KIT", kitW, settings.kitColour);
                 }
             }
