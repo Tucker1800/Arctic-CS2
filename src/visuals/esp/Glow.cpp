@@ -40,8 +40,9 @@ float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
     float tol    = max(pad0.x, 0.0004);
     float d      = sceneZ - z01;
     float vis    = step(abs(d), tol);
-    float occ    = step(d, -tol);
-    return float4(vis, occ, 0.0, 1.0);
+    // Scene depth cannot identify a hidden player inside a projected rectangle.
+    float occ    = 0.0;
+    return float4(z01, sceneZ, 0.0, 1.0); // TEST: depths
 })";
 
 const char* kBlurPS = R"(
@@ -76,14 +77,8 @@ cbuffer Composite : register(b0) {
 };
 
 float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_Target {
-    float4 mask  = maskTex.Sample(linearSampler, uv);
-    float3 scene = backdrop.Sample(linearSampler, uv).rgb;
-    float3 occ = lerp(occludedColour.rgb,
-                      saturate(scene * 2.4) * occludedColour.rgb * 1.9,
-                      sampleBackdrop);
-    float3 colour = visibleColour.rgb * mask.r + occ * mask.g;
-    float  alpha  = saturate((mask.r + mask.g) * intensity);
-    return float4(colour * alpha, alpha);
+    float4 mask = maskTex.Sample(linearSampler, uv);
+    return float4(mask.r, mask.g, 0.0, 1.0); // TEST
 })";
 struct SavedState {
     ComPtr<ID3D11RenderTargetView> rtv;
@@ -505,6 +500,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     stagen("dim", m_w);
 
     const bool depthSplit = m_depthValid && m_depthSrv;
+    if (!depthSplit) return;
     const float pad = std::ceil(studioGlow.thickness * m_scale);
 
     float tol = 0.0008f;
