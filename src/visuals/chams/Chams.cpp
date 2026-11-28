@@ -42,7 +42,7 @@ std::mutex snapshotMutex;
 base_ui::LiveChamsSettings settings;
 std::vector<esp_overlay::ChamsTarget> targets;
 ULONGLONG sampledAt=0;
-    if(!playerOn) {Clear();status=std::string("Chams: off style=")+std::to_string(config.style)+" vis="+std::to_string(config.visible)+" hid="+std::to_string(config.behindWalls);return;}
+std::string status="Chams: off";
 // Retain engine resource bindings until process exit: queued GPU/scene work can
 // outlive our hooks. Never invoke engine resource destruction during DLL detach.
 struct Material {uintptr_t binding=0,object=0;};
@@ -75,7 +75,7 @@ bool Executable(uintptr_t p) {
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Keep the scene and material bindings paired with the matching tier0 build.
-    const auto novemberScene=CheckedModule(L"scenesystem.dll",0x6afcfdfc,0x978000);
+    const auto novemberScene=CheckedModule(L"scenesystem.dll",0x6b04a8d8,0x978000,0x6afcfdfc);
     const auto updatedScene=novemberScene ? novemberScene : CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
     const bool updated=updatedScene!=0;
     const auto scene=updated ? updatedScene : CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
