@@ -720,6 +720,7 @@ __int64 __fastcall onDrawGlow(__int64 a1) {
     return ret;
 }
 
+extern "C" void WINAPI ArcticLogText(const char* text);
 int installHook() {
     if (g_drawGlowAddr) return 1;
     HMODULE client = GetModuleHandleW(L"client.dll");
