@@ -1413,8 +1413,13 @@ void Render(bool* visible, bool* stopRequested) {
     }
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.
-    auto& queuedQuickLoad = arctic::lazyStatic<std::string>();
-    auto& queuedQuickSave = arctic::lazyStatic<std::string>();
+    struct QuickConfigRequests {
+        std::string load;
+        std::string save;
+    };
+    auto& quickRequests = arctic::lazyStatic<QuickConfigRequests>();
+    auto& queuedQuickLoad = quickRequests.load;
+    auto& queuedQuickSave = quickRequests.save;
     static bool queuedQuickSaveRequested = false;
     static bool queuedQuickReset = false;
     static bool quickConfigFailed = false;
@@ -1784,9 +1789,15 @@ void Render(bool* visible, bool* stopRequested) {
         const ImVec2 configAt = p(24, 790);
         ImGui::SetCursorScreenPos(configAt);
         static bool resetConfirmRequested = false;
-        if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "My config" : selectedConfig.c_str(),
+        if (arctic_ui::DropdownButton("##sidebarConfig", selectedConfig.empty() ? "Select config" : selectedConfig.c_str(),
                                       200.f * scale, scale)) {
+            // Opening the list is not a config operation. Do not replay
+            // a previous operation's error as an error opening the selector.
+            quickConfigFailed = false;
             RefreshConfigs();
+            if (!selectedConfig.empty() &&
+                std::find(configNames.begin(), configNames.end(), selectedConfig) == configNames.end())
+                selectedConfig.clear();
             ImGui::OpenPopup("##sidebarConfigOptions");
         }
         // Native ImGui popup with a capped height and scrollable contents.
@@ -1808,6 +1819,8 @@ void Render(bool* visible, bool* stopRequested) {
                 const bool selected = selectedConfig == name;
                 if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(0, 24.f * scale))) {
                     queuedQuickLoad = name;
+                    queuedQuickSave.clear();
+                    queuedQuickSaveRequested = false;
                     ImGui::CloseCurrentPopup();
                 }
                 if (selected)
@@ -1817,7 +1830,10 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::TextColored(ImVec4(.94f, .52f, .57f, 1), "%s", configStatus.c_str());
             ImGui::Separator();
             if (ImGui::Selectable("Save current config")) {
+                queuedQuickLoad.clear();
                 queuedQuickSave = selectedConfig.empty() ? std::string(configName) : selectedConfig;
+                if (queuedQuickSave.empty() || queuedQuickSave.find_first_not_of(' ') == std::string::npos)
+                    queuedQuickSave = "My config";
                 queuedQuickSaveRequested = true;
                 ImGui::CloseCurrentPopup();
             }
