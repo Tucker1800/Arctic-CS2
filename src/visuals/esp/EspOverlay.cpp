@@ -669,7 +669,7 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
-            if (glow::engine::ready()) glow::engine::queue(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
+            if (glow::engine::ready()) { if (glow::studioGlow.enabled) glow::engine::applyFromSettings(reinterpret_cast<void*>(p.pawn)); else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
@@ -2087,6 +2087,16 @@ namespace esp_overlay {
                 visual_enhancements::Line(draw, start, feet, settings.snapColour, settings.snapStyle);
             }
             if (!project(top, size, head)) continue;
+            if (glow::studioGlow.enabled) {
+                const float gh = feet.y - head.y;
+                if (gh > 4.f) {
+                    const float gw = gh * .5f;
+                    glow::Target gt{};
+                    gt.min = ImVec2(head.x - gw * .5f, head.y);
+                    gt.max = ImVec2(head.x + gw * .5f, feet.y);
+                    glow::submit(gt);
+                }
+            }
 
             const float height = feet.y - head.y;
 

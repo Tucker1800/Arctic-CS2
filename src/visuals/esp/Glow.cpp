@@ -41,13 +41,8 @@ Texture2D<float> sceneDepth : register(t0);
 SamplerState linearSampler : register(s0);
 
 float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
-    float sceneZ = sceneDepth.Load(int3((int2)(pos.xy * depthScale), 0));
-    float tol    = max(tol, 0.0004);
-    float d      = sceneZ - z01;
-    float vis    = step(abs(d), tol);
-    // Scene depth cannot identify a hidden player inside a projected rectangle.
-    float occ    = 0.0;
-    return float4(z01, sceneZ, 0.0, 1.0); // TEST: depths
+    // solid silhouette: no depth read, so the mask is always the full box
+    return float4(1.0, 0.0, 0.0, 1.0);
 })";
 
 const char* kBlurPS = R"(
@@ -687,6 +682,12 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     *field<int32_t>(pawn, g_offGlow, 52) = -1;
     *field<bool>(pawn, g_offGlow, 80) = true;
     if (g_enableGlow) g_enableGlow(field<uint8_t>(pawn, g_offGlow, 0)); else *field<bool>(pawn, g_offGlow, g_offGlowing) = true;
+}
+void applyFromSettings(void* pawn) {
+    if (!pawn || !studioGlow.enabled) return;
+    const ImVec4& c = studioGlow.matchAccent ? m_accent : studioGlow.visible;
+    const float a = std::clamp(studioGlow.visible.w * studioGlow.intensity, 0.f, 1.f);
+    apply(pawn, c, a);
 }
 void clear(void* pawn) { if (!ready() || !pawn) return; *field<bool>(pawn, g_offGlow, g_offGlowing) = false; }
 namespace {

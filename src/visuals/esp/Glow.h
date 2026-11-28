@@ -15,6 +15,7 @@ namespace engine {
     bool ready();
     void setOffsets(int glow, int colour, int glowing, int type, int time, int range, int rangeMin);
     void apply(void* pawn, const ImVec4& colour, float alpha);
+    void applyFromSettings(void* pawn);
     void clear(void* pawn);
     void begin();
     void commit();
