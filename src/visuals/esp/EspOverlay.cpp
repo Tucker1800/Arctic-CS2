@@ -2476,3 +2476,4 @@ namespace esp_overlay {
             triggerGate.Reset();triggerLocalPawn = 0;triggerPaused = false;triggerStatus = "Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2";
         }
     }
+}
