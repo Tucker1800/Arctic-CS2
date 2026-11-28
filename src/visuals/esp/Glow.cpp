@@ -681,7 +681,7 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 3;
     if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1e6f;
     // *field<float>(pawn, g_offGlow, 76) = 1e6f;  // m_flGlowStartTime
-    if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = static_cast<int32_t>(std::clamp(studioGlow.thickness, 0.f, 20.f) * 20.f);
+    if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = static_cast<int32_t>(std::clamp(studioGlow.thickness, 0.f, 20.f) * 500.f);
     if (g_offRangeMin >= 0) *field<int32_t>(pawn, g_offGlow, g_offRangeMin) = 0;
     *field<int32_t>(pawn, g_offGlow, 52) = -1;
     *field<bool>(pawn, g_offGlow, 80) = true;
