@@ -692,6 +692,7 @@ void clear(void* pawn) { if (!ready() || !pawn) return; *field<bool>(pawn, g_off
 namespace {
     struct QEntry { void* pawn; ImVec4 colour; float alpha; };
     std::vector<QEntry> g_queue;
+    std::vector<QEntry> g_stage;
     std::mutex g_queueMutex;
 }
 std::thread g_thread;
