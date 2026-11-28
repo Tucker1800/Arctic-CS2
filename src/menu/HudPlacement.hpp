@@ -4,6 +4,13 @@
 namespace hud_placement {
 inline int spectatorFrame = -1;
 inline float spectatorLeft{}, spectatorRight{}, spectatorTop{}, spectatorBottom{};
+inline void RecordSpectators(ImVec2 at, float width, float height) {
+    spectatorFrame = ImGui::GetFrameCount();
+    spectatorLeft = at.x;
+    spectatorRight = at.x + width;
+    spectatorTop = at.y;
+    spectatorBottom = at.y + height;
+}
 inline bool Place(const char* id, float width, float height, float& positionX, float& positionY, bool editable, bool autoSpeed, ImVec2& result) {
         const auto* viewport = ImGui::GetMainViewport();
         const auto size = viewport->Size;
@@ -17,7 +24,11 @@ inline bool Place(const char* id, float width, float height, float& positionX, f
         if (autoSpeed && spectatorFrame >= 0 && ImGui::GetFrameCount() - spectatorFrame <= 1 &&
             at.x < spectatorRight + 8.f && at.x + width + 8.f > spectatorLeft &&
             at.y < spectatorBottom && at.y + height > spectatorTop) {
-            at.x = std::max(viewport->Pos.x + inset, spectatorLeft - width - 8.f);
+            const float left = spectatorLeft - width - 8.f;
+            if (left >= viewport->Pos.x + inset)
+                at.x = left;
+            else
+                at.y = std::min(spectatorBottom + 8.f, viewport->Pos.y + inset + travelY);
         }
         bool moved = false;
         if (editable) {
@@ -36,7 +47,7 @@ inline bool Place(const char* id, float width, float height, float& positionX, f
                 if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
                     const ImVec2 delta = ImGui::GetIO().MouseDelta;
                     if (travelX > 0.f) positionX = std::clamp((at.x - viewport->Pos.x - inset + delta.x) / travelX, 0.f, 1.f);
-                    if (travelY > 0.f) positionY = std::clamp(positionY + delta.y / travelY, 0.f, 1.f);
+                    if (travelY > 0.f) positionY = std::clamp((at.y - viewport->Pos.y - inset + delta.y) / travelY, 0.f, 1.f);
                     moved = delta.x != 0.f || delta.y != 0.f;
                 }
             }

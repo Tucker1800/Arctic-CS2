@@ -14,6 +14,7 @@
 #include "src/game-state/GsiServer.hpp"
 #include "src/menu/Base_Menu.h"
 #include "src/menu/Watermark.h"
+#include "src/menu/HudPlacement.hpp"
 #include "imgui.h"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/grenades/grenade_prediction.h"
@@ -1663,6 +1664,7 @@ namespace esp_overlay {
         const ImVec2 panel(viewport->Pos.x + viewport->Size.x - base_ui::WatermarkInset - width,
             viewport->Pos.y + base_ui::WatermarkInset);
         ImDrawList* panelDraw = ImGui::GetForegroundDrawList();
+        hud_placement::RecordSpectators(panel, width, height);
         base_ui::DrawWatermarkPanel(panelDraw, panel, width, height);
         panelDraw->PushClipRect(panel, ImVec2(panel.x + width - 10.f, panel.y + height), true);
         float y = panel.y + 11.f;

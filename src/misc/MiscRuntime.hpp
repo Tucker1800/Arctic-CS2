@@ -23,6 +23,7 @@
 #include "src/menu/MenuTheme.hpp"
 
 namespace misc_runtime {
+    inline constexpr ULONGLONG EventLifetimeMs = 4000;
     struct Event { std::string text; ULONGLONG expires; bool hit; };
     inline std::deque<Event> events;
     inline uintptr_t trackedPawn = 0, trackedServices = 0;
@@ -187,7 +188,7 @@ namespace misc_runtime {
     }
     inline void AddEvent(std::string text, ULONGLONG now, bool hit) {
         if (events.size() >= 6) events.pop_front();
-        events.push_back({ std::move(text), now + 4000, hit });
+        events.push_back({ std::move(text), now + EventLifetimeMs, hit });
     }
     inline void Update(HWND gameWindow, bool menuVisible) {
         const auto settings = base_ui::GetLiveMiscSettings();
@@ -334,10 +335,27 @@ namespace misc_runtime {
             if (it->expires <= now || (it->hit ? !settings.logHits : !settings.logDamage)) it = events.erase(it);
             else ++it;
         }
-        float y = 24.f;
-        for (const auto& event : events) {
-            ImGui::GetForegroundDrawList()->AddText(ImVec2(24.f, y), IM_COL32(220, 235, 255, 255), event.text.c_str());
-            y += ImGui::GetTextLineHeightWithSpacing();
+        if (!events.empty()) {
+            const auto* viewport = ImGui::GetMainViewport();
+            auto* draw = ImGui::GetForegroundDrawList();
+            const float inset = base_ui::WatermarkInset;
+            const float height = ImGui::GetTextLineHeight() + 22.f;
+            const float gap = 6.f;
+            const float maxWidth = viewport->Size.x - 2.f * inset;
+            float y = viewport->Pos.y + inset;
+            if (arctic_menu::miscShowWatermark) y += height + gap;
+            for (auto it = events.rbegin(); it != events.rend(); ++it) {
+                if (maxWidth <= 38.f || y + height > viewport->Pos.y + viewport->Size.y - inset) break;
+                const float ageMs = static_cast<float>(now - (it->expires - EventLifetimeMs));
+                const float entering = 1.f - std::clamp(ageMs / 160.f, 0.f, 1.f);
+                const ImVec2 at(viewport->Pos.x + inset - 8.f * entering * entering, y);
+                const float width = std::min(maxWidth, ImGui::CalcTextSize(it->text.c_str()).x + 38.f);
+                base_ui::DrawWatermarkPanel(draw, at, width, height);
+                draw->PushClipRect(at, {at.x + width - 10.f, at.y + height}, true);
+                draw->AddText({at.x + 23.f, at.y + 11.f}, ImGui::GetColorU32(arctic_theme::Text()), it->text.c_str());
+                draw->PopClipRect();
+                y += height + gap;
+            }
         }
         if (!settings.preventAfk || health <= 0) { idleSince = now; return; }
         LASTINPUTINFO last{ sizeof(LASTINPUTINFO) };
