@@ -3493,6 +3493,11 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(2);
             check("feature", miscFeatureLabels[2], miscFeatures[2]);
             ImGui::PopID();
+            ImGui::PushID(3);
+            check("feature", miscFeatureLabels[3], miscFeatures[3]);
+            ImGui::PopID();
+            if (miscFeatures[3])
+                ImGui::TextDisabled("Preview only - no active backend.");
             ImGui::PushID(7);
             check("feature", miscFeatureLabels[7], miscFeatures[7]);
             ImGui::PopID();
