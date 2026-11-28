@@ -3,6 +3,8 @@
 #include <d3dcompiler.h>
 #pragma comment(lib, "d3dcompiler.lib")
 #include <cmath>
+#include <atomic>
+#include <thread>
 #include <vector>
 #include <mutex>
 #include <algorithm>
@@ -658,7 +660,7 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     const uint32_t packed = ch(c.x) | (ch(c.y) << 8) | (ch(c.z) << 16) | (ch(alpha) << 24);
     *field<uint32_t>(pawn, g_offGlow, g_offColour) = packed;
     if (g_offType  >= 0) *field<int32_t>(pawn, g_offGlow, g_offType)  = 3;
-    if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1.f;
+    if (g_offTime  >= 0) *field<float>  (pawn, g_offGlow, g_offTime)  = 1e6f;
     if (g_offRange >= 0) *field<int32_t>(pawn, g_offGlow, g_offRange) = 0;
     if (g_offRangeMin >= 0) *field<int32_t>(pawn, g_offGlow, g_offRangeMin) = 0;
     *field<int32_t>(pawn, g_offGlow, 52) = -1;
@@ -671,8 +673,21 @@ namespace {
     std::vector<QEntry> g_queue;
     std::mutex g_queueMutex;
 }
+std::thread g_thread;
+std::atomic<bool> g_started{ false };
+void start() {
+    if (g_started.exchange(true)) return;
+    g_thread = std::thread([] {
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            std::vector<QEntry> local;
+            { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
+            for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
+        }
+        });
+}
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.clear(); }
-void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.push_back(QEntry{ pawn, c, a }); }
+void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.push_back(QEntry{ pawn, c, a }); }
 void tick() {
     std::vector<QEntry> local;
     { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
