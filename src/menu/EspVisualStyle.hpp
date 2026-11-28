@@ -153,6 +153,44 @@ inline void BadgeEdges(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 
     draw->AddLine(a,{a.x+inset,b.y},accent,1.5f*scale);
     draw->AddLine({b.x,a.y},{b.x-inset,b.y},accent,1.5f*scale);
 }
+// Measure and render the same independent detail badges in preview and live ESP.
+struct DetailBadgePart {
+    const char* label;
+    ImFont* font;
+    float size;
+    bool matching;
+    ImU32 colour;
+    ImU32 background;
+};
+inline ImVec2 DetailBadgesSize(const DetailBadgePart* parts, int count, float scale) {
+    float width=0.f, height=0.f;
+    for(int i=0;i<count;++i) {
+        const auto& p=parts[i];
+        const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
+        width+=extent.x+16.f*scale;
+        height=std::max(height,extent.y+4.f*scale);
+    }
+    return {width+std::max(0,count-1)*4.f*scale,height};
+}
+inline void DrawDetailBadges(ImDrawList* draw, ImVec2 at, const DetailBadgePart* parts,
+                             int count, float scale, ImU32 accent) {
+    const float height=DetailBadgesSize(parts,count,scale).y;
+    for(int i=0;i<count;++i) {
+        const auto& p=parts[i];
+        const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
+        const float width=extent.x+16.f*scale;
+        const ImVec2 end(at.x+width,at.y+height);
+        if(p.matching) {
+            WeaponBadge(draw,at,end,scale,accent);
+        } else {
+            TagSegmentBackground(draw,at,end,at.x,end.x,p.background);
+            BadgeEdges(draw,at,end,scale,accent);
+        }
+        OutlinedLabel(draw,p.font,p.size,p.label,at.x+width*.5f,
+                      at.y+(height-extent.y)*.5f,p.matching?IM_COL32_WHITE:p.colour,scale);
+        at.x=end.x+4.f*scale;
+    }
+}
 // mode: 0 = Off, 1 = Text, 2 = Icons.
 // World items use bare, centered text or glyphs; player badges are unchanged.
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
