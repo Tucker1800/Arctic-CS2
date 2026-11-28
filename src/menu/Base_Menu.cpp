@@ -124,6 +124,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Player visuals", "Box fill", "tint opacity colour color"},
         {1, "Visual effects", "Model tint", "tint model colour experimental"},
         {1, "Player visuals", "Player name", "names"},
+        {1, "Player visuals", "Name accent", "name accent colour color"},
         {1, "Player visuals", "Health & Armour", "hp"},
         {1, "Player visuals", "Skeleton", "bones"},
         {1, "Player indicators", "Distance label", "range metres"},
@@ -3060,29 +3061,36 @@ void Render(bool* visible, bool* stopRequested) {
                          espLeft[0] = espLeft[3] = false;
                      }
                      check("name", "Player name", espLeft[1], &espPalette.name);
-                     colourRow("nameAccent", "Name accent", espPalette.nameAccent);
+                     arctic_ui::ExpandedOptions("##nameOptions", espLeft[1] ||
+                         (searchRevealTab == activeTab && searchRevealLabel == "Name accent" &&
+                          ImGui::GetTime() <= searchHighlightUntil), scale, [&] {
+                         colourRow("nameAccent", "Name accent", espPalette.nameAccent);
+                         reveal("Name accent");
+                     });
                      colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
                      check("health", "Health & Armour", espLeft[2], &espPalette.health);
-                     check("armorBar", "Armor bar", espArmorBar, &espArmorColour);
-                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
-                     select("barStyle", "Bar style", barStyles, 4, espBarStyle, nullptr, false);
-                     check("barValues", "Bar values", espBarValues);
+                     arctic_ui::ExpandedOptions("##healthOptions", true, scale, [&] {
+                         check("armorBar", "Armor bar", espArmorBar, &espArmorColour);
+                         const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
+                         select("barStyle", "Bar style", barStyles, 4, espBarStyle, nullptr, false);
+                         check("barValues", "Bar values", espBarValues);
+                     });
                      check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton);
-                     if (espExtras[1]) {
+                     arctic_ui::ExpandedOptions("##skeletonOptions", espExtras[1], scale, [&] {
                          ImGui::TextUnformatted("Skeleton thickness");
                          ImGui::SetNextItemWidth(-1);
                          if (arctic_ui::SliderFloat("##skeletonThickness", &espSkeletonThickness, .5f, 4.f, scale))
                              profileSaved = false;
                          reveal("Skeleton thickness");
-                     }
+                     });
                      check("viewDirection", "View direction", espViewDirection, &espViewDirectionColour);
-                     if (espViewDirection) {
+                     arctic_ui::ExpandedOptions("##viewDirectionOptions", espViewDirection, scale, [&] {
                          ImGui::TextUnformatted("View line length");
                          ImGui::SetNextItemWidth(-1);
                          if (arctic_ui::SliderFloat("##viewLength", &espViewDirectionLength, 10.f, 200.f, scale))
                              profileSaved = false;
                          reveal("View line length");
-                     }
+                     });
                      check("headCircle", "Head circle", espHeadCircle, &espHeadCircleColour);
                      if (espHeadCircle && matches("Head circle")) {
                          const ImVec2 nextRow = ImGui::GetCursorScreenPos();
@@ -3200,20 +3208,22 @@ void Render(bool* visible, bool* stopRequested) {
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
                        miscCrosshair);
-                if (miscCrosshair && matches("Crosshair size")) {
-                    ImGui::Text("Crosshair size  %.1f px", miscCrosshairSize);
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##crosshairSize", &miscCrosshairSize, 2.f, 16.f, scale))
-                        profileSaved = false;
-                    reveal("Crosshair size");
-                }
-                if (miscCrosshair > 1 && matches("Crosshair thickness")) {
-                    ImGui::Text("Crosshair thickness  %.1f px", miscCrosshairThickness);
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##crosshairThickness", &miscCrosshairThickness, .5f, 4.f, scale))
-                        profileSaved = false;
-                    reveal("Crosshair thickness");
-                }
+                arctic_ui::ExpandedOptions("##crosshairSettings", miscCrosshair != 0, scale, [&] {
+                    if (miscCrosshair && matches("Crosshair size")) {
+                        ImGui::Text("Crosshair size  %.1f px", miscCrosshairSize);
+                        ImGui::SetNextItemWidth(-1);
+                        if (arctic_ui::SliderFloat("##crosshairSize", &miscCrosshairSize, 2.f, 16.f, scale))
+                            profileSaved = false;
+                        reveal("Crosshair size");
+                    }
+                    if (miscCrosshair > 1 && matches("Crosshair thickness")) {
+                        ImGui::Text("Crosshair thickness  %.1f px", miscCrosshairThickness);
+                        ImGui::SetNextItemWidth(-1);
+                        if (arctic_ui::SliderFloat("##crosshairThickness", &miscCrosshairThickness, .5f, 4.f, scale))
+                            profileSaved = false;
+                        reveal("Crosshair thickness");
+                    }
+                });
                 if (matches("Camera options") || matches("FOV Changer") ||
                     matches("Camera FOV") || matches("Third Person") ||
                     (searchPopupPending && searchRevealTab == activeTab &&

@@ -242,7 +242,52 @@ inline bool DropdownButton(const char* id, const char* label, float width, float
     ImGui::PopStyleVar(2);
     return pressed;
 }
+// Per-parent, per-ID opening time. No animation state is shared between controls.
+inline float DropdownFade(const char* id, bool open) {
+    auto* storage = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetID(id);
+    const ImGuiID frameKey = key ^ 0x2C948AF1u, timeKey = key ^ 0x79D415E3u;
+    const int frame = ImGui::GetFrameCount();
+    if (!open) {
+        storage->SetInt(frameKey, -100);
+        return 1.f;
+    }
+    const int previous = storage->GetInt(frameKey, -100);
+    const float now = float(ImGui::GetTime());
+    if (previous < frame - 1)
+        storage->SetFloat(timeKey, now);
+    storage->SetInt(frameKey, frame);
+    const float t = std::clamp((now - storage->GetFloat(timeKey, now)) /
+        std::max(.06f, appearance::Duration(.16f)), 0.f, 1.f);
+    return .18f + .82f * t * t * (3.f - 2.f * t);
+}
+inline ImVec4 DropdownSurface() {
+    return arctic_theme::Tone(arctic_theme::Panel(), .78f, appearance::options.opacity);
+}
+// Inline option panels resize to their contents and do not consume space when closed.
+template <class Render>
+inline void ExpandedOptions(const char* id, bool open, float scale, Render&& render) {
+    const float fade = DropdownFade(id, open);
+    if (!open) return;
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(7.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(9.f * scale, 7.f * scale));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, DropdownSurface());
+    if (ImGui::BeginChild(id, ImVec2(0.f, 0.f),
+            ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        render();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(4);
+}
 inline bool BeginDropdownPopup(const char* id, ImVec2 at, float width, float height, float scale) {
+    const bool open = ImGui::IsPopupOpen(id);
+    const float fade = DropdownFade(id, open);
+    if (!open) return false;
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
     ImGui::SetNextWindowPos(ImVec2(at.x, at.y + height + 6 * scale), ImGuiCond_Appearing);
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, FLT_MAX));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(10) * scale);
@@ -250,19 +295,19 @@ inline bool BeginDropdownPopup(const char* id, ImVec2 at, float width, float hei
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * scale, 8 * scale));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(5) * scale);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Panel());
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, DropdownSurface());
     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(), .30f));
     if (ImGui::BeginPopup(id, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar))
         return true;
     ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar(5);
+    ImGui::PopStyleVar(6);
     return false;
 }
 inline void EndDropdownPopup() {
     ImGui::EndPopup();
     ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar(5);
+    ImGui::PopStyleVar(6);
 }
 inline void BeginSliderStyle(float scale) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 6.f * scale));
