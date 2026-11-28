@@ -1034,28 +1034,23 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float detailSize = esp_style::PlayerLabelSize * detailScale;
             const float iconSize = esp_style::WeaponIconSize * detailScale;
             ImFont* detailFont = esp_style::LabelFont();
-            esp_style::DetailBadgePart parts[4]{};
-            int count=0;
             const char glyph=csgo_icons::Glyph("ak47");
-            const char iconText[]={glyph,'\0'};
-            const auto add = [&](const char* label, ImFont* face, float size) {
-                parts[count++]={label,face,size};
-            };
-            if(weapon) {
-                const bool icon=weaponLabelMode==2 && glyph && csgo_icons::font &&
-                    csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
-                add(icon?iconText:"AK-47",icon?csgo_icons::font:detailFont,icon?iconSize:detailSize);
-            }
-            if(espAmmoCount) add("30 AMMO",detailFont,detailSize);
-            if(distance) add("12 m",detailFont,detailSize);
-            if(kit) add("KIT",detailFont,detailSize);
-            const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale,weapon);
+            const char iconText[]={glyph,0};
+            const bool icon=weaponLabelMode==2 && glyph && csgo_icons::font &&
+                csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
+            const auto row=esp_style::MakeDetailRow(
+                {weapon ? (icon ? iconText : "AK-47") : nullptr, icon ? csgo_icons::font : detailFont,
+                 icon ? iconSize : detailSize}, distance ? "24m" : nullptr, espAmmoCount ? "30/90" : nullptr,
+                kit,detailFont,detailSize);
+            const auto* parts=row.parts.data();
+            const ImVec2 extent(esp_style::DetailRowWidth(parts,row.count,detailScale),
+                esp_style::PlayerDetailsHeight(parts,row.count,detailScale,row.kitIcon));
             const float initialX=layoutCenterX+layout.x*layoutHeight-extent.x*.5f;
             const float initialY=box.max.y+5.f*scale+layout.y*layoutHeight;
             const auto tag=esp_layout::PlaceLabel(box,bars,layout,
                 {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
                 scale,nameBounds?&*nameBounds:nullptr);
-            esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,ink(espPalette.badgeAccent),weapon);
+            esp_style::DrawPlayerDetails(draw,tag.min.x+extent.x*.5f,tag.min.y,parts,row.count,detailScale,ink(espPalette.badgeAccent),row.kitIcon);
             editPlacement("##moveDetails", esp_layout::Details, tag);
         }
     }
@@ -3094,7 +3089,7 @@ void Render(bool* visible, bool* stopRequested) {
                      // Preview-only controls reuse the same menu widgets as neighbouring rows.
                      const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", ImGui::GetCursorScreenPos(),
                          ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale);
-                     check("studioGlowEnabled", "Player glow (preview)", studioGlow.enabled, nullptr, true, false, nullptr, true);
+                     check("studioGlowEnabled", "Player glow", studioGlow.enabled, nullptr, true, false, nullptr, true);
                      arctic_ui::ExpandedOptions("##glowOptions",glowOpen,scale,[&] {
                          check("studioGlowAccent", "Match menu colour", studioGlow.matchAccent, nullptr, true, false);
                          check("studioGlowSample", "Occluded colour sample", studioGlow.alternateSample, nullptr, true, false);
@@ -3114,8 +3109,8 @@ void Render(bool* visible, bool* stopRequested) {
                              ImGui::SetNextItemWidth(-1);
                              arctic_ui::SliderFloat(id, &value, min, max, scale);
                          };
+                         previewSlider("##studioGlowDistance", "Glow distance", studioGlow.distance, 0.f, 150.f, "%.0f m");
                          previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
-                        previewSlider("##studioGlowBrightness", "Glow brightness", studioGlow.intensity, 0.f, 1.f, "%.2f");
                      });
                      ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
