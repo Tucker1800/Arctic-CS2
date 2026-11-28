@@ -159,65 +159,26 @@ struct DetailBadgePart {
     ImFont* font;
     float size;
 };
-inline ImVec2 MeasureDetailStrip(const DetailBadgePart* parts,int count,float scale) {
-    if(count<=0) return {0.f,0.f};
-    float width=16.f*scale,height=0.f;
-    for(int i=0;i<count;++i) {
-        const auto& p=parts[i];
-        const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        width+=extent.x;
-        height=std::max(height,extent.y+4.f*scale);
-    }
-    return {width+(count-1)*8.f*scale,height};
+struct DetailRow {
+    std::array<DetailBadgePart,4> parts{};
+    int count = 0;
+    bool kitIcon = false;
+};
+inline DetailRow MakeDetailRow(DetailBadgePart weapon, const char* distance, const char* ammo,
+                               bool defuser, ImFont* font, float size) {
+    DetailRow row;
+    if (weapon.label && *weapon.label) row.parts[row.count++] = weapon;
+    if (distance && *distance) row.parts[row.count++] = {distance,font,size};
+    if (ammo && *ammo) row.parts[row.count++] = {ammo,font,size};
+    row.kitIcon = defuser && row.count == 3;
+    if (defuser && !row.kitIcon) row.parts[row.count++] = {"DEFUSER",font,size};
+    return row;
 }
-inline ImVec2 DetailBadgesSize(const DetailBadgePart* parts,int count,float scale,bool hasWeapon) {
-    if(count<=0) return {0.f,0.f};
-    const int first=hasWeapon?1:0;
-    const ImVec2 weapon=MeasureDetailStrip(parts,first,scale);
-    const ImVec2 details=MeasureDetailStrip(parts+first,count-first,scale);
-    return {weapon.x+details.x+(first && count>first?6.f*scale:0.f),
-            std::max(weapon.y,details.y)};
-}
-inline void DrawDetailStrip(ImDrawList* draw,ImVec2 at,float width,float height,
-                            const DetailBadgePart* parts,int count,float scale,ImU32 accent) {
-    if(!draw || count<=0) return;
-    WeaponBadge(draw,at,{at.x+width,at.y+height},scale,accent);
-    float x=at.x+8.f*scale;
-    for(int i=0;i<count;++i) {
-        const auto& p=parts[i];
-        const ImVec2 extent=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        OutlinedLabel(draw,p.font,p.size,p.label,x+extent.x*.5f,
-                      at.y+(height-extent.y)*.5f,IM_COL32_WHITE,scale);
-        x+=extent.x;
-        if(i+1<count) {
-            x+=4.f*scale;
-            const float inset=std::min(3.f*scale,height*.25f);
-            draw->AddLine({x,at.y+inset},{x,at.y+height-inset},accent,std::max(1.f,scale));
-            x+=4.f*scale;
-        }
-    }
-}
-inline void DrawDetailBadges(ImDrawList* draw,ImVec2 at,const DetailBadgePart* parts,
-                             int count,float scale,ImU32 accent,bool hasWeapon) {
-    if(!draw || count<=0) return;
-    const float height=DetailBadgesSize(parts,count,scale,hasWeapon).y;
-    const int first=hasWeapon?1:0;
-    if(first) {
-        const float width=MeasureDetailStrip(parts,1,scale).x;
-        DrawDetailStrip(draw,at,width,height,parts,1,scale,accent);
-        at.x+=width+6.f*scale;
-    }
-    if(count>first) {
-        const float width=MeasureDetailStrip(parts+first,count-first,scale).x;
-        DrawDetailStrip(draw,at,width,height,parts+first,count-first,scale,accent);
-    }
-}
-// Transparent, horizontally centred detail row. Caller fixes the order: weapon, distance, ammo.
 inline float DetailRowWidth(const DetailBadgePart* parts,int count,float scale) {
     float w=0.f;
     for(int i=0;i<count;++i) {
         w+=parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,parts[i].label).x;
-        if(i+1<count) w+=parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,"|").x+8.f*scale;
+        if(i+1<count) w+=LabelFont()->CalcTextSizeA(PlayerLabelSize*scale,FLT_MAX,0.f,"|").x+8.f*scale;
     }
     return w;
 }
@@ -235,9 +196,6 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
     const float width=DetailRowWidth(parts,count,scale);
     float rowH=0.f;
     for(int i=0;i<count;++i) rowH=std::max(rowH,parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,parts[i].label).y);
-    const float padX=6.f*scale,padY=3.f*scale;
-    const float plateH=rowH+(kitIcon?11.f*scale:0.f);
-    draw->AddRectFilled({centreX-width*.5f-padX,top-padY},{centreX+width*.5f+padX,top+plateH+padY},IM_COL32(0,0,0,128),3.f*scale);
     float x=centreX-width*.5f;
     for(int i=0;i<count;++i) {
         const auto& p=parts[i];
@@ -245,19 +203,22 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
         OutlinedLabel(draw,p.font,p.size,p.label,x+e.x*.5f,top,IM_COL32_WHITE,scale);
         x+=e.x;
         if(i+1<count) {
-            const ImVec2 s=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,"|");
+            const ImVec2 s=LabelFont()->CalcTextSizeA(PlayerLabelSize*scale,FLT_MAX,0.f,"|");
             x+=4.f*scale;
-            OutlinedLabel(draw,p.font,p.size,"|",x+s.x*.5f,top,accent,scale);
+            OutlinedLabel(draw,LabelFont(),PlayerLabelSize*scale,"|",x+s.x*.5f,top,accent,scale);
             x+=s.x+4.f*scale;
         }
     }
     if(!kitIcon) return;
     const float s=9.f*scale;
     const float cy=top+rowH+2.f*scale+s*.5f;
-    const ImVec2 a(centreX-s*.5f,cy-s*.5f),b(centreX+s*.5f,cy+s*.5f);
-    draw->AddRect(a,b,IM_COL32_WHITE,2.f*scale,0,1.5f*scale);
-    draw->AddCircleFilled({centreX,cy},1.6f*scale,IM_COL32(0,0,0,190),8);
-    draw->AddCircleFilled({centreX,cy},1.1f*scale,IM_COL32_WHITE,8);
+    // White pliers silhouette, drawn directly on the overlay.
+    const auto point = [&](float x,float y) { return ImVec2(centreX+x*s,cy+y*s); };
+    for (float side : {-1.f,1.f}) {
+        const ImVec2 arm[] = {point(side*.25f,-.48f),point(side*.22f,-.19f),
+                              point(-side*.09f,.04f),point(-side*.34f,.46f)};
+        draw->AddPolyline(arm,4,IM_COL32_WHITE,1.4f*scale);
+    }
 }
 // mode: 0 = Off, 1 = Text, 2 = Icons.
 // World items use bare, centered text or glyphs; player badges are unchanged.

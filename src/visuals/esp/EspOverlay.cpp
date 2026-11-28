@@ -639,6 +639,7 @@ namespace {
         }
 
         RefreshPlayerRoster(list);
+        Vec3 glowLocal{}; { uintptr_t gln=0; if (read(local + kScene, gln) && gln) read(gln + kOrigin, glowLocal); }
         glow::engine::begin();
         if (attachedOffsets && !glow::engine::ready()) {
             const auto gf = [&](const char* n, int fb) { const auto it = attachedOffsets->fields.find(n); return it == attachedOffsets->fields.end() ? fb : static_cast<int>(it->second); };
@@ -670,7 +671,7 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
-            if (glow::engine::ready()) { if (glow::studioGlow.enabled) glow::engine::queueFromSettings(reinterpret_cast<void*>(p.pawn)); else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
+            if (glow::engine::ready()) { if (glow::studioGlow.enabled) { const float gdx=p.pos.x-glowLocal.x, gdy=p.pos.y-glowLocal.y, gdz=p.pos.z-glowLocal.z; glow::engine::queueFromSettings(reinterpret_cast<void*>(p.pawn), std::sqrt(gdx*gdx+gdy*gdy+gdz*gdz)*0.0254f); } else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
@@ -2363,7 +2364,7 @@ namespace esp_overlay {
             char distanceText[32]{};
             const bool hasDistance = settings.distanceLabel && haveLocal;
             if (hasDistance)
-                std::snprintf(distanceText, sizeof(distanceText), "%.0f m", distanceMetres);
+                std::snprintf(distanceText, sizeof(distanceText), "%.0fm", distanceMetres);
 
             std::string ammoText;
             if (settings.ammoCount && attachedOffsets && entityList) {
@@ -2387,23 +2388,19 @@ namespace esp_overlay {
                 const float detailScale=layout.scale*esp_style::DynamicLabelScale(layoutHeight);
                 const float detailSize=esp_style::PlayerLabelSize*detailScale;
                 const float iconSize=esp_style::WeaponIconSize*detailScale;
-                esp_style::DetailBadgePart parts[3]{};
-                int count=0;
-                const char glyph=hasWeapon && weaponMode==2?csgo_icons::Glyph(weaponText):'\0';
+                const char glyph=hasWeapon && weaponMode==2 ? csgo_icons::Glyph(weaponText) : 0;
                 const char iconText[]={glyph,0};
-                const auto add=[&](const char* label,ImFont* face,float size) { parts[count++]={label,face,size}; };
-                if(hasWeapon) {
-                    const bool icon=weaponMode==2 && glyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
-                    add(icon?iconText:weaponText.c_str(),icon?csgo_icons::font:labelFont,icon?iconSize:detailSize);
-                }
-                if(hasDistance) add(distanceText,labelFont,detailSize);
-                if(hasAmmo) add(ammoText.c_str(),labelFont,detailSize);
-                const float rowW=esp_style::DetailRowWidth(parts,count,detailScale);
-                const float rowH=esp_style::PlayerDetailsHeight(parts,count,detailScale,hasKit);
+                const bool icon=glyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
+                const auto row=esp_style::MakeDetailRow(
+                    {hasWeapon ? (icon ? iconText : weaponText.c_str()) : nullptr,icon ? csgo_icons::font : labelFont,
+                     icon ? iconSize : detailSize},hasDistance ? distanceText : nullptr,ammoText.c_str(),hasKit,labelFont,detailSize);
+                const auto* parts=row.parts.data();
+                const float rowW=esp_style::DetailRowWidth(parts,row.count,detailScale);
+                const float rowH=esp_style::PlayerDetailsHeight(parts,row.count,detailScale,row.kitIcon);
                 const float initialX=layoutCenterX+layout.x*layoutHeight-rowW*.5f;
                 const float initialY=layoutBox.max.y+5.f+layout.y*layoutHeight;
                 const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,{{initialX,initialY},{initialX+rowW,initialY+rowH}},1.f,nameBounds?&*nameBounds:nullptr);
-                esp_style::DrawPlayerDetails(draw,tag.min.x+rowW*.5f,tag.min.y,parts,count,detailScale,settings.badgeAccent,hasKit);
+                esp_style::DrawPlayerDetails(draw,tag.min.x+rowW*.5f,tag.min.y,parts,row.count,detailScale,settings.badgeAccent,row.kitIcon);
             }
 
         }

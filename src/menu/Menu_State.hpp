@@ -165,7 +165,7 @@ struct EspPalette {
     ImVec4 name = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
     ImVec4 health = ImVec4(1.f, 0.f, .4f, 1.f);
     ImVec4 box3d = ImVec4(217.f/255.f, 0.f, 87.f/255.f, 1.f);
-    ImVec4 skeleton = ImVec4(1.f, 209.f/255.f, 227.f/255.f, 1.f);
+    ImVec4 skeleton = ImVec4(1.f, 0.f, .4f, 1.f);
     ImVec4 distance = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
     ImVec4 team = ImVec4(255.f/255.f, 128.f/255.f, 179.f/255.f, 1.f);
     ImVec4 snap = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
