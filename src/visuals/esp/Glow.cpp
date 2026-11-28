@@ -638,4 +638,3 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
 
 
 } // namespace glow
-} // namespace glow
