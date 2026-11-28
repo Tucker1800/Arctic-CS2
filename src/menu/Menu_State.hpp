@@ -150,23 +150,23 @@ inline bool settingsRight[4] = {false, false, false, false};
 
 // Color palette for ESP and Chams.
 struct EspPalette {
-    ImVec4 joints{.96f,.96f,.96f,1.f};
+    ImVec4 joints{245.f/255.f,245.f/255.f,245.f/255.f,1.f};
     ImVec4 nameAccent{1.f,0.f,.4f,1.f};
     ImVec4 badgeAccent{1.f,0.f,.4f,1.f};
     ImVec4 nameBackground{0.f, 0.f, 0.f, 0.f};
     ImVec4 weaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
     ImVec4 distanceBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
     ImVec4 kitBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
-    ImVec4 droppedWeaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
-    ImVec4 bombBackground{18.f / 255, 18.f / 255, 21.f / 255, 218.f / 255};
+    ImVec4 droppedWeaponBackground{0.f, 0.f, 0.f, 0.f};
+    ImVec4 bombBackground{0.f, 0.f, 0.f, 0.f};
     ImVec4 box = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 name = ImVec4(.96f, .96f, .96f, 1.f);
+    ImVec4 name = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
     ImVec4 health = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 box3d = ImVec4(.65f, .42f, 1.f, 1.f);
+    ImVec4 box3d = ImVec4(217.f/255.f, 0.f, 87.f/255.f, 1.f);
     ImVec4 skeleton = ImVec4(1.f, 209.f/255.f, 227.f/255.f, 1.f);
-    ImVec4 distance = ImVec4(.96f, .96f, .96f, 1.f);
-    ImVec4 team = ImVec4(.1f, .7f, 1.f, 1.f);
-    ImVec4 snap = ImVec4(1.f, .8f, .25f, 1.f);
+    ImVec4 distance = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
+    ImVec4 team = ImVec4(255.f/255.f, 128.f/255.f, 179.f/255.f, 1.f);
+    ImVec4 snap = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
     ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
     ImVec4 weapon = ImVec4(1.f, 1.f, 1.f, 1.f);
     ImVec4 world[4] = {ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
