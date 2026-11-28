@@ -29,6 +29,7 @@
 #include "src/skins/SkinRuntime.hpp"
 #include <algorithm>
 #include <cmath>
+#include "src/visuals/environment/Sky.hpp"
 #include "src/menu/Menu_State.hpp"
 #include "src/misc/MiscRuntime.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -513,6 +514,7 @@ void InstallLoadoutUnlock() {
         camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && misc.thirdPerson);
         g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
+        sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});
         const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
         runtime_perf::Measure(runtime_perf::Trigger, [&] {esp_overlay::UpdateTrigger(gameWindow, inputBlocked);});

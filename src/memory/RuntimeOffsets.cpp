@@ -184,7 +184,17 @@ namespace runtime_offsets {
             return *p;
         }
         // Native skin calls still consume fixed item structures. Check their exposed
-        // fields against the loaded schema before allowing the schema-build backend.
+        // Skybox fields are optional: an unsupported build must not gate ESP or aiming.
+const std::set<std::string>& SkyFields() {
+    static const std::set<std::string> names{
+        "C_EnvSky::m_hSkyMaterial",
+        "C_EnvSky::m_hSkyMaterialLightingOnly",
+        "C_EnvSky::m_vTintColor",
+        "C_EnvSky::m_flTint",
+    };
+    return names;
+}
+// fields against the loaded schema before allowing the schema-build backend.
         // Plain pairs, so this one is constant-initialised already.
         const std::pair<const char*, uintptr_t> skinLayout[] = {
             { "CGameSceneNode::m_pChild", 0x40 },
@@ -419,6 +429,7 @@ namespace runtime_offsets {
             wanted.insert("C_BaseEntity::m_MoveType");
             wanted.insert("C_BaseEntity::m_nActualMoveType");
             wanted.insert(EffectFields().begin(), EffectFields().end());
+    wanted.insert(SkyFields().begin(), SkyFields().end());
             wanted.insert(ExposureFields().begin(), ExposureFields().end());
             wanted.insert("C_CSPlayerPawn::m_EconGloves");
             for (const auto& field : skinLayout) wanted.insert(field.first);

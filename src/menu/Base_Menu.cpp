@@ -612,7 +612,7 @@ void ResetValues() {
     for (bool& enabled : miscLogEvents)
         enabled = false;
     espRange = 50.f;
-    nightModeEnabled = false;
+    nightModeEnabled = false; skyboxEnabled = false; skyboxTintPreset = 0; skyboxTintStrength = 1.f;
     nightExposure = 0.18f;
     arctic_theme::rgbEnabled = false;
     arctic_theme::MenuColour() = arctic_theme::Rgb(0xFF0066);
@@ -922,17 +922,17 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float tagScale = scale * layout.scale * esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f));
             const float textSize = esp_style::PlayerLabelSize * tagScale;
             const float x = layoutCenterX + layout.x * layoutHeight,
-                        top = box.min.y + 3.f * scale + layout.y * layoutHeight;
+                        top = box.min.y - 3.f * scale * esp_layout::SpacingScale(box, scale) + layout.y * layoutHeight;
             const float width = esp_style::LabelFont()->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
             nameBounds = esp_layout::PlaceLabel(
                 box, bars, layout,
-                {{x - width * .5f, top - textSize - 14.f * tagScale}, {x + width * .5f, top - 7.f * tagScale}}, scale);
+                {{x - width * .5f, top - textSize}, {x + width * .5f, top}}, scale);
             auto& rect = *nameBounds;
             const float centreX = (box.min.x + box.max.x) * .5f;
             rect.min.x = centreX - width * .5f;
             rect.max.x = centreX + width * .5f;
             esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, "Enemy", centreX,
-                                  rect.min.y + 3.f * tagScale, ink(espPalette.name),
+                                  rect.min.y, ink(espPalette.name),
                                   ink(espPalette.nameAccent), tagScale);
             editPlacement("##moveName", esp_layout::Name, rect);
         }
@@ -1046,7 +1046,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const ImVec2 extent(esp_style::DetailRowWidth(parts,row.count,detailScale),
                 esp_style::PlayerDetailsHeight(parts,row.count,detailScale,row.kitIcon));
             const float initialX=layoutCenterX+layout.x*layoutHeight-extent.x*.5f;
-            const float initialY=box.max.y+5.f*scale+layout.y*layoutHeight;
+            const float initialY=box.max.y+5.f*scale*esp_layout::SpacingScale(box, scale)+layout.y*layoutHeight;
             const auto tag=esp_layout::PlaceLabel(box,bars,layout,
                 {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
                 scale,nameBounds?&*nameBounds:nullptr);
@@ -3337,6 +3337,23 @@ void Render(bool* visible, bool* stopRequested) {
                 reveal("Max distance");
             }
             ImGui::EndDisabled();
+            check("skybox", "Skybox", skyboxEnabled);
+            if (skyboxEnabled) {
+                const char* skyTints[] = {"Blue", "Red", "Green", "Purple", "Orange", "Cyan", "Pink", "White"};
+                select("skyTint", "Sky colour", skyTints, 8, skyboxTintPreset, nullptr, false);
+                ImGui::TextUnformatted("Tint strength");
+                const auto skyLabel = ImGui::GetItemRectMin();
+                char skyValue[16];
+                std::snprintf(skyValue, sizeof(skyValue), "%.2f", skyboxTintStrength);
+                if (arctic_ui::SliderValue(
+                        "##skyStrength", skyValue,
+                        ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, skyLabel.y), scale,
+                        ThemeText(), &skyboxTintStrength, 0.f, 4.f))
+                    profileSaved = false;
+                ImGui::SetNextItemWidth(-1);
+                if (arctic_ui::SliderFloat("##skyStrength", &skyboxTintStrength, 0, 4, scale))
+                    profileSaved = false;
+            }
             check("nightMode", "Night Mode", nightModeEnabled);
             if (nightModeEnabled) {
                 ImGui::TextUnformatted("Exposure");

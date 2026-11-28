@@ -45,6 +45,10 @@ inline ImVec4 soundEspFriendlyColour{55.f / 255.f, 155.f / 255.f, 1.f, 100.f / 2
 // Visual environment effect, disabled by default. Lower exposure is darker.
 inline bool nightModeEnabled = false;
 inline float nightExposure = 0.18f;
+// Skybox replacement, disabled by default. Preset indexes the colour table in Sky.cpp.
+inline bool skyboxEnabled = false;
+inline int skyboxTintPreset = 0;
+inline float skyboxTintStrength = 1.f;
 inline int chamsMode = 0;       // Stable profile ID
 inline int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
 inline bool chamsInView = false;

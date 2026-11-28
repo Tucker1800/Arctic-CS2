@@ -294,3 +294,17 @@ bool Stop(){
 }
 const char* Status(){return status.c_str();}
 }
+
+
+namespace chams {
+// Creates a material from raw KV3 text and hands back its resource handle so callers
+// outside this adapter can assign it (env_sky.m_hSkyMaterial). Retained for process
+// lifetime like the chams materials, since queued scene work can outlive us.
+bool CreateSkyMaterial(const char* text,const char* name,uintptr_t& handle) {
+    handle=0;
+    Material item{};
+    if(!CreateOne(text,name,&item)) return false;
+    handle=item.binding;
+    return handle!=0;
+}
+}

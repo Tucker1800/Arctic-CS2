@@ -16,10 +16,12 @@ inline ImFont* LabelFont(bool bold = false) {
 }
 inline constexpr float PlayerLabelSize = 10.f;
 inline constexpr float WeaponIconSize = 13.f;
-// Smoothly grow labels from 9px to 18px at the default user scale.
+// Keep distant labels readable while allowing a smaller footprint on short boxes.
 // Projected height avoids dependence on game-specific distance units.
 inline float DynamicLabelScale(float projectedHeight) {
     if (!std::isfinite(projectedHeight)) return 1.f;
+    if (projectedHeight < 60.f)
+        return std::clamp(projectedHeight / 60.f, .82f, 1.f) * .9f;
     const float t = std::clamp((projectedHeight - 60.f) / 360.f, 0.f, 1.f);
     return .9f + .9f * t * t * (3.f - 2.f * t);
 }

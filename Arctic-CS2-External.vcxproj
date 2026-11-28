@@ -145,6 +145,7 @@
     <ClCompile Include="src\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\skins\SkinRuntime.cpp" />
     <ClCompile Include="src\visuals\environment\NightMode.cpp" />
+    <ClCompile Include="src\visuals\environment\Sky.cpp" />
     <ClCompile Include="src\grenades\grenade_imgui.cpp" />
     <ClCompile Include="src\grenades\grenade_prediction.cpp" />
     <ClCompile Include="src\grenades\grenade_effects.cpp" />
@@ -199,6 +200,7 @@
     <ClInclude Include="src\visuals\chams\Chams.hpp" />
     <ClInclude Include="src\skins\SkinRuntime.hpp" />
     <ClInclude Include="src\visuals\environment\NightMode.hpp" />
+    <ClInclude Include="src\visuals\environment\Sky.hpp" />
     <ClInclude Include="src\visuals\environment\CameraRuntime.hpp" />
     <ClInclude Include="src\grenades\grenade_imgui.h" />
     <ClInclude Include="src\grenades\grenade_prediction.h" />

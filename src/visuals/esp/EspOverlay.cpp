@@ -2300,18 +2300,18 @@ namespace esp_overlay {
                 const float nameScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
                 const float textSize = esp_style::PlayerLabelSize * nameScale;
                 const float x = layoutCenterX + layout.x * layoutHeight;
-                const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
+                const float top = layoutBox.min.y - 3.f * esp_layout::SpacingScale(layoutBox, 1.f) + layout.y * layoutHeight;
                 const float width = esp_style::LabelFont()->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
                 nameBounds = esp_layout::PlaceLabel(
                     layoutBox, bars, layout,
-                    {{x - width * .5f, top - textSize - 14.f * nameScale}, {x + width * .5f, top - 7.f * nameScale}},
+                    {{x - width * .5f, top - textSize}, {x + width * .5f, top}},
                     1.f);
                 auto& rect = *nameBounds;
                 const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
                 rect.min.x = centreX - width * .5f;
                 rect.max.x = centreX + width * .5f;
                 esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, name.c_str(), centreX,
-                                      rect.min.y + 3.f * nameScale, settings.nameColour,
+                                      rect.min.y, settings.nameColour,
                                       settings.nameAccent, nameScale);
             }
 
@@ -2400,7 +2400,7 @@ namespace esp_overlay {
                 const float rowW=esp_style::DetailRowWidth(parts,row.count,detailScale);
                 const float rowH=esp_style::PlayerDetailsHeight(parts,row.count,detailScale,row.kitIcon);
                 const float initialX=layoutCenterX+layout.x*layoutHeight-rowW*.5f;
-                const float initialY=layoutBox.max.y+5.f+layout.y*layoutHeight;
+                const float initialY=layoutBox.max.y+5.f*esp_layout::SpacingScale(layoutBox, 1.f)+layout.y*layoutHeight;
                 const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,{{initialX,initialY},{initialX+rowW,initialY+rowH}},1.f,nameBounds?&*nameBounds:nullptr);
                 esp_style::DrawPlayerDetails(draw,tag.min.x+rowW*.5f,tag.min.y,parts,row.count,detailScale,settings.badgeAccent,row.kitIcon);
             }

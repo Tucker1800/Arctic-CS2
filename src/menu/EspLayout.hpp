@@ -19,6 +19,12 @@ struct Placement {
 using Layout = std::array<Placement, Count>;
 struct Rect { ImVec2 min{}, max{}; };
 
+// Compress gaps on small projected boxes, independently of UI resolution.
+inline float SpacingScale(Rect box, float uiScale) {
+    const float height = (box.max.y - box.min.y) / std::max(uiScale, .01f);
+    return std::clamp(height / 100.f, .4f, 1.f);
+}
+
 inline bool Vertical(Edge edge) { return edge==Left || edge==Right; }
 
 inline Edge NearestEdge(Rect box, ImVec2 point) {
@@ -60,6 +66,7 @@ inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float dist
 inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool healthCompact = false, float compactScale = 1.f, bool healthValues = true,
                       int armorStyle = -1, int armorValues = -1) {
     Bars bars;
+    const float spacing = scale * SpacingScale(box, scale);
     for (Element element:{Health,Armor}) {
         if ((element==Health && !health) || (element==Armor && !armor))continue;
         const auto& placement=layout[element];
@@ -71,7 +78,7 @@ inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, f
             const float unit = scale * placement.scale * compactScale;
             const bool sameEdge = element == Armor && health && bars.edges[Health] == edge;
             const bool second = sameEdge && healthCompact;
-            const float gap = 4.f * scale;
+            const float gap = 4.f * spacing;
             const bool side = Vertical(edge);
             // With values hidden, keep only the icon and fill; release label space.
             const float width = (barValues ? 38.f : 18.f) * unit, height = (side ? 24.f : 14.f) * unit;
@@ -92,9 +99,9 @@ inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, f
             bars.inset[edge] = std::max(bars.inset[edge], offset + (side ? width : height));
             continue;
         }
-        const float thickness=3.f*scale*placement.scale;
+        const float thickness=std::max(scale, 3.f*spacing*placement.scale);
         const float length=(Vertical(edge) ? box.max.y-box.min.y : box.max.x-box.min.x)*placement.scale;
-        const float distance=3.f*scale+bars.inset[edge]+scale*placement.scale;
+        const float distance=spacing*(3.f+placement.scale)+bars.inset[edge];
         bars.edges[element]=edge;
         bars.bounds[element]=AlongEdge(box,edge,Vertical(edge)?thickness:length,
             Vertical(edge)?length:thickness,distance,0.f);
@@ -108,7 +115,7 @@ inline Rect PlaceLabel(Rect box, const Bars& bars, const Placement& placement,
     const ImVec2 center((initial.min.x+initial.max.x)*.5f,(initial.min.y+initial.max.y)*.5f);
     const bool snapped=placement.edge>=0 && placement.edge<EdgeCount;
     const Edge edge=snapped ? static_cast<Edge>(placement.edge) : NearestEdge(box,center);
-    const float gap=5.f*scale;
+    const float gap=5.f*scale*SpacingScale(box, scale);
     if (snapped) {
         initial=AlongEdge(box,edge,initial.max.x-initial.min.x,initial.max.y-initial.min.y,
             bars.inset[edge]+gap,Vertical(edge)?placement.y:placement.x);

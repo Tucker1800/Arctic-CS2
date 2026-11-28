@@ -58,6 +58,9 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("espOffscreenArrowSize", espOffscreenArrowSize);
     visit("nightModeEnabled", nightModeEnabled);
     visit("nightExposure", nightExposure);
+    visit("skyboxEnabled", skyboxEnabled);
+    visit("skyboxTintPreset", skyboxTintPreset);
+    visit("skyboxTintStrength", skyboxTintStrength);
     visit("chamsMode", chamsMode);
     visit("weaponLabelMode", weaponLabelMode);
     visit("chamsInView", chamsInView);
@@ -542,6 +545,12 @@ bool ApplyConfig(const ConfigJson& j) {
             values["nightModeEnabled"] = false;
         if (!values.contains("nightExposure"))
             values["nightExposure"] = 0.18f;
+        if (!values.contains("skyboxEnabled"))
+            values["skyboxEnabled"] = false;
+        if (!values.contains("skyboxTintPreset"))
+            values["skyboxTintPreset"] = 0;
+        if (!values.contains("skyboxTintStrength"))
+            values["skyboxTintStrength"] = 1.0f;
         for (const char* channel : {"r", "g", "b", "a"}) {
             const std::string key = std::string("colour.boxFill.") + channel;
             if (!values.contains(key))
