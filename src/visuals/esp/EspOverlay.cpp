@@ -532,7 +532,6 @@ namespace {
             if (i > lastSlot || (scanned && std::chrono::steady_clock::now() - started > std::chrono::microseconds(400))) break;
             ++weaponCursor;
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
-        glow::engine::commit();
             uintptr_t node = 0; char name[64]{};
             if (!entity || !designerName(entity, name)) continue;
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
@@ -670,9 +669,11 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
+            if (glow::engine::ready()) glow::engine::queue(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
+        glow::engine::commit();
         std::copy(view, view + 16, matrix);localTeam = team;players = std::move(next);status = "ESP: connected";
     }
 
@@ -2039,7 +2040,6 @@ namespace esp_overlay {
         for (const Player& p : players) {
             if (settings.teamCheck && p.team == localTeam)continue;
             if (!player_list::AllowEsp(p.steamId))continue;
-            if (glow::engine::ready()) glow::engine::queue(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
 
             Vec3 position{};
 
