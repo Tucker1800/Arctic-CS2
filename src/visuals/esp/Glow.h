@@ -17,6 +17,7 @@ namespace engine {
     void apply(void* pawn, const ImVec4& colour, float alpha);
     void clear(void* pawn);
     void begin();
+    void commit();
     void queue(void* pawn, const ImVec4& colour, float alpha);
     void tick();
 }

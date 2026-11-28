@@ -532,6 +532,7 @@ namespace {
             if (i > lastSlot || (scanned && std::chrono::steady_clock::now() - started > std::chrono::microseconds(400))) break;
             ++weaponCursor;
             const uintptr_t entity = resolve(list, static_cast<unsigned>(i));
+        glow::engine::commit();
             uintptr_t node = 0; char name[64]{};
             if (!entity || !designerName(entity, name)) continue;
             const bool isWeapon = std::strncmp(name, "weapon_", 7) == 0 && name[7];
