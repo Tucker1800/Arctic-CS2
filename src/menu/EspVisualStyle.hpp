@@ -8,6 +8,12 @@
 
 // Shared by live ESP and the menu preview; sizes stay constant at normal UI scale.
 namespace esp_style {
+inline ImFont* mediumFont = nullptr;
+inline ImFont* semiBoldFont = nullptr;
+inline ImFont* LabelFont(bool bold = false) {
+    ImFont* font = bold ? semiBoldFont : mediumFont;
+    return font ? font : ImGui::GetFont();
+}
 inline constexpr float PlayerLabelSize = 10.f;
 inline constexpr float WeaponIconSize = 13.f;
 // Fill the projected cuboid silhouette once, so overlapping faces do not
@@ -108,7 +114,7 @@ inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scal
     for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy) {
         const float x=ix?b.x:a.x,y=iy?b.y:a.y,sx=ix?-1.f:1.f,sy=iy?-1.f:1.f;
         draw->AddLine(ImVec2(x,y),ImVec2(x+sx*corner,y),cornerColour,1.84f*scale);
-        draw->AddLine(ImVec2(x,y),ImVec2(x,y+sy*corner),IM_COL32(0,0,0,255),1.75f*scale);
+        draw->AddLine(ImVec2(x,y),ImVec2(x,y+sy*corner),cornerColour,1.84f*scale);
     }
 }
 inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 colour,float scale=1.f) {

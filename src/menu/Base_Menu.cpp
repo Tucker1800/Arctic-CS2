@@ -124,7 +124,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Player visuals", "Box fill", "tint opacity colour color"},
         {1, "Visual effects", "Model tint", "tint model colour experimental"},
         {1, "Player visuals", "Player name", "names"},
-        {1, "Player visuals", "Health bar", "hp"},
+        {1, "Player visuals", "Health & Armour", "hp"},
         {1, "Player visuals", "Skeleton", "bones"},
         {1, "Player indicators", "Distance label", "range metres"},
         {5, "World entities", "Hostages", ""},
@@ -518,9 +518,10 @@ void ResetValues() {
     editedColour = nullptr;
     editedColourEnabled = nullptr;
     espPalette = EspPalette();
-    espBoxStyle = espBarStyle = espSnapStyle = espSnapOrigin = 0;
+    espBarStyle = 3;
+    espBoxStyle = espSnapStyle = espSnapOrigin = 0;
     espBoxThickness = 1.f;
-    espBarValues = false;
+    espBarValues = true;
     espHealthBoxColour = espBoxGlow = espSkeletonJoints = false;
     espBoxGlowStrength = .45f;
     espOffscreenArrows = espOffscreenDistance = false;
@@ -547,8 +548,8 @@ void ResetValues() {
     miscSpeedHudX = 1.f;
     miscSpeedHudY = 0.f;
     espPlayerStatus = false;
-    espArmorBar = false;
-    espArmorColour = ImVec4(.2f, .55f, 1, 1);
+    espArmorBar = true;
+    espArmorColour = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
     espPlayerStatusColour = ImVec4(1, 1, 1, 1);
     miscShowFps = miscShowClock = false;
     espBoxFill = false;
@@ -778,7 +779,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     const ImVec2 b(cx0 + torsoHalfWidth + margin, top + height - 2.f * scale);
     const float cx = (a.x + b.x) * .5f, bodyHeight = b.y - a.y;
     auto ink = [](const ImVec4& c) { return ImGui::ColorConvertFloat4ToU32(c); };
-    ImFont* font = ImGui::GetFont();
+    ImFont* font = esp_style::LabelFont();
     const float size = 12 * scale;
 
     if (espEnabled && espRange >= 12.f) {
@@ -847,7 +848,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                   espHeadCircleSize, scale);
         const float layoutWidth = box.max.x - box.min.x, layoutHeight = box.max.y - box.min.y;
         const float layoutCenterX = (box.min.x + box.max.x) * .5f, layoutCenterY = (box.min.y + box.max.y) * .5f;
-        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale);
+        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3);
         std::optional<esp_layout::Rect> nameBounds;
         auto editPlacement = [&](const char* id, esp_layout::Element element, esp_layout::Rect bounds) {
             const ImVec2 min(std::max(bounds.min.x, at.x), std::max(bounds.min.y, at.y));
@@ -915,7 +916,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float textSize = esp_style::PlayerLabelSize * scale * layout.scale, tagScale = scale * layout.scale;
             const float x = layoutCenterX + layout.x * layoutHeight,
                         top = box.min.y + 3.f * scale + layout.y * layoutHeight;
-            const float width = font->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
+            const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
             nameBounds = esp_layout::PlaceLabel(
                 box, bars, layout,
                 {{x - width * .5f, top - textSize - 14.f * tagScale}, {x + width * .5f, top - 7.f * tagScale}}, scale);
@@ -923,9 +924,9 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float centreX = (box.min.x + box.max.x) * .5f;
             rect.min.x = centreX - width * .5f;
             rect.max.x = centreX + width * .5f;
-            esp_style::PlayerName(draw, font, textSize, "Enemy", centreX,
+            esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, "Enemy", centreX,
                                   rect.min.y + 3.f * tagScale, ink(espPalette.name),
-                                  ImGui::GetColorU32(arctic_theme::Accent()), tagScale);
+                                  ink(espPalette.nameAccent), tagScale);
             editPlacement("##moveName", esp_layout::Name, rect);
         }
         // Demonstrate live bar motion in the draggable character preview.
@@ -956,7 +957,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const bool health = element == esp_layout::Health;
             visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? previewHealth : previewArmor,
                                            ink(health ? espPalette.health : espArmorColour), espBarStyle, espBarValues,
-                                           barScale);
+                                           barScale, health);
             editPlacement(
                 health ? "##moveHealth" : "##moveArmor", element,
                 {{rect.min.x - barScale, rect.min.y - barScale}, {rect.max.x + barScale, rect.max.y + barScale}});
@@ -1008,7 +1009,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                           point(spread * .78f, .96f)};
                 for (const ImVec2& marker : markers) {
                     draw->AddCircleFilled(marker, 3.1f * scale, IM_COL32(0, 0, 0, 190), 12);
-                    draw->AddCircleFilled(marker, 1.8f * scale, color, 12);
+                    draw->AddCircleFilled(marker, 1.8f * scale, ink(espPalette.joints), 12);
                 }
             }
         }
@@ -1081,7 +1082,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                                                 parts[i].background);
                 segmentX += parts[i].width + gap;
             }
-            esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ImGui::GetColorU32(arctic_theme::Accent()));
+            esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ink(espPalette.badgeAccent));
             float x = boxMin.x + padX;
             for (int i = 0; i < count; ++i) {
                 const float partSize = parts[i].face == csgo_icons::font ? esp_style::WeaponIconSize * detailScale : detailSize;
@@ -1152,7 +1153,7 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
         return ImVec2(start.x + (x - cropX) * fit, start.y + (y - cropY) * fit);
     };
     const auto color = [](const ImVec4& c) { return ImGui::ColorConvertFloat4ToU32(c); };
-    ImFont* font = ImGui::GetFont();
+    ImFont* font = esp_style::LabelFont();
     const float fontSize = 12.f * tagScale;
     auto item = [&](const char* label, const char* itemName, float x, float y, int mode, ImU32 tint) {
         if (mode == 0)
@@ -1336,7 +1337,10 @@ LiveEspSettings GetLiveEspSettings() {
             espStatusScoped,
             espStatusDefusing,
             espStatusReloading,
-            espStatusFlashed};
+            espStatusFlashed,
+            ImGui::ColorConvertFloat4ToU32(espPalette.joints),
+            ImGui::ColorConvertFloat4ToU32(espPalette.nameAccent),
+            ImGui::ColorConvertFloat4ToU32(espPalette.badgeAccent)};
 }
 
 sound_esp::Settings GetLiveSoundSettings() {
@@ -2149,6 +2153,26 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndPopup();
             }
         };
+        auto colourRow = [&](const char* id, const char* title, ImVec4& colour) {
+            ImGui::PushID(id);
+            ImGui::BeginGroup();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()->AddText(
+                ImGui::GetFont(), spaciousControls ? appearance::Font(15) * scale : appearance::Font(13) * scale,
+                ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
+            const ImVec2 more(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() -
+                (spaciousControls ? 64.f : 50.f) * scale,
+                             at.y);
+            if (arctic_ui::MoreButton("##colour", more, scale)) {
+                editedColour = &colour;
+                editedColourEnabled = nullptr;
+                editedColourTitle = title;
+                editedColourPopupPos = more;
+                openColourPicker = true;
+            }
+            ImGui::EndGroup();
+            ImGui::PopID();
+        };
         auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr,
                          bool always = false, bool markProfileDirty = true) {
             if (!always && !matches(title))
@@ -2944,7 +2968,7 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 ImGui::EndDisabled();
                 ImGui::BeginDisabled(!espExtras[1]);
-                check("skeletonJoints", "Skeleton joint dots", espSkeletonJoints, nullptr, true);
+                check("skeletonJoints", "Skeleton joint dots", espSkeletonJoints, &espPalette.joints, true);
                 ImGui::EndDisabled();
             };
             struct VisualPanel {
@@ -3032,10 +3056,12 @@ void Render(bool* visible, bool* stopRequested) {
                          espLeft[0] = espLeft[3] = false;
                      }
                      check("name", "Player name", espLeft[1], &espPalette.name);
-                     check("health", "Health bar", espLeft[2], &espPalette.health);
+                     colourRow("nameAccent", "Name accent", espPalette.nameAccent);
+                     colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
+                     check("health", "Health & Armour", espLeft[2], &espPalette.health);
                      check("armorBar", "Armor bar", espArmorBar, &espArmorColour);
-                     const char* barStyles[] = {"Solid", "Gradient", "Segmented"};
-                     select("barStyle", "Bar style", barStyles, 3, espBarStyle, nullptr, false);
+                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Concept 02"};
+                     select("barStyle", "Bar style", barStyles, 4, espBarStyle, nullptr, false);
                      check("barValues", "Bar values", espBarValues);
                      check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton);
                      if (espExtras[1]) {
@@ -3082,29 +3108,9 @@ void Render(bool* visible, bool* stopRequested) {
                      if (studioGlow.enabled) {
                          check("studioGlowAccent", "Match menu colour", studioGlow.matchAccent, nullptr, true, false);
                          check("studioGlowSample", "Occluded colour sample", studioGlow.alternateSample, nullptr, true, false);
-                         auto previewColour = [&](const char* id, const char* title, ImVec4& colour) {
-                             ImGui::PushID(id);
-                             ImGui::BeginGroup();
-                             const ImVec2 at = ImGui::GetCursorScreenPos();
-                             ImGui::GetWindowDrawList()->AddText(
-                                 ImGui::GetFont(), spaciousControls ? appearance::Font(15) * scale : appearance::Font(13) * scale,
-                                 ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
-                             const ImVec2 more(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() -
-                                                  (spaciousControls ? 64.f : 50.f) * scale,
-                                              at.y);
-                             if (arctic_ui::MoreButton("##colour", more, scale)) {
-                                 editedColour = &colour;
-                                 editedColourEnabled = nullptr;
-                                 editedColourTitle = title;
-                                 editedColourPopupPos = more;
-                                 openColourPicker = true;
-                             }
-                             ImGui::EndGroup();
-                             ImGui::PopID();
-                         };
                          ImGui::BeginDisabled(studioGlow.matchAccent);
-                         previewColour("studioGlowVisible", "Visible colour", studioGlow.visible);
-                         previewColour("studioGlowOccluded", "Occluded colour", studioGlow.occluded);
+                         colourRow("studioGlowVisible", "Visible colour", studioGlow.visible);
+                         colourRow("studioGlowOccluded", "Occluded colour", studioGlow.occluded);
                          ImGui::EndDisabled();
                          auto previewSlider = [&](const char* id, const char* title, float& value,
                                                   float min, float max, const char* format) {

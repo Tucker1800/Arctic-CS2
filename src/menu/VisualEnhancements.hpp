@@ -134,10 +134,32 @@ inline void Armor(ImDrawList* draw, ImVec2 a, ImVec2 b, int armor, ImU32 color, 
 // The label tracks the leading edge of the fill for every snapped orientation:
 // bottom-to-top for vertical bars, left-to-right for horizontal bars.
 inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge, float value, ImU32 colour,
-                      int style, bool number, float scale) {
+                      int style, bool number, float scale, bool health = true) {
     if (!draw || !RectValid(rect.min, rect.max) || !std::isfinite(value) || !std::isfinite(scale) || scale <= 0.f)
         return;
     const float fraction = std::clamp(value / 100.f, 0.f, 1.f);
+    if (style == 3) {
+        const ImVec2 a = rect.min, b = rect.max;
+        const float x = a.x + 4.f * scale, y = a.y + 4.f * scale;
+        if (health) {
+            draw->AddLine({x-3.f*scale,y},{x+3.f*scale,y},colour,2.f*scale);
+            draw->AddLine({x,y-3.f*scale},{x,y+3.f*scale},colour,2.f*scale);
+        } else {
+            const ImVec2 shield[] = {{x-3.f*scale,y-3.f*scale},{x+3.f*scale,y-3.f*scale},
+                {x+2.f*scale,y+scale},{x,y+4.f*scale},{x-2.f*scale,y+scale}};
+            draw->AddConvexPolyFilled(shield,5,colour);
+        }
+        const ImVec2 track(a.x,b.y-2.f*scale);
+        draw->AddRectFilled(track,b,IM_COL32(34,34,38,255),scale);
+        if (fraction > 0.f)
+            draw->AddRectFilled(track,{a.x+(b.x-a.x)*fraction,b.y},colour,scale);
+        if (number) {
+            char label[8];
+            std::snprintf(label,sizeof(label),"%d",int(std::lround(fraction*100.f)));
+            esp_style::OutlinedLabel(draw,esp_style::LabelFont(true),9.f*scale,label,(a.x+b.x)*.5f,a.y,IM_COL32(245,245,245,255),scale);
+        }
+        return;
+    }
     const bool vertical = esp_layout::Vertical(edge);
     Bar(draw, rect.min, rect.max, fraction, vertical, colour, style, scale);
     if (!number)

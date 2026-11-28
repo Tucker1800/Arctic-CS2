@@ -20,7 +20,7 @@ VSOut main(uint id : SV_VertexID) {
 })";
 
 const char* kMaskVS = R"(
-cbuffer Frame : register(b0) { float2 screenSize; float2 pad0; };
+cbuffer Frame : register(b0) { float2 screenSize; float tol; float2 depthScale; float pad0; };
 struct VSIn  { float3 pos : POSITION; };
 struct VSOut { float4 pos : SV_POSITION; float z01 : TEXCOORD0; };
 VSOut main(VSIn i) {
@@ -31,13 +31,13 @@ VSOut main(VSIn i) {
 })";
 
 const char* kMaskPS = R"(
-cbuffer Frame : register(b0) { float2 screenSize; float2 pad0; };
+cbuffer Frame : register(b0) { float2 screenSize; float tol; float2 depthScale; float pad0; };
 Texture2D<float> sceneDepth : register(t0);
 SamplerState linearSampler : register(s0);
 
 float4 main(float4 pos : SV_POSITION, float z01 : TEXCOORD0) : SV_Target {
-    float sceneZ = sceneDepth.Load(int3((int2)pos.xy, 0));
-    float tol    = max(pad0.x, 0.0004);
+    float sceneZ = sceneDepth.Load(int3((int2)(pos.xy * depthScale), 0));
+    float tol    = max(tol, 0.0004);
     float d      = sceneZ - z01;
     float vis    = step(abs(d), tol);
     // Scene depth cannot identify a hidden player inside a projected rectangle.
@@ -128,6 +128,8 @@ ComPtr<ID3D11DepthStencilState> m_noDepth;
 std::vector<Target> m_targets;
 std::vector<Vertex> m_vertices;
 UINT m_w = 0, m_h = 0;
+float m_depthScaleX = 1.f, m_depthScaleY = 1.f;
+float m_depthScaleX = 1.f, m_depthScaleY = 1.f;
 DXGI_FORMAT m_backFormat = DXGI_FORMAT_UNKNOWN;
 bool m_ok = false, m_depthValid = false, m_backdropOk = false;
 float m_scale = 1.f;
@@ -269,10 +271,15 @@ void capture_depth(ID3D11DeviceContext* ctx) {
     m_pendingDsv->GetResource(&res);
     ComPtr<ID3D11Texture2D> src;
     res.As(&src);
+    m_pendingDsv.Reset();
     m_bindTotal = 0;
 
     D3D11_TEXTURE2D_DESC sd{};
     src->GetDesc(&sd);
+    m_depthScaleX = sd.Width / (float)m_w;
+    m_depthScaleY = sd.Height / (float)m_h;
+    m_depthScaleX = sd.Width / (float)m_w;
+    m_depthScaleY = sd.Height / (float)m_h;
     dstagen("c-fmt", sd.Format);
     dstagen("c-size", sd.Width);
 
@@ -371,7 +378,7 @@ bool init(ID3D11Device* device, IDXGISwapChain* swapchain) {
     bd.CPUAccessFlags = 0;
     bd.Usage = D3D11_USAGE_DEFAULT;
     bd.CPUAccessFlags = 0;
-    bd.ByteWidth = 16; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.ByteWidth = 32; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_frameCB))) return false;
     bd.ByteWidth = 16;
     if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_blurCB))) return false;
@@ -434,6 +441,7 @@ void shutdown() {
 
 void new_frame() {
     m_pendingDsv.Reset();
+    m_bindTotal = 0;
     if (!studioGlow.enabled) gFrame = 0;
     else ++gFrame;
     m_targets.clear();
@@ -528,14 +536,13 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     save(ctx, state);
 
     stage("saved");
-    stage("saved");
-    D3D11_MAPPED_SUBRESOURCE map{};
+
     if (FAILED(ctx->Map(m_vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) { restore(ctx, state); return; }
     std::memcpy(map.pData, m_vertices.data(), m_vertices.size() * sizeof(Vertex));
     ctx->Unmap(m_vb.Get(), 0);
     stage("mapped");
 
-    const float frame[4] = { (float)m_w, (float)m_h, tol, 0.f };
+    const float frame[8] = { (float)m_w, (float)m_h, tol, m_depthScaleX, m_depthScaleY, 0.f, 0.f, 0.f };
     ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, frame, 0, 0);
 
     const bool useBackdrop = studioGlow.alternateSample && m_backdropOk;
@@ -628,4 +635,8 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
     stage("restored");
 }
 
+
+
+
+} // namespace glow
 } // namespace glow
