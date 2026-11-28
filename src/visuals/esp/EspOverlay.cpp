@@ -2383,40 +2383,35 @@ namespace esp_overlay {
                     read(services + kActiveWeapon, handle) && handle && handle != 0xffffffffu) {
                     const auto weapon = resolve(entityList, handle);
                     if (weapon && read(weapon + clipOffset, clip) && clip >= 0 && clip <= 250)
-                        ammoText = std::to_string(clip) + " AMMO";
+                        ammoText = std::to_string(clip);
+                        { int reserve=0; const auto ro=attachedOffsets->OptionalField("C_BasePlayerWeapon::m_iPrimaryReserveAmmoCount"); if(ro) read(weapon+ro,reserve); if(reserve>0 && reserve<=999) ammoText += "/"+std::to_string(reserve); }
                 }
             }
             const int weaponMode = base_ui::GetWeaponLabelMode();
             const bool hasWeapon = !weaponText.empty() && weaponMode != 0;
             const bool hasAmmo = !ammoText.empty();
-            const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit) + int(hasAmmo);
-            if (segmentCount > 0) {
+            if (hasWeapon || hasDistance || hasAmmo || hasKit) {
                 const auto& layout=settings.layout[esp_layout::Details];
                 const float detailScale=layout.scale*esp_style::DynamicLabelScale(layoutHeight);
                 const float detailSize=esp_style::PlayerLabelSize*detailScale;
                 const float iconSize=esp_style::WeaponIconSize*detailScale;
-                esp_style::DetailBadgePart parts[4]{};
+                esp_style::DetailBadgePart parts[3]{};
                 int count=0;
                 const char glyph=hasWeapon && weaponMode==2?csgo_icons::Glyph(weaponText):'\0';
-                const char iconText[]={glyph,'\0'};
-                const auto add=[&](const char* label,ImFont* face,float size) {
-                    parts[count++]={label,face,size};
-                };
+                const char iconText[]={glyph,0};
+                const auto add=[&](const char* label,ImFont* face,float size) { parts[count++]={label,face,size}; };
                 if(hasWeapon) {
-                    const bool icon=weaponMode==2 && glyph && csgo_icons::font &&
-                        csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
+                    const bool icon=weaponMode==2 && glyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(static_cast<ImWchar>(glyph));
                     add(icon?iconText:weaponText.c_str(),icon?csgo_icons::font:labelFont,icon?iconSize:detailSize);
                 }
-                if(hasAmmo) add(ammoText.c_str(),labelFont,detailSize);
                 if(hasDistance) add(distanceText,labelFont,detailSize);
-                if(hasKit) add("KIT",labelFont,detailSize);
-                const ImVec2 extent=esp_style::DetailBadgesSize(parts,count,detailScale,hasWeapon);
-                const float initialX=layoutCenterX+layout.x*layoutHeight-extent.x*.5f;
+                if(hasAmmo) add(ammoText.c_str(),labelFont,detailSize);
+                const float rowW=esp_style::DetailRowWidth(parts,count,detailScale);
+                const float rowH=esp_style::PlayerDetailsHeight(parts,count,detailScale,hasKit);
+                const float initialX=layoutCenterX+layout.x*layoutHeight-rowW*.5f;
                 const float initialY=layoutBox.max.y+5.f+layout.y*layoutHeight;
-                const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,
-                    {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
-                    1.f,nameBounds?&*nameBounds:nullptr);
-                esp_style::DrawDetailBadges(draw,tag.min,parts,count,detailScale,settings.badgeAccent,hasWeapon);
+                const auto tag=esp_layout::PlaceLabel(layoutBox,bars,layout,{{initialX,initialY},{initialX+rowW,initialY+rowH}},1.f,nameBounds?&*nameBounds:nullptr);
+                esp_style::DrawPlayerDetails(draw,tag.min.x+rowW*.5f,tag.min.y,parts,count,detailScale,settings.badgeAccent,hasKit);
             }
 
         }

@@ -212,6 +212,50 @@ inline void DrawDetailBadges(ImDrawList* draw,ImVec2 at,const DetailBadgePart* p
         DrawDetailStrip(draw,at,width,height,parts+first,count-first,scale,accent);
     }
 }
+// Transparent, horizontally centred detail row. Caller fixes the order: weapon, distance, ammo.
+inline float DetailRowWidth(const DetailBadgePart* parts,int count,float scale) {
+    float w=0.f;
+    for(int i=0;i<count;++i) {
+        w+=parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,parts[i].label).x;
+        if(i+1<count) w+=parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,"|").x+8.f*scale;
+    }
+    return w;
+}
+inline float PlayerDetailsHeight(const DetailBadgePart* parts,int count,float scale,bool kitIcon) {
+    if(count<=0) return 0.f;
+    float h=0.f;
+    for(int i=0;i<count;++i) h=std::max(h,parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,parts[i].label).y);
+    if(kitIcon) h+=11.f*scale;
+    return h;
+}
+// No plate, no border: outlined white text, accent separators, optional centred kit icon below.
+inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const DetailBadgePart* parts,int count,
+                              float scale,ImU32 accent,bool kitIcon) {
+    if(!draw||count<=0) return;
+    const float width=DetailRowWidth(parts,count,scale);
+    float x=centreX-width*.5f,rowH=0.f;
+    for(int i=0;i<count;++i) {
+        const auto& p=parts[i];
+        const ImVec2 e=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
+        rowH=std::max(rowH,e.y);
+        OutlinedLabel(draw,p.font,p.size,p.label,x+e.x*.5f,top,IM_COL32_WHITE,scale);
+        x+=e.x;
+        if(i+1<count) {
+            const ImVec2 s=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,"|");
+            x+=4.f*scale;
+            OutlinedLabel(draw,p.font,p.size,"|",x+s.x*.5f,top,accent,scale);
+            x+=s.x+4.f*scale;
+        }
+    }
+    if(!kitIcon) return;
+    const float s=9.f*scale;
+    const float cy=top+rowH+2.f*scale+s*.5f;
+    const ImVec2 a(centreX-s*.5f,cy-s*.5f),b(centreX+s*.5f,cy+s*.5f);
+    draw->AddRect(a,b,IM_COL32(0,0,0,190),2.f*scale,0,3.f*scale);
+    draw->AddRect(a,b,IM_COL32_WHITE,2.f*scale,0,1.5f*scale);
+    draw->AddCircleFilled({centreX,cy},1.6f*scale,IM_COL32(0,0,0,190),8);
+    draw->AddCircleFilled({centreX,cy},1.1f*scale,IM_COL32_WHITE,8);
+}
 // mode: 0 = Off, 1 = Text, 2 = Icons.
 // World items use bare, centered text or glyphs; player badges are unchanged.
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
