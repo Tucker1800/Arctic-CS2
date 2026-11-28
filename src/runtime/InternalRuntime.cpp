@@ -502,6 +502,7 @@ void InstallLoadoutUnlock() {
         runtime_perf::Measure(runtime_perf::Aim, [&] {esp_overlay::UpdateAim(gameWindow, inputBlocked);});
         if (!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
         runtime_perf::Measure(runtime_perf::Chams, [] {chams::Update();});
+        { static unsigned cf=0; if ((++cf % 90)==0) { char cb[320]; wsprintfA(cb, "chams: %s\n", chams::Status()); glow::engine::diag(cb); } }
         // UI/render thread only publishes atomic settings; exposure writes occur
         // in FrameStageNotify on the game thread, never in Present().
         night_mode::Configure(arctic_menu::nightModeEnabled && !gArcticStopRequested.load(),

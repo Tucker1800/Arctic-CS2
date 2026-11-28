@@ -233,11 +233,15 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
                               float scale,ImU32 accent,bool kitIcon) {
     if(!draw||count<=0) return;
     const float width=DetailRowWidth(parts,count,scale);
-    float x=centreX-width*.5f,rowH=0.f;
+    float rowH=0.f;
+    for(int i=0;i<count;++i) rowH=std::max(rowH,parts[i].font->CalcTextSizeA(parts[i].size,FLT_MAX,0.f,parts[i].label).y);
+    const float padX=6.f*scale,padY=3.f*scale;
+    const float plateH=rowH+(kitIcon?11.f*scale:0.f);
+    draw->AddRectFilled({centreX-width*.5f-padX,top-padY},{centreX+width*.5f+padX,top+plateH+padY},IM_COL32(0,0,0,128),3.f*scale);
+    float x=centreX-width*.5f;
     for(int i=0;i<count;++i) {
         const auto& p=parts[i];
         const ImVec2 e=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        rowH=std::max(rowH,e.y);
         OutlinedLabel(draw,p.font,p.size,p.label,x+e.x*.5f,top,IM_COL32_WHITE,scale);
         x+=e.x;
         if(i+1<count) {
@@ -251,7 +255,6 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
     const float s=9.f*scale;
     const float cy=top+rowH+2.f*scale+s*.5f;
     const ImVec2 a(centreX-s*.5f,cy-s*.5f),b(centreX+s*.5f,cy+s*.5f);
-    draw->AddRect(a,b,IM_COL32(0,0,0,190),2.f*scale,0,3.f*scale);
     draw->AddRect(a,b,IM_COL32_WHITE,2.f*scale,0,1.5f*scale);
     draw->AddCircleFilled({centreX,cy},1.6f*scale,IM_COL32(0,0,0,190),8);
     draw->AddCircleFilled({centreX,cy},1.1f*scale,IM_COL32_WHITE,8);
