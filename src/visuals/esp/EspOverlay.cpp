@@ -3027,21 +3027,22 @@ void Render(HWND game) {
         if (settings.name) {
             const auto& layout = settings.layout[esp_layout::Name];
             const auto name = UppercaseLabel(p.name);
-            const float textSize = esp_style::PlayerLabelSize * layout.scale;
+            const float nameScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
+            const float textSize = esp_style::PlayerLabelSize * nameScale;
             const float x = layoutCenterX + layout.x * layoutHeight;
             const float top = layoutBox.min.y + 3.f * labelScale + layout.y * layoutHeight;
-            const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * layout.scale;
+            const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
             nameBounds = esp_layout::PlaceLabel(
                 layoutBox, bars, layout,
-                {{x - width * .5f, top - textSize - 14.f * layout.scale}, {x + width * .5f, top - 7.f * layout.scale}},
+                {{x - width * .5f, top - textSize - 14.f * nameScale}, {x + width * .5f, top - 7.f * nameScale}},
                 1.f);
             auto& rect = *nameBounds;
             const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             rect.min.x = centreX - width * .5f;
             rect.max.x = centreX + width * .5f;
             esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, name.c_str(), centreX,
-                                  rect.min.y + 3.f * layout.scale, settings.nameColour,
-                                  settings.nameAccent, layout.scale);
+                                  rect.min.y + 3.f * nameScale, settings.nameColour,
+                                  settings.nameAccent, nameScale);
         }
 
         // A single compact information strip below the player.
@@ -3129,15 +3130,16 @@ void Render(HWND game) {
         const int segmentCount = int(hasWeapon) + int(hasDistance) + int(hasKit) + int(hasAmmo);
         if (segmentCount > 0) {
             const auto& layout = settings.layout[esp_layout::Details];
-            const float detailSize = esp_style::PlayerLabelSize * layout.scale;
-            const float padX = 9.f * layout.scale;
-            const float gap = 7.f * layout.scale;
+            const float detailScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
+            const float detailSize = esp_style::PlayerLabelSize * detailScale;
+            const float padX = 9.f * detailScale;
+            const float gap = 7.f * detailScale;
             const float separatorW = 1.f;
-            const float stripHeight = detailSize + 6.f * layout.scale;
+            const float stripHeight = std::max(detailSize, esp_style::WeaponIconSize * detailScale) + 4.f * detailScale;
             const char weaponGlyph = hasWeapon && weaponMode == 2 ? csgo_icons::Glyph(weaponText) : '\0';
             const bool fontIcon = weaponGlyph && csgo_icons::font && csgo_icons::font->IsGlyphInFont(weaponGlyph);
             const char iconText[2] = {weaponGlyph, '\0'};
-            const float iconSize = esp_style::WeaponIconSize * layout.scale;
+            const float iconSize = esp_style::WeaponIconSize * detailScale;
             auto measureDetail = [&](const char* text) {
                 return labelFont->CalcTextSizeA(detailSize, FLT_MAX, 0.f, text);
             };
@@ -3173,7 +3175,7 @@ void Render(HWND game) {
                 fillSegment(distanceW, settings.distanceBackground);
             if (hasKit)
                 fillSegment(kitW, settings.kitBackground);
-            esp_style::BadgeEdges(draw, stripMin, stripMax, layout.scale, settings.badgeAccent);
+            esp_style::BadgeEdges(draw, stripMin, stripMax, detailScale, settings.badgeAccent);
 
             float cursorX = leftX + padX;
             const float textY = topY + (stripHeight - detailSize) * 0.5f;
@@ -3185,7 +3187,7 @@ void Render(HWND game) {
             };
             auto textSegment = [&](const char* content, float width, ImU32 colour) {
                 esp_style::OutlinedLabel(draw, labelFont, detailSize, content, cursorX + width * .5f, textY, colour,
-                                         layout.scale);
+                                         detailScale);
                 cursorX += width;
             };
             bool previousSegment = false;
