@@ -849,7 +849,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         const float layoutWidth = box.max.x - box.min.x, layoutHeight = box.max.y - box.min.y;
         const float layoutCenterX = (box.min.x + box.max.x) * .5f, layoutCenterY = (box.min.y + box.max.y) * .5f;
         const float conceptScale = espBarStyle == 3 ? esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f)) : 1.f;
-        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3, conceptScale);
+        const auto bars = esp_layout::PlaceBars(box, espLayout, espLeft[2], espArmorBar, scale, espBarStyle == 3, conceptScale, espBarValues);
         std::optional<esp_layout::Rect> nameBounds;
         auto editPlacement = [&](const char* id, esp_layout::Element element, esp_layout::Rect bounds) {
             const ImVec2 min(std::max(bounds.min.x, at.x), std::max(bounds.min.y, at.y));
@@ -3064,7 +3064,7 @@ void Render(bool* visible, bool* stopRequested) {
                      colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
                      check("health", "Health & Armour", espLeft[2], &espPalette.health);
                      check("armorBar", "Armor bar", espArmorBar, &espArmorColour);
-                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Concept 02"};
+                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
                      select("barStyle", "Bar style", barStyles, 4, espBarStyle, nullptr, false);
                      check("barValues", "Bar values", espBarValues);
                      check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton);
