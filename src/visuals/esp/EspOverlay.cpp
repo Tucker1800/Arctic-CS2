@@ -638,6 +638,7 @@ namespace {
         }
 
         RefreshPlayerRoster(list);
+        glow::engine::begin();
         if (attachedOffsets && !glow::engine::ready()) {
             const auto gf = [&](const char* n, int fb) { const auto it = attachedOffsets->fields.find(n); return it == attachedOffsets->fields.end() ? fb : static_cast<int>(it->second); };
             glow::engine::setOffsets(gf("C_BaseModelEntity::m_Glow", 3560), gf("CGlowProperty::m_glowColorOverride", 64),
@@ -2037,7 +2038,7 @@ namespace esp_overlay {
         for (const Player& p : players) {
             if (settings.teamCheck && p.team == localTeam)continue;
             if (!player_list::AllowEsp(p.steamId))continue;
-            if (glow::engine::ready()) glow::engine::apply(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
+            if (glow::engine::ready()) glow::engine::queue(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
 
             Vec3 position{};
 

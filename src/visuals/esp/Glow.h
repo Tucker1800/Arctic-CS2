@@ -16,6 +16,9 @@ namespace engine {
     void setOffsets(int glow, int colour, int glowing, int type, int time, int range, int rangeMin);
     void apply(void* pawn, const ImVec4& colour, float alpha);
     void clear(void* pawn);
+    void begin();
+    void queue(void* pawn, const ImVec4& colour, float alpha);
+    void tick();
 }
 
 // The menu widget's option block doubles as the runtime style, so the sliders

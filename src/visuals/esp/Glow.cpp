@@ -3,6 +3,8 @@
 #include <d3dcompiler.h>
 #pragma comment(lib, "d3dcompiler.lib")
 #include <cmath>
+#include <vector>
+#include <mutex>
 #include <algorithm>
 #include <cstring>
 
@@ -663,5 +665,17 @@ void apply(void* pawn, const ImVec4& c, float alpha) {
     *field<bool>(pawn, g_offGlow, g_offGlowing) = true;
 }
 void clear(void* pawn) { if (!ready() || !pawn) return; *field<bool>(pawn, g_offGlow, g_offGlowing) = false; }
+namespace {
+    struct QEntry { void* pawn; ImVec4 colour; float alpha; };
+    std::vector<QEntry> g_queue;
+    std::mutex g_queueMutex;
+}
+void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.clear(); }
+void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.push_back(QEntry{ pawn, c, a }); }
+void tick() {
+    std::vector<QEntry> local;
+    { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
+    for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
+}
 } // namespace engine
 } // namespace glow
