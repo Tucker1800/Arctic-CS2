@@ -57,7 +57,7 @@ inline Rect AlongEdge(Rect box, Edge edge, float width, float height, float dist
     }
 }
 
-inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false, float compactScale = 1.f) {
+inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, float scale, bool compact = false, float compactScale = 1.f, bool barValues = true) {
     Bars bars;
     for (Element element:{Health,Armor}) {
         if ((element==Health && !health) || (element==Armor && !armor))continue;
@@ -68,7 +68,8 @@ inline Bars PlaceBars(Rect box, const Layout& layout, bool health, bool armor, f
             const bool second = element == Armor && health && bars.edges[Health] == edge;
             const float gap = 4.f * scale;
             const bool side = Vertical(edge);
-            const float width = 38.f * unit, height = (side ? 24.f : 14.f) * unit;
+            // With values hidden, keep only the icon and fill; release label space.
+            const float width = (barValues ? 38.f : 18.f) * unit, height = (side ? 24.f : 14.f) * unit;
             const float offset = gap + (!side && second ? bars.inset[edge] : 0.f);
             Rect row = AlongEdge(box, edge, width, height, offset, 0.f);
             if (side) {
