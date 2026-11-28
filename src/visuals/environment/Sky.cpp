@@ -27,6 +27,7 @@ uintptr_t material=0;
 ULONGLONG materialRetryAt=0;
 unsigned materialAttempts=0;
 uintptr_t matField=0,tintField=0,tintColourField=0,lightField=0,disabledField=0;
+static unsigned sortHit=0;
 uintptr_t ourObject=0,savedObject=0,savedBinding=0;
 bool applied=false;
 std::string status="Skybox: off";
@@ -174,6 +175,5 @@ uintptr_t SourceObject() {return savedObject;}
 uintptr_t ReplacementObject() {return ourObject;}
 uintptr_t SourceBinding() {return savedBinding;}
 uintptr_t ReplacementBinding() {return material;}
-static unsigned sortHit;
 void NoteSort(unsigned matched) {sortHit=matched;}
 }
