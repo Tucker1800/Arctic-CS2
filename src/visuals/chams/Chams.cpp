@@ -286,7 +286,12 @@ void Clear(){enabled=false;std::lock_guard<std::mutex> lock(snapshotMutex);targe
 bool Stop(){
     Clear();if(!installed) return true;
     const auto scene=MH_DisableHook(hookAddress),sort=MH_DisableHook(sortAddress);
-    return (scene==MH_OK || scene==MH_ERROR_DISABLED) && (sort==MH_OK || sort==MH_ERROR_DISABLED);
+    const bool ok=(scene==MH_OK || scene==MH_ERROR_DISABLED) && (sort==MH_OK || sort==MH_ERROR_DISABLED);
+    // Remove, not just disable: MH_Uninitialize frees the trampolines and the
+    // image unloads, so a leftover created hook points into freed memory.
+    if(ok) {MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);hookAddress=nullptr;sortAddress=nullptr;installed=false;generationReady=false;}
+    return ok;
+}
 }
 const char* Status(){return status.c_str();}
 }

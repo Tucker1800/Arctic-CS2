@@ -715,6 +715,7 @@ void start() {
 }
 void begin() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); }
 void commit() { std::lock_guard<std::mutex> lk(g_queueMutex); g_queue.swap(g_stage); }
+void flush() { std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.clear(); g_queue.clear(); }
 void queue(void* pawn, const ImVec4& c, float a) { if (!pawn) return; start(); std::lock_guard<std::mutex> lk(g_queueMutex); g_stage.push_back(QEntry{ pawn, c, a }); }
 void queueFromSettings(void* pawn, float distance) {
     if (!pawn || !studioGlow.enabled) return;
