@@ -311,6 +311,12 @@ namespace {
                 collisionMesh.reset();
                 collisionError = "geometry requires absolute local paths / a registered module";return;
             }
+            static bool physicsDumped = false;
+            std::error_code physicsEc;
+            if (!physicsDumped && !std::filesystem::is_regular_file(path, physicsEc)) {
+                physicsDumped = true;
+                std::async(std::launch::async, [map] { std::string physicsError; arctic::grenades::DumpMapPhysics(map, physicsError); });
+            }
             const auto stamp = path.string() + "|" + gr::CollisionFileStamp(path) + "|" +
                 gr::CollisionFileStamp(std::filesystem::path(path.wstring() + L".json")) + "|" +
                 gr::CollisionFileStamp(std::filesystem::path(path.wstring() + L".bvh")) + "|" +
