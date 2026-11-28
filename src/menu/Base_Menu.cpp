@@ -3100,7 +3100,7 @@ void Render(bool* visible, bool* stopRequested) {
                  }},
                 {"##espMisc", "Player details", 1,
                  [&] {
-                     // Preview-only controls reuse the same menu widgets as neighbouring rows.
+                     ImGui::BeginDisabled(!espEnabled);
                      const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", ImGui::GetCursorScreenPos(),
                          ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale);
                      check("studioGlowEnabled", "Player glow", studioGlow.enabled, &studioGlow.visible, true, false, nullptr, true);
@@ -3121,7 +3121,6 @@ void Render(bool* visible, bool* stopRequested) {
                          previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
                      });
                      ImGui::Spacing();
-                     ImGui::BeginDisabled(!espEnabled);
                      check("defuseKit", "Defuse kit", espDetails[2], &espPalette.details[2]);
                      check("playerStatus", "Player status", espPlayerStatus, &espPlayerStatusColour);
                      check("ammoCount", "Ammo count", espAmmoCount, &espPalette.weapon);
@@ -3184,8 +3183,8 @@ void Render(bool* visible, bool* stopRequested) {
             if (child == arctic_sidebar::View) {
                 beginCard("##viewCamera", "Camera & crosshair", 0);
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
-                const bool crosshairOpen = arctic_ui::AccordionTrigger("##crosshairAccordion",ImGui::GetCursorScreenPos(),
-                    ImGui::GetContentRegionAvail().x*.45f,18.f*scale,scale,
+                const bool crosshairOpen = arctic_ui::AccordionTrigger("##crosshairAccordion", ImGui::GetCursorScreenPos(),
+                    ImGui::GetContentRegionAvail().x*.45f, ImGui::GetFrameHeight(), scale,
                     searchRevealTab == activeTab && ImGui::GetTime() <= searchHighlightUntil &&
                     (searchRevealLabel == "Crosshair size" || searchRevealLabel == "Crosshair thickness"));
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
