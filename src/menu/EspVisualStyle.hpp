@@ -172,12 +172,25 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
 }
 
 inline void PlayerName(ImDrawList* draw, ImFont* font, float size, const char* text,
-                       float centreX, float y, ImU32 colour, ImU32 accent, float scale) {
-    const float width=font->CalcTextSizeA(size,FLT_MAX,0,text).x;
-    const float x=std::floor(centreX-width*.5f-5.f*scale);
-    draw->AddRectFilled({x-2.f*scale,y},{x,y+size},accent);
-    OutlinedLabel(draw,font,size,text,centreX,y,colour,scale);
+                       float centreX, float y, ImU32 /*colour*/, ImU32 accent, float scale) {
+    if (!draw || !font || !text || !*text)
+        return;
+
+    const ImVec2 measured = font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
+    const float padX = 8.f * scale;
+    const float padY = 3.f * scale;
+    const ImVec2 a(std::floor(centreX - measured.x * .5f - padX),
+                   std::floor(y - padY));
+    const ImVec2 b(a.x + measured.x + padX * 2.f,
+                   a.y + measured.y + padY * 2.f);
+
+    draw->AddRectFilled(a, b, IM_COL32(0, 0, 0, 150));
+    const float barWidth = std::min(std::max(1.f, 2.f * scale), (b.x - a.x) * .2f);
+    draw->AddRectFilled(a, {a.x + barWidth, b.y}, accent);
+    draw->AddRectFilled({b.x - barWidth, a.y}, b, accent);
+    OutlinedLabel(draw, font, size, text, centreX, a.y + padY, IM_COL32_WHITE, scale);
 }
+
 
 inline void HeadCircle(ImDrawList* draw, ImVec2 center, float height, ImU32 colour, float size, float scale=1.f) {
     const float radius=std::clamp(height*.045f,2.f*scale,18.f*scale)*size;
