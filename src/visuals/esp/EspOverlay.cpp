@@ -1,7 +1,8 @@
-#include "src/visuals/esp/SoundEsp.hpp"
+﻿#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
 #include "src/aim/AimCore.hpp"
@@ -633,6 +634,13 @@ namespace {
         }
 
         RefreshPlayerRoster(list);
+        if (attachedOffsets && !glow::engine::ready()) {
+            const auto gf = [&](const char* n, int fb) { const auto it = attachedOffsets->fields.find(n); return it == attachedOffsets->fields.end() ? fb : static_cast<int>(it->second); };
+            glow::engine::setOffsets(gf("C_BaseModelEntity::m_Glow", 3560), gf("CGlowProperty::m_glowColorOverride", 64),
+                gf("CGlowProperty::m_bGlowing", 81), gf("CGlowProperty::m_iGlowType", 48),
+                gf("CGlowProperty::m_flGlowTime", 72), gf("CGlowProperty::m_nGlowRange", 56),
+                gf("CGlowProperty::m_nGlowRangeMin", 60));
+        }
         for (unsigned i = 1;i <= 64;++i) {
             uintptr_t controller = resolve(list, i), pawn = 0, node = 0;
             std::uint32_t handle = 0;
@@ -656,6 +664,7 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
+            if (glow::engine::ready()) glow::engine::apply(reinterpret_cast<void*>(p.pawn), glow::studioGlow.visible, glow::studioGlow.visible.w);
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
@@ -2312,7 +2321,7 @@ namespace esp_overlay {
                 const auto fillSegment = [&](float width, ImU32 colour) {
                     const float right = --remainingSegments
                         ? segmentX + width + gap + separatorW * .5f : stripMax.x;
-                    esp_style::TagSegmentBackground(draw, stripMin, stripMax, segmentLeft, right, colour, 4.f);
+                    esp_style::TagSegmentBackground(draw, stripMin, stripMax, segmentLeft, right, colour);
                     segmentLeft = right;
                     segmentX += width + 2.f * gap + separatorW;
                     };

@@ -11,6 +11,12 @@
 using Microsoft::WRL::ComPtr;
 
 namespace glow {
+namespace engine {
+    bool ready();
+    void setOffsets(int glow, int colour, int glowing, int type, int time, int range, int rangeMin);
+    void apply(void* pawn, const ImVec4& colour, float alpha);
+    void clear(void* pawn);
+}
 
 // The menu widget's option block doubles as the runtime style, so the sliders
 // drive the renderer directly instead of a parallel copy.
