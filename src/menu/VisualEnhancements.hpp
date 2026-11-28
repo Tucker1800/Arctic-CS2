@@ -133,6 +133,13 @@ inline void Armor(ImDrawList* draw, ImVec2 a, ImVec2 b, int armor, ImU32 color, 
 // Draw both the filled bar and its number from the same animated value.
 // The label tracks the leading edge of the fill for every snapped orientation:
 // bottom-to-top for vertical bars, left-to-right for horizontal bars.
+// The neutral tail is separate from the two independently animated value bars.
+inline void DrawConceptTracks(ImDrawList* draw, const esp_layout::Bars& bars) {
+    if (!draw) return;
+    for (const auto& track : bars.conceptTracks)
+        if (RectValid(track.min, track.max))
+            draw->AddRectFilled(track.min, track.max, IM_COL32(145, 145, 150, 145));
+}
 inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge, float value, ImU32 colour,
                       int style, bool number, float scale, bool health = true) {
     if (!draw || !RectValid(rect.min, rect.max) || !std::isfinite(value) || !std::isfinite(scale) || scale <= 0.f)
@@ -140,23 +147,48 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
     const float fraction = std::clamp(value / 100.f, 0.f, 1.f);
     if (style == 3) {
         const ImVec2 a = rect.min, b = rect.max;
-        const float x = a.x + 4.f * scale, y = a.y + 4.f * scale;
+        const bool side = esp_layout::Vertical(edge);
+        const bool right = edge == esp_layout::Right;
+        const ImU32 white = IM_COL32(245,245,245,255);
+        const float x = a.x + (side && right ? 12.f : 5.5f) * scale;
+        const float y = side ? a.y + 7.f * scale : a.y + 5.f * scale;
+        const float u = scale;
+        const float stroke = std::max(1.f, .85f * u);
         if (health) {
-            draw->AddLine({x-3.f*scale,y},{x+3.f*scale,y},colour,2.f*scale);
-            draw->AddLine({x,y-3.f*scale},{x,y+3.f*scale},colour,2.f*scale);
+            const ImVec2 cross[] = {
+                {x-1.2f*u,y-4.f*u},{x+1.2f*u,y-4.f*u},{x+1.2f*u,y-1.2f*u},
+                {x+4.f*u,y-1.2f*u},{x+4.f*u,y+1.2f*u},{x+1.2f*u,y+1.2f*u},
+                {x+1.2f*u,y+4.f*u},{x-1.2f*u,y+4.f*u},{x-1.2f*u,y+1.2f*u},
+                {x-4.f*u,y+1.2f*u},{x-4.f*u,y-1.2f*u},{x-1.2f*u,y-1.2f*u}
+            };
+            for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],white,stroke);
         } else {
-            const ImVec2 shield[] = {{x-3.f*scale,y-3.f*scale},{x+3.f*scale,y-3.f*scale},
-                {x+2.f*scale,y+scale},{x,y+4.f*scale},{x-2.f*scale,y+scale}};
-            draw->AddConvexPolyFilled(shield,5,colour);
+            const ImVec2 shield[] = {{x-3.8f*u,y-3.f*u},{x,y-4.f*u},{x+3.8f*u,y-3.f*u},
+                {x+3.2f*u,y+1.5f*u},{x,y+4.5f*u},{x-3.2f*u,y+1.5f*u}};
+            for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],white,stroke);
         }
-        const ImVec2 track(a.x,b.y-2.f*scale);
-        draw->AddRectFilled(track,b,IM_COL32(34,34,38,255),scale);
-        if (fraction > 0.f)
-            draw->AddRectFilled(track,{a.x+(b.x-a.x)*fraction,b.y},colour,scale);
+        // Left/right placements use true vertical fills; top/bottom are
+        // retained as an explicit alternate snapped placement.
+        if (side) {
+            const float trackX = right ? a.x : b.x - 4.f*u;
+            const ImVec2 start(trackX,a.y), end(trackX+4.f*u,b.y);
+            draw->AddRectFilled(start,end,IM_COL32(34,34,38,210),u);
+            if (fraction > 0.f)
+                draw->AddRectFilled({start.x,end.y-(end.y-start.y)*fraction},end,colour,u);
+        } else {
+            const ImVec2 start(a.x,b.y-2.f*u);
+            draw->AddRectFilled(start,b,IM_COL32(34,34,38,210),u);
+            if (fraction > 0.f)
+                draw->AddRectFilled(start,{a.x+(b.x-a.x)*fraction,b.y},colour,u);
+        }
         if (number) {
             char label[8];
             std::snprintf(label,sizeof(label),"%d",int(std::lround(fraction*100.f)));
-            esp_style::OutlinedLabel(draw,esp_style::LabelFont(true),9.f*scale,label,(a.x+b.x)*.5f,a.y,IM_COL32(245,245,245,255),scale);
+            const float size = 10.f*u;
+            ImFont* font = esp_style::LabelFont(true);
+            const float labelHeight = font->CalcTextSizeA(size,FLT_MAX,0.f,label).y;
+            esp_style::OutlinedLabel(draw,font,size,label,
+                a.x+(side && right ? 27.f : 21.f)*u,y-labelHeight*.5f,white,u);
         }
         return;
     }
