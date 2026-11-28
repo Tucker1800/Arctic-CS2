@@ -129,7 +129,6 @@ std::vector<Target> m_targets;
 std::vector<Vertex> m_vertices;
 UINT m_w = 0, m_h = 0;
 float m_depthScaleX = 1.f, m_depthScaleY = 1.f;
-float m_depthScaleX = 1.f, m_depthScaleY = 1.f;
 DXGI_FORMAT m_backFormat = DXGI_FORMAT_UNKNOWN;
 bool m_ok = false, m_depthValid = false, m_backdropOk = false;
 float m_scale = 1.f;
@@ -278,7 +277,6 @@ void capture_depth(ID3D11DeviceContext* ctx) {
     src->GetDesc(&sd);
     m_depthScaleX = sd.Width / (float)m_w;
     m_depthScaleY = sd.Height / (float)m_h;
-    m_depthScaleX = sd.Width / (float)m_w;
     m_depthScaleY = sd.Height / (float)m_h;
     dstagen("c-fmt", sd.Format);
     dstagen("c-size", sd.Width);
@@ -537,6 +535,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
 
     stage("saved");
 
+    D3D11_MAPPED_SUBRESOURCE map{};
     if (FAILED(ctx->Map(m_vb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) { restore(ctx, state); return; }
     std::memcpy(map.pData, m_vertices.data(), m_vertices.size() * sizeof(Vertex));
     ctx->Unmap(m_vb.Get(), 0);
