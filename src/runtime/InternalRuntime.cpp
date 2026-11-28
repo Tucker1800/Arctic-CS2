@@ -27,7 +27,8 @@
 #include "src/runtime/SdlMenuInput.hpp"
 #include "src/visuals/chams/Chams.hpp"
 #include "src/skins/SkinRuntime.hpp"
-#include "src/visuals/environment/NightMode.hpp"
+#include <algorithm>
+#include <cmath>
 #include "src/menu/Menu_State.hpp"
 #include "src/misc/MiscRuntime.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -469,6 +470,13 @@ void InstallLoadoutUnlock() {
         if (menuVisible && focused) ClipCursor(nullptr);
         ImGui::GetIO().MouseDrawCursor = menuVisible && focused;
         ImGui_ImplDX11_NewFrame();ImGui_ImplWin32_NewFrame();ImGui::NewFrame();
+        if (arctic_menu::nightModeEnabled && !gArcticStopRequested.load()) {
+            const auto* viewport = ImGui::GetMainViewport();
+            const float exposure = std::clamp(arctic_menu::nightExposure, .05f, .8f);
+            const ImU32 shade = ImGui::ColorConvertFloat4ToU32({0.f, 0.f, 0.f, 1.f - std::sqrt(exposure)});
+            ImGui::GetBackgroundDrawList()->AddRectFilled(viewport->Pos,
+                {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y}, shade);
+        }
         glow::new_frame();
         if (arctic_menu::miscShowWatermark)
             base_ui::RenderWatermark(arctic_menu::miscShowFps, arctic_theme::Accent(),
@@ -503,10 +511,6 @@ void InstallLoadoutUnlock() {
         if (!inputBlocked)esp_overlay::DrawRecoilVisual(gameWindow);
         runtime_perf::Measure(runtime_perf::Chams, [] {chams::Update();});
         { static unsigned cf=0; if ((++cf % 90)==0) { char cb[320]; wsprintfA(cb, "chams: %s\n", chams::Status()); glow::engine::diag(cb); } }
-        // UI/render thread only publishes atomic settings; exposure writes occur
-        // in FrameStageNotify on the game thread, never in Present().
-        night_mode::Configure(arctic_menu::nightModeEnabled && !gArcticStopRequested.load(),
-            arctic_menu::nightExposure);
         skin_runtime::BindCallbacks();
         runtime_perf::Measure(runtime_perf::SkinSync, [] {skin_changer::SyncLiveSelections();});
         ImGui::Render();
