@@ -179,6 +179,15 @@ void ApplySkyMaterials(void* entries,std::uint32_t count) {
         else if(sourceB && targetB && p.material==sourceB) {p.material=targetB;p.materialCopy=targetB;changed=true;++matched;}
     }
     sky::NoteSort(matched);
+    if(!matched && !copy.empty()) {
+        char skyBuf[192];unsigned seen=0;
+        for(auto& p:copy) {
+            if(!p.material || seen>=5) continue;
+            wsprintfA(skyBuf,"skysort m=%p src=%p srcB=%p\n",(void*)p.material,(void*)source,(void*)sourceB);
+            cdiag(skyBuf);++seen;
+        }
+        wsprintfA(skyBuf,"skysort count=%u src=%p\n",count,(void*)source);cdiag(skyBuf);
+    }
     if(changed) local_memory::Write(address,copy.data(),copy.size()*sizeof(copy[0]));
 }
 

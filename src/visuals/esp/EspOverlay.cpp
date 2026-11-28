@@ -327,6 +327,16 @@ namespace {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 MeshLoadResult result;result.map = map;result.stamp = stamp;result.generation = generation;
                 result.mesh = gr::LoadVerifiedMapObj(path, source, map, result.error);
+                if (!result.mesh) {
+                    std::error_code manifestError;
+                    if (!std::filesystem::is_regular_file(path.wstring() + L".json", manifestError)) {
+                        arctic::grenades::CollisionMesh::Transform identity{};
+                        identity[0] = identity[5] = identity[10] = identity[15] = 1.f;
+                        std::string unverified;
+                        result.mesh = arctic::grenades::CollisionMesh::LoadObj(path, unverified, identity);
+                        result.error = result.mesh ? "unverified OBJ (no manifest)" : unverified;
+                    }
+                }
                 return result;
                 });
         }
