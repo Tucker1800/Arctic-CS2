@@ -664,7 +664,7 @@ namespace {
             }
             p.name[sizeof(p.name) - 1] = 0;
             next.push_back(p);
-            if (glow::engine::ready()) glow::engine::apply(reinterpret_cast<void*>(p.pawn), glow::studioGlow.visible, glow::studioGlow.visible.w);
+            if (glow::engine::ready()) glow::engine::apply(reinterpret_cast<void*>(p.pawn), ImVec4(1.f, 0.f, 0.f, 1.f), 1.f);
         }
         uintptr_t node = 0;
         localNode = read(local + kScene, node) ? node : 0; entityList = list;

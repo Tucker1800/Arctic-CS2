@@ -640,8 +640,8 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
 
 namespace engine {
 namespace {
-    int g_offGlow = -1, g_offColour = -1, g_offGlowing = -1;
-    int g_offType = -1, g_offTime = -1, g_offRange = -1, g_offRangeMin = -1;
+    int g_offGlow = 3560, g_offColour = 64, g_offGlowing = 81;
+    int g_offType = 48, g_offTime = 72, g_offRange = 56, g_offRangeMin = 60;
     template <class T> T* field(void* b, int p, int o) { return reinterpret_cast<T*>(static_cast<uint8_t*>(b) + p + o); }
 }
 bool ready() { return g_offGlow > 0 && g_offColour >= 0 && g_offGlowing >= 0; }
