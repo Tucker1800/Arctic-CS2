@@ -913,7 +913,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         };
         if (espLeft[1]) {
             const auto& layout = espLayout[esp_layout::Name];
-            const float textSize = esp_style::PlayerLabelSize * scale * layout.scale, tagScale = scale * layout.scale;
+            const float tagScale = scale * layout.scale * esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f));
+            const float textSize = esp_style::PlayerLabelSize * tagScale;
             const float x = layoutCenterX + layout.x * layoutHeight,
                         top = box.min.y + 3.f * scale + layout.y * layoutHeight;
             const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
@@ -1023,7 +1024,8 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             // Weapon, Distance, Defuse Kit. The icon mode uses the existing
             // CS weapon icon font; the other two sections remain text.
             auto& layout = espLayout[esp_layout::Details];
-            const float detailSize = esp_style::PlayerLabelSize * scale * layout.scale, detailScale = scale * layout.scale;
+            const float detailScale = scale * layout.scale * esp_style::DynamicLabelScale(layoutHeight / std::max(scale, .01f));
+            const float detailSize = esp_style::PlayerLabelSize * detailScale;
             struct TagPart {
                 const char* label;
                 ImFont* face;
