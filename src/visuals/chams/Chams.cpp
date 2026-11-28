@@ -292,6 +292,5 @@ bool Stop(){
     if(ok) {MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);hookAddress=nullptr;sortAddress=nullptr;installed=false;generationReady=false;}
     return ok;
 }
-}
 const char* Status(){return status.c_str();}
 }
