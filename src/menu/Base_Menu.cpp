@@ -923,7 +923,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float textSize = esp_style::PlayerLabelSize * tagScale;
             const float x = layoutCenterX + layout.x * layoutHeight,
                         top = box.min.y + 3.f * scale + layout.y * layoutHeight;
-            const float width = esp_style::LabelFont(true)->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
+            const float width = esp_style::LabelFont()->CalcTextSizeA(textSize, FLT_MAX, 0, "Enemy").x + 14.f * tagScale;
             nameBounds = esp_layout::PlaceLabel(
                 box, bars, layout,
                 {{x - width * .5f, top - textSize - 14.f * tagScale}, {x + width * .5f, top - 7.f * tagScale}}, scale);
@@ -931,7 +931,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float centreX = (box.min.x + box.max.x) * .5f;
             rect.min.x = centreX - width * .5f;
             rect.max.x = centreX + width * .5f;
-            esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, "Enemy", centreX,
+            esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, "Enemy", centreX,
                                   rect.min.y + 3.f * tagScale, ink(espPalette.name),
                                   ink(espPalette.nameAccent), tagScale);
             editPlacement("##moveName", esp_layout::Name, rect);
