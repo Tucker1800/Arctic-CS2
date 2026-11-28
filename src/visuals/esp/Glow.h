@@ -20,6 +20,7 @@ namespace engine {
     void begin();
     void commit();
     void flush();
+    void stopTicker();
     void queue(void* pawn, const ImVec4& colour, float alpha);
     void tick();
 }
