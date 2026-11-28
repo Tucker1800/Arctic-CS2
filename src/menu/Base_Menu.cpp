@@ -1403,8 +1403,13 @@ LiveChamsSettings GetLiveChamsSettings() {
 
 void Render(bool* visible, bool* stopRequested) {
     if (!visible || !*visible || !stopRequested) {
+        arctic_ui::CloseAccordions();
         player_list::SetPageVisible(false);
         return;
+    }
+    if (arctic_ui::BeginAccordionFrame()) {
+        searchHighlightUntil = 0.0;
+        searchPopupPending = false;
     }
     // File operations and theme resets run at the beginning of the next
     // frame, after the config popup and all its ImGui stacks have ended.

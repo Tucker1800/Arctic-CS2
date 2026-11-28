@@ -269,12 +269,30 @@ inline float DropdownFade(const char* id, bool open) {
 inline ImVec4 DropdownSurface() {
     return arctic_theme::Tone(arctic_theme::Panel(), .78f, appearance::options.opacity);
 }
+// Invalidate every panel's transient accordion state when the menu reopens.
+// An epoch avoids retaining pointers to individual ImGui window storage.
+inline int accordionEpoch = 0;
+inline int accordionMenuFrame = -1;
+inline void CloseAccordions() { accordionMenuFrame = -1; }
+inline bool BeginAccordionFrame() {
+    const int frame = ImGui::GetFrameCount();
+    const bool reopened = accordionMenuFrame < 0 || frame > accordionMenuFrame + 1 ||
+                          frame < accordionMenuFrame;
+    if (reopened) ++accordionEpoch;
+    accordionMenuFrame = frame;
+    return reopened;
+}
 // One active settings section per parent panel. The header never changes feature enablement.
 inline bool AccordionTrigger(const char* id, ImVec2 at, float width, float height, float scale,
                              bool reveal = false) {
     auto* storage = ImGui::GetStateStorage();
     const ImGuiID group = ImGui::GetID("##arcticAccordionActive");
     const ImGuiID key = ImGui::GetID(id);
+    const ImGuiID epochKey = group ^ 0x1B452FC9u;
+    if (storage->GetInt(epochKey, -1) != accordionEpoch) {
+        storage->SetInt(epochKey, accordionEpoch);
+        storage->SetInt(group, 0);
+    }
     ImGuiID active = static_cast<ImGuiID>(storage->GetInt(group, 0));
     if (reveal) active = key;
     const ImVec2 saved = ImGui::GetCursorScreenPos();
@@ -308,7 +326,11 @@ inline void ExpandedOptions(const char* id, bool open, float scale, Render&& ren
     const ImGuiID heightKey = key ^ 0x3A82C415u;
     const int frame = ImGui::GetFrameCount();
     float progress = storage->GetFloat(progressKey, 0.f);
-    if (storage->GetInt(frameKey, -100) < frame - 1) progress = 0.f;
+    const ImGuiID epochKey = key ^ 0x73C12E49u;
+    if (storage->GetInt(frameKey, -100) < frame - 1 ||
+        storage->GetInt(epochKey, -1) != accordionEpoch)
+        progress = 0.f;
+    storage->SetInt(epochKey, accordionEpoch);
     storage->SetInt(frameKey, frame);
     const float step = std::min(ImGui::GetIO().DeltaTime, .05f) /
         std::max(.06f, appearance::Duration(.16f));
