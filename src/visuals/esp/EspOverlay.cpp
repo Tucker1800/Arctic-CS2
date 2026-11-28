@@ -2120,6 +2120,14 @@ namespace esp_overlay {
             const ImVec2 a(head.x - half, head.y);
 
             const ImVec2 b(head.x + half, feet.y);
+            if (glow::studioGlow.enabled && glow::studioGlow.thickness > 0.5f) {
+                const int rings = static_cast<int>(std::clamp(glow::studioGlow.thickness, 1.f, 8.f));
+                const ImU32 gbase = ImGui::ColorConvertFloat4ToU32(glow::studioGlow.visible);
+                for (int r = rings; r >= 1; --r) {
+                    const ImU32 gc = (gbase & ~IM_COL32_A_MASK) | (((ImU32)(110.f / r)) << IM_COL32_A_SHIFT);
+                    draw->AddRect(ImVec2(a.x - r, a.y - r), ImVec2(b.x + r, b.y + r), gc, 0.f, 0, 1.5f);
+                }
+            }
 
 
             // 2D box draw

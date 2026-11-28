@@ -3115,7 +3115,8 @@ void Render(bool* visible, bool* stopRequested) {
                              arctic_ui::SliderFloat(id, &value, min, max, scale);
                          };
                          previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
-                         previewSlider("##studioGlowThickness", "Glow thickness", studioGlow.thickness, 1.f, 8.f, "%.1f px");
+                        previewSlider("##studioGlowDistance", "Glow distance", studioGlow.distance, 0.f, 20.f, "%.1f");
+                        previewSlider("##studioGlowThickness", "Glow thickness", studioGlow.thickness, 0.f, 8.f, "%.1f px");
                      });
                      ImGui::Spacing();
                      ImGui::BeginDisabled(!espEnabled);
