@@ -191,6 +191,11 @@ const std::set<std::string>& SkyFields() {
         "C_EnvSky::m_hSkyMaterialLightingOnly",
         "C_EnvSky::m_vTintColor",
         "C_EnvSky::m_flTint",
+        "C_EnvSky::m_vSkyTint",
+        "C_EnvSky::m_flBrightnessScale",
+        "C_EnvSky::m_bIsSunOn",
+        "C_EnvSky::m_bStartDisabled",
+        "C_EnvSky::m_bLightingOnly",
     };
     return names;
 }

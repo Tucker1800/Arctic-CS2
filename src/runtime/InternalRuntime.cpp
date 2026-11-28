@@ -515,6 +515,7 @@ void InstallLoadoutUnlock() {
         g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());
+        if (arctic_menu::skyboxEnabled) {char sb[192];wsprintfA(sb,"sky: %s\n",sky::Status());glow::engine::diag(sb);}
         runtime_perf::Measure(runtime_perf::Esp, [&] {esp_overlay::Render(gameWindow);});
         const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
         runtime_perf::Measure(runtime_perf::Trigger, [&] {esp_overlay::UpdateTrigger(gameWindow, inputBlocked);});
@@ -842,9 +843,35 @@ bool RunArcticInternal(HMODULE module) {
     ArcticLogText(gArcticStopRequested.load() ? "rt: stopping" : "rt: go");
     const void* offsetsData = nullptr;
     std::size_t offsetsBytes = 0;
+    std::string offsetsFile;
     ArcticLogText("rt: offsets");
-    const bool offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes,
-        L"Runtime-Offsets.json");
+    {
+        const wchar_t* const offsetsCandidates[] = {
+            L"C:/Users/Owner/Documents/Cheating/Arctic-CS2/Runtime-Offsets.json",
+            L"C:/Users/Owner/Documents/Cheating/Arctic-CS2/x64/Beta/Runtime-Offsets.json",
+        };
+        for (const wchar_t* offsetsCandidate : offsetsCandidates) {
+            const HANDLE offsetsHandle = CreateFileW(offsetsCandidate, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (offsetsHandle == INVALID_HANDLE_VALUE) continue;
+            const DWORD offsetsSize = GetFileSize(offsetsHandle, nullptr);
+            if (offsetsSize > 0 && offsetsSize < 65536) {
+                offsetsFile.resize(offsetsSize);
+                DWORD offsetsRead = 0;
+                if (ReadFile(offsetsHandle, offsetsFile.data(), offsetsSize, &offsetsRead, nullptr)) offsetsFile.resize(offsetsRead);
+                else offsetsFile.clear();
+            }
+            CloseHandle(offsetsHandle);
+            if (!offsetsFile.empty()) break;
+        }
+    }
+    bool offsetsLoaded = !offsetsFile.empty();
+    if (offsetsLoaded) {
+        offsetsData = offsetsFile.data();
+        offsetsBytes = offsetsFile.size();
+    } else {
+        offsetsLoaded = resources::Load(module, IDR_RUNTIME_OFFSETS, offsetsData, offsetsBytes, L"Runtime-Offsets.json");
+    }
     ArcticLogText(offsetsLoaded ? "rt: offsets ok" : "rt: offsets missing");
     const auto* offsets = offsetsLoaded ? static_cast<const char*>(offsetsData) : nullptr;
     ArcticLogText("rt: modready");

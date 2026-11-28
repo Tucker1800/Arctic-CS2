@@ -26,7 +26,8 @@ ULONGLONG refreshAt=0;
 uintptr_t material=0;
 ULONGLONG materialRetryAt=0;
 unsigned materialAttempts=0;
-uintptr_t matField=0,tintField=0,tintColourField=0;
+uintptr_t matField=0,tintField=0,tintColourField=0,lightField=0,disabledField=0;
+uintptr_t ourObject=0,savedObject=0,savedBinding=0;
 bool applied=false;
 std::string status="Skybox: off";
 
@@ -71,6 +72,8 @@ void Release(bool restore) {
     if(restore && matField) for(unsigned i=0;i<slotCount;++i)
         if(slots[i].entity && slots[i].original)
             local_memory::Write(slots[i].entity+matField,&slots[i].original,sizeof(slots[i].original));
+    if(restore && savedBinding && savedObject) local_memory::Write(savedBinding,&savedObject,sizeof(savedObject));
+    savedBinding=0;savedObject=0;ourObject=0;
     slotCount=0;listCache=0;refreshAt=0;applied=false;
 }
 
@@ -97,17 +100,25 @@ void Rescan(uintptr_t list,uintptr_t highestOffset) {
     refreshAt=GetTickCount64()+2000;
 }
 
-void Apply(unsigned preset,float strength) {
+unsigned Apply(unsigned preset,float strength) {
     const Tint& tint=kTints[preset<kTintCount?preset:0];
     const auto colour=static_cast<uint32_t>(tint.r*255.f) |
         (static_cast<uint32_t>(tint.g*255.f)<<8) |
         (static_cast<uint32_t>(tint.b*255.f)<<16) | 0xff000000u;
+    unsigned wrote=0;
     for(unsigned i=0;i<slotCount;++i) {
         const auto entity=slots[i].entity;
-        if(material) local_memory::Write(entity+matField,&material,sizeof(material));
+        if(material && local_memory::Write(entity+matField,&material,sizeof(material))) ++wrote;
+        if(material && lightField) local_memory::Write(entity+lightField,&material,sizeof(material));
+        if(slots[i].original && ourObject) {
+            if(!savedBinding) {savedBinding=slots[i].original;local_memory::Read(savedBinding,&savedObject,sizeof(savedObject));}
+            local_memory::Write(slots[i].original,&ourObject,sizeof(ourObject));
+        }
         local_memory::Write(entity+tintColourField,&colour,sizeof(colour));
-        local_memory::Write(entity+tintField,&strength,sizeof(strength));
+        if(tintField) local_memory::Write(entity+tintField,&strength,sizeof(strength));
+        if(disabledField){const unsigned char flag=static_cast<unsigned char>(GetTickCount64()&1);local_memory::Write(entity+disabledField,&flag,1);}
     }
+    return wrote;
 }
 }
 
@@ -118,11 +129,15 @@ void Tick(bool enabled) {
         return;
     }
     const auto snapshot=runtime_offsets::Current();
-    if(!snapshot || !snapshot->schemaLayout) {status="Skybox: waiting for schema layout";return;}
+    if(!snapshot) {status="Skybox: no snapshot: "+runtime_offsets::Status();return;}
     matField=snapshot->OptionalField("C_EnvSky::m_hSkyMaterial");
-    tintColourField=snapshot->OptionalField("C_EnvSky::m_vTintColor");
-    tintField=snapshot->OptionalField("C_EnvSky::m_flTint");
-    if(!matField || !tintColourField || !tintField) {status="Skybox: C_EnvSky fields unresolved";return;}
+    tintColourField=snapshot->OptionalField("C_EnvSky::m_vSkyTint");
+    if(!tintColourField) tintColourField=snapshot->OptionalField("C_EnvSky::m_vTintColor");
+    tintField=snapshot->OptionalField("C_EnvSky::m_flBrightnessScale");
+    if(!tintField) tintField=snapshot->OptionalField("C_EnvSky::m_flTint");
+    lightField=snapshot->OptionalField("C_EnvSky::m_hSkyMaterialLightingOnly");
+    disabledField=snapshot->OptionalField("C_EnvSky::m_bStartDisabled");
+    if(!matField || !tintColourField) {status="Skybox: C_EnvSky fields unresolved";return;}
     if(!snapshot->globals.count("dwEntityList")) {status="Skybox: entity list offset missing";return;}
     const auto highestOffset=snapshot->globals.count("dwGameEntitySystem_highestEntityIndex")
         ? snapshot->Global("dwGameEntitySystem_highestEntityIndex") : uintptr_t(0);
@@ -135,16 +150,30 @@ void Tick(bool enabled) {
         ++materialAttempts;
         if(!chams::CreateSkyMaterial(kMaterialText,"materials/arctic/sky_white.vmat",material) || !material)
             status="Skybox: material creation failed";
+        else local_memory::Read(material,&ourObject,sizeof(ourObject));
     }
     if(list!=listCache || !slotCount || GetTickCount64()>=refreshAt) Rescan(list,highestOffset);
     if(!slotCount) {status="Skybox: no env_sky entity";return;}
-    Apply(arctic_menu::skyboxTintPreset,arctic_menu::skyboxTintStrength);
+    if(material && !ourObject) local_memory::Read(material,&ourObject,sizeof(ourObject));
+    const unsigned wrote=Apply(arctic_menu::skyboxTintPreset,arctic_menu::skyboxTintStrength);
     applied=true;
-    char text[96];
-    std::snprintf(text,sizeof(text),"Skybox: %u entit%s%s",slotCount,slotCount==1?"y":"ies",
-        material?"":" (tint only)");
+    unsigned withOrig=0;unsigned char d0=0;
+    if(disabledField && slots[0].entity) local_memory::Read(slots[0].entity+disabledField,&d0,1);
+    for(unsigned i=0;i<slotCount;++i) if(slots[i].original) ++withOrig;
+    char text[128];
+    std::snprintf(text,sizeof(text),"Skybox: %u e w=%u mat=%d orig=%u oo=%llx d0=%u sm=%u",slotCount,wrote,material?1:0,withOrig,(unsigned long long)ourObject,d0,sortHit);
     status=text;
+    if(!material) status+=" | no material: "+std::string(chams::Status());
+    uintptr_t back=0;
+    if(slots[0].entity) local_memory::Read(slots[0].entity+matField,&back,sizeof(back));
+    status+=(back==material&&material)?" rb=ok":" rb=stale";
 }
 void Stop() {Release(true);status="Skybox: off";}
 const char* Status() {return status.c_str();}
+uintptr_t SourceObject() {return savedObject;}
+uintptr_t ReplacementObject() {return ourObject;}
+uintptr_t SourceBinding() {return savedBinding;}
+uintptr_t ReplacementBinding() {return material;}
+static unsigned sortHit;
+void NoteSort(unsigned matched) {sortHit=matched;}
 }

@@ -1,5 +1,6 @@
 #include "src/runtime/ModuleNames.h"
 #include "src/visuals/chams/Chams.hpp"
+#include "src/visuals/environment/Sky.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #include "src/visuals/chams/ChamsPrimitives.hpp"
 #include "src/visuals/chams/ChamsOrdering.hpp"
@@ -162,9 +163,30 @@ uintptr_t GetMaterial(int style,bool hidden) {
 }
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
+// Swaps the map sky material for ours in the draw list, so the dome uses it
+// without the entity being re-read.
+void ApplySkyMaterials(void* entries,std::uint32_t count) {
+    const uintptr_t source=sky::SourceObject(),target=sky::ReplacementObject();
+    const uintptr_t sourceB=sky::SourceBinding(),targetB=sky::ReplacementBinding();
+    if(!entries || !count || count>65536) return;
+    if((!source || !target) && (!sourceB || !targetB)) return;
+    std::vector<chams::Primitive> copy(count);
+    const auto address=reinterpret_cast<uintptr_t>(entries);
+    if(!local_memory::Read(address,copy.data(),copy.size()*sizeof(copy[0]))) return;
+    bool changed=false;unsigned matched=0;
+    for(auto& p:copy) {
+        if(source && target && (p.material==source || p.materialCopy==source)) {p.material=target;p.materialCopy=target;changed=true;++matched;}
+        else if(sourceB && targetB && p.material==sourceB) {p.material=targetB;p.materialCopy=targetB;changed=true;++matched;}
+    }
+    sky::NoteSort(matched);
+    if(changed) local_memory::Write(address,copy.data(),copy.size()*sizeof(copy[0]));
+}
+
 void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count) {
     originalSort(system,view,entries,count);
-    if(runtime_diagnostics::Bypassed() || !enabled.load(std::memory_order_acquire) || !entries) return;
+    if(runtime_diagnostics::Bypassed() || !entries) return;
+    ApplySkyMaterials(entries,count);
+    if(!enabled.load(std::memory_order_acquire)) return;
     chams::PassMaterials known;
     {
         std::lock_guard<std::mutex> lock(snapshotMutex);
@@ -302,6 +324,8 @@ namespace chams {
 // lifetime like the chams materials, since queued scene work can outlive us.
 bool CreateSkyMaterial(const char* text,const char* name,uintptr_t& handle) {
     handle=0;
+    if(!loadKv || !createMaterial || !setType || !destroyKv)
+        if(!ResolveFunctions()) return false;
     Material item{};
     if(!CreateOne(text,name,&item)) return false;
     handle=item.binding;

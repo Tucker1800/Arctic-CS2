@@ -550,7 +550,7 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("skyboxTintPreset"))
             values["skyboxTintPreset"] = 0;
         if (!values.contains("skyboxTintStrength"))
-            values["skyboxTintStrength"] = 1.0f;
+            values["skyboxTintStrength"] = 3.0f;
         for (const char* channel : {"r", "g", "b", "a"}) {
             const std::string key = std::string("colour.boxFill.") + channel;
             if (!values.contains(key))

@@ -3348,10 +3348,10 @@ void Render(bool* visible, bool* stopRequested) {
                 if (arctic_ui::SliderValue(
                         "##skyStrength", skyValue,
                         ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, skyLabel.y), scale,
-                        ThemeText(), &skyboxTintStrength, 0.f, 4.f))
+                        ThemeText(), &skyboxTintStrength, 0.f, 8.f))
                     profileSaved = false;
                 ImGui::SetNextItemWidth(-1);
-                if (arctic_ui::SliderFloat("##skyStrength", &skyboxTintStrength, 0, 4, scale))
+                if (arctic_ui::SliderFloat("##skyStrength", &skyboxTintStrength, 0, 8, scale))
                     profileSaved = false;
             }
             check("nightMode", "Night Mode", nightModeEnabled);
