@@ -643,6 +643,7 @@ void draw(ID3D11DeviceContext* ctx, IDXGISwapChain* swapchain) {
 
 
 namespace engine {
+void diag(const char* text);
 namespace {
     int g_offGlow = 3560, g_offColour = 64, g_offGlowing = 81;
     int g_offType = 48, g_offTime = 72, g_offRange = 56, g_offRangeMin = 60;
@@ -702,12 +703,13 @@ namespace {
 std::thread g_thread;
 std::atomic<bool> g_started{ false };
 void tick();
+void tickGuarded();
 void start() {
     if (g_started.exchange(true)) return;
     scanEnableGlow();
     g_thread = std::thread([] {
         while (g_started.load()) {
-            tick();
+            tickGuarded();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     });
@@ -732,6 +734,12 @@ void tick() {
     static unsigned tk = 0; ++tk; if ((tk % 120) == 0) { char b[64]; wsprintfA(b, "tick q=%u\n", (unsigned)local.size()); diag(b); }
     for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
 }
+__declspec(noinline) void tickInner() { tick(); }
+void tickGuarded() {
+    __try { tickInner(); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { static int n=0; if(++n<=3) diag("tick: fault\n"); }
+}
+
 using DrawGlowFn = __int64(__fastcall*)(__int64);
 DrawGlowFn g_origDrawGlow = nullptr;
 void* g_drawGlowAddr = nullptr;
@@ -740,7 +748,7 @@ __int64 __fastcall onDrawGlow(__int64 a1) {
     static unsigned calls = 0;
     ++calls;
     const __int64 ret = g_origDrawGlow(a1);
-    tick();
+    tickGuarded();
     if (calls <= 3 || (calls % 120) == 0) { char b[64]; wsprintfA(b, "drawglow %u\n", calls); diag(b); }
     return ret;
 }
