@@ -21,6 +21,7 @@
 #include "src/grenades/grenade_effects.h"
 #include "src/grenades/grenade_trail.h"
 #include "src/grenades/grenade_collision_mesh.h"
+#include "src/grenades/MapPhysics.hpp"
 #include "src/grenades/grenade_imgui.h"
 #include <tlhelp32.h>
 #include <algorithm>

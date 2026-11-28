@@ -60,6 +60,7 @@ bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& erro
     if (!ReadString(tree, at, ext)) { error = "vpk tree malformed"; return false; }
 
     bool found = false;
+    std::size_t preloadHere = 0;
     std::uint32_t entryOffset = 0, entryLength = 0;
     std::uint16_t archive = 0, preloadBytes = 0;
 
@@ -78,7 +79,7 @@ bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& erro
         std::memcpy(&entryOffset, tree.data() + at + 8, 4);
         std::memcpy(&entryLength, tree.data() + at + 12, 4);
         at += 16;
-        const std::size_t preloadHere = preloadBase;
+        preloadHere = preloadBase;
         preloadBase += preloadBytes;
         if (path == wantedPath && name == "world_physics" && ext == "vmdl_c") {
             found = true;
