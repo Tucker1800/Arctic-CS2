@@ -32,22 +32,16 @@ public:
         return true;
     }
 
-    // Coordinates are fractions of the available screen area after the shared
-    // watermark inset: (1, 0) is top-right, and (0, 0) is top-left.
-    // Dragging is enabled only while the main menu is open.
-    bool Draw(bool counter, bool graph, ImU32 accent, ImU32 background,
-              ImU32 border, ImU32 text, float& positionX, float& positionY,
-              bool editable = false) const {
-        if ((!counter && !graph) || (samples.empty() && !editable)) return false;
+    void Draw(bool counter, bool graph, ImU32 accent, ImU32 background,
+              ImU32 border, ImU32 text, bool showEmptyPreview = false) const {
+        if ((!counter && !graph) || (samples.empty() && !showEmptyPreview)) return;
         const auto* viewport = ImGui::GetMainViewport();
         const ImVec2 size = viewport->Size;
         const float scale = std::min({1.f, size.x / 300.f, size.y / 180.f});
-        if (scale <= 0.f) return false;
+        if (scale <= 0.f) return;
         const float width = 240.f * scale;
         const float height = (graph ? 108.f : 48.f) * scale;
-        ImVec2 at;
-        const bool moved = hud_placement::Place("##ArcticSpeedHudDrag", width, height, positionX, positionY,
-            editable, positionX == 1.f && positionY == 0.f, at);
+        const ImVec2 at = hud_placement::SpeedPanelPosition(width, height);
         const ImVec2 end(at.x + width, at.y + height);
         auto* draw = ImGui::GetForegroundDrawList();
         draw->AddRectFilled(at, end, background, 8.f * scale);
@@ -61,7 +55,7 @@ public:
             std::snprintf(label, sizeof(label), "Speed history");
         draw->AddText(ImGui::GetFont(), 13.f * scale,
                       {at.x + 12.f * scale, at.y + 12.f * scale}, text, label);
-        if (!graph) return moved;
+        if (!graph) return;
         const ImVec2 first(at.x + 12.f * scale, at.y + 40.f * scale);
         const ImVec2 last(end.x - 12.f * scale, end.y - 12.f * scale);
         float ceiling = 300.f;
@@ -86,7 +80,6 @@ public:
             }
         }
         draw->PopClipRect();
-        return moved;
     }
 };
 }

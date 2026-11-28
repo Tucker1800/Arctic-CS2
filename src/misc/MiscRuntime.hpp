@@ -193,16 +193,15 @@ namespace misc_runtime {
     inline void Update(HWND gameWindow, bool menuVisible) {
         const auto settings = base_ui::GetLiveMiscSettings();
         const ULONGLONG now = GetTickCount64();
-        const auto drawVelocity = [&](bool editable) {
-            if (velocityHistory.Draw(settings.speedCounter, settings.speedGraph,
+        const auto drawVelocity = [&](bool showEmptyPreview) {
+            velocityHistory.Draw(settings.speedCounter, settings.speedGraph,
                 ImGui::GetColorU32(arctic_theme::Accent()),
                 ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Panel(), .92f)),
                 ImGui::GetColorU32(arctic_theme::Border()), ImGui::GetColorU32(arctic_theme::Text()),
-                arctic_menu::miscSpeedHudX, arctic_menu::miscSpeedHudY, editable))
-                arctic_menu::profileSaved = false;
+                showEmptyPreview);
         };
         if (menuVisible) {
-            // Keep the most recent samples visible for drag-to-position while editing.
+            // Keep the most recent samples visible while the menu is open.
             // A blank preview is shown if speed history was just enabled.
             if (settings.speedCounter || settings.speedGraph)
                 drawVelocity(gameWindow && GetForegroundWindow() == gameWindow);
