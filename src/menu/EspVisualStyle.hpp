@@ -6,7 +6,7 @@
 #include <cfloat>
 #include <cstdio>
 
-// Shared by live ESP and the menu preview; sizes stay constant at normal UI scale.
+// Shared by live ESP and the menu preview.
 namespace esp_style {
 inline ImFont* mediumFont = nullptr;
 inline ImFont* semiBoldFont = nullptr;
@@ -16,6 +16,13 @@ inline ImFont* LabelFont(bool bold = false) {
 }
 inline constexpr float PlayerLabelSize = 10.f;
 inline constexpr float WeaponIconSize = 13.f;
+// Smoothly grow labels from 9px to 18px at the default user scale.
+// Projected height avoids dependence on game-specific distance units.
+inline float DynamicLabelScale(float projectedHeight) {
+    if (!std::isfinite(projectedHeight)) return 1.f;
+    const float t = std::clamp((projectedHeight - 60.f) / 360.f, 0.f, 1.f);
+    return .9f + .9f * t * t * (3.f - 2.f * t);
+}
 // Fill the projected cuboid silhouette once, so overlapping faces do not
 // multiply opacity. Reject partial/invalid projections at the near plane.
 inline bool FillBox3D(ImDrawList* draw,const ImVec2* corners,const bool* valid,ImU32 colour) {
