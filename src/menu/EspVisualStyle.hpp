@@ -130,6 +130,14 @@ inline void HealthBar(ImDrawList* draw, ImVec2 a, ImVec2 b, float health, ImU32 
     draw->AddRectFilled(ImVec2(x,a.y),ImVec2(x+w,b.y),IM_COL32(34,34,38,170));
     draw->AddRectFilled(ImVec2(x,b.y-h),ImVec2(x+w,b.y),colour);
 }
+// Weapon-only strip appearance, shared by the live renderer and preview.
+inline void WeaponBadge(ImDrawList* draw, ImVec2 a, ImVec2 b, float scale, ImU32 accent) {
+    if (!draw || b.x<=a.x || b.y<=a.y) return;
+    draw->AddRectFilled(a,b,IM_COL32(0,0,0,255));
+    const float width=std::min(std::max(1.f,2.f*scale),(b.x-a.x)*.25f);
+    draw->AddRectFilled(a,{a.x+width,b.y},accent);
+    draw->AddRectFilled({b.x-width,a.y},b,accent);
+}
 inline float BadgeInset(ImVec2 a, ImVec2 b) {
     return std::min((b.y-a.y)*.38f,(b.x-a.x)*.18f);
 }

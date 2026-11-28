@@ -28,8 +28,15 @@ inline void Box(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, fl
         draw->AddRectFilled(a, b, fill, radius);
     const ImU32 outline = IM_COL32(0, 0, 0, 220);
     if (style == 2) {
-        draw->AddRect(a, b, outline, radius, 0, line + 2.f * scale);
+        // One thin black stroke on either side of the selected colour.
+        const float thin = scale;
+        const float offset = (line + thin) * .5f;
+        draw->AddRect({a.x-offset,a.y-offset}, {b.x+offset,b.y+offset},
+                      outline, radius+offset, 0, thin);
         draw->AddRect(a, b, color, radius, 0, line);
+        const ImVec2 innerMin(a.x+offset,a.y+offset), innerMax(b.x-offset,b.y-offset);
+        if (RectValid(innerMin, innerMax))
+            draw->AddRect(innerMin, innerMax, outline, std::max(0.f,radius-offset), 0, thin);
         return;
     }
     if (style == 0) {

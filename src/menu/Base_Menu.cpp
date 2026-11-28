@@ -1077,7 +1077,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
                 textWidth += parts[i].width;
             textWidth += gap * (count - 1);
             const float tagWidth = textWidth + padX * 2.f;
-            const float tagHeight = detailSize + padY * 2.f;
+            const float tagHeight = std::max(detailSize, weapon && weaponLabelMode == 2 ? esp_style::WeaponIconSize * detailScale : detailSize) + 4.f * detailScale;
             const float initialY = box.max.y + 5.f * scale + layout.y * layoutHeight;
             const float initialX = layoutCenterX + layout.x * layoutHeight - tagWidth * .5f;
             const auto tag = esp_layout::PlaceLabel(box, bars, layout,
@@ -1086,17 +1086,22 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const auto boxMin = tag.min, boxMax = tag.max;
             const float y = boxMin.y;
             float segmentX = boxMin.x + padX;
-            for (int i = 0; i < count; ++i) {
-                esp_style::TagSegmentBackground(draw, boxMin, boxMax, i ? segmentX - gap * .5f : boxMin.x,
-                                                i + 1 < count ? segmentX + parts[i].width + gap * .5f : boxMax.x,
-                                                parts[i].background);
-                segmentX += parts[i].width + gap;
+            if (weapon) {
+                esp_style::WeaponBadge(draw, boxMin, boxMax, detailScale, ink(espPalette.badgeAccent));
+            } else {
+                for (int i = 0; i < count; ++i) {
+                    esp_style::TagSegmentBackground(draw, boxMin, boxMax, i ? segmentX - gap * .5f : boxMin.x,
+                                                    i + 1 < count ? segmentX + parts[i].width + gap * .5f : boxMax.x,
+                                                    parts[i].background);
+                    segmentX += parts[i].width + gap;
+                }
+                esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ink(espPalette.badgeAccent));
             }
-            esp_style::BadgeEdges(draw, boxMin, boxMax, detailScale, ink(espPalette.badgeAccent));
             float x = boxMin.x + padX;
             for (int i = 0; i < count; ++i) {
                 const float partSize = parts[i].face == csgo_icons::font ? esp_style::WeaponIconSize * detailScale : detailSize;
-                draw->AddText(parts[i].face, partSize, ImVec2(x, y + (tagHeight - partSize) * .5f), parts[i].colour, parts[i].label);
+                const ImU32 textColour = weapon && i == 0 ? IM_COL32_WHITE : parts[i].colour;
+                draw->AddText(parts[i].face, partSize, ImVec2(x, y + (tagHeight - partSize) * .5f), textColour, parts[i].label);
                 x += parts[i].width;
                 if (i + 1 < count) {
                     // Thin separator keeps the pill compact without relying

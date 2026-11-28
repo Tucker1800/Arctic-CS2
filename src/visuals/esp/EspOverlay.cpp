@@ -2395,15 +2395,17 @@ namespace esp_overlay {
                     segmentLeft = right;
                     segmentX += width + 2.f * gap + separatorW;
                 };
-                if (hasWeapon)
-                    fillSegment(weaponW, settings.weaponBackground);
-                if (hasAmmo)
-                    fillSegment(ammoW, settings.weaponBackground);
-                if (hasDistance)
-                    fillSegment(distanceW, settings.distanceBackground);
-                if (hasKit)
-                    fillSegment(kitW, settings.kitBackground);
-                esp_style::BadgeEdges(draw, stripMin, stripMax, detailScale, settings.badgeAccent);
+                if (hasWeapon) {
+                    esp_style::WeaponBadge(draw, stripMin, stripMax, detailScale, settings.badgeAccent);
+                } else {
+                    if (hasAmmo)
+                        fillSegment(ammoW, settings.weaponBackground);
+                    if (hasDistance)
+                        fillSegment(distanceW, settings.distanceBackground);
+                    if (hasKit)
+                        fillSegment(kitW, settings.kitBackground);
+                    esp_style::BadgeEdges(draw, stripMin, stripMax, detailScale, settings.badgeAccent);
+                }
 
                 float cursorX = leftX + padX;
                 const float textY = topY + (stripHeight - detailSize) * 0.5f;
@@ -2427,10 +2429,10 @@ namespace esp_overlay {
                                              topY + (stripHeight - glyphSize.y) * 0.5f);
                         draw->AddText(iconFont, iconSize, ImVec2(iconPos.x + 1.f, iconPos.y + 1.f), IM_COL32(0, 0, 0, 255),
                                       iconText);
-                        draw->AddText(iconFont, iconSize, iconPos, settings.playerWeaponColour, iconText);
+                        draw->AddText(iconFont, iconSize, iconPos, IM_COL32_WHITE, iconText);
                         cursorX += weaponW;
                     } else {
-                        textSegment(weaponText.c_str(), weaponW, settings.playerWeaponColour);
+                        textSegment(weaponText.c_str(), weaponW, IM_COL32_WHITE);
                     }
                     previousSegment = true;
                 }
