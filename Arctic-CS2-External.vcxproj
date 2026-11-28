@@ -68,6 +68,7 @@
       <Optimization>Disabled</Optimization>
     </ClCompile>
     <Link>
+      <GenerateMapFile>true</GenerateMapFile>
       <SubSystem>Windows</SubSystem>
       <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
@@ -91,6 +92,7 @@
       <BufferSecurityCheck>true</BufferSecurityCheck>
     </ClCompile>
     <Link>
+      <GenerateMapFile>true</GenerateMapFile>
       <SubSystem>Windows</SubSystem>
       <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <!-- A kernel SEC_IMAGE map places the view wherever the memory manager likes,
@@ -119,6 +121,7 @@
       <BufferSecurityCheck>true</BufferSecurityCheck>
     </ClCompile>
     <Link>
+      <GenerateMapFile>true</GenerateMapFile>
       <SubSystem>Windows</SubSystem>
       <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <!-- A kernel SEC_IMAGE map places the view wherever the memory manager likes,

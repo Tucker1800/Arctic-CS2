@@ -677,6 +677,7 @@ extern "C" __declspec(dllexport) void WINAPI ArcticLogPath(const char* label, co
 //
 // The return value is a BOOL, because this is the DLL entry point. TRUE on every
 // success path, or the loader unloads the module immediately after attach.
+namespace glow { namespace engine { void diag(const char* text); } }
 extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     gLogEnabled = LogEnabled();
     {
@@ -686,6 +687,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         Log("crtprobe data=%p size=%zu cap=%zu\r\n", (void*)crtProbe.data(), crtProbe.size(), crtProbe.capacity());
     }
     if (reason == DLL_PROCESS_DETACH) {
+        glow::engine::diag("det: enter\n");
         if (reserved) return TRUE;                  // process is terminating
         gArcticStopRequested.store(true, std::memory_order_release);
 
@@ -698,13 +700,16 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
                     ? "detach: thread exited\r\n"
                     : "detach: TIMEOUT, unmapping under a live thread\r\n");
             CloseHandle(thread);
+        glow::engine::diag("det: thread\n");
         }
 
 
 
         // Restore the window procedure first: it is the one thing that keeps being
         // called after the view is gone.
+        glow::engine::diag("det: ui\n");
         ArcticShutdownUi();
+        glow::engine::diag("det: ui done\n");
 
         // Backstop: the teardown may have faulted, or the runtime may never have
         // reached it. Idempotent, so a normal path gets a no-op here.

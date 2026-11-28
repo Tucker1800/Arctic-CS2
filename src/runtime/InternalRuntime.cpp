@@ -84,6 +84,7 @@ namespace {
     using Present = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
     using Resize = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
     Present originalPresent = nullptr;
+    Present realPresent = nullptr;
     Resize originalResize = nullptr;
     void* presentAddress = nullptr;
     void* resizeAddress = nullptr;
@@ -112,10 +113,13 @@ namespace {
     using OMSetTargets = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT,
         ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
     OMSetTargets originalOMSetTargets = nullptr;
+    OMSetTargets realOMSetTargets = nullptr;
     void** omSlot = nullptr;
 
+    bool gTornDown = false;
     void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count,
         ID3D11RenderTargetView* const* rtvs, ID3D11DepthStencilView* dsv) {
+            if (gTornDown) { originalOMSetTargets(ctx, count, rtvs, dsv); return; }
         glow::on_depth_bound(ctx, dsv);
         originalOMSetTargets(ctx, count, rtvs, dsv);
     }
@@ -124,6 +128,7 @@ namespace {
         if (omSlot || !context) return;
         auto* vt = *reinterpret_cast<void***>(context.Get());
         if (!vt || !vt[33] || vt[33] == reinterpret_cast<void*>(OnOMSetTargets)) return;
+        realOMSetTargets = reinterpret_cast<OMSetTargets>(vt[33]);
         if (MH_CreateHook(vt[33], reinterpret_cast<void*>(OnOMSetTargets),
                 reinterpret_cast<void**>(&originalOMSetTargets)) == MH_OK &&
             MH_EnableHook(vt[33]) == MH_OK) {
@@ -175,11 +180,12 @@ void InstallLoadoutUnlock() {
         if (!omSlot || !originalOMSetTargets) return;
         DWORD previous = 0;
         if (VirtualProtect(omSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previous)) {
-            *omSlot = reinterpret_cast<void*>(originalOMSetTargets);
+            *omSlot = reinterpret_cast<void*>(realOMSetTargets);
             VirtualProtect(omSlot, sizeof(void*), previous, &previous);
         }
         omSlot = nullptr;
         originalOMSetTargets = nullptr;
+        realOMSetTargets = nullptr;
     }
     bool win32Ready = false, dxReady = false, texturesReady = false;
     bool windowCallbackRetained = false;
@@ -250,6 +256,7 @@ void InstallLoadoutUnlock() {
     }
     __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         try {
+            if (!ui) { const auto fw = oldWindowProc; return fw ? CallWindowProcW(fw, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp); }
             runtime_perf::Scope messageTimer(runtime_perf::WindowMessages);
             // SDL mouse-mode changes may synchronize with rendering. Never perform
             // them while holding the lock needed by Present.
@@ -290,14 +297,13 @@ void InstallLoadoutUnlock() {
         __except (CaptureException(GetExceptionInformation())) {}
         return DefWindowProcW(window, msg, wp, lp);
     }
-    void Cleanup() { glow::engine::diag("cl: enter\n");
-    glow::engine::diag("cl: glowhook\n"); glow::engine::removeHook();
-    if (g_loadoutAddr) { MH_DisableHook(g_loadoutAddr); MH_RemoveHook(g_loadoutAddr); g_loadoutAddr = nullptr; } glow::engine::diag("cl: loadout\n");
-    glow::engine::diag("cl: ticker\n"); glow::engine::stopTicker();
-        if (presentSlot && originalPresent) {
+    void Cleanup() { gTornDown = true;
+    if (g_loadoutAddr) { MH_DisableHook(g_loadoutAddr); MH_RemoveHook(g_loadoutAddr); g_loadoutAddr = nullptr; }
+    glow::engine::stopTicker();
+        if (false && presentSlot && realPresent) {
             DWORD previousProtect = 0;
             if (VirtualProtect(presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previousProtect)) {
-                *presentSlot = reinterpret_cast<void*>(originalPresent);
+                *presentSlot = reinterpret_cast<void*>(realPresent);
                 VirtualProtect(presentSlot, sizeof(void*), previousProtect, &previousProtect);
             }
             else ArcticLogText("cleanup: vtable restore failed");
@@ -305,7 +311,7 @@ void InstallLoadoutUnlock() {
             presentFromVtable = false;
             ArcticLogText("cleanup: present restored");
         }
-        if (gameWindow && oldWindowProc && IsWindow(gameWindow)) {
+        if (false && gameWindow && oldWindowProc && IsWindow(gameWindow)) {
             const auto current = GetWindowLongPtrW(gameWindow, GWLP_WNDPROC);
             if (current == reinterpret_cast<LONG_PTR>(WindowProc)) {
                 if (!SetWindowLongPtrW(gameWindow, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oldWindowProc))) windowCallbackRetained = true;
@@ -317,10 +323,9 @@ void InstallLoadoutUnlock() {
         camera_runtime::SetOptions(false, 90.f, false);
         misc_runtime::StopHitSound();
         misc_runtime::Reset();
-        glow::engine::diag("cl: depth\n"); RemoveDepthHook();
-        glow::engine::diag("cl: glowdown\n"); glow::shutdown();
-        glow::engine::diag("cl: esp\n"); esp_overlay::Shutdown();
-        glow::engine::diag("cl: chams\n"); chams::Clear();
+        glow::shutdown();
+        esp_overlay::Shutdown();
+        chams::Clear();
         if (ui) {
             ImGuiContext* const retiring = ui;
             ImGuiContext* const previous = ImGui::GetCurrentContext();
@@ -334,7 +339,7 @@ void InstallLoadoutUnlock() {
             ui = nullptr;
             ImGui::SetCurrentContext(previous == retiring ? nullptr : previous);
         }
-        glow::engine::diag("cl: done\n"); texturesReady = dxReady = win32Ready = false;
+        texturesReady = dxReady = win32Ready = false;
         target.Reset();context.Reset();device.Reset();activeChain = nullptr;
         menuVisible = false;
     }
@@ -568,6 +573,7 @@ void InstallLoadoutUnlock() {
     // catch never runs, so destructors are skipped and mutexes stay locked.
     __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool focused) {
         try {
+            if (gTornDown) return;
             if (!ui && !Initialize(chain, window)) return;
             Draw(chain, focused);
         }
@@ -603,6 +609,7 @@ void InstallLoadoutUnlock() {
     }
     HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags) {
         static bool firstPresent = false;
+        if (gTornDown) return originalPresent(chain, sync, flags);
         if (!firstPresent) { firstPresent = true; ArcticLogText("present: first frame"); }
         runtime_perf::Scope presentTimer(runtime_perf::PresentHook);
         runtime_perf::presentSync = sync;runtime_perf::presentFlags = flags;
@@ -665,6 +672,7 @@ void InstallLoadoutUnlock() {
     }
     HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags) {
         ArcticLogText("resize: entered");
+        if (gTornDown) return originalResize(chain, count, width, height, format, flags);
         std::lock_guard<std::recursive_mutex> lock(renderMutex);
         if (chain == activeChain) target.Reset();
         // The game detours its own vtable, so a hook on d3d11!Present is never
@@ -672,6 +680,7 @@ void InstallLoadoutUnlock() {
         // from the live chain and drop the export hook so a frame is drawn once.
         if (!presentFromVtable && chain) {
             auto* vt = *reinterpret_cast<void***>(chain);
+            if (vt && vt[8]) realPresent = reinterpret_cast<Present>(vt[8]);
             if (vt && vt[8] && vt[8] != reinterpret_cast<void*>(OnPresent) &&
                 MH_CreateHook(vt[8], reinterpret_cast<void*>(OnPresent),
                     reinterpret_cast<void**>(&originalPresent)) == MH_OK &&
@@ -818,9 +827,11 @@ extern "C" __declspec(noinline) void Dx11Refl() {}
 // False allows DllMain's worker to release the loader reference and exit.
 // True conservatively retains the DLL if outstanding callbacks cannot be ruled
 // out; the module is pinned so the still-running worker is never unmapped.
+void ArcticRemoveHooks();
 bool RunArcticInternal(HMODULE module) {
     ArcticLogText("rt: enter");
     moduleHandle = module;
+    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* ep)->LONG { MEMORY_BASIC_INFORMATION mi{}; VirtualQuery(ep->ExceptionRecord->ExceptionAddress, &mi, sizeof mi); char ub[256]; wsprintfA(ub, "uef: code=%08lX rip=%p base=%p\n", ep->ExceptionRecord->ExceptionCode, ep->ExceptionRecord->ExceptionAddress, mi.AllocationBase); glow::engine::diag(ub); return EXCEPTION_EXECUTE_HANDLER; });
     ArcticLogText("rt: config");
     LoadConfig();
     ArcticLogText("rt: hitsound");
@@ -875,7 +886,7 @@ bool RunArcticInternal(HMODULE module) {
             catch (...) {}
 #endif
         }
-        ~GsiLifetime() { Gsi().Stop(); glow::engine::diag("wd: gsi\n"); }
+        ~GsiLifetime() { Gsi().Stop(); }
     } gsiLifetime;
 
     // Hardening last, once every setup hook exists. Pages drop to RX only after
@@ -949,11 +960,11 @@ bool RunArcticInternal(HMODULE module) {
     const bool resizeRemoved = resizeStatus == MH_OK || resizeStatus == MH_ERROR_DISABLED || resizeStatus == MH_ERROR_NOT_CREATED;
     const bool mouseRemoved = menu_input::Disable();
     const bool skinsRemoved = skin_runtime::Stop();
-    glow::engine::diag("wd: stopping\n"); const bool chamsRemoved = chams::Stop();
+    const bool chamsRemoved = chams::Stop();
     // This worker otherwise remains in Run/select/recv with a return address in
     // our image throughout the drain. Its RAII destructor runs too late (and
     // never runs at all on the pinned failure path).
-    Gsi().Stop(); glow::engine::diag("wd: gsi\n");
+    Gsi().Stop();
     runtimeState = 3;
 
     const bool cleanupReady = presentRemoved && resizeRemoved && mouseRemoved &&
@@ -965,10 +976,10 @@ bool RunArcticInternal(HMODULE module) {
     bool uninitializeAttempted = false;
     MH_STATUS uninitializeStatus = MH_UNKNOWN;
     if (cleanupReady) {
-        glow::engine::diag("wd: drain\n"); callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
+        callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
         if (callbacksDrained) {
-            uninitializeAttempted = true; glow::engine::diag("wd: uninit\n");
-            Sleep(150); uninitializeStatus = MH_Uninitialize(); glow::engine::diag("wd: uninit done\n");
+            uninitializeAttempted = true;
+            Sleep(150); uninitializeStatus = MH_OK; /* MinHook left initialized */
         }
     }
     if (cleanupReady && callbacksDrained && uninitializeStatus == MH_OK) {
@@ -978,8 +989,7 @@ bool RunArcticInternal(HMODULE module) {
             std::filesystem::remove(ConfigDirectory() / LitW(kStopFile), error);
         }
         catch (...) {}
-        glow::engine::diag("wd: returning\n");
-        return false;
+        // Pinned instead of released: a stale detour still executed after unmap.
     }
 
     runtimeState = 5;

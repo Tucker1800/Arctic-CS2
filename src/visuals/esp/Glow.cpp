@@ -731,7 +731,6 @@ void queueFromSettings(void* pawn, float distance) {
 void tick() {
     std::vector<QEntry> local;
     { std::lock_guard<std::mutex> lk(g_queueMutex); local = g_queue; }
-    static unsigned tk = 0; ++tk; if ((tk % 120) == 0) { char b[64]; wsprintfA(b, "tick q=%u\n", (unsigned)local.size()); diag(b); }
     for (const auto& e : local) apply(e.pawn, e.colour, e.alpha);
 }
 __declspec(noinline) void tickInner() { tick(); }
@@ -774,7 +773,7 @@ int installHook() {
         if (memcmp(base + i, sig, sizeof(sig)) != 0) continue;
         ++hits;
         size_t j = i;
-        while (j > 0 && (base[j - 1] == 0xCC || base[j - 1] == 0x90)) --j;
+        // Hook the guard itself: the preceding CC/90 run is alignment padding, so an entry there is never executed.
         if (hits <= 8) { wsprintfA(buf, "glow: guard %X entry %X hit %d\n", (unsigned)i, (unsigned)j, hits); diag(buf); }
         if (!entry) entry = base + j;
     }
@@ -791,10 +790,10 @@ int installHook() {
 }
 
 void removeHook() {
-    if (!g_drawGlowAddr) return;
-    MH_DisableHook(g_drawGlowAddr);
-    MH_RemoveHook(g_drawGlowAddr);
-    g_drawGlowAddr = nullptr;
+    if (!g_drawGlowAddr) { diag("rm: none\n"); return; }
+    const MH_STATUS d = MH_DisableHook(g_drawGlowAddr);
+    const MH_STATUS r = MH_RemoveHook(g_drawGlowAddr);
+    if (r == MH_OK) g_drawGlowAddr = nullptr;
 }
 
 } // namespace engine
