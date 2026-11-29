@@ -121,7 +121,12 @@ inline bool Combo(const char* label, int* cur, const char* const* items, int n) 
 
 inline bool ParseHex(const char* s, ImVec4* out) {
     unsigned r, g, b, a = 255;
-    if (sscanf(s, "#%02x%02x%02x%02x", &r, &g, &b, &a) < 3) return false;
+#ifdef _MSC_VER
+    const int channels = sscanf_s(s, "#%02x%02x%02x%02x", &r, &g, &b, &a);
+#else
+    const int channels = std::sscanf(s, "#%02x%02x%02x%02x", &r, &g, &b, &a);
+#endif
+    if (channels < 3) return false;
     *out = ImVec4(r / 255.f, g / 255.f, b / 255.f, a / 255.f);
     return true;
 }

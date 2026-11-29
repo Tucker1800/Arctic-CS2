@@ -103,7 +103,7 @@ namespace {
     IDXGISwapChain* activeChain = nullptr; // borrowed, no backbuffer lifetime extension
     HWND gameWindow = nullptr;
     WNDPROC oldWindowProc = nullptr;
-    ImGuiContext* ui = nullptr;
+    ImGuiContext* menuContext = nullptr;
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11RenderTargetView> target;
@@ -257,7 +257,7 @@ void InstallLoadoutUnlock() {
     }
     __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         try {
-            if (!ui) { const auto fw = oldWindowProc; return fw ? CallWindowProcW(fw, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp); }
+            if (!menuContext) { const auto fw = oldWindowProc; return fw ? CallWindowProcW(fw, window, msg, wp, lp) : DefWindowProcW(window, msg, wp, lp); }
             runtime_perf::Scope messageTimer(runtime_perf::WindowMessages);
             // SDL mouse-mode changes may synchronize with rendering. Never perform
             // them while holding the lock needed by Present.
@@ -269,8 +269,8 @@ void InstallLoadoutUnlock() {
                 forward = oldWindowProc;
                 // WM_INPUT must always reach DefWindowProc so raw-input registration is
                 // cleaned up, so the SDL menu layer is not allowed to swallow it.
-                if (ui && win32Ready && !gArcticStopRequested.load() && !runtime_diagnostics::Bypassed()) {
-                    ContextScope current(ui);
+                if (menuContext && win32Ready && !gArcticStopRequested.load() && !runtime_diagnostics::Bypassed()) {
+                    ContextScope current(menuContext);
                     ImGui_ImplWin32_WndProcHandler(window, msg, wp, lp);
                     if (menuVisible) {
                         consume = (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST) ||
@@ -327,8 +327,8 @@ void InstallLoadoutUnlock() {
         glow::shutdown();
         esp_overlay::Shutdown();
         chams::Clear();
-        if (ui) {
-            ImGuiContext* const retiring = ui;
+        if (menuContext) {
+            ImGuiContext* const retiring = menuContext;
             ImGuiContext* const previous = ImGui::GetCurrentContext();
             ImGui::SetCurrentContext(retiring);
             if (texturesReady) catalogue_images::ShutdownDX11();
@@ -337,7 +337,7 @@ void InstallLoadoutUnlock() {
             if (ImGui::GetIO().BackendPlatformUserData) ImGui_ImplWin32_Shutdown();
             csgo_icons::Reset();
             ImGui::DestroyContext(retiring);
-            ui = nullptr;
+            menuContext = nullptr;
             ImGui::SetCurrentContext(previous == retiring ? nullptr : previous);
         }
         texturesReady = dxReady = win32Ready = false;
@@ -354,9 +354,9 @@ void InstallLoadoutUnlock() {
         InstallLoadoutUnlock();
         gameWindow = window;
         auto previous = ImGui::GetCurrentContext();
-        ui = ImGui::CreateContext();
+        menuContext = ImGui::CreateContext();
         ImGui::SetCurrentContext(previous);
-        ContextScope current(ui);
+        ContextScope current(menuContext);
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
@@ -455,12 +455,12 @@ void InstallLoadoutUnlock() {
     // cost two more foreground-window syscalls every frame.
     void Draw(IDXGISwapChain* chain, bool focused) {
         runtime_perf::Scope frameTimer(runtime_perf::Draw);
-        if (!ui || !dxReady || !win32Ready || !device || !context) {
+        if (!menuContext || !dxReady || !win32Ready || !device || !context) {
             ArcticLogText("draw: incomplete ImGui initialization; requesting normal shutdown");
             gArcticStopRequested = true;
             return;
         }
-        ContextScope current(ui);
+        ContextScope current(menuContext);
         if (!ImGui::GetIO().BackendRendererUserData || !ImGui::GetIO().BackendPlatformUserData) {
             ArcticLogText("draw: ImGui backend user data missing; requesting normal shutdown");
             gArcticStopRequested = true;
@@ -578,7 +578,7 @@ void InstallLoadoutUnlock() {
     __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool focused) {
         try {
             if (gTornDown) return;
-            if (!ui && !Initialize(chain, window)) return;
+            if (!menuContext && !Initialize(chain, window)) return;
             Draw(chain, focused);
         }
         catch (const std::exception& e) {
@@ -595,8 +595,8 @@ void InstallLoadoutUnlock() {
     // RAII context binding must live outside an SEH function: MSVC rejects
     // C++ object unwinding within the same function as __try/__except (C2712).
     __declspec(noinline) void EndFaultedImGuiFrame() {
-        if (!ui) return;
-        ContextScope current(ui);
+        if (!menuContext) return;
+        ContextScope current(menuContext);
         if (ImGui::GetCurrentContext() && ImGui::GetCurrentContext()->WithinFrameScope)
             ImGui::EndFrame();
     }
@@ -638,7 +638,7 @@ void InstallLoadoutUnlock() {
                     // tearing down ImGui and COM state on this thread.
                     if (!stopBegun) { stopBegun = true;SaveConfig();menu_input::Request(gameWindow, false); }
                     if (menu_input::Released()) {
-                        if (ui) Cleanup();
+                        if (menuContext) Cleanup();
                         runtimeState = 3;
                     }
                 }
@@ -978,7 +978,7 @@ bool RunArcticInternal(HMODULE module) {
     for (;;) {
         {
             std::lock_guard<std::recursive_mutex> lock(renderMutex);
-            if (!ui) break;
+            if (!menuContext) break;
         }
         Sleep(20);
     }
