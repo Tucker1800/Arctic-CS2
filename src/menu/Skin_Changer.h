@@ -558,7 +558,16 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         }
     }
     const float width = available.x / scale, height = available.y / scale;
-    const float gap = 14, pad = 14, panelTop = 118;
+    const float gap = 14, pad = 14;
+    const float fieldHeight = arctic_ui::DropdownHeight();
+    const float frame = fieldHeight / scale;
+    const float row = arctic_controls::Grid(ui::ROW_H) / scale;
+    const float inset = arctic_controls::Grid(ui::ROW_GAP) / scale;
+    const float toolbarHeight = frame + 2 * inset;
+    const float filterTop = toolbarHeight + gap;
+    const float panelTop = filterTop + toolbarHeight + gap;
+    const float filterY = filterTop + inset;
+    const float labelInset = (frame - 13.f) * .5f;
     static arctic_panels::Pair* panelsPtr;
     if (!panelsPtr) panelsPtr = new arctic_panels::Pair();
     auto& panels = *panelsPtr;
@@ -606,20 +615,19 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
             *profileSaved = false;
     };
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(6) * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 6 * scale));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, arctic_ui::ControlFramePaddingY()));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(5) * scale);
     const char* groups[] = {"Weapons", "Knives", "Gloves", "Other", "Music Kits"};
-    for (const auto& bounds : {ImVec2(0, 50), ImVec2(62, 106)}) {
+    for (const auto& bounds : {ImVec2(0, toolbarHeight), ImVec2(filterTop, filterTop + toolbarHeight)}) {
         draw->AddRectFilled(P(0, bounds.x), P(width, bounds.y), panel, radius);
         draw->AddRect(P(0, bounds.x), P(width, bounds.y), border, radius, 0, scale);
     }
     const float categoryWidth = width * .3f - 92, weaponWidth = width * .3f - 78;
     const float categoryLeft = pad + 78, weaponLabelLeft = width * .3f + gap;
     const float weaponLeft = weaponLabelLeft + 66, searchLeft = width * .6f + 2 * gap;
-    text(pad + 4, 18, "Category", white);
-    at(categoryLeft, 10, categoryWidth);
+    text(pad + 4, inset + labelInset, "Category", white);
+    at(categoryLeft, inset, categoryWidth);
     auto field = ImGui::GetCursorScreenPos();
-    const float fieldHeight = ImGui::GetFrameHeight();
     if (arctic_ui::DropdownButton("##category", groups[std::clamp(st.group, 0, 4)], categoryWidth * scale, scale))
         ImGui::OpenPopup("##groups");
     if (arctic_ui::BeginDropdownPopup("##groups", field, categoryWidth * scale, fieldHeight, scale)) {
@@ -651,8 +659,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                 weapon = &db.weapons[idx];
         st.weaponId = weapon->id;
     }
-    text(weaponLabelLeft, 18, "Weapon", white);
-    at(weaponLeft, 10, weaponWidth);
+    text(weaponLabelLeft, inset + labelInset, "Weapon", white);
+    at(weaponLeft, inset, weaponWidth);
     field = ImGui::GetCursorScreenPos();
     ImGui::BeginDisabled(music || weapons.empty());
     if (arctic_ui::DropdownButton("##weapon",
@@ -686,7 +694,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         arctic_ui::EndDropdownPopup();
     }
     ImGui::EndDisabled();
-    at(searchLeft, 10, width - searchLeft - pad);
+    at(searchLeft, inset, width - searchLeft - pad);
     if (music)
         ImGui::InputTextWithHint("##musicSearch", "Search music kits...", st.musicSearch, sizeof(st.musicSearch));
     else
@@ -697,24 +705,24 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         draw->AddRect(P(bounds.x, panelTop), P(bounds.y, height), border, radius, 0, scale);
     }
     // No popularity, workshop provenance or ownership fields exist in this catalogue.
-    at(pad, 70, 60);
-    arctic_ui::SelectionGlow(draw, P(pad, 70), P(pad + 60, 98), scale, .35f);
+    at(pad, filterY, 60);
+    arctic_ui::SelectionGlow(draw, P(pad, filterY), P(pad + 60, filterY + frame), scale, .35f);
     ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .25f));
-    arctic_ui::Button("All", {60 * scale, 28 * scale});
+    arctic_ui::Button("All", {60 * scale, fieldHeight});
     ImGui::PopStyleColor();
     ImGui::BeginDisabled();
-    at(pad + 68, 70, 78);
-    arctic_ui::Button("Popular", {78 * scale, 28 * scale});
-    at(pad + 154, 70, 88);
-    arctic_ui::Button("Workshop", {88 * scale, 28 * scale});
+    at(pad + 68, filterY, 78);
+    arctic_ui::Button("Popular", {78 * scale, fieldHeight});
+    at(pad + 154, filterY, 88);
+    arctic_ui::Button("Workshop", {88 * scale, fieldHeight});
     bool owned = false;
-    at(pad + 272, 73, 75);
+    at(pad + 272, filterY, 75);
     ImGui::Checkbox("Owned", &owned);
     ImGui::EndDisabled();
     const float sortWidth = 150.f;
     const float sortLeft = width - pad - sortWidth;
-    text(sortLeft - 41, 79, "Sort:", muted);
-    at(sortLeft, 70, sortWidth);
+    text(sortLeft - 41, filterY + labelInset, "Sort:", muted);
+    at(sortLeft, filterY, sortWidth);
     const char* sorts[] = {"Name (A-Z)", "Name (Z-A)", "Rarity"};
     st.finishSort = std::clamp(st.finishSort, 0, 2);
     field = ImGui::GetCursorScreenPos();
@@ -722,7 +730,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         st.finishSort = 0;
     if (arctic_ui::DropdownButton("##sort", sorts[st.finishSort], sortWidth * scale, scale))
         ImGui::OpenPopup("##sortChoices");
-    if (arctic_ui::BeginDropdownPopup("##sortChoices", field, sortWidth * scale, 27 * scale, scale)) {
+    if (arctic_ui::BeginDropdownPopup("##sortChoices", field, sortWidth * scale, fieldHeight, scale)) {
         for (int i = 0; i < 3; ++i) {
             ImGui::BeginDisabled(music && i == 2);
             if (ImGui::Selectable(sorts[i], st.finishSort == i))
@@ -940,9 +948,11 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     }
     draw->AddPolyline(star, 10, st.favourites.count(favouriteId) ? accent : muted, ImDrawFlags_Closed, 1.3f * scale);
 
-    const float buttonY = height - pad - 34;
-    const float nameY = buttonY - 45, statY = nameY - 34;
-    const float seedY = statY - 48, wearY = seedY - 48;
+    const float buttonY = height - pad - frame;
+    const float nameY = buttonY - row, statY = nameY - row;
+    const float seedY = statY - row, wearY = seedY - row;
+    const float switchWidth = arctic_controls::Grid(ui::TOGGLE_W) / scale;
+    const float switchOffset = (frame - arctic_controls::Grid(ui::TOGGLE_H) / scale) * .5f;
     const float previewTop = panelTop + 64, previewBottom = music ? statY - 14 : wearY - 14;
     const ImVec2 previewCenter = P((controlLeft + controlRight) * .5f, (previewTop + previewBottom) * .5f);
     const float previewHeight = previewBottom - previewTop;
@@ -967,37 +977,33 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                  base.image.empty() ? "No artwork available" : "Loading artwork...", muted);
     }
     if (music) {
-        text(controlLeft, statY + 3, "StatTrak (MVPs)", white);
+        text(controlLeft, statY + labelInset, "StatTrak (MVPs)", white);
         ImGui::BeginDisabled(!selectedKit);
-        if (arctic_ui::Toggle("##musicStatTrak", P(controlRight - 36, statY), &st.musicStatTrak, scale) && profileSaved)
+        if (arctic_ui::Toggle("##musicStatTrak", P(controlRight - switchWidth, statY + switchOffset), &st.musicStatTrak, scale) && profileSaved)
             *profileSaved = false;
         ImGui::EndDisabled();
     } else if (chosen) {
         char number[32];
         const float low = skin ? skin->minFloat : 0, high = skin ? skin->maxFloat : 1;
-        text(controlLeft, wearY, "Wear", muted);
         std::snprintf(number, sizeof(number), "%.4f", chosen->wear);
         ImGui::BeginDisabled(!skin || !skin->hasWearRange);
-        if (arctic_ui::SliderValue("wearValue", number, P(controlRight, wearY), scale, white, &chosen->wear, low, high))
-            changed();
-        at(controlLeft, wearY + 21, controlWidth);
-        if (arctic_ui::SliderFloat("##wear", &chosen->wear, low, high, scale))
+        ImGui::SetCursorScreenPos(P(controlLeft, wearY));
+        if (arctic_ui::ScalarRow("##wear", "wearValue", "Wear", number, chosen->wear, low, high,
+                                scale, white, 1.f, controlWidth * scale))
             changed();
         ImGui::EndDisabled();
-        text(controlLeft, seedY, "Pattern seed", muted);
         std::snprintf(number, sizeof(number), "%d", chosen->seed);
-        if (arctic_ui::SliderValue("seedValue", number, P(controlRight, seedY), scale, white, &chosen->seed, 0, 1000))
+        ImGui::SetCursorScreenPos(P(controlLeft, seedY));
+        if (arctic_ui::ScalarRow("##seed", "seedValue", "Pattern seed", number, chosen->seed, 0, 1000,
+                                scale, white, 1.f, controlWidth * scale))
             changed();
-        at(controlLeft, seedY + 21, controlWidth);
-        if (arctic_ui::SliderInt("##seed", &chosen->seed, 0, 1000, scale))
-            changed();
-        text(controlLeft, statY + 3, "StatTrak", white);
+        text(controlLeft, statY + labelInset, "StatTrak", white);
         ImGui::BeginDisabled(!skin || !skin->statTrak);
-        if (arctic_ui::Toggle("##statTrak", P(controlRight - 36, statY), &chosen->statTrak, scale))
+        if (arctic_ui::Toggle("##statTrak", P(controlRight - switchWidth, statY + switchOffset), &chosen->statTrak, scale))
             changed();
         ImGui::EndDisabled();
-        text(controlLeft, nameY, "Name tag", muted);
-        at(controlLeft + 80, nameY - 6, controlWidth - 80);
+        text(controlLeft, nameY + labelInset, "Name tag", muted);
+        at(controlLeft + 80, nameY, controlWidth - 80);
         if (ImGui::InputTextWithHint("##nameTag", "Name this weapon", chosen->nameTag, sizeof(chosen->nameTag)))
             changed();
     }
@@ -1005,17 +1011,17 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     const auto actionButton = [&](const char* id, const char* label, float x, bool primary) {
         at(x, buttonY, buttonWidth);
         if (primary) {
-            arctic_ui::SelectionGlow(draw, P(x, buttonY), P(x + buttonWidth, buttonY + 34), scale, .4f);
+            arctic_ui::SelectionGlow(draw, P(x, buttonY), P(x + buttonWidth, buttonY + frame), scale, .4f);
             ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Accent(), .8f));
         }
-        const bool pressed = arctic_ui::Button(id, {buttonWidth * scale, 34 * scale});
+        const bool pressed = arctic_ui::Button(id, {buttonWidth * scale, fieldHeight});
         if (primary)
             ImGui::PopStyleColor(3);
         const float labelWidth = ImGui::CalcTextSize(label).x / scale;
         const float labelX = x + (buttonWidth - labelWidth - 20) * .5f;
-        const auto c = P(labelX + 5, buttonY + 17);
+        const auto c = P(labelX + 5, buttonY + frame * .5f);
         const ImU32 ink = primary ? IM_COL32_WHITE : white;
         if (primary) {
             draw->AddLine({c.x - 4 * scale, c.y}, {c.x - scale, c.y + 3 * scale}, ink, 1.6f * scale);
@@ -1024,7 +1030,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
             draw->AddRect({c.x - 5 * scale, c.y - 4 * scale}, {c.x + 5 * scale, c.y + 4 * scale}, ink, scale);
             draw->AddLine({c.x - 5 * scale, c.y - scale}, {c.x + 5 * scale, c.y - scale}, ink, scale);
         }
-        text(labelX + 20, buttonY + (34 - ImGui::GetFontSize() / scale) * .5f, label, ink);
+        text(labelX + 20, buttonY + (frame - 13.f) * .5f, label, ink);
         return pressed;
     };
     ImGui::BeginDisabled(music ? !selectedKit : !chosen);

@@ -1,6 +1,7 @@
 #pragma once
 #include "imgui.h"
 #include "MenuTheme.hpp"
+#include "ControlMetrics.hpp"
 #include <algorithm>
 #include <string>
 #include <cfloat>
@@ -182,31 +183,63 @@ inline void DrawSwitch(ImVec2 min, ImVec2 max, bool value, float scale) {
                                     std::min(1.f, ImGui::GetIO().DeltaTime * 18.f * appearance::options.animationSpeed)
                    : target;
     storage->SetFloat(animationId, progress);
-    const ImVec2 knob(min.x + (9 + 18 * progress) * scale, min.y + 9 * scale);
-    draw->AddCircleFilled(ImVec2(knob.x, knob.y + scale), 6.5f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
-    draw->AddCircleFilled(knob, 6.5f * scale, ImGui::GetColorU32(value ? arctic_theme::Text() : arctic_theme::Muted()),
+    const float radius = arctic_controls::Grid(ui::TOGGLE_KNOB * .5f);
+    const float inset = arctic_controls::Grid(arctic_controls::ToggleInset);
+    const ImVec2 knob(min.x + inset + radius + (max.x - min.x - 2 * (inset + radius)) * progress,
+                      (min.y + max.y) * .5f);
+    draw->AddCircleFilled(ImVec2(knob.x, knob.y + scale), radius, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
+    draw->AddCircleFilled(knob, radius, ImGui::GetColorU32(value ? arctic_theme::Text() : arctic_theme::Muted()),
                           24);
     if (ImGui::IsItemFocused())
         draw->AddRect(ImVec2(min.x - 2 * scale, min.y - 2 * scale), ImVec2(max.x + 2 * scale, max.y + 2 * scale),
                       ImGui::GetColorU32(arctic_theme::HoverAccent()), 11 * scale, 0, scale);
 }
 inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
+    scale = arctic_controls::scale;
     ImGui::SetCursorScreenPos(position);
-    const bool changed = ImGui::InvisibleButton(id, ImVec2(36 * scale, 18 * scale), ImGuiButtonFlags_EnableNav);
+    const bool changed = ImGui::InvisibleButton(id, ImVec2(arctic_controls::Grid(ui::TOGGLE_W), arctic_controls::Grid(ui::TOGGLE_H)), ImGuiButtonFlags_EnableNav);
     if (changed)
         *value = !*value;
     DrawSwitch(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), *value, scale);
     return changed;
 }
 inline bool MoreButton(const char* id, ImVec2 position, float scale) {
+    scale = arctic_controls::scale;
     ImGui::SetCursorScreenPos(position);
-    const bool pressed = ImGui::InvisibleButton(id, ImVec2(18 * scale, 18 * scale), ImGuiButtonFlags_EnableNav);
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(arctic_controls::Grid(ui::DOTS_W), arctic_controls::Grid(ui::SWATCH_H)), ImGuiButtonFlags_EnableNav);
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImU32 colour = ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     for (int i = 0; i < 3; ++i)
-        draw->AddCircleFilled(ImVec2(position.x + (4 + 5 * i) * scale, position.y + 9 * scale), 1.4f * scale, colour,
+        draw->AddCircleFilled(ImVec2(position.x + arctic_controls::Grid(ui::DOTS_W * .5f) + 5 * (i - 1) * scale, position.y + arctic_controls::Grid(ui::SWATCH_H * .5f)), 1.4f * scale, colour,
                               12);
     return pressed;
+}
+inline bool ColourControls(const char* id, ImVec2 right, ImVec4 colour, float scale) {
+    const float width = arctic_controls::Grid(ui::SWATCH_W);
+    const float height = arctic_controls::Grid(ui::SWATCH_H);
+    const float gap = arctic_controls::Grid(ui::DOT_GAP);
+    const ImVec2 swatch{right.x - width, right.y};
+    const ImVec2 dots{swatch.x - gap - arctic_controls::Grid(ui::DOTS_W), right.y};
+    char hex[8];
+    const auto rgb = ImGui::ColorConvertFloat4ToU32(colour);
+    std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", unsigned(rgb >> IM_COL32_R_SHIFT) & 255,
+                  unsigned(rgb >> IM_COL32_G_SHIFT) & 255, unsigned(rgb >> IM_COL32_B_SHIFT) & 255);
+    auto* font = ImGui::GetFont();
+    const float fontSize = arctic_controls::LabelSize * arctic_controls::scale;
+    const auto text = font->CalcTextSizeA(fontSize, FLT_MAX, 0, hex);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->AddText(font, fontSize, {dots.x - gap - text.x, right.y + (height - text.y) * .5f},
+                  ImGui::GetColorU32(ImGuiCol_TextDisabled), hex);
+    ImGui::PushID(id);
+    const bool more = MoreButton("##more", dots, scale);
+    ImGui::SetCursorScreenPos(swatch);
+    const bool picked = ImGui::InvisibleButton("##swatch", {width, height}, ImGuiButtonFlags_EnableNav);
+    const ImVec2 centre{swatch.x + width * .5f, swatch.y + height * .5f};
+    const float radius = height * .4f;
+    draw->AddCircleFilled(centre, radius, ImGui::GetColorU32(colour));
+    draw->AddCircle(centre, radius, ImGui::GetColorU32(ImGuiCol_Border));
+    ImGui::PopID();
+    return more || picked;
 }
 inline bool Button(const char* label, ImVec2 size = {}) {
     auto* draw = ImGui::GetWindowDrawList();
@@ -228,23 +261,52 @@ inline bool Button(const char* label, ImVec2 size = {}) {
     }
     return pressed;
 }
+inline float DropdownHeight() {
+    return arctic_controls::Grid(arctic_controls::FrameHeight);
+}
+
+inline float AccordionIndent() {
+    return arctic_controls::Grid(ui::CARD_PAD);
+}
+
+inline void DrawChevron(ImVec2 center, bool down, ImU32 ink) {
+    const float scale = arctic_controls::scale;
+    const float halfWidth = 4.f * scale, halfHeight = 2.5f * scale;
+    const ImVec2 points[] = {
+        down ? ImVec2(center.x - halfWidth, center.y - halfHeight) : ImVec2(center.x - halfHeight, center.y - halfWidth),
+        down ? ImVec2(center.x, center.y + halfHeight) : ImVec2(center.x + halfHeight, center.y),
+        down ? ImVec2(center.x + halfWidth, center.y - halfHeight) : ImVec2(center.x - halfHeight, center.y + halfWidth),
+    };
+    ImGui::GetWindowDrawList()->AddPolyline(points, 3, ink, 0, 1.25f * scale);
+}
+
+inline bool UnhookAction() {
+    ImGui::TextWrapped("Detach ARCTIC from the game and close its menu.");
+    ImGui::Dummy({0, arctic_controls::Grid(ui::ROW_GAP)});
+    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .52f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Accent(), .72f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Accent());
+    const bool pressed = Button("Unhook", {-1, DropdownHeight()});
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
 inline bool DropdownButton(const char* id, const char* label, float width, float scale) {
+    scale = arctic_controls::scale;
+    ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7) * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(.5f, .5f));
     ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
     const std::string text = std::string(label) + "###" + id;
-    const bool pressed = Button(text.c_str(), ImVec2(width, ImGui::GetFrameHeight()));
+    const bool pressed = Button(text.c_str(), ImVec2(width, DropdownHeight()));
     const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    const ImVec2 caret(max.x - 12 * scale, (min.y + max.y) * .5f);
-    const ImU32 ink = ImGui::GetColorU32(arctic_theme::Muted());
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(caret.x - 4 * scale, caret.y - 2 * scale),
-                                        ImVec2(caret.x, caret.y + 2 * scale), ink, scale);
-    ImGui::GetWindowDrawList()->AddLine(ImVec2(caret.x, caret.y + 2 * scale),
-                                        ImVec2(caret.x + 4 * scale, caret.y - 2 * scale), ink, scale);
+    DrawChevron({max.x - 12.f * scale, (min.y + max.y) * .5f}, true,
+                ImGui::GetColorU32(arctic_theme::Muted()));
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(2);
+    ImGui::PopFont();
     return pressed;
 }
 // Per-parent, per-ID opening time. No animation state is shared between controls.
@@ -304,16 +366,9 @@ inline bool AccordionTrigger(const char* id, ImVec2 at, float width, float heigh
     ImGui::PopID();
     storage->SetInt(group, static_cast<int>(active));
     const bool open = active == key;
-    const float x = at.x + 5.f*scale, y = at.y + height*.5f, r=3.f*scale;
     const ImU32 ink = ImGui::GetColorU32(open ? arctic_theme::Accent() :
                                          hovered ? arctic_theme::Text() : arctic_theme::Muted());
-    ImVec2 points[3];
-    if (open) {
-        points[0]={x-r,y-r*.5f}; points[1]={x,y+r*.5f}; points[2]={x+r,y-r*.5f};
-    } else {
-        points[0]={x-r*.5f,y-r}; points[1]={x+r*.5f,y}; points[2]={x-r*.5f,y+r};
-    }
-    ImGui::GetWindowDrawList()->AddPolyline(points,3,ink,0,1.25f*scale);
+    DrawChevron({at.x + AccordionIndent() * .5f, at.y + height * .5f}, open, ink);
     ImGui::SetCursorScreenPos(saved);
     return open;
 }
@@ -393,8 +448,13 @@ inline void EndDropdownPopup() {
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(6);
 }
+inline float ControlFramePaddingY() {
+    return std::max(0.f, (DropdownHeight() - ImGui::GetFontSize()) * .5f);
+}
+
 inline void BeginSliderStyle(float scale) {
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 6.f * scale));
+    scale = arctic_controls::scale;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, ControlFramePaddingY()));
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 14.f * scale);
     for (ImGuiCol colour : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab,
                             ImGuiCol_SliderGrabActive})
@@ -402,6 +462,7 @@ inline void BeginSliderStyle(float scale) {
 }
 
 inline void EndSliderStyle(float progress, float scale) {
+    scale = arctic_controls::scale;
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
     ImGui::PopStyleColor(5);
@@ -411,21 +472,21 @@ inline void EndSliderStyle(float progress, float scale) {
     const float y = (min.y + max.y) * .5f;
     progress = std::clamp(progress, 0.f, 1.f);
     const float x = left + (right - left) * progress;
-    draw->AddRectFilled(ImVec2(left, y - 2.f * scale), ImVec2(right, y + 2.f * scale),
+    draw->AddRectFilled(ImVec2(left, y - arctic_controls::Grid(ui::TRACK_H * .5f)), ImVec2(right, y + arctic_controls::Grid(ui::TRACK_H * .5f)),
                         ImGui::GetColorU32(arctic_theme::Surface(3.f)), appearance::Round(2.f) * scale);
     const int fillStart = draw->VtxBuffer.Size;
     if (progress > 0.f)
-        GradientRect(draw, ImVec2(left, y - 2.f * scale), ImVec2(x, y + 2.f * scale), appearance::Round(2.f) * scale,
+        GradientRect(draw, ImVec2(left, y - arctic_controls::Grid(ui::TRACK_H * .5f)), ImVec2(x, y + arctic_controls::Grid(ui::TRACK_H * .5f)), appearance::Round(2.f) * scale,
                      ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), .85f)),
                      ImGui::GetColorU32(arctic_theme::Accent()));
 
     if (arctic_theme::rgbEnabled)
         arctic_theme::ShadeAccent(draw, fillStart, 2.f);
     draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
-    draw->AddCircleFilled(ImVec2(x, y), 5.5f * scale,
+    draw->AddCircleFilled(ImVec2(x, y), arctic_controls::Grid(ui::THUMB_D * .5f),
                           (arctic_theme::rgbEnabled ? ImGui::GetColorU32(arctic_theme::Spectrum({x, y}))
                                                     : ImGui::GetColorU32(IM_COL32(242, 246, 255, 255))));
-    draw->AddCircle(ImVec2(x, y), 5.5f * scale,
+    draw->AddCircle(ImVec2(x, y), arctic_controls::Grid(ui::THUMB_D * .5f),
                     ImGui::GetColorU32(hovered || active ? arctic_theme::HoverAccent() : arctic_theme::Accent()), 0,
                     scale);
 }
@@ -445,6 +506,7 @@ inline bool SliderInt(const char* id, int* value, int min, int max, float scale)
 }
 
 inline void SliderValue(const char* text, ImVec2 right, float scale, ImU32 colour) {
+    scale = arctic_controls::scale;
     ImFont* font = ImGui::GetFont();
     const float size = 11.f * scale;
     const ImVec2 measured = font->CalcTextSizeA(size, 10000.f, 0.f, text);
@@ -467,6 +529,7 @@ inline ScalarEditor scalarEditor;
 template <class T>
 inline bool SliderValue(const char* id, const char* text, ImVec2 right, float scale, ImU32 colour, T* value, T min,
                         T max, float displayScale = 1.f) {
+    scale = arctic_controls::scale;
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     const int frame = ImGui::GetFrameCount();
     auto& edit = scalarEditor;
@@ -478,7 +541,7 @@ inline bool SliderValue(const char* id, const char* text, ImVec2 right, float sc
     if (edit.id == widget && double(*value) != edit.original)
         edit.id = 0;
     const float textWidth = ImGui::GetFont()->CalcTextSizeA(11.f * scale, FLT_MAX, 0, text).x;
-    const float width = std::max(76.f * scale, textWidth + 8.f * scale);
+    const float width = std::max(arctic_controls::Grid(ui::VALUE_W), textWidth + 8.f * scale);
     const ImVec2 at(right.x - width, right.y - scale);
     bool changed = false;
     ImGui::SetCursorScreenPos(at);
@@ -534,6 +597,36 @@ inline bool SliderValue(const char* id, const char* text, ImVec2 right, float sc
     ImGui::SetCursorScreenPos(cursor);
     return changed;
 }
+
+template <class T>
+inline bool ScalarRow(const char* sliderId, const char* valueId, const char* label, const char* formatted,
+                      T& value, float low, float high, float scale, ImU32 colour, float displayScale = 1.f,
+                      float rowWidth = 0.f) {
+    ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = rowWidth > 0.f ? rowWidth : ImGui::GetContentRegionAvail().x;
+    const float frame = DropdownHeight();
+    const float control = std::min(arctic_controls::Grid(ui::CTRL_W), width * .43f);
+    const float textY = at.y + (frame - ImGui::GetFontSize()) * .5f;
+    const float right = at.x + width;
+    const float controlX = right - control;
+    const float valueRight = controlX - arctic_controls::Grid(ui::ROW_GAP);
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(at, {std::max(at.x, valueRight - arctic_controls::Grid(ui::VALUE_W)), at.y + frame}, true);
+    if (label)
+        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {at.x, textY}, ImGui::GetColorU32(colour), label);
+    draw->PopClipRect();
+    bool changed = SliderValue(valueId, formatted, {valueRight, textY}, scale, colour, &value, static_cast<T>(low), static_cast<T>(high), displayScale);
+    ImGui::SetCursorScreenPos({controlX, at.y});
+    ImGui::SetNextItemWidth(control);
+    if constexpr (std::is_same_v<T, int>)
+        changed |= SliderInt(sliderId, &value, static_cast<int>(low), static_cast<int>(high), scale);
+    else
+        changed |= SliderFloat(sliderId, &value, low, high, scale);
+    ImGui::PopFont();
+    return changed;
+}
+
 
 
  // Shared ARCTIC confirmation modal. Return true only after explicit confirmation.

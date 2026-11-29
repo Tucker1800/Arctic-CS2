@@ -102,6 +102,7 @@ template <class Visitor> void VisitConfig(Visitor visit) {
         visit(name + ".a", c.w);
     };
     colour("colour.box", espPalette.box);
+    colour("colour.crosshair", miscCrosshairColour);
     colour("colour.offscreen", espPalette.offscreen);
     colour("colour.nameBackground", espPalette.nameBackground);
     colour("colour.weaponBackground", espPalette.weaponBackground);
@@ -346,6 +347,7 @@ bool ApplyConfig(const ConfigJson& j) {
         defaultBackground("kitBackground", defaults.kitBackground);
         defaultBackground("droppedWeaponBackground", defaults.droppedWeaponBackground);
         defaultBackground("bombBackground", defaults.bombBackground);
+        defaultBackground("crosshair", ImVec4(1.f, 1.f, 1.f, 1.f));
         if (!values.contains("nativeRadarEnabled"))
             values["nativeRadarEnabled"] = false;
         for (const char* element : esp_layout::keys) {
@@ -481,7 +483,7 @@ bool ApplyConfig(const ConfigJson& j) {
             for (const char* prefix : {"colour.joints.", "colour.nameAccent.", "colour.badgeAccent."}) {
                 const std::string newKey = std::string(prefix) + channel;
                 if (!values.contains(newKey))
-                    values[newKey] = newKey.starts_with("colour.joints.") ? (*channel == 'a' ? 1.f : .96f)
+                    values[newKey] = (newKey.rfind("colour.joints.", 0) == 0) ? (*channel == 'a' ? 1.f : .96f)
                         : (*channel == 'g' ? 0.f : *channel == 'b' ? .4f : 1.f);
             }
             const std::string key = std::string("colour.viewDirection.") + channel;
@@ -1058,25 +1060,23 @@ void Render(const PanelContext& context) {
         const bool visible = beginCard("##unhookCard", "Unhook", 1, 1, 2);
         const SettingsCardScope cardScope{endCard};
         if (!visible) return;
-        ImGui::TextWrapped("Detach ARCTIC from the game and close its menu.");
-        ImGui::Spacing();
-        ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .52f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Accent(), .72f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Accent());
-        if (arctic_ui::Button("Unhook", ImVec2(-1, 34 * scale)))
+        if (arctic_ui::UnhookAction())
             *stopRequested = true;
-        ImGui::PopStyleColor(3);
         reveal("Unhook");
     };
     {
         const bool visible = beginCard("##configCard", "Configurations", 0);
         const SettingsCardScope cardScope{endCard};
         if (visible) {
+            const float row = arctic_controls::Grid(ui::ROW_H);
+            const float gap = arctic_controls::Grid(ui::CARD_GUTTER);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, arctic_controls::Grid(ui::ROW_GAP)});
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, arctic_controls::Grid(ui::CARD_RADIUS));
             ImGui::TextDisabled("Saved settings");
             try {
                 {
-                    const bool listVisible = ImGui::BeginChild("##configs", ImVec2(0, std::max(1.f, 170 * scale)), ImGuiChildFlags_Borders,
+                    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, 0});
+                    const bool listVisible = ImGui::BeginChild("##configs", ImVec2(0, std::max(1.f, arctic_controls::Grid(ui::LIST_H))), ImGuiChildFlags_Borders,
                                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                     const ConfigChildScope childScope;
                     if (listVisible) {
@@ -1088,9 +1088,9 @@ void Render(const PanelContext& context) {
                         const ConfigIdScope rowId(name.c_str());
                         const bool selected = selectedConfig == name;
                         const float rowWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
-                        const float rowHeight = std::max(1.f, 28 * scale);
+                        const float rowHeight = std::max(1.f, row);
                         const bool showDelete = selected && rowWidth > 32 * scale;
-                        const float selectWidth = std::max(1.f, rowWidth - (showDelete ? 28 * scale : 0.f));
+                        const float selectWidth = std::max(1.f, rowWidth - (showDelete ? row : 0.f));
                         const ImVec2 rowAt = ImGui::GetCursorScreenPos();
                         const bool hovered = ImGui::IsMouseHoveringRect(rowAt, ImVec2(rowAt.x + rowWidth, rowAt.y + rowHeight));
                         auto* rowDraw = ImGui::GetWindowDrawList();
@@ -1117,7 +1117,7 @@ void Render(const PanelContext& context) {
                         if (showDelete) {
                             ImGui::SameLine(0, 4 * scale);
                             const ImVec2 at = ImGui::GetCursorScreenPos();
-                            if (ImGui::InvisibleButton("Delete config", ImVec2(24 * scale, rowHeight),
+                            if (ImGui::InvisibleButton("Delete config", ImVec2(row - 4 * scale, rowHeight),
                                                        ImGuiButtonFlags_EnableNav))
                                 deleteName = name;
                             const ImU32 ink =
@@ -1137,34 +1137,38 @@ void Render(const PanelContext& context) {
                         QueueConfigAction(ConfigAction::Delete, deleteName.c_str());
                     arctic_ui::ScrollEndShadow(scale);
                     }
+                    ImGui::PopStyleVar();
                 }
             } catch (const std::exception& error) {
                 ConfigFailure("Config list rendering failed", error);
             }
             ImGui::SetNextItemWidth(-1);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, std::max(0.f, (row - ImGui::GetFontSize()) * .5f)});
             ImGui::InputTextWithHint("##configName", "Config name", configName, sizeof(configName));
+            ImGui::PopStyleVar();
             const float actionWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
-            const float saveWidth = std::max(1.f, std::min(158 * scale, (actionWidth - ImGui::GetStyle().ItemSpacing.x) * .5f));
-            if (arctic_ui::Button("Save", ImVec2(saveWidth, 28 * scale)))
+            const float saveWidth = std::max(1.f, (actionWidth - gap) * .5f);
+            if (arctic_ui::Button("Save", ImVec2(saveWidth, row)))
                 QueueConfigAction(ConfigAction::Save, configName);
             ImGui::SameLine();
             ImGui::BeginDisabled(selectedConfig.empty());
-            if (arctic_ui::Button("Load", ImVec2(-1, 28 * scale)))
+            if (arctic_ui::Button("Load", ImVec2(-1, row)))
                 QueueConfigAction(ConfigAction::Load, selectedConfig.c_str());
             ImGui::EndDisabled();
             ImGui::BeginDisabled(selectedConfig.empty());
-            if (arctic_ui::Button("Set Default", ImVec2(-1, 28 * scale)))
+            if (arctic_ui::Button("Set Default", ImVec2(-1, row)))
                 QueueConfigAction(ConfigAction::SetDefault, selectedConfig.c_str());
             ImGui::EndDisabled();
-            if (arctic_ui::Button("Export to Clipboard", ImVec2(-1, 28 * scale)))
+            if (arctic_ui::Button("Export to Clipboard", ImVec2(-1, row)))
                 QueueConfigAction(ConfigAction::Export);
-            if (arctic_ui::Button("Import from Clipboard", ImVec2(-1, 28 * scale)))
+            if (arctic_ui::Button("Import from Clipboard", ImVec2(-1, row)))
                 QueueConfigAction(ConfigAction::Import);
             if (context.revealConfig &&
                 (context.revealLabel == "Save" || context.revealLabel == "Load" || context.revealLabel == "Set Default" ||
                  context.revealLabel == "Export to Clipboard" || context.revealLabel == "Import from Clipboard"))
                 reveal(context.revealLabel.c_str());
             ImGui::TextWrapped("%s", configStatus.c_str());
+            ImGui::PopStyleVar(2);
         }
     }
     {

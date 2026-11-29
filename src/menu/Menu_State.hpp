@@ -204,6 +204,7 @@ inline bool miscSpeedCounter = false, miscSpeedGraph = false;
 inline float spectatorHudX = 1.f, spectatorHudY = 0.f;
 inline float miscSpeedHudX = 1.f, miscSpeedHudY = 0.f; // Top-right, inset like watermark.
 inline int miscCrosshair = 0;
+inline ImVec4 miscCrosshairColour{1.f, 1.f, 1.f, 1.f};
 inline float miscCrosshairSize = 5.f, miscCrosshairThickness = 1.5f;
 inline ImVec4 espArmorColour{.8f, 0.f, 82.f/255.f, 1.f};
 inline ImVec4 espPlayerStatusColour{1, 1, 1, 1};

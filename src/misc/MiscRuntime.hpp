@@ -253,7 +253,7 @@ namespace misc_runtime {
                 const auto display = ImGui::GetIO().DisplaySize;
                 const ImVec2 center(display.x * .5f, display.y * .5f);
                 auto* draw = ImGui::GetForegroundDrawList();
-                constexpr ImU32 colour = IM_COL32_WHITE;
+                const ImU32 colour = settings.crosshairColour;
                 const float crossSize = std::clamp(settings.crosshairSize, 2.f, 16.f);
                 const float crossWidth = std::clamp(settings.crosshairThickness, .5f, 4.f);
                 switch (settings.crosshair) {

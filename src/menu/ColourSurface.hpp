@@ -8,15 +8,18 @@
 namespace colour_surface {
 template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, float scale, Reveal reveal) {
     bool modified = false;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {arctic_controls::Grid(ui::DOT_GAP), arctic_controls::Grid(ui::ROW_GAP)});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x,
+        arctic_ui::ControlFramePaddingY()});
     const auto choice = [&](const char* id, const char* label, int& value, const char* const* labels, int count) {
         ImGui::PushID(id);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
         ImGui::SameLine();
-        const float width = std::max(95.f * scale, ImGui::GetWindowWidth() * .48f);
+        const float width = std::min(arctic_controls::Grid(ui::CTRL_W), ImGui::GetContentRegionAvail().x);
         ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - width);
         const auto at = ImGui::GetCursorScreenPos();
-        const float height = ImGui::GetFrameHeight();
+        const float height = arctic_ui::DropdownHeight();
         if (arctic_ui::DropdownButton("value", labels[std::clamp(value, 0, count - 1)], width, scale))
             ImGui::OpenPopup("options");
         if (arctic_ui::BeginDropdownPopup("options", at, width, height, scale)) {
@@ -33,23 +36,29 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     const auto slider = [&](const char* id, const char* label, float& value, float low, float high,
                             bool percent = false) {
         ImGui::PushID(id);
-        ImGui::TextUnformatted(label);
-        const auto at = ImGui::GetItemRectMin();
         float display = percent ? value * 100.f : value;
         const float min = percent ? low * 100.f : low, max = percent ? high * 100.f : high;
         char text[24];
         std::snprintf(text, sizeof(text), percent ? "%.0f%%" : "%.2f", display);
-        bool changed = arctic_ui::SliderValue("number", text,
-                                              {ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 18 * scale, at.y},
-                                              scale, ImGui::GetColorU32(ImGuiCol_Text), &display, min, max);
-        ImGui::SetNextItemWidth(-1);
-        changed |= arctic_ui::SliderFloat("##slider", &display, min, max, scale);
+        const bool changed = arctic_ui::ScalarRow("##slider", "number", label, text, display, min, max,
+                                                  scale, ImGui::GetColorU32(ImGuiCol_Text));
         if (changed) {
             value = percent ? display * .01f : display;
             modified = true;
         }
         reveal(label);
         ImGui::PopID();
+    };
+    const auto colourRow = [&](const char* id, const char* label, const char* popup, ImVec4 colour) {
+        const auto at = ImGui::GetCursorScreenPos();
+        const float frame = arctic_ui::DropdownHeight();
+        const float right = at.x + ImGui::GetContentRegionAvail().x;
+        const float textY = at.y + (frame - ImGui::GetFontSize()) * .5f;
+        ImGui::GetWindowDrawList()->AddText({at.x, textY}, ImGui::GetColorU32(ImGuiCol_Text), label);
+        if (arctic_ui::ColourControls(id, {right, at.y + (frame - arctic_controls::Grid(ui::SWATCH_H)) * .5f}, colour, scale))
+            ImGui::OpenPopup(popup);
+        ImGui::SetCursorScreenPos(at);
+        ImGui::Dummy({0, frame});
     };
     const char* accents[] = {"Custom", "Arctic pink", "Ice blue", "Violet", "Mint", "Amber", "White"};
     constexpr unsigned colours[] = {0, 0xFF0066, 0x359EFF, 0xA578FF, 0x46D6AD, 0xFFBD59, 0xE5E7EB};
@@ -64,12 +73,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     choice("accentPreset", "Accent preset", preset, accents, 7);
     if (preset != oldPreset && preset)
         accent = arctic_theme::Rgb(colours[preset]);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Accent colour");
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 42 * scale);
-    if (arctic_ui::MoreButton("##accentColour", ImGui::GetCursorScreenPos(), scale))
-        ImGui::OpenPopup("##menuColourPicker");
+    colourRow("##accentColour", "Accent colour", "menuColourPicker", accent);
     reveal("Accent colour");
     reveal("Modify menu colour");
     {
@@ -88,12 +92,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     const char* backgrounds[] = {"Plain", "Gradient", "Grid", "Hex", "Diagonal", "Dots", "Diamonds", "Crosshatch"};
     choice("background", "Background style", look.background, backgrounds, 8);
     slider("backgroundTransparency", "Background transparency", look.backgroundTransparency, 0.f, 1.f, true);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Background colour");
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 42 * scale);
-    if (arctic_ui::MoreButton("##backgroundColour", ImGui::GetCursorScreenPos(), scale))
-        ImGui::OpenPopup("##backgroundColourPicker");
+    colourRow("##backgroundColour", "Background colour", "backgroundColourPicker", ImVec4(look.backgroundR, look.backgroundG, look.backgroundB, 1.f));
     reveal("Background colour");
     {
         arctic_colour::PopupStyle pickerStyle(scale);
@@ -110,6 +109,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
         }
     }
     slider("rounding", "Corner rounding", look.rounding, 0, 20);
+    ImGui::PopStyleVar(2);
     return modified;
 }
 } // namespace colour_surface

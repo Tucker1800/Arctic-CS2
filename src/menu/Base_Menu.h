@@ -52,6 +52,7 @@ struct LiveMiscSettings {
     bool preserveKillfeed = false, dynamicLight = false;
     float crosshairSize = 5.f, crosshairThickness = 1.5f;
     bool unlockLoadout = false;
+    ImU32 crosshairColour = IM_COL32_WHITE;
 };
 LiveMiscSettings GetLiveMiscSettings();
 bool GrenadePredictionEnabled();
