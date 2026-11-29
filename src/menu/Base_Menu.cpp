@@ -558,7 +558,7 @@ void ResetValues() {
     miscSpeedHudX = 1.f;
     miscSpeedHudY = 0.f;
     espPlayerStatus = false;
-    espArmorBar = true;
+    espArmorBar = false;
     espArmorColour = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
     espPlayerStatusColour = ImVec4(1, 1, 1, 1);
     miscShowFps = miscShowClock = false;

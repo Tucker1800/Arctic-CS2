@@ -537,7 +537,7 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("espPlayerStatus"))
             values["espPlayerStatus"] = false;
         if (!values.contains("espArmorBar"))
-            values["espArmorBar"] = values["espPlayerStatus"];
+            values["espArmorBar"] = false;
         if (!values.contains("espBoxFill"))
             values["espBoxFill"] = false;
         if (!values.contains("espExperimentalTint"))

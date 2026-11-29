@@ -184,7 +184,7 @@ struct EspPalette {
 inline EspPalette espPalette;
 inline bool espBoxFill = false;
 inline bool espExperimentalTint = false;
-inline bool espPlayerStatus = false, espArmorBar = true;
+inline bool espPlayerStatus = false, espArmorBar = false;
 inline esp_layout::Layout espLayout{};
 inline bool espHeadCircle = false;
 inline float grenadePathThickness = 1.5f;
