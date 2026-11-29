@@ -61,7 +61,6 @@ bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& erro
 
     bool found = false;
     std::size_t preloadHere = 0;
-    std::size_t preloadHere = 0;
     std::uint32_t entryOffset = 0, entryLength = 0;
     std::uint16_t archive = 0, preloadBytes = 0;
 
