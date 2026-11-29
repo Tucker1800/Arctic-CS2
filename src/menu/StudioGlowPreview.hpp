@@ -10,7 +10,7 @@ struct Options {
     bool alternateSample = false;
     bool matchAccent = false;
     ImVec4 visible = {1.f, .12f, .46f, 1.f};
-    ImVec4 occluded = {.25f, .55f, 1.f, 1.f};
+    ImVec4 occluded = {.82f, 0.f, .328f, 1.f};
     float intensity = .65f;
     float thickness = 3.f;
     float distance = 40.f;

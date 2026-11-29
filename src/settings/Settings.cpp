@@ -333,7 +333,7 @@ bool ApplyConfig(const ConfigJson& j) {
         });
         auto nextLayouts = j.contains("menuLayouts") ? ReadPanelLayouts(j.at("menuLayouts")) : panel_layouts::Layouts{};
         const EspPalette defaults;
-        const auto defaultBackground = [&](const char* key, const ImVec4& colour) {
+        const auto defaultColour = [&](const char* key, const ImVec4& colour) {
             const float channels[] = {colour.x, colour.y, colour.z, colour.w};
             for (int i = 0; i < 4; ++i) {
                 const std::string channel = std::string("colour.") + key + "." + "rgba"[i];
@@ -341,13 +341,13 @@ bool ApplyConfig(const ConfigJson& j) {
                     values[channel] = channels[i];
             }
         };
-        defaultBackground("nameBackground", defaults.nameBackground);
-        defaultBackground("weaponBackground", defaults.weaponBackground);
-        defaultBackground("distanceBackground", defaults.distanceBackground);
-        defaultBackground("kitBackground", defaults.kitBackground);
-        defaultBackground("droppedWeaponBackground", defaults.droppedWeaponBackground);
-        defaultBackground("bombBackground", defaults.bombBackground);
-        defaultBackground("crosshair", ImVec4(1.f, 1.f, 1.f, 1.f));
+        defaultColour("nameBackground", defaults.nameBackground);
+        defaultColour("weaponBackground", defaults.weaponBackground);
+        defaultColour("distanceBackground", defaults.distanceBackground);
+        defaultColour("kitBackground", defaults.kitBackground);
+        defaultColour("droppedWeaponBackground", defaults.droppedWeaponBackground);
+        defaultColour("bombBackground", defaults.bombBackground);
+        defaultColour("crosshair", ImVec4(1.f, 1.f, 1.f, 1.f));
         if (!values.contains("nativeRadarEnabled"))
             values["nativeRadarEnabled"] = false;
         for (const char* element : esp_layout::keys) {
@@ -417,15 +417,7 @@ bool ApplyConfig(const ConfigJson& j) {
             values["espOffscreenDistance"] = false;
         if (!values.contains("espOffscreenArrowSize"))
             values["espOffscreenArrowSize"] = 13.f;
-        const ImVec4 arrowColour = EspPalette{}.offscreen;
-        if (!values.contains("colour.offscreen.r"))
-            values["colour.offscreen.r"] = arrowColour.x;
-        if (!values.contains("colour.offscreen.g"))
-            values["colour.offscreen.g"] = arrowColour.y;
-        if (!values.contains("colour.offscreen.b"))
-            values["colour.offscreen.b"] = arrowColour.z;
-        if (!values.contains("colour.offscreen.a"))
-            values["colour.offscreen.a"] = arrowColour.w;
+        defaultColour("offscreen", defaults.offscreen);
         if (!values.contains("espBarValues"))
             values["espBarValues"] = false;
         if (!values.contains("espArmorBarStyle"))
@@ -479,26 +471,15 @@ bool ApplyConfig(const ConfigJson& j) {
         for (const char* key : {"espStatusScoped", "espStatusDefusing", "espStatusReloading", "espStatusFlashed"})
             if (!values.contains(key))
                 values[key] = true;
-        for (const char* channel : {"r", "g", "b", "a"}) {
-            for (const char* prefix : {"colour.joints.", "colour.nameAccent.", "colour.badgeAccent."}) {
-                const std::string newKey = std::string(prefix) + channel;
-                if (!values.contains(newKey))
-                    values[newKey] = (newKey.rfind("colour.joints.", 0) == 0) ? (*channel == 'a' ? 1.f : .96f)
-                        : (*channel == 'g' ? 0.f : *channel == 'b' ? .4f : 1.f);
-            }
-            const std::string key = std::string("colour.viewDirection.") + channel;
-            if (!values.contains(key))
-                values[key] = 1.f;
-        }
+        defaultColour("joints", defaults.joints);
+        defaultColour("nameAccent", defaults.nameAccent);
+        defaultColour("badgeAccent", defaults.badgeAccent);
+        defaultColour("viewDirection", DefaultExtraEspColours.viewDirection);
         if (!values.contains("espHeadCircle"))
             values["espHeadCircle"] = false;
         if (!values.contains("espHeadCircleSize"))
             values["espHeadCircleSize"] = 1.f;
-        for (const char* channel : {"r", "g", "b", "a"}) {
-            const std::string key = std::string("colour.headCircle.") + channel;
-            if (!values.contains(key))
-                values[key] = 1.f;
-        }
+        defaultColour("headCircle", DefaultExtraEspColours.headCircle);
         if (!values.contains("miscPreviewName"))
             values["miscPreviewName"] = "";
         if (!values.contains("miscPreviewTag"))
@@ -526,14 +507,8 @@ bool ApplyConfig(const ConfigJson& j) {
             values["aim.targetSwitchMargin"] = 1.5f;
         if (!values.contains("aim.showFovCircle"))
             values["aim.showFovCircle"] = false;
-        for (const char* channel : {"r", "g", "b", "a"}) {
-            const std::string key = std::string("colour.playerStatus.") + channel;
-            if (!values.contains(key))
-                values[key] = 1.f;
-            const std::string armor = std::string("colour.armor.") + channel;
-            if (!values.contains(armor))
-                values[armor] = *channel == 'r' ? .2f : *channel == 'g' ? .55f : 1.f;
-        }
+        defaultColour("playerStatus", DefaultExtraEspColours.playerStatus);
+        defaultColour("armor", DefaultExtraEspColours.armour);
         if (!values.contains("espPlayerStatus"))
             values["espPlayerStatus"] = false;
         if (!values.contains("espArmorBar"))
@@ -553,11 +528,7 @@ bool ApplyConfig(const ConfigJson& j) {
             values["skyboxTintPreset"] = 0;
         if (!values.contains("skyboxTintStrength"))
             values["skyboxTintStrength"] = 3.0f;
-        for (const char* channel : {"r", "g", "b", "a"}) {
-            const std::string key = std::string("colour.boxFill.") + channel;
-            if (!values.contains(key))
-                values[key] = std::string(channel) == "a" ? 0.5f : 0.f;
-        }
+        defaultColour("boxFill", DefaultExtraEspColours.boxFill);
         // Old profiles store Global in the existing flat keys; only new movement fields need defaults.
         for (const auto& key : {"aim.overshoot", "aim.tremor", "aim.settle", "aim.deadzone", "aim.pitchLooseness",
                                 "aim.maxTurnSpeed", "aim.reactionJitter"})
@@ -569,16 +540,8 @@ bool ApplyConfig(const ConfigJson& j) {
         for (const char* key : {"sound.enabled", "sound.enemies", "sound.friendly", "sound.teammatesEnemies"})
             if (!values.contains(key))
                 values[key] = false;
-        const ImVec4 enemyDefault(1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f),
-            friendlyDefault(55.f / 255.f, 155.f / 255.f, 1.f, 100.f / 255.f);
-        for (int i = 0; i < 4; ++i) {
-            const std::string channel(1, "rgba"[i]);
-            const auto enemyKey = "colour.soundEnemy." + channel, friendlyKey = "colour.soundFriendly." + channel;
-            if (!values.contains(enemyKey))
-                values[enemyKey] = (&enemyDefault.x)[i];
-            if (!values.contains(friendlyKey))
-                values[friendlyKey] = (&friendlyDefault.x)[i];
-        }
+        defaultColour("soundEnemy", DefaultExtraEspColours.soundEnemy);
+        defaultColour("soundFriendly", DefaultExtraEspColours.soundFriendly);
         const auto defaultMenuColour = arctic_theme::Rgb(0xFF0066);
         if (!values.contains("menuRgb"))
             values["menuRgb"] = false;

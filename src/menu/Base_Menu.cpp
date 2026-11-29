@@ -239,7 +239,8 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Visual effects", "Health-based box colour", "Visual effects features options settings"},
         {1, "Visual effects", "Soft box glow", "Visual effects features options settings"},
         {1, "Visual effects", "Glow intensity", "Visual effects features options settings"},
-        {1, "Visual effects", "Skeleton joint dots", "Visual effects features options settings"},
+        {1, "Player visuals", "Skeleton joint dots", "skeleton joints bones colour color"},
+        {1, "Visual effects", "Match theme menu", "esp palette overlay colour color accent pink"},
         {1, "Player indicators", "Off-screen arrows", "Player indicators features options settings"},
         {1, "Player indicators", "Show distance", "Player indicators features options settings"},
         {1, "Player indicators", "Arrow size", "Player indicators features options settings"},
@@ -522,12 +523,18 @@ ImVec4 Color(int r, int g, int b, float a = 1.f) {
     return ImVec4(r / 255.f, g / 255.f, b / 255.f, a);
 }
 
+void ApplyEspTheme(ImVec4 accent) {
+    ApplyEspPalette(accent);
+    glow::studioGlow.visible = EspTone(accent, .12f);
+    glow::studioGlow.occluded = EspTone(accent, -.18f);
+}
+
 void ResetValues() {
     appearance::Reset();
     panel_layouts::Reset();
     editedColour = nullptr;
     editedColourEnabled = nullptr;
-    espPalette = EspPalette();
+    ApplyEspTheme(DefaultEspAccent);
     espBarStyle = espArmorBarStyle = 3;
     espBoxStyle = espSnapStyle = espSnapOrigin = 0;
     espBoxThickness = 1.f;
@@ -545,9 +552,7 @@ void ResetValues() {
     espSkeletonThickness = 1.4f;
     espViewDirection = espAmmoCount = false;
     espViewDirectionLength = 50.f;
-    espViewDirectionColour = ImVec4(1, 1, 1, 1);
     espStatusScoped = espStatusDefusing = espStatusReloading = espStatusFlashed = true;
-    espHeadCircleColour = ImVec4(1.f, 1.f, 1.f, 1.f);
     miscShowWatermark = true;
     miscWeaponScoreboard = false;
     miscBrowserRadar = false;
@@ -559,11 +564,8 @@ void ResetValues() {
     miscSpeedHudY = 0.f;
     espPlayerStatus = false;
     espArmorBar = false;
-    espArmorColour = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
-    espPlayerStatusColour = ImVec4(1, 1, 1, 1);
     miscShowFps = miscShowClock = false;
     espBoxFill = false;
-    espBoxFillColour = ImVec4(0, 0, 0, 0.5f);
     espExperimentalTint = false;
     chamsMode = 0;
     weaponLabelMode = 0;
@@ -571,14 +573,9 @@ void ResetValues() {
     chamsBehindWalls = false;
     droppedWeaponLabelMode = droppedBombLabelMode = 0;
     worldModesSynced = false;
-    chamsVisibleGlow = chamsHiddenGlow = ImVec4(.25f, .85f, 1.f, 1.f);
-    chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
-    chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
     espEnabled = false;
     nativeRadarEnabled = false;
     soundEspEnabled = soundEspEnemies = soundEspFriendly = soundEspTeammatesEnemies = false;
-    soundEspEnemyColour = ImVec4(1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f);
-    soundEspFriendlyColour = ImVec4(55.f / 255.f, 155.f / 255.f, 1.f, 100.f / 255.f);
     aimProfiles = aim_profiles::Store{};
     aimConfigScope = aimConfigCategory = 0;
     capturingAimKey = false;
@@ -2969,9 +2966,6 @@ void Render(bool* visible, bool* stopRequested) {
                         profileSaved = false;
                 }
                 ImGui::EndDisabled();
-                ImGui::BeginDisabled(!espExtras[1]);
-                check("skeletonJoints", "Skeleton joint dots", espSkeletonJoints, &espPalette.joints, true);
-                ImGui::EndDisabled();
             };
             struct VisualPanel {
                 const char* id;
@@ -3079,7 +3073,8 @@ void Render(bool* visible, bool* stopRequested) {
                          colourRow("badgeAccent", "Weapon badge accent", espPalette.badgeAccent);
                          reveal("Weapon badge accent");
                      });
-                     const bool skeletonOpen = accordion("##skeletonAccordion", revealOptions("Skeleton thickness"));
+                     const bool skeletonOpen = accordion("##skeletonAccordion", revealOptions("Skeleton thickness") ||
+                         revealOptions("Skeleton joint dots"));
                      check("skeleton", "Skeleton", espExtras[1], &espPalette.skeleton, false, true, nullptr, true);
                      arctic_ui::ExpandedOptions("##skeletonOptions", skeletonOpen, scale, [&] {
                          ImGui::TextUnformatted("Thickness");
@@ -3087,6 +3082,9 @@ void Render(bool* visible, bool* stopRequested) {
                          if (arctic_ui::SliderFloat("##skeletonThickness", &espSkeletonThickness, .5f, 4.f, scale))
                              profileSaved = false;
                          reveal("Skeleton thickness");
+                         ImGui::BeginDisabled(!espExtras[1]);
+                         check("skeletonJoints", "Skeleton joint dots", espSkeletonJoints, &espPalette.joints, true);
+                         ImGui::EndDisabled();
                      });
                      const bool viewOpen = accordion("##viewAccordion", revealOptions("View line length"));
                      check("viewDirection", "View direction", espViewDirection, &espViewDirectionColour, false, true, nullptr, true);
@@ -3186,6 +3184,11 @@ void Render(bool* visible, bool* stopRequested) {
             }
             if (child == arctic_sidebar::Effects) {
                 beginCard("##effectsCard", "Visual effects", -1);
+                if (arctic_ui::Button("Match theme menu", ImVec2(-1, arctic_ui::DropdownHeight()))) {
+                    ApplyEspTheme(arctic_theme::MenuColour());
+                    profileSaved = false;
+                }
+                reveal("Match theme menu");
                 ImGui::BeginDisabled(!espEnabled);
 // check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
                 drawVisualEffects();
@@ -3447,20 +3450,16 @@ void Render(bool* visible, bool* stopRequested) {
             if (matches("Log Events")) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextUnformatted("Log Events");
-                ImGui::SameLine(ImGui::GetWindowWidth() * .49f);
-                const ImVec2 rowAt = ImGui::GetCursorScreenPos();
-                const ImVec2 at(rowAt.x + 28 * scale, rowAt.y);
-                const float width = ImGui::GetContentRegionAvail().x - 28 * scale, height = arctic_ui::DropdownHeight();
+                ImGui::SameLine();
+                const float width = std::min(arctic_controls::Grid(ui::CTRL_W), ImGui::GetContentRegionAvail().x);
+                const float height = arctic_ui::DropdownHeight();
+                ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - width);
+                const ImVec2 at = ImGui::GetCursorScreenPos();
                 int count = 0;
                 for (bool enabled : miscLogEvents)
                     count += int(enabled);
                 const std::string summary = count ? std::to_string(count) + " selected" : "Off";
-                ImGui::SetCursorScreenPos(at);
                 if (arctic_ui::DropdownButton("##logEvents", summary.c_str(), width, scale))
-                    ImGui::OpenPopup("##eventOptions");
-                ImGui::SameLine();
-                if (arctic_ui::MoreButton("##eventMore", ImVec2(at.x - 28 * scale, arctic_controls::SwitchTop(at.y)),
-                                          scale))
                     ImGui::OpenPopup("##eventOptions");
                 openSearchedPopup("##eventOptions",
                                   {"Log Events", "Hits", "Misses", "Damage", "Purchases", "Round Events"});

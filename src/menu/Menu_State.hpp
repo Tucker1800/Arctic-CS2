@@ -1,6 +1,7 @@
 #pragma once
 #include "imgui.h"
 #include "src/menu/EspLayout.hpp"
+#include "EspTheme.hpp"
 #include <string>
 #include <algorithm>
 #include <atomic>
@@ -19,6 +20,29 @@ inline ImFont* gTitleFont = nullptr;
 
 // Tab IDs 0..5 remain stable; Player List is ID 6.
 inline const char* tabs[7] = {"Aimbot", "Visuals", "Skin Studio", "Utilities", "Settings", "World", "Player List"};
+
+inline constexpr ImVec4 DefaultEspAccent{
+    arctic_esp_theme::Pink[0], arctic_esp_theme::Pink[1], arctic_esp_theme::Pink[2], arctic_esp_theme::Pink[3]};
+
+inline constexpr ImVec4 EspTone(ImVec4 accent, float amount, float opacity = 1.f) {
+    const auto colour = arctic_esp_theme::Shade({accent.x, accent.y, accent.z, accent.w}, amount, opacity);
+    return {colour[0], colour[1], colour[2], colour[3]};
+}
+
+struct ExtraEspColours {
+    ImVec4 soundEnemy, soundFriendly, chamsVisibleGlow, chamsHiddenGlow, chamsVisible, chamsOccluded;
+    ImVec4 viewDirection, headCircle, armour, playerStatus, boxFill, tint;
+
+    constexpr explicit ExtraEspColours(ImVec4 accent = DefaultEspAccent)
+        : soundEnemy(EspTone(accent, .12f, 100.f / 255.f)),
+          soundFriendly(EspTone(accent, .56f, 100.f / 255.f)),
+          chamsVisibleGlow(EspTone(accent, .25f)), chamsHiddenGlow(EspTone(accent, -.22f)),
+          chamsVisible(EspTone(accent, .36f)), chamsOccluded(EspTone(accent, -.29f)),
+          viewDirection(EspTone(accent, .55f)), headCircle(EspTone(accent, .63f)),
+          armour(EspTone(accent, -.2f)), playerStatus(EspTone(accent, .75f)),
+          boxFill(EspTone(accent, -.45f, .5f)), tint(EspTone(accent, .20f)) {}
+};
+inline constexpr ExtraEspColours DefaultExtraEspColours{};
 
 // Boolean flags
 inline bool espEnabled = false;
@@ -40,8 +64,8 @@ inline int espArmorBarStyle = 3;
 inline bool espArmorBarValues = true;
 inline bool soundEspEnabled = false, soundEspEnemies = false, soundEspFriendly = false,
             soundEspTeammatesEnemies = false;
-inline ImVec4 soundEspEnemyColour{1.f, 55.f / 255.f, 55.f / 255.f, 100.f / 255.f};
-inline ImVec4 soundEspFriendlyColour{55.f / 255.f, 155.f / 255.f, 1.f, 100.f / 255.f};
+inline ImVec4 soundEspEnemyColour = DefaultExtraEspColours.soundEnemy;
+inline ImVec4 soundEspFriendlyColour = DefaultExtraEspColours.soundFriendly;
 // Visual environment effect, disabled by default. Lower exposure is darker.
 inline bool nightModeEnabled = false;
 inline float nightExposure = 0.18f;
@@ -53,9 +77,10 @@ inline int chamsMode = 0;       // Stable profile ID
 inline int weaponLabelMode = 0; // 0 = Off, 1 = Text, 2 = Icons.
 inline bool chamsInView = false;
 inline bool chamsBehindWalls = false;
-inline ImVec4 chamsVisibleGlow = ImVec4(.25f, .85f, 1.f, 1.f), chamsHiddenGlow = ImVec4(.25f, .85f, 1.f, 1.f);
-inline ImVec4 chamsVisible = ImVec4(.22f, .65f, 1.f, 1.f);
-inline ImVec4 chamsOccluded = ImVec4(.75f, .32f, 1.f, 1.f);
+inline ImVec4 chamsVisibleGlow = DefaultExtraEspColours.chamsVisibleGlow;
+inline ImVec4 chamsHiddenGlow = DefaultExtraEspColours.chamsHiddenGlow;
+inline ImVec4 chamsVisible = DefaultExtraEspColours.chamsVisible;
+inline ImVec4 chamsOccluded = DefaultExtraEspColours.chamsOccluded;
 // Persistent controls consumed by the guarded basic aiming runtime.
 using aim_profiles::AimSettings;
 using aim_profiles::TriggerSettings;
@@ -154,31 +179,27 @@ inline bool miscUntrustedMode = false;
 inline bool settingsLeft[4] = {};
 inline bool settingsRight[4] = {false, false, false, false};
 
-// Color palette for ESP and Chams.
+// ESP shades derived from the selected menu accent.
 struct EspPalette {
-    ImVec4 joints{245.f/255.f,245.f/255.f,245.f/255.f,1.f};
-    ImVec4 nameAccent{1.f,0.f,.4f,1.f};
-    ImVec4 badgeAccent{1.f,0.f,.4f,1.f};
-    ImVec4 nameBackground{0.f, 0.f, 0.f, 0.f};
-    ImVec4 weaponBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
-    ImVec4 distanceBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
-    ImVec4 kitBackground{18.f / 255, 18.f / 255, 21.f / 255, 225.f / 255};
-    ImVec4 droppedWeaponBackground{0.f, 0.f, 0.f, 0.f};
-    ImVec4 bombBackground{0.f, 0.f, 0.f, 0.f};
-    ImVec4 box = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 name = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
-    ImVec4 health = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 box3d = ImVec4(217.f/255.f, 0.f, 87.f/255.f, 1.f);
-    ImVec4 skeleton = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 distance = ImVec4(245.f/255.f, 245.f/255.f, 245.f/255.f, 1.f);
-    ImVec4 team = ImVec4(255.f/255.f, 128.f/255.f, 179.f/255.f, 1.f);
-    ImVec4 snap = ImVec4(.8f, 0.f, 82.f/255.f, 1.f);
-    ImVec4 offscreen = ImVec4(1.f, 0.f, .4f, 1.f);
-    ImVec4 weapon = ImVec4(1.f, 1.f, 1.f, 1.f);
-    ImVec4 world[4] = {ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(.8f, .3f, 1.f, 1.f), ImVec4(.95f, .45f, .85f, 1.f),
-                       ImVec4(1.f, .85f, .25f, 1.f)};
-    ImVec4 details[5] = {ImVec4(1.f, .25f, .45f, 1.f), ImVec4(1.f, .94f, .35f, 1.f), ImVec4(.3f, 1.f, .65f, 1.f),
-                         ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(.65f, .7f, 1.f, 1.f)};
+    ImVec4 joints, nameAccent, badgeAccent;
+    ImVec4 nameBackground, weaponBackground, distanceBackground, kitBackground, droppedWeaponBackground, bombBackground;
+    ImVec4 box, name, health, box3d, skeleton, distance, team, snap, offscreen, weapon;
+    ImVec4 world[4], details[5];
+
+    constexpr explicit EspPalette(ImVec4 accent = DefaultEspAccent)
+        : joints(EspTone(accent, .64f)), nameAccent(EspTone(accent, .24f)), badgeAccent(EspTone(accent, .32f)),
+          nameBackground(EspTone(accent, -.88f, 0.f)),
+          weaponBackground(EspTone(accent, -.87f, 225.f / 255.f)),
+          distanceBackground(EspTone(accent, -.88f, 225.f / 255.f)),
+          kitBackground(EspTone(accent, -.89f, 225.f / 255.f)),
+          droppedWeaponBackground(EspTone(accent, -.90f, 0.f)), bombBackground(EspTone(accent, -.86f, 0.f)),
+          box(EspTone(accent, 0.f)), name(EspTone(accent, .82f)), health(EspTone(accent, .12f)),
+          box3d(EspTone(accent, -.14f)), skeleton(EspTone(accent, .35f)), distance(EspTone(accent, .72f)),
+          team(EspTone(accent, .50f)), snap(EspTone(accent, -.2f)),
+          offscreen(EspTone(accent, .10f)), weapon(EspTone(accent, .76f)),
+          world{EspTone(accent, .56f), EspTone(accent, .35f), EspTone(accent, .70f), EspTone(accent, .20f)},
+          details{EspTone(accent, .25f), EspTone(accent, .53f), EspTone(accent, .43f),
+                  EspTone(accent, .12f), EspTone(accent, .79f)} {}
 };
 
 inline EspPalette espPalette;
@@ -193,9 +214,9 @@ inline float espHeadCircleSize = 1.f;
 inline float espSkeletonThickness = 1.4f;
 inline bool espViewDirection = false, espAmmoCount = false;
 inline float espViewDirectionLength = 50.f;
-inline ImVec4 espViewDirectionColour{1.f, 1.f, 1.f, 1.f};
+inline ImVec4 espViewDirectionColour = DefaultExtraEspColours.viewDirection;
 inline bool espStatusScoped = true, espStatusDefusing = true, espStatusReloading = true, espStatusFlashed = true;
-inline ImVec4 espHeadCircleColour{1.f, 1.f, 1.f, 1.f};
+inline ImVec4 espHeadCircleColour = DefaultExtraEspColours.headCircle;
 inline bool miscShowWatermark = true;
 inline bool miscWeaponScoreboard = false;
 inline bool miscBrowserRadar = false;
@@ -206,8 +227,8 @@ inline float miscSpeedHudX = 1.f, miscSpeedHudY = 0.f; // Top-right, inset like 
 inline int miscCrosshair = 0;
 inline ImVec4 miscCrosshairColour{1.f, 1.f, 1.f, 1.f};
 inline float miscCrosshairSize = 5.f, miscCrosshairThickness = 1.5f;
-inline ImVec4 espArmorColour{.8f, 0.f, 82.f/255.f, 1.f};
-inline ImVec4 espPlayerStatusColour{1, 1, 1, 1};
+inline ImVec4 espArmorColour = DefaultExtraEspColours.armour;
+inline ImVec4 espPlayerStatusColour = DefaultExtraEspColours.playerStatus;
 inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false, miscUnlockLoadout = false;
 inline float miscCameraFov = 90.f;
 // Published by the game worker; read by the menu without crossing render state.
@@ -218,7 +239,24 @@ inline std::string miscPreviewTag;
 inline bool miscAnimatePreviewTag = false;
 inline std::string miscHitSoundFile = "hit.wav";
 inline float miscHitSoundVolume = 100.f;
-inline ImVec4 espBoxFillColour{0, 0, 0, 0.5f};
-inline ImVec4 espTintColour{1, 1, 1, 1};
+inline ImVec4 espBoxFillColour = DefaultExtraEspColours.boxFill;
+inline ImVec4 espTintColour = DefaultExtraEspColours.tint;
+
+inline void ApplyEspPalette(ImVec4 accent) {
+    const ExtraEspColours colours(accent);
+    espPalette = EspPalette(accent);
+    soundEspEnemyColour = colours.soundEnemy;
+    soundEspFriendlyColour = colours.soundFriendly;
+    chamsVisibleGlow = colours.chamsVisibleGlow;
+    chamsHiddenGlow = colours.chamsHiddenGlow;
+    chamsVisible = colours.chamsVisible;
+    chamsOccluded = colours.chamsOccluded;
+    espViewDirectionColour = colours.viewDirection;
+    espHeadCircleColour = colours.headCircle;
+    espArmorColour = colours.armour;
+    espPlayerStatusColour = colours.playerStatus;
+    espBoxFillColour = colours.boxFill;
+    espTintColour = colours.tint;
+}
 
 } // namespace arctic_menu
