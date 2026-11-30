@@ -7,6 +7,7 @@ namespace sound_esp {
 struct Settings {
     bool enabled=false,enemies=false,friendly=false,teammatesEnemies=false;
     ImU32 enemyColour=IM_COL32(255,55,55,100),friendlyColour=IM_COL32(55,155,255,100);
+    float maxDistance=1800.f;
 };
 void Configure(Settings settings);
 void ConfigureHitEvents(bool enabled);

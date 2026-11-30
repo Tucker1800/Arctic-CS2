@@ -16,13 +16,15 @@ struct LiveAimSettings {
     bool players = false, enemiesOnly = false, team = false;
     bool recoilControl = false;
     bool targetLock = false;
-    float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
+    float humanisation = 55.f, recoilX = 100.f, recoilY = 100.f;
     bool recoilVisual = false;
     ImU32 recoilVisualColour = IM_COL32(255, 202, 90, 255);
     float overshoot, whiff, tremor, settle, deadzone, pitchLooseness, maxTurnSpeed, reactionJitter;
     int hitboxPriority = 0;
     float targetSwitchMargin = 1.5f;
     bool showFovCircle = false;
+    float leadScale = 75.f;
+    float latency = 18.f;
 };
 LiveAimSettings GetLiveAimSettings();
 void SetAimWeaponCategory(const char* weapon);

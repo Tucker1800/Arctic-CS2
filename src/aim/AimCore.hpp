@@ -4,35 +4,58 @@
 #include <cstdint>
 #include <limits>
 
-
 // Portable targeting math and activation state. No process or input access.
 namespace aim_core {
     struct Vec3 { float x = 0, y = 0, z = 0; };
     struct Angles { float pitch = 0, yaw = 0; };
+
+    constexpr float kDeg = 57.2957795131f;
+    constexpr float kRad = 0.0174532925f;
 
     inline bool Finite(Vec3 p) { return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z); }
     inline float Wrap(float d) { return std::remainder(d, 360.f); }
     inline float ClampPitch(float p) { return std::clamp(p, -89.f, 89.f); }
     inline Angles ClampAngles(Angles a) { return { ClampPitch(a.pitch), Wrap(a.yaw) }; }
 
+    inline Vec3 Forward(Angles a) {
+        const float p = a.pitch * kRad, y = a.yaw * kRad, cp = std::cos(p);
+        return { cp * std::cos(y), cp * std::sin(y), -std::sin(p) };
+    }
+
     inline bool LookAt(Vec3 eye, Vec3 target, Angles& out) {
         if (!Finite(eye) || !Finite(target)) return false;
         const float x = target.x - eye.x, y = target.y - eye.y, z = target.z - eye.z;
         const float flat = std::hypot(x, y);
         if (!std::isfinite(flat) || std::hypot(flat, z) < .01f) return false;
-        constexpr float toDegrees = 57.2957795131f;
-        out = { std::clamp(-std::atan2(z, flat) * toDegrees, -89.f, 89.f), Wrap(std::atan2(y, x) * toDegrees) };
+        out = { std::clamp(-std::atan2(z, flat) * kDeg, -89.f, 89.f), Wrap(std::atan2(y, x) * kDeg) };
         return std::isfinite(out.pitch) && std::isfinite(out.yaw);
     }
 
-    inline float Error(Angles from, Angles to) {
-        return std::hypot(to.pitch - from.pitch, Wrap(to.yaw - from.yaw));
+    // True spherical separation. The flat hypot(pitch, yaw) version understates
+    // error near the poles and makes the cone lopsided.
+    inline float AngularError(Angles a, Angles b) {
+        const Vec3 f = Forward(a), g = Forward(b);
+        return std::acos(std::clamp(f.x*g.x + f.y*g.y + f.z*g.z, -1.f, 1.f)) * kDeg;
     }
-    inline bool WithinCone(Angles from, Angles to, float radius) { return Error(from, to) < radius; }
+    inline float Error(Angles from, Angles to) { return AngularError(from, to); }
+    inline bool WithinCone(Angles from, Angles to, float radius) { return AngularError(from, to) < radius; }
+
+    // Angular diameter of a sphere of `radius` at `target`. Bigger = easier.
+    inline float AngularSize(Vec3 eye, Vec3 target, float radius) {
+        const float d = std::hypot(std::hypot(target.x - eye.x, target.y - eye.y), target.z - eye.z);
+        if (!std::isfinite(d) || d <= radius) return 180.f;
+        return 2.f * std::atan2(radius, d) * kDeg;
+    }
+
+    // Lead a moving target. Feed this the shot latency plus part of the reaction
+    // window, then scale it: perfect lead looks robotic.
+    inline bool Lead(Vec3 eye, Vec3 target, Vec3 vel, float seconds, Angles& out) {
+        const Vec3 p{ target.x + vel.x * seconds, target.y + vel.y * seconds, target.z + vel.z * seconds };
+        return LookAt(eye, p, out);
+    }
 
     // ---------------------------------------------------------------- rng
-    // Small deterministic PRNG. Same seed => same humanisation, so behaviour
-    // is reproducible for a given target instead of reshuffling every frame.
+    // Same seed => same humanisation, reproducible per target.
     struct Rng {
         std::uint64_t state;
         explicit Rng(std::uint64_t seed = 0x9E3779B97F4A7C15ull) : state(seed ? seed : 1ull) {}
@@ -44,9 +67,27 @@ namespace aim_core {
         }
         float Unit() { return float((Next() >> 40) & 0xFFFFFFu) * (1.f / 16777215.f); }
         float Range(float a, float b) { return a + (b - a) * Unit(); }
-        // Roughly bell-shaped in [-1,1], mean 0. Sum-of-uniforms, no libm cost.
         float Bell() { return (Unit() + Unit() + Unit()) * 0.6666667f - 1.f; }
         void Reseed(std::uint64_t seed) { state = seed ? seed : 1ull; }
+    };
+
+    // ------------------------------------------------------------ motion
+    // Minimum-jerk reach: the standard model of human limb transport. Position
+    // and its derivative; the derivative is the bell-shaped velocity profile.
+    inline float MinJerkPos(float t) { return t*t*t*(10.f - 15.f*t + 6.f*t*t); }
+    inline float MinJerkVel(float t) { const float u = 1.f - t; return 30.f*t*t*u*u; } // peak 1.875 at t=.5
+
+    // Two-octave physiological tremor plus slow postural sway. Not a sine bank:
+    // summed fixed sines phase-lock and read as a buzz.
+    struct Hand {
+        float slow = 0, fast = 0, drift = 0;
+        void Step(float dt, Rng& r) {
+            const float w = r.Bell();
+            slow  += (w - slow)  * std::min(1.f, 59.7f * dt);   // ~9.5 Hz
+            fast  += (w - fast)  * std::min(1.f, 106.8f * dt);  // ~17 Hz
+            drift += (r.Bell() - drift) * std::min(1.f, 3.46f * dt); // ~0.55 Hz
+        }
+        float Sample() const { return slow * 0.62f + fast * 0.34f + drift * 1.15f; }
     };
 
     // ------------------------------------------------------------ legacy lerp
@@ -57,26 +98,19 @@ namespace aim_core {
                  Wrap(from.yaw + Wrap(to.yaw - from.yaw) * a) };
     }
 
-    // Stateless variant, kept for callers that cannot hold state. Adds an
-    // ease-in-out curve and distance-scaled damping so short moves are not
-    // as snappy as long ones. Prefer Humanizer below.
     inline Angles HumanisedSmooth(Angles from, Angles to, float smoothness, float seconds, float strength) {
         if (strength <= 0.f) return Smooth(from, to, smoothness, seconds);
         const float s = std::clamp(strength, 0.f, 100.f) * .01f;
-        const float err = Error(from, to);
+        const float err = AngularError(from, to);
         const float proximity = 1.f - std::clamp(err / 10.f, 0.f, 1.f);
         const float damping = std::clamp(smoothness, 1.f, 10.f) + s * (2.5f + 5.5f * proximity);
         float a = 1.f - std::exp(-60.f * std::clamp(seconds, 0.f, .05f) / damping);
-        a = a * a * (3.f - 2.f * a);                       // smoothstep
-        if (err < .02f) return to;
+        a = a * a * (3.f - 2.f * a);
         return { ClampPitch(from.pitch + (to.pitch - from.pitch) * a),
                  Wrap(from.yaw + Wrap(to.yaw - from.yaw) * a) };
     }
 
     // --------------------------------------------------------- recoil, lagged
-    // Humans do not counter punch instantly or perfectly. Integrate toward the
-    // punch instead of subtracting it in one frame. Strength is a percentage:
-    // 100 converges on the full punch, above 100 over-corrects.
     struct RecoilState {
         Angles cur{};
         void Update(Angles punch, float dt, float strength) {
@@ -100,36 +134,36 @@ namespace aim_core {
     }
 
     // ------------------------------------------------------------- selection
-    // Keeps the lock while it stays in the cone, but requires a challenger to be
-    // strictly better by `margin` degrees so two near-equal targets cannot flicker.
+    // Scores by angular error, discounted by angular size so a nearer, bigger
+    // target wins a near-tie. Lock is kept until a challenger beats it by
+    // `margin`, so two close targets cannot flicker.
     struct Selection {
-        float radius, bestError, margin, lockedError;
+        float radius, bestScore, margin, lockedScore;
         std::uint64_t locked = 0, chosen = 0;
         Selection(float coneRadius, std::uint64_t lock = 0, float switchMargin = 1.5f)
-            : radius(coneRadius), bestError(coneRadius), margin(std::max(0.f, switchMargin)),
-              lockedError(coneRadius), locked(lock) {
-        }
-        bool Consider(std::uint64_t identity, float error) {
-            if (!identity || !std::isfinite(error) || error < 0 || error >= radius) return false;
+            : radius(coneRadius), bestScore(coneRadius), margin(std::max(0.f, switchMargin)),
+              lockedScore(coneRadius), locked(lock) {}
+
+        bool Consider(std::uint64_t identity, float error, float sizeDeg) {
+            if (!identity || !std::isfinite(error) || error < 0.f || error >= radius) return false;
+            const float score = error - std::clamp(sizeDeg, 0.f, 8.f) * 0.30f;
             if (identity == locked) {
-                lockedError = error;
-                // Preserve the locked target unless the best challenger
-                // is better by more than the configured switch threshold.
-                // This works regardless of candidate iteration order.
-                if (chosen == locked || error <= bestError + margin) {
+                lockedScore = score;
+                if (chosen == locked || score <= bestScore + margin) {
                     chosen = locked;
-                    bestError = error;
+                    bestScore = score;
                     return true;
                 }
                 return false;
             }
-            if (error + (lockedError < radius ? margin : 0.f) < bestError) {
+            if (score + (lockedScore < radius ? margin : 0.f) < bestScore) {
                 chosen = identity;
-                bestError = error;
+                bestScore = score;
                 return true;
             }
             return false;
         }
+        bool Consider(std::uint64_t identity, float error) { return Consider(identity, error, 0.f); }
     };
 
     // ------------------------------------------------------------------ gate
@@ -148,8 +182,6 @@ namespace aim_core {
             if (!active) ClearTarget();
             return active;
         }
-        // Deterministic per-identity hold-off. Pass 0 when Humanizer::reactMs
-        // already owns the acquisition delay, or the two compound.
         bool Ready(std::uint64_t identity, std::uint64_t now, int delayMs) {
             if (!identity) { ClearTarget(); return false; }
             if (target != identity || now < since) { target = identity; since = now; }
@@ -159,171 +191,203 @@ namespace aim_core {
 
     // ------------------------------------------------------------- humaniser
     struct HumanParams {
-        float strength = 55.f;    // 0 = raw snap, 100 = very loose
-        float maxSpeed = 900.f;   // deg/s ballistic ceiling
+        float strength = 55.f;      // 0 = raw snap, 100 = very loose
+        float maxSpeed = 900.f;     // deg/s ballistic ceiling
         float reactionMs = 85.f;    // base acquisition delay
-        float reactionSpread = 0.5f; // 0 = fixed delay, 1 = wide spread
-        float overshoot = 0.22f;   // fraction of error to pass the target by
-        float whiff = 0.08f;     // 0..1 chance of landing short on the first flick
-        float tremor = 0.30f;   // deg of hand shake at strength 100
-        float deadzone = 0.15f;   // deg; stop chasing inside this
+        float reactionSpread = 0.5f;
+        float overshoot = 0.22f;    // fraction of error passed beyond the target
+        float whiff = 0.08f;        // chance of a short first flick instead
+        float tremor = 0.30f;       // deg at strength 100; a floor remains at 0
+        float deadzone = 0.15f;     // deg
         float pitchScale = 0.82f;   // pitch is slower and looser than yaw
-        float settle = 0.55f;  // corrective pass damping
+        float settle = 0.55f;       // corrective damping
+        float leadScale = 0.75f;    // fraction of true lead to apply
+        float latencyMs = 18.f;     // shot/network latency fed to the lead
+        float fittsA = 0.055f;      // movement-time intercept, seconds
+        float fittsB = 0.105f;      // movement-time slope per bit, seconds
     };
 
-    // Reaction -> ballistic flick (committed overshoot) -> corrective saccades
-    // -> settle -> return home on release. Tracks its own base angle so tremor
-    // never feeds back into the error term.
+    // React -> flick -> converge -> track -> return. The flick is a committed
+    // minimum-jerk reach whose endpoint re-attaches to the live target over its
+    // last third, so it stays fast without dead-reckoning into empty air.
     struct Humanizer {
-        enum Phase : int { Idle, React, Ballistic, Corrective, Settled, Returning };
+        enum Phase : int { Idle, React, Flick, Converge, Track, Return };
 
         Phase phase = Idle;
-        Angles base{};
-        Angles ballisticGoal{};   // latched at Ballistic entry; the flick commits
-        Angles home{};            // captured on Release, the return target
-        Angles lastGoal{};
-        float elapsed = 0, lastErr = 0, startErr = 0, returnMs = 0;
-        float reactMs = 0, over = 0, speedScale = 1, dead = 0.15f, jitter = 1;
-        float fYaw[3]{}, fPitch[3]{}, pYaw[3]{}, pPitch[3]{};
+        Angles base{}, flickGoal{}, home{}, returnStart{};
+        float elapsed = 0, startErr = 0, reactMs = 0, flickT = 0.14f;
+        float overFrac = 0, speedScale = 1, dead = 0.15f, jitter = 1, leadScale = 1;
+        float velYaw = 0, velPitch = 0;
+        float microYaw = 0, microPitch = 0, microTimer = 0, returnMs = 0;
         Rng rng{ 0xC0FFEEull };
+        Hand hand{};
 
         void Reseed(std::uint64_t seed) { rng.Reseed(seed); }
 
-        // Capture where we are and glide back. Mandatory on target loss, so the
-        // crosshair is never parked off-centre with a hard stop.
-        void Release() {
-            if (phase == Returning) return;
-            home = base;
-            returnMs = rng.Range(120.f, 250.f);
-            phase = Returning;
-            elapsed = 0;
-            over = 0;
+        void Shift(float dy, float dp) {
+            base        = { ClampPitch(base.pitch + dp),        Wrap(base.yaw + dy) };
+            flickGoal   = { ClampPitch(flickGoal.pitch + dp),   Wrap(flickGoal.yaw + dy) };
+            home        = { ClampPitch(home.pitch + dp),        Wrap(home.yaw + dy) };
+            returnStart = { ClampPitch(returnStart.pitch + dp), Wrap(returnStart.yaw + dy) };
         }
 
-        // Call when the caller writes the view angle itself (e.g. its own recoil
-        // pass) so the humaniser does not fight the write next frame. Shifts the
-        // latched goal with the base so an in-flight flick survives.
+        void Release() {
+            if (phase == Return) return;
+            returnStart = base;
+            if (phase == Idle) home = base;
+            returnMs = rng.Range(110.f, 240.f);
+            velYaw = velPitch = 0;
+            phase = Return;
+            elapsed = 0;
+            overFrac = 0;
+        }
+
+        // Call when the caller writes the view itself so the two do not fight.
         void Resync(Angles cur) {
-            const float dy = Wrap(cur.yaw - base.yaw), dp = cur.pitch - base.pitch;
-            ballisticGoal = { ClampPitch(ballisticGoal.pitch + dp), Wrap(ballisticGoal.yaw + dy) };
-            base = cur;
-            lastErr = 0;
+            Shift(Wrap(cur.yaw - base.yaw), cur.pitch - base.pitch);
+            velYaw = velPitch = 0;
         }
 
         void Acquire(Angles cur, const HumanParams& p) {
-            base = cur;
-            ballisticGoal = cur;
+            base = flickGoal = home = returnStart = cur;
             phase = React;
             elapsed = 0;
-            lastErr = startErr = 0;
-            over = 0;
+            overFrac = 0;
+            velYaw = velPitch = 0;
+            microYaw = microPitch = 0;
+            microTimer = 0;
             const float spread = std::clamp(p.reactionSpread, 0.f, 1.f);
             reactMs = std::max(0.f, p.reactionMs) * rng.Range(1.f - .45f * spread, 1.f + .75f * spread);
-            speedScale = rng.Range(0.85f, 1.18f);
+            speedScale = rng.Range(0.88f, 1.16f);
             dead = std::max(0.02f, p.deadzone) * rng.Range(0.6f, 1.5f);
             jitter = rng.Range(0.6f, 1.4f);
-            for (int i = 0; i < 3; ++i) {
-                fYaw[i] = rng.Range(1.4f, 7.5f);
-                fPitch[i] = rng.Range(1.1f, 6.2f);
-                pYaw[i] = rng.Range(0.f, 6.2831853f);
-                pPitch[i] = rng.Range(0.f, 6.2831853f);
-            }
+            leadScale = std::clamp(p.leadScale, 0.f, 1.5f) * rng.Range(0.75f, 1.15f);
         }
 
-        Angles Update(Angles cur, Angles goal, float dt, const HumanParams& p) {
+        // `goal` must already carry lead. Use UpdateTo when you have the target.
+        Angles Update(Angles cur, Angles goal, float sizeDeg, float dt, const HumanParams& p) {
             if (!std::isfinite(goal.pitch) || !std::isfinite(goal.yaw)) return cur;
             dt = std::clamp(dt, 0.f, 0.05f);
-            lastGoal = goal;
             const float s = std::clamp(p.strength, 0.f, 100.f) * .01f;
-            if (s <= 0.f) { base = goal; phase = Settled; return goal; }
+            if (s <= 0.f) { base = goal; phase = Track; return goal; }
 
             if (phase == Idle) Acquire(cur, p);
-            else if (phase != React && phase != Ballistic && Error(base, cur) > 6.f) Resync(cur);
+            else if (phase != React && phase != Flick && AngularError(base, cur) > 6.f) Resync(cur);
 
             elapsed += dt;
+            hand.Step(dt, rng);
 
             const float ey = Wrap(goal.yaw - base.yaw);
             const float ep = goal.pitch - base.pitch;
             const float err = std::hypot(ey, ep);
-            const float hErr = Error(base, home);
 
             switch (phase) {
             case React:
                 if (elapsed * 1000.f >= reactMs) {
-                    phase = Ballistic;
+                    phase = Flick;
+                    elapsed = 0;
                     startErr = err;
-                    over = std::max(0.f, p.overshoot) * rng.Range(0.35f, 1.35f);
-                    // A whiff latches short; the corrective pass then closes the
-                    // gap, which is how a human recovers from an undershoot.
-                    const float reach = rng.Unit() < std::clamp(p.whiff, 0.f, 1.f)
-                        ? rng.Range(0.55f, 0.80f) : (1.f + over);
-                    ballisticGoal = { ClampPitch(base.pitch + ep * reach), Wrap(base.yaw + ey * reach) };
+                    // Fitts: time scales with log(distance / width).
+                    const float W = std::clamp(sizeDeg, 0.3f, 12.f);
+                    flickT = std::clamp(p.fittsA + p.fittsB *
+                        std::log2(2.f * std::max(err, 0.05f) / W + 1.f), 0.07f, 0.40f);
+                    overFrac = rng.Unit() < std::clamp(p.whiff, 0.f, 1.f)
+                        ? -rng.Range(0.12f, 0.38f)
+                        : std::max(0.f, p.overshoot) * rng.Range(0.3f, 1.4f);
+                    flickGoal = { ClampPitch(base.pitch + ep * (1.f + overFrac)),
+                                  Wrap(base.yaw + ey * (1.f + overFrac)) };
                 }
                 break;
-            case Ballistic:
-                if (err <= dead) phase = Settled;
-                else if (startErr > 0.f && err < startErr * 0.6f && err > lastErr + 0.02f) {
-                    phase = Corrective;
-                    over *= 0.5f;
-                }
+            case Flick:
+                if (elapsed >= flickT || err <= dead) { phase = Converge; velYaw = velPitch = 0; }
                 break;
-            case Corrective:
-                if (err <= dead) phase = Settled;
+            case Converge:
+                if (err <= dead && std::hypot(velYaw, velPitch) < 12.f) phase = Track;
                 break;
-            case Settled:
-                if (err > dead * 2.6f) phase = Corrective;
+            case Track:
+                if (err > dead * 2.5f) { phase = Converge; velYaw = velPitch = 0; }
                 break;
-            case Returning:
+            case Return: {
+                const float hErr = AngularError(base, home);
                 if (hErr <= dead || elapsed * 1000.f >= returnMs) phase = Idle;
                 break;
+            }
             default: break;
             }
 
-            // ---- desired velocity ----
-            float aimY = ey, aimP = ep, speed = 0.f;
-            if (phase == Ballistic) {
-                // committed destination, not the receding live error
-                aimY = Wrap(ballisticGoal.yaw - base.yaw);
-                aimP = ballisticGoal.pitch - base.pitch;
-                const float e = std::hypot(aimY, aimP);
-                const float ramp = std::clamp(elapsed / 0.09f, 0.f, 1.f);
-                speed = std::min(p.maxSpeed * speedScale, e * 14.f) * (0.35f + 0.65f * ramp);
+            // ---- drive ----
+            if (phase == Flick) {
+                const float t = std::clamp(elapsed / flickT, 0.f, 1.f);
+                // Endpoint re-attaches to the live goal over the last 45%.
+                const float b = std::clamp((t - .55f) / .45f, 0.f, 1.f);
+                const float dy = Wrap(flickGoal.yaw - base.yaw) * (1.f - b) + Wrap(goal.yaw - base.yaw) * b;
+                const float dp = (flickGoal.pitch - base.pitch) * (1.f - b) + (goal.pitch - base.pitch) * b;
+                float vScale = startErr / flickT;
+                const float ceiling = std::max(1.f, p.maxSpeed * speedScale);
+                if (1.875f * vScale > ceiling) vScale = ceiling / 1.875f;
+                const float dist = std::hypot(dy, dp);
+                if (dist > 1e-4f) {
+                    const float k = std::min(1.f, (vScale * MinJerkVel(t) * dt) / dist);
+                    base.yaw = Wrap(base.yaw + dy * k);
+                    base.pitch = ClampPitch(base.pitch + dp * k * std::clamp(p.pitchScale, 0.2f, 1.f));
+                }
             }
-            else if (phase == Corrective) {
-                over *= std::exp(-dt * 7.f);
-                speed = std::min(p.maxSpeed * 0.5f * speedScale, err * 9.f) * (0.3f + 0.7f * std::clamp(p.settle, 0.f, 1.f));
+            else if (phase == Converge || phase == Track) {
+                const float w = (phase == Converge ? 26.f : 11.f) *
+                    (0.55f + 0.9f * std::clamp(p.settle, 0.f, 1.f));
+                if (err > dead * 0.5f) {
+                    velYaw   += (ey * w * w * dt) - (velYaw   * 2.f * w * dt);
+                    velPitch += (ep * w * w * dt) - (velPitch * 2.f * w * dt);
+                } else {
+                    const float d = std::exp(-dt * 18.f);
+                    velYaw *= d; velPitch *= d;
+                }
+                base.yaw = Wrap(base.yaw + velYaw * dt);
+                base.pitch = ClampPitch(base.pitch + velPitch * dt * std::clamp(p.pitchScale, 0.2f, 1.f));
             }
-            else if (phase == Settled) {
-                speed = std::min(6.f, err * 3.f);
-            }
-            else if (phase == Returning) {
-                aimY = Wrap(home.yaw - base.yaw);
-                aimP = home.pitch - base.pitch;
-                speed = std::min(180.f, hErr * 4.f);
+            else if (phase == Return) {
+                const float t = std::clamp((elapsed * 1000.f) / std::max(1.f, returnMs), 0.f, 1.f);
+                const float pos = MinJerkPos(t);
+                base = { ClampPitch(returnStart.pitch + (home.pitch - returnStart.pitch) * pos),
+                         Wrap(returnStart.yaw + Wrap(home.yaw - returnStart.yaw) * pos) };
             }
 
-            const float eAim = std::hypot(aimY, aimP);
-            if (speed > 0.f && eAim > 1e-4f) {
-                const float k = std::min(1.f, (speed * dt) / eAim);
-                base.yaw = Wrap(base.yaw + aimY * k);
-                base.pitch = ClampPitch(base.pitch + aimP * k * std::clamp(p.pitchScale, 0.2f, 1.f));
+            // ---- micro-saccades: intermittent tiny corrections while on target
+            if (phase == Track || phase == Converge) {
+                microTimer -= dt;
+                if (microTimer <= 0.f) {
+                    microTimer = rng.Range(0.10f, 0.30f);
+                    microYaw   = rng.Bell() * 0.30f * (0.35f + 0.65f * s) * jitter;
+                    microPitch = rng.Bell() * 0.24f * (0.35f + 0.65f * s) * jitter;
+                }
             }
+            const float microDecay = std::exp(-dt * 13.f);
+            microYaw *= microDecay;
+            microPitch *= microDecay;
 
-            // ---- tremor ----
-            const float activity = phase == Ballistic ? 1.f
-                : phase == Corrective ? 0.75f
-                : phase == Returning ? 0.35f : 0.22f;
-            const float amp = p.tremor * s * (0.3f + 0.7f * activity) * jitter;
-            float ty = 0, tp = 0;
-            for (int i = 0; i < 3; ++i) {
-                ty += std::sin(elapsed * fYaw[i] * 6.2831853f + pYaw[i]);
-                tp += std::sin(elapsed * fPitch[i] * 6.2831853f + pPitch[i]);
-            }
-            ty *= amp * 0.3333f;
-            tp *= amp * 0.45f;
+            // ---- tremor, always present, louder while moving
+            const float activity = phase == Flick ? 1.f
+                : phase == Converge ? 0.75f
+                : phase == Return ? 0.4f : 0.25f;
+            const float amp = p.tremor * (0.25f + 0.9f * activity) * jitter * (0.4f + 0.6f * s);
+            const float n = hand.Sample();
+            return { ClampPitch(base.pitch + n * amp * 0.85f + microPitch),
+                     Wrap(base.yaw + n * amp + microYaw) };
+        }
 
-            lastErr = err;
-            return { ClampPitch(base.pitch + tp), Wrap(base.yaw + ty) };
+        Angles Update(Angles cur, Angles goal, float dt, const HumanParams& p) {
+            return Update(cur, goal, 1.2f, dt, p);
+        }
+
+        // Preferred entry: leads the target itself.
+        bool UpdateTo(Angles cur, Vec3 eye, Vec3 target, Vec3 vel, float sizeDeg,
+                      float dt, const HumanParams& p, Angles& out) {
+            const float leadT = (std::clamp(p.latencyMs, 0.f, 200.f) +
+                                 std::clamp(p.reactionMs, 0.f, 300.f) * 0.5f) * 0.001f * leadScale;
+            Angles goal{};
+            if (!Lead(eye, target, vel, leadT, goal) && !LookAt(eye, target, goal)) return false;
+            out = Update(cur, goal, sizeDeg, dt, p);
+            return true;
         }
     };
-}
+} // namespace aim_core

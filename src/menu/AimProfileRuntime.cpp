@@ -16,7 +16,7 @@ namespace base_ui {
             a.players,a.enemiesOnly,a.team,
             a.recoilControl,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual,ImGui::ColorConvertFloat4ToU32(a.recoilVisualColour),
             a.overshoot,a.whiff,a.tremor,a.settle,a.deadzone,a.pitchLooseness,a.maxTurnSpeed,a.reactionJitter,
-            a.hitboxPriority,a.targetSwitchMargin,a.showFovCircle };
+            a.hitboxPriority,a.targetSwitchMargin,a.showFovCircle,a.leadScale,a.latency };
     }
 
     LiveTriggerSettings GetLiveTriggerSettings() {

@@ -26,6 +26,9 @@ namespace aim_profiles {
         visit("aim.recoilControl",aim.recoilControl);
         visit("aim.recoilVisual",aim.recoilVisual);
         visit("aim.overshoot",aim.overshoot);
+        visit("aim.whiff",aim.whiff);
+        visit("aim.leadScale",aim.leadScale);
+        visit("aim.latency",aim.latency);
         visit("aim.tremor",aim.tremor);
         visit("aim.settle",aim.settle);
         visit("aim.deadzone",aim.deadzone);
@@ -43,7 +46,7 @@ namespace aim_profiles {
         visit("colour.recoilVisual.b",aim.recoilVisualColour.z);
         visit("colour.recoilVisual.a",aim.recoilVisualColour.w);
     }
-    inline nlohmann::json Capture(Profile profile) {
+    inline nlohmann::json Capture(const Profile& profile) {
         auto values=nlohmann::json::object();
         Visit(profile.aim,profile.trigger,[&](const std::string& key,const auto& value){values[key]=value;});
         return values;
@@ -53,7 +56,9 @@ namespace aim_profiles {
         Visit(profile.aim,profile.trigger,[&](const std::string& key,auto& value){
             using T=std::decay_t<decltype(value)>;
             // New controls are optional in older Global and category profiles.
-            if(!values.contains(key) && (key=="aim.hitboxPriority" || key=="aim.targetSwitchMargin" || key=="aim.showFovCircle"))return;
+                        // Missing keys keep the default. Older profiles load cleanly and
+            // newer ones can be read by older builds without throwing.
+            if(!values.contains(key))return;
             const auto& v=values.at(key);
             if constexpr(std::is_same_v<T,bool>) {
                 if(!v.is_boolean())throw std::runtime_error("Expected aim toggle");
@@ -71,7 +76,7 @@ namespace aim_profiles {
                 else if(key=="aim.tremor")high=1.5;
                 else if(key=="aim.maxTurnSpeed"){low=100;high=2000;}
                 else if(key=="aim.deadzone"){low=2;high=100;}
-                else if(key=="aim.humanisation" || key=="aim.recoilX" || key=="aim.recoilY" || key=="aim.settle" || key=="aim.reactionJitter" || key=="trigger.hitchance")high=100;
+                else if(key=="aim.humanisation" || key=="aim.recoilX" || key=="aim.recoilY" || key=="aim.settle" || key=="aim.reactionJitter" || key=="aim.whiff" || key=="trigger.hitchance")high=100;
                 const double n=v.get<double>();
                 if(n<low || n>high || (!std::is_floating_point_v<T> && n!=std::floor(n)))throw std::runtime_error("Aim value outside supported range");
             }

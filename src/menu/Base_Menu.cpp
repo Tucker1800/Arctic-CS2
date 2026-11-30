@@ -190,6 +190,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Movement", "Air Strafe", "hold space auto strafe"},
         {5, "Dropped items", "Dropped weapons", "weapons text icons"},
         {5, "Dropped items", "Dropped bomb", "c4"},
+        {5, "Sound ESP", "Sound ESP", "footstep audio directional hearing sonar"},
         {3, "Combat feedback", "Hit Sound", "hitsound audio"},
         {3, "Combat feedback", "Hit sound options", "file picker wav audio volume"},
         {3, "Match utilities", "Auto-Accept Matchmaking", "auto accept queue"},
@@ -216,6 +217,8 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {0, "Aim movement", "Sloppy", "Aim movement features options settings"},
         {0, "Aim movement", "Overshoot", "Aim movement features options settings"},
         {0, "Aim movement", "First-shot whiff", "Aim movement features options settings"},
+        {0, "Aim movement", "Lead", "Aim movement features options settings"},
+        {0, "Aim movement", "Latency", "Aim movement features options settings"},
         {0, "Aim movement", "Hand shake", "Aim movement features options settings"},
         {0, "Aim movement", "Correction damping", "Aim movement features options settings"},
         {0, "Aim movement", "Deadzone", "Aim movement features options settings"},
@@ -482,6 +485,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
 // enabled booleans so older saved profiles continue to work.
 int droppedWeaponLabelMode = 0;
 int droppedBombLabelMode = 0;
+float soundEspRange = 1800.f;
 bool worldModesSynced = false;
 bool previousDroppedWeapons = false, previousDroppedBomb = false;
 
@@ -576,6 +580,7 @@ void ResetValues() {
     espEnabled = false;
     nativeRadarEnabled = false;
     soundEspEnabled = soundEspEnemies = soundEspFriendly = soundEspTeammatesEnemies = false;
+    soundEspRange = 1800.f;
     aimProfiles = aim_profiles::Store{};
     aimConfigScope = aimConfigCategory = 0;
     capturingAimKey = false;
@@ -1303,12 +1308,13 @@ LiveEspSettings GetLiveEspSettings() {
 }
 
 sound_esp::Settings GetLiveSoundSettings() {
-    return {false,
+    return { soundEspEnabled,
             soundEspEnemies,
             soundEspFriendly,
             soundEspTeammatesEnemies,
             ImGui::ColorConvertFloat4ToU32(soundEspEnemyColour),
-            ImGui::ColorConvertFloat4ToU32(soundEspFriendlyColour)};
+            ImGui::ColorConvertFloat4ToU32(soundEspFriendlyColour),
+            soundEspRange};
 }
 
 LiveMiscSettings GetLiveMiscSettings() {
@@ -1909,7 +1915,7 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
-        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview", "##worldExtras"}}};
+        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot", "##worldSound"}, {"##worldPreview", "##worldExtras"}}};
         else if (activeTab == 1) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
             else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
@@ -2766,6 +2772,8 @@ void Render(bool* visible, bool* stopRequested) {
                                           "Sloppy",
                                           "Overshoot",
                                           "First-shot whiff",
+                                          "Lead",
+                                          "Latency",
                                           "Hand shake",
                                           "Correction damping",
                                           "Deadzone",
@@ -2786,11 +2794,12 @@ void Render(bool* visible, bool* stopRequested) {
                 if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, arctic_ui::DropdownHeight())))
                     aimMovementOpen = !aimMovementOpen;
                 if (aimMovementOpen) {
-                    const ImVec2 panelSize(330.f * scale, 520.f * scale);
+                    const ImVec2 panelSize(330.f * scale, 600.f * scale);
                     ImGui::SetNextWindowSize(panelSize, ImGuiCond_Always);
                     ImGui::SetNextWindowPos(ImVec2(std::clamp(menuPosition.x + menuSize.x + 20.f * scale, 0.f,
                                                               std::max(0.f, display.x - panelSize.x)),
-                                                   menuPosition.y + (menuSize.y - panelSize.y) * .5f),
+                                                   std::clamp(menuPosition.y + (menuSize.y - panelSize.y) * .5f, 0.f,
+                                                              std::max(0.f, display.y - panelSize.y))),
                                             ImGuiCond_Always);
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(8.f) * scale);
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scale);
@@ -2809,11 +2818,11 @@ void Render(bool* visible, bool* stopRequested) {
                         ImGui::TextDisabled("Presets");
                         static const struct {
                             const char* name;
-                            float h, o, w, t, s, d, l, sp, rj;
-                        } presets[] = {{"Off", 0.f, 22.f, 0.f, .30f, 55.f, 15.f, 18.f, 900.f, 50.f},
-                                       {"Subtle", 30.f, 12.f, 5.f, .14f, 70.f, 8.f, 10.f, 1200.f, 30.f},
-                                       {"Natural", 60.f, 24.f, 9.f, .32f, 50.f, 15.f, 20.f, 800.f, 55.f},
-                                       {"Sloppy", 90.f, 42.f, 14.f, .55f, 30.f, 32.f, 35.f, 520.f, 80.f}};
+                            float h, o, w, t, s, d, l, sp, rj, ld, la;
+                        } presets[] = {{"Off", 0.f, 22.f, 0.f, .30f, 55.f, 15.f, 18.f, 900.f, 50.f, 75.f, 18.f},
+                                       {"Subtle", 30.f, 12.f, 5.f, .14f, 70.f, 8.f, 10.f, 1200.f, 30.f, 65.f, 14.f},
+                                       {"Natural", 60.f, 24.f, 9.f, .32f, 50.f, 15.f, 20.f, 800.f, 55.f, 80.f, 20.f},
+                                       {"Sloppy", 90.f, 42.f, 14.f, .55f, 30.f, 32.f, 35.f, 520.f, 80.f, 95.f, 26.f}};
                         const float presetWidth = (ImGui::GetContentRegionAvail().x -
                                                    ImGui::GetStyle().ItemSpacing.x * (IM_ARRAYSIZE(presets) - 1)) /
                                                   IM_ARRAYSIZE(presets);
@@ -2832,13 +2841,17 @@ void Render(bool* visible, bool* stopRequested) {
                                 aimSettings.pitchLooseness = p.l;
                                 aimSettings.maxTurnSpeed = p.sp;
                                 aimSettings.reactionJitter = p.rj;
+                                aimSettings.leadScale = p.ld;
+                                aimSettings.latency = p.la;
                                 profileSaved = false;
                             }
                             ImGui::PopID();
                         }
                         ImGui::BeginDisabled(aimSettings.humanisation <= 0.f);
                         aimSlider("##overshoot", "Overshoot", aimSettings.overshoot, 0, 60, "%.0f%%", false);
-                        aimSlider("##whiff", "First-shot whiff", aimSettings.whiff, 0, 60, "%.0f%%", false);
+                        aimSlider("##whiff", "First-shot whiff", aimSettings.whiff, 0, 100, "%.0f%%", false);
+                        aimSlider("##lead", "Lead", aimSettings.leadScale, 0, 150, "%.0f%%", false);
+                        aimSlider("##latency", "Latency", aimSettings.latency, 0, 200, "%.0f ms", false);
                         aimSlider("##tremor", "Hand shake", aimSettings.tremor, 0, 1.5f, "%.2f deg", false);
                         aimSlider("##settle", "Correction damping", aimSettings.settle, 0, 100, "%.0f%%", false);
                         aimSlider("##deadzone", "Deadzone", aimSettings.deadzone, 2, 100, "%.2f", false);
@@ -2887,6 +2900,7 @@ void Render(bool* visible, bool* stopRequested) {
                 if (arctic_ui::SliderInt("##reactionDelay", &aimSettings.reactionDelay, 0, 500, scale))
                     profileSaved = false;
                 reveal("Reaction Delay");
+                ImGui::TextDisabled("Owned by the humaniser; the gate hold-off should be 0.");
             }
             ImGui::EndDisabled();
             ImGui::EndDisabled();
@@ -3297,6 +3311,21 @@ void Render(bool* visible, bool* stopRequested) {
             espRight[0] = droppedWeaponLabelMode != 0;
             select("droppedBomb", "Dropped bomb", worldModes, 3, droppedBombLabelMode, &espPalette.details[3]);
             espDetails[3] = droppedBombLabelMode != 0;
+            ImGui::EndDisabled();
+            endCard();
+            beginCard("##worldSound", "Sound ESP", 0, 2, 3);
+            check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
+            ImGui::BeginDisabled(!soundEspEnabled);
+            check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
+            check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
+            check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
+            char soundRange[24];
+            std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
+            if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange, soundEspRange,
+                                    200.f, 4000.f, scale, ThemeText()))
+                profileSaved = false;
+            reveal("Range");
+            ImGui::TextDisabled("%s", sound_esp::Status());
             ImGui::EndDisabled();
             endCard();
             beginCard("##worldPreview", "Preview", 1, 0, 2);

@@ -178,12 +178,14 @@ void Listener::FireGameEvent(void* event) {
             !read(local+team,localTeam)||!read(pawn+team,playerTeam)||
             localTeam<2||localTeam>3||playerTeam<2||playerTeam>3)return;
         eye.x+=viewOffset.x;eye.y+=viewOffset.y;eye.z+=viewOffset.z;
-        if(!Audible(eye,position,float(radius)))return;
+        float distance=0.f;
+        if(!Audible(eye,position,float(radius),distance))return;
+        if(distance>4000.f)return;
         std::lock_guard<std::mutex> lock(queueMutex);
         if(!options.enabled||stopping)return;
         const bool enemy=Enemy(localTeam,playerTeam,options.teammatesEnemies);
         if((enemy&&!options.enemies)||(!enemy&&!options.friendly))return;
-        sounds.Add({position,GetTickCount64(),enemy});
+        sounds.Add({position,GetTickCount64(),enemy,distance});
         createdMarkers.fetch_add(1,std::memory_order_relaxed);
     }catch(...) {status="Sound ESP: event skipped";}
 }

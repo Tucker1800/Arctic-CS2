@@ -16,10 +16,12 @@ namespace aim_profiles {
         ImVec4 recoilVisualColour{1.f,202.f/255.f,90.f/255.f,1.f};
         bool recoilControl = false;
         bool targetLock = false;
-        float humanisation = 0.f, recoilX = 100.f, recoilY = 100.f;
+        float humanisation = 55.f, recoilX = 100.f, recoilY = 100.f;
         // Humanisation feel. Percent units are converted in ToHumanParams().
         float overshoot = 22.f;        // % of angular error travelled past the target
         float whiff = 8.f;             // % chance of landing short on the first flick
+        float leadScale = 75.f;        // % of true lead applied to moving targets
+        float latency = 18.f;          // ms of shot/network latency fed into the lead
         float tremor = 0.30f;          // degrees of idle hand shake
         float settle = 55.f;           // % corrective damping after a flick
         float deadzone = 15.f;         // hundredths of a degree

@@ -119,6 +119,9 @@ inline std::uint64_t gLastTarget = 0;
 // Menu units -> runtime units. Clamped so a hand-edited config cannot
 // produce a deadzone of zero or a turn speed the integrator cannot use.
 inline aim_core::HumanParams ToHumanParams(const AimSettings& a) {
+    p.leadScale    = leadScale * .01f;
+    p.latencyMs    = latency;
+
     aim_core::HumanParams p;
     p.strength = std::clamp(a.humanisation, 0.f, 100.f);
     p.overshoot = std::clamp(a.overshoot, 0.f, 60.f) * .01f;

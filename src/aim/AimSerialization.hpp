@@ -10,6 +10,9 @@ namespace aim_profiles {
         visit("aim.key",aim.key);
         visit("aim.mode",aim.mode);
         visit("aim.hitboxes",aim.hitboxes);
+        visit("aim.hitboxPriority",aim.hitboxPriority);
+        visit("aim.targetSwitchMargin",aim.targetSwitchMargin);
+        visit("aim.showFovCircle",aim.showFovCircle);
         visit("aim.humanisation",aim.humanisation);
         visit("aim.recoilX",aim.recoilX);
         visit("aim.recoilY",aim.recoilY);
@@ -24,6 +27,8 @@ namespace aim_profiles {
         visit("aim.recoilVisual",aim.recoilVisual);
         visit("aim.overshoot",aim.overshoot);
         visit("aim.whiff",aim.whiff);
+        visit("aim.leadScale",aim.leadScale);
+        visit("aim.latency",aim.latency);
         visit("aim.tremor",aim.tremor);
         visit("aim.settle",aim.settle);
         visit("aim.deadzone",aim.deadzone);
@@ -41,7 +46,7 @@ namespace aim_profiles {
         visit("colour.recoilVisual.b",aim.recoilVisualColour.z);
         visit("colour.recoilVisual.a",aim.recoilVisualColour.w);
     }
-    inline nlohmann::json Capture(Profile profile) {
+    inline nlohmann::json Capture(const Profile& profile) {
         auto values=nlohmann::json::object();
         Visit(profile.aim,profile.trigger,[&](const std::string& key,const auto& value){values[key]=value;});
         return values;
@@ -50,9 +55,9 @@ namespace aim_profiles {
         Profile profile;
         Visit(profile.aim,profile.trigger,[&](const std::string& key,auto& value){
             using T=std::decay_t<decltype(value)>;
-            // at() throws nlohmann::json::out_of_range, which is not a
-            // runtime_error. Normalise so callers only handle one type.
-            if(!values.contains(key))return;   // forward-compatible: keep the default
+            // Missing keys keep the default. Older profiles load cleanly and
+            // newer ones can be read by older builds without throwing.
+            if(!values.contains(key))return;
             const auto& v=values.at(key);
             if constexpr(std::is_same_v<T,bool>) {
                 if(!v.is_boolean())throw std::runtime_error("Expected aim toggle");
@@ -61,10 +66,14 @@ namespace aim_profiles {
                 double low=0,high=1;
                 if(key=="aim.key" || key=="trigger.key"){low=ImGuiKey_NamedKey_BEGIN;high=ImGuiKey_MouseX2;}
                 else if(key=="aim.hitboxes"){low=1;high=31;}
+                else if(key=="aim.hitboxPriority"){low=0;high=2;}
+                else if(key=="aim.targetSwitchMargin"){low=0;high=5;}
                 else if(key=="aim.smoothness"){low=1;high=10;}
                 else if(key=="aim.fov"){low=1;high=180;}
                 else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
                 else if(key=="aim.overshoot" || key=="aim.pitchLooseness")high=60;
+                else if(key=="aim.leadScale")high=150;
+                else if(key=="aim.latency")high=200;
                 else if(key=="aim.tremor")high=1.5;
                 else if(key=="aim.maxTurnSpeed"){low=100;high=2000;}
                 else if(key=="aim.deadzone"){low=2;high=100;}
