@@ -333,16 +333,17 @@ namespace {
         const auto engine = reinterpret_cast<uintptr_t>(GetModuleHandleW(wideEngine));
         if (!client || !engine)return false;
         const auto offsets = runtime_offsets::Current();
-        const bool schema = offsets && offsets->skinLayoutReady && offsets->client == client && offsets->engine == engine &&
-            offsets->schema == reinterpret_cast<uintptr_t>(GetModuleHandleW(wideSchema));
+        const bool schema = offsets && offsets->skinLayoutReady && offsets->client == client && offsets->engine == engine;
         int build = 0;
-        const auto buildOffset = schema ? offsets->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
+        const auto buildOffset = offsets ? offsets->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
         if (!Read(engine + buildOffset, build))return false;
-        if (schema && build == offsets->build && build == build_compatibility::schemaLayoutBuild) {
-            out = { client,offsets->Global("dwLocalPlayerPawn"),offsets->Global("dwEntityList") };
-            return out.pawn && out.list;
+        // The schema snapshot carries the live globals; a newer build number
+        // must not disqualify skins on its own.
+        if (schema) {
+            const auto pawn = offsets->Global("dwLocalPlayerPawn");
+            const auto list = offsets->Global("dwEntityList");
+            if (pawn && list) { out = { client, pawn, list }; return true; }
         }
-        if (!build_compatibility::SupportsLegacySkins(build))return false;
         out = { client,build_compatibility::localPawnOffset,build_compatibility::LegacySkinEntityList(build) };
         return true;
     }
@@ -641,6 +642,47 @@ namespace {
             target.knife = skin_core::IsKnife(target.definition);
             targets.push_back(target);
         }
+        // Gloves live on the pawn's econ glove view, not on a weapon entity. Fill
+        // the view and refresh the pawn subclass; the arms model is pawn-owned so
+        // there is no model swap here.
+        {
+            static std::uint64_t gloveApplied = 0;
+            const GameInv::NewItem* glove = nullptr;
+            std::uint16_t gloveDef = 0;
+            for (const auto& entry : liveSelections) {
+                const auto def = static_cast<std::uint16_t>(entry.first.second);
+                if (!skin_core::IsGlove(def)) continue;
+                if (entry.first.first != team && entry.first.first != 0) continue;
+                glove = &entry.second; gloveDef = def; break;
+            }
+            if (glove && gloveApplied != glove->id) {
+                const auto snap = runtime_offsets::Current();
+                const auto gloveOffset = snap ? snap->Global("C_CSPlayerPawn::m_EconGloves") : 0;
+                if (gloveOffset && EnsureTier0()) {
+                    const auto view = pawn + gloveOffset;
+                    const auto memory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
+                    if (memory) {
+                        Attribute attributes[16]{}; int count = 0;
+                        auto attribute = [&](std::uint16_t index, float value) {
+                            auto& a = attributes[count++]; a.definition = index; a.value = a.initial = value;
+                        };
+                        if (glove->paintKit > 0) { attribute(6, float(glove->paintKit)); attribute(7, float(glove->seed)); attribute(8, glove->wear); }
+                        if (local_memory::Write(memory, attributes, sizeof(attributes))) {
+                            AttributeVector vector{ count, 0, memory, 16, 0x40000000 };
+                            skin_core::Finish finish;
+                            finish.id = glove->id; finish.account = GameInv::AccountId(); finish.definition = gloveDef;
+                            finish.quality = 3; finish.paint = glove->paintKit; finish.seed = glove->seed; finish.wear = glove->wear;
+                            finish.kills = -1; finish.attributes = vector;
+                            std::memcpy(finish.name, glove->customName.data(), std::min(glove->customName.size(), sizeof(finish.name) - 1));
+                            const bool ok = skin_core::WriteFinish(pawn, view, finish, [](uintptr_t address, const auto& value) {
+                                return local_memory::Write(address, &value, sizeof(value));
+                            });
+                            if (ok) { CallSubclass(pawn); gloveApplied = glove->id; SetStatus(Lit(kStApplied)); }
+                        }
+                    }
+                }
+            }
+        }
         for (const auto& target : targets) {
             const auto weapon = target.entity;
             const auto item = target.item;
@@ -827,9 +869,6 @@ namespace {
                 Save();SetStatus(Lit(kStRemoved));continue;
             }
             if (request.action == skin_runtime::Action::Select) {
-                if (skin_core::IsGlove(definition)) {
-                    SetStatus("Gloves: in-match appearance needs a dedicated pawn update path; weapon fallback writes are blocked.");continue;
-                }
                 const int side = request.team;
                 GameInv::NewItem selected;do { selected.id = ++nextId; } while (GameInv::HasItem(selected.id));
                 selected.definition = definition;
@@ -889,7 +928,9 @@ namespace {
         __try { ApplyOwnedWeapons(stage);return true; }
         __except (local_memory::Filter(GetExceptionCode())) { return false; }
     }
-    void __fastcall Frame(void* instance, int stage) {
+    constexpr bool kFramePassthrough = true;
+    void __fastcall FrameBody(void* instance, int stage) {
+        if (kFramePassthrough) { original(instance, stage); return; }
         sound_esp::TickGameThread();
         if (runtime_diagnostics::Bypassed() && !stopping) { original(instance, stage);return; }
         const auto now = GetTickCount64();
@@ -931,6 +972,16 @@ namespace {
             !runtime_perf::Measure(runtime_perf::InventoryTick, [] {return GuardedTick();}))
             SetStatus(Lit(kStPointer));
     }
+    // Hard fault guard: a bad read anywhere in the frame path must not take the
+    // game down. Count occurrences and always chain to the original callback.
+    static volatile LONG g_frameFaults = 0;
+    void __fastcall Frame(void* instance, int stage) {
+        __try { FrameBody(instance, stage); }
+        __except (local_memory::Filter(GetExceptionCode())) {
+            InterlockedIncrement(&g_frameFaults);
+            if (original)original(instance, stage);
+        }
+    }
     // One-time verification of the frame-stage entry. The verified RVA is used
     // directly and the pattern scan only cross-checks it once, so a failing
     // install never re-scans the module image.
@@ -938,16 +989,37 @@ namespace {
         if (frameAddressResolved)return frameAddress != nullptr;
         const auto snapshot = runtime_offsets::Current();
         if (!snapshot)return false;
-        const auto offset = build_compatibility::FrameStageOffset(snapshot->build); if (!offset) return false;
-        const auto expected = snapshot->client + offset;
+        const auto offset = build_compatibility::FrameStageOffset(snapshot->build);
+        const auto expected = offset ? snapshot->client + offset : 0;
+        // Past the known table: anchor on the last verified RVA and walk a window
+        // for the exact prologue instead of trusting the first pattern hit.
+        const auto anchor = snapshot->client + 0xb6efe0;
+        const auto looksLikeEntry = [](const std::uint8_t* p) {
+            return p[0] == 0x48 && p[1] == 0x89 && p[2] == 0x5C && p[3] == 0x24 &&
+                p[6] == 0x48 && p[7] == 0x89 && p[8] == 0x6C && p[9] == 0x24 &&
+                p[11] == 0x57 && p[12] == 0x48 && p[13] == 0x83 && p[14] == 0xEC && p[15] == 0x40;
+        };
+        frameAddressResolved = true;
+        for (std::ptrdiff_t delta = 0; delta <= 0x10000; delta += 0x10) {
+            for (int sign = 0; sign < 2; ++sign) {
+                if (!delta && sign)continue;
+                const auto candidate = anchor + (sign ? -delta : delta);
+                if (!looksLikeEntry(reinterpret_cast<const std::uint8_t*>(candidate)))continue;
+                frameAddress = reinterpret_cast<void*>(candidate);
+                std::ofstream("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app)
+                    << "rva=" << std::hex << (candidate - snapshot->client) << " build=" << std::dec << snapshot->build << "\n";
+                return true;
+            }
+        }
         char clientName[11]; Dec(kClientDll, clientName);
         const auto scanned = M::FindPattern(clientName, Patterns::FrameStageNotify);
-        frameAddressResolved = true;
-        if (!scanned || reinterpret_cast<uintptr_t>(scanned) != expected) {
+        if (!scanned || (expected && reinterpret_cast<uintptr_t>(scanned) != expected)) {
             SetStatus(Lit(kStFrameEntry));
             return false;
         }
         frameAddress = scanned;
+        std::ofstream("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app)
+            << "rva=" << std::hex << (reinterpret_cast<uintptr_t>(scanned) - snapshot->client) << " (pattern)\n";
         return true;
     }
     // Retries creation and enabling only. Never scans.
@@ -1030,11 +1102,17 @@ namespace skin_runtime {
         const auto snapshot = runtime_offsets::Current();
         if (!snapshot)return;
         if (!Supported()) {
-            if (snapshot->build == build_compatibility::schemaLayoutBuild)
-                SetStatus(Lit(kStSchemaWait));
-            else
-                SetStatus(Lit(kStUnsupported));
-            return;   // attempted stays clear so this retries
+            std::string why = "Skins: unsupported (";
+            why += snapshot ? "snap" : "nosnap";
+            if (snapshot) {
+                why += " lay=" + std::to_string(static_cast<int>(snapshot->skinLayoutReady));
+                why += " mis=" + std::to_string(snapshot->skinMismatch.size());
+                if (!snapshot->skinMismatch.empty()) why += " m0=" + snapshot->skinMismatch[0];
+                why += " b=" + std::to_string(snapshot->build);
+                why += " g=" + std::to_string(snapshot->globals.count("dwLocalPlayerPawn"));
+            }
+            SetStatus(why + ")");
+            return;
         }
         if (++skinSetupAttempts > kMaxSkinSetupAttempts) { attempted = true; return; }
         if (!ResolveFrameAddress()) {
@@ -1101,3 +1179,4 @@ namespace skin_runtime {
     std::uint64_t StatusVersion() { return statusVersion.load(std::memory_order_relaxed); }
     void BindCallbacks() { submit = Queue;statusProvider = Status; }
 }
+

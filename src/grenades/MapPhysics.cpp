@@ -1,46 +1,246 @@
 #include "src/grenades/MapPhysics.hpp"
+#include "src/grenades/grenade_collision_mesh.h"
 #include <windows.h>
+#include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <vector>
 
 namespace arctic::grenades {
 namespace {
 constexpr std::uint32_t kSignature = 0x55AA1234u;
 constexpr std::uint16_t kEmbedded = 0x7FFFu;
+constexpr std::uint32_t kPhysType = 0x53594850u;
+constexpr std::size_t kDataBase = 20;
+constexpr std::size_t kFrameWindow = 4096;
+constexpr std::size_t kMaxPayload = 256u << 20;
+constexpr unsigned char kZstdMagic[4] = {0x28, 0xB5, 0x2F, 0xFD};
+
+using ZstdCreate = void*(__cdecl*)();
+using ZstdInit = std::size_t(__cdecl*)(void*);
+using ZstdFree = std::size_t(__cdecl*)(void*);
+using ZstdIsError = unsigned(__cdecl*)(std::size_t);
+
+struct ZstdIn {
+    const void* src;
+    std::size_t size;
+    std::size_t pos;
+};
+struct ZstdOut {
+    void* dst;
+    std::size_t size;
+    std::size_t pos;
+};
+using ZstdStream = std::size_t(__cdecl*)(void*, ZstdOut*, ZstdIn*);
+
+struct ZstdApi {
+    ZstdCreate create = nullptr;
+    ZstdInit init = nullptr;
+    ZstdFree release = nullptr;
+    ZstdIsError is_error = nullptr;
+    ZstdStream stream = nullptr;
+    bool ready() const {
+        return create && init && release && is_error && stream;
+    }
+};
+
+const ZstdApi& Zstd() {
+    static const ZstdApi api = [] {
+        ZstdApi z{};
+        HMODULE module = GetModuleHandleW(L"tier0.dll");
+        if (!module)
+            module = LoadLibraryW(L"tier0.dll");
+        if (!module)
+            return z;
+        z.create = reinterpret_cast<ZstdCreate>(reinterpret_cast<void*>(GetProcAddress(module, "V_ZSTD_createDCtx")));
+        z.init = reinterpret_cast<ZstdInit>(reinterpret_cast<void*>(GetProcAddress(module, "V_ZSTD_initDStream")));
+        z.release = reinterpret_cast<ZstdFree>(reinterpret_cast<void*>(GetProcAddress(module, "V_ZSTD_freeDCtx")));
+        z.is_error = reinterpret_cast<ZstdIsError>(reinterpret_cast<void*>(GetProcAddress(module, "V_ZSTD_isError")));
+        z.stream =
+            reinterpret_cast<ZstdStream>(reinterpret_cast<void*>(GetProcAddress(module, "V_ZSTD_decompressStream")));
+        return z;
+    }();
+    return api;
+}
 
 std::wstring RootDir() {
     wchar_t buffer[1024]{};
     const DWORD length = GetEnvironmentVariableW(L"ARCTIC_GAME_DIR", buffer, 1024);
-    if (length && length < 1024) return buffer;
+    if (length && length < 1024)
+        return buffer;
     return L"E:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo";
 }
+
 bool ReadAt(const std::wstring& path, std::uint64_t offset, std::uint32_t size, std::string& out) {
-    if (!size || size > (256u << 20)) return false;
+    if (!size || size > kMaxPayload)
+        return false;
     std::ifstream file(path, std::ios::binary);
-    if (!file) return false;
+    if (!file)
+        return false;
     file.seekg(static_cast<std::streamoff>(offset));
     out.resize(size);
     file.read(out.data(), size);
-    return file.gcount() == static_cast<std::streamsize>(size);
+    out.resize(static_cast<std::size_t>(file.gcount()));
+    return !out.empty();
 }
-bool ReadString(const std::string& tree, std::size_t& at, std::string& out) {
-    out.clear();
-    while (at < tree.size() && tree[at]) out.push_back(tree[at++]);
-    if (at >= tree.size()) return false;
-    ++at;
-    return true;
+
+struct Candidate {
+    std::uint16_t preload = 0;
+    std::uint16_t archive = 0;
+    std::uint32_t offset = 0;
+    std::uint32_t length = 0;
+    std::size_t entry = 0;
+};
+
+// Streaming inflate: no declared size needed, trailing bytes are ignored, and
+// the destination grows until the frame terminates.
+bool Inflate(const std::string& src, std::size_t srcOffset, std::size_t srcLen, std::string& out, std::string& err) {
+    const ZstdApi& z = Zstd();
+    if (!z.ready()) {
+        err = "no-zstd";
+        return false;
+    }
+    void* dctx = z.create();
+    if (!dctx) {
+        err = "no-dctx";
+        return false;
+    }
+    z.init(dctx);
+
+    ZstdIn in{src.data() + srcOffset, srcLen, 0};
+    std::size_t cap = 16u << 20;
+    std::size_t total = 0;
+    out.assign(cap, '\0');
+    bool ok = false;
+    for (;;) {
+        ZstdOut ob{out.data() + total, cap - total, 0};
+        const std::size_t ret = z.stream(dctx, &ob, &in);
+        total += ob.pos;
+        if (z.is_error(ret)) {
+            err = "stream[" + std::to_string(static_cast<long long>(ret)) + "]";
+            break;
+        }
+        if (ret == 0) {
+            ok = true;
+            break;
+        }
+        if (total == cap) {
+            if (cap >= kMaxPayload) {
+                err = "cap";
+                break;
+            }
+            cap = std::min<std::size_t>(cap * 2, kMaxPayload);
+            out.resize(cap);
+        } else if (in.pos == in.size) {
+            err = "truncated";
+            break;
+        }
+    }
+    z.release(dctx);
+    if (ok)
+        out.resize(total);
+    return ok;
 }
+
+bool TryCandidate(const std::wstring& root, const std::wstring& directory, const std::string& tree,
+                  std::uint32_t treeSize, const Candidate& candidate, std::string& phys, std::string& err) {
+    std::string resource;
+    if (candidate.preload) {
+        if (candidate.entry + 18 + candidate.preload > tree.size()) {
+            err = "preload-trunc";
+            return false;
+        }
+        resource.assign(tree.data() + candidate.entry + 18, candidate.preload);
+    }
+    if (candidate.archive == kEmbedded) {
+        std::string rest;
+        if (!ReadAt(directory, 28ull + treeSize + candidate.offset, candidate.length + 4096, rest)) {
+            err = "read-embedded";
+            return false;
+        }
+        resource += rest;
+    } else {
+        wchar_t archiveName[64]{};
+        wsprintfW(archiveName, L"\\pak01_%03u.vpk", candidate.archive);
+        std::string rest;
+        if (!ReadAt(root + archiveName, candidate.offset, candidate.length, rest)) {
+            err = "read-archive";
+            return false;
+        }
+        resource += rest;
+    }
+
+    if (resource.size() < 32) {
+        err = "too-small";
+        return false;
+    }
+    std::uint32_t blocksOffset = 0, blockCount = 0;
+    std::memcpy(&blocksOffset, resource.data() + 8, 4);
+    std::memcpy(&blockCount, resource.data() + 12, 4);
+    err = "cnt=" + std::to_string(blockCount);
+    if (!blockCount || blockCount > 64)
+        return false;
+    const std::size_t table = std::size_t(blocksOffset) + 8;
+    if (table + blockCount * 12ull > resource.size()) {
+        err = "table";
+        return false;
+    }
+
+    std::string types;
+    for (std::uint32_t i = 0; i < blockCount; ++i) {
+        std::uint32_t type = 0, blockOffset = 0, blockSize = 0;
+        const std::size_t row = table + i * 12ull;
+        std::memcpy(&type, resource.data() + row, 4);
+        std::memcpy(&blockOffset, resource.data() + row + 4, 4);
+        std::memcpy(&blockSize, resource.data() + row + 8, 4);
+        types.append(reinterpret_cast<const char*>(&type), 4);
+        types += ',';
+        if (type != kPhysType)
+            continue;
+
+        const std::size_t start = kDataBase + blockOffset;
+        err = "types=" + types;
+        if (start >= resource.size() || !blockSize)
+            return false;
+        const std::size_t avail = resource.size() - start;
+        const std::size_t blockLen = blockSize < avail ? blockSize : avail;
+
+        const std::size_t window = std::min(kFrameWindow, blockLen);
+        std::size_t frame = std::string::npos;
+        for (std::size_t k = 0; k + 4 <= window; ++k) {
+            if (std::memcmp(resource.data() + start + k, kZstdMagic, 4) == 0) {
+                frame = k;
+                break;
+            }
+        }
+        if (frame == std::string::npos) {
+            err = "no-magic types=" + types;
+            return false;
+        }
+
+        return Inflate(resource, start + frame, blockLen - frame, phys, err);
+    }
+    err = "no-PHYS types=" + types;
+    return false;
 }
+} // namespace
 
 bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& error) {
     phys.clear();
     error.clear();
-    if (map.empty()) { error = "no map"; return false; }
+    if (map.empty()) {
+        error = "no map";
+        return false;
+    }
     const std::wstring root = RootDir();
-    const std::wstring directory = root + L"\\pak01_dir.vpk";
+    const std::wstring directory = root + L"\\maps\\" + std::wstring(map.begin(), map.end()) + L".vpk";
 
     std::string header;
-    if (!ReadAt(directory, 0, 16, header)) { error = "no pak01_dir.vpk"; return false; }
+    if (!ReadAt(directory, 0, 28, header)) {
+        error = "no map vpk";
+        return false;
+    }
     std::uint32_t signature = 0, treeSize = 0;
     std::uint16_t version = 0;
     std::memcpy(&signature, header.data(), 4);
@@ -52,92 +252,139 @@ bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& erro
     }
 
     std::string tree;
-    if (!ReadAt(directory, 16, treeSize, tree)) { error = "vpk tree unreadable"; return false; }
-
-    const std::string wantedPath = "maps/" + map;
-    std::size_t at = 0, preloadBase = 0;
-    std::string ext, path, name;
-    if (!ReadString(tree, at, ext)) { error = "vpk tree malformed"; return false; }
-
-    bool found = false;
-    std::size_t preloadHere = 0;
-    std::uint32_t entryOffset = 0, entryLength = 0;
-    std::uint16_t archive = 0, preloadBytes = 0;
-
-    while (at + 2 <= tree.size()) {
-        std::uint16_t marker = 0;
-        std::memcpy(&marker, tree.data() + at, 2);
-        if (marker == 0xFFFF) {
-            at += 2;
-            if (!ReadString(tree, at, ext) || ext.empty()) break;
-            continue;
-        }
-        if (!ReadString(tree, at, path) || !ReadString(tree, at, name)) break;
-        if (at + 16 > tree.size()) break;
-        std::memcpy(&preloadBytes, tree.data() + at + 4, 2);
-        std::memcpy(&archive, tree.data() + at + 6, 2);
-        std::memcpy(&entryOffset, tree.data() + at + 8, 4);
-        std::memcpy(&entryLength, tree.data() + at + 12, 4);
-        at += 16;
-        preloadHere = preloadBase;
-        preloadBase += preloadBytes;
-        if (path == wantedPath && name == "world_physics" && ext == "vmdl_c") {
-            found = true;
-            break;
-        }
-    }
-    if (!found) { error = "world_physics missing from vpk"; return false; }
-
-    std::string resource;
-    if (archive == kEmbedded) {
-        if (!ReadAt(directory, 16ull + treeSize + preloadHere + preloadBytes, entryLength, resource)) {
-            error = "embedded physics unreadable";
-            return false;
-        }
-    } else {
-        wchar_t archiveName[64]{};
-        wsprintfW(archiveName, L"\\pak01_%03u.vpk", archive);
-        if (!ReadAt(root + archiveName, entryOffset, entryLength, resource)) {
-            error = "physics archive unreadable";
-            return false;
-        }
-    }
-
-    if (resource.size() < 16) { error = "resource too small"; return false; }
-    std::uint32_t blocksOffset = 0, blockCount = 0;
-    std::memcpy(&blocksOffset, resource.data() + 8, 4);
-    std::memcpy(&blockCount, resource.data() + 12, 4);
-    if (!blockCount || blockCount > 64 || blocksOffset < 16 ||
-        blocksOffset + blockCount * 12ull > resource.size()) {
-        error = "resource block table invalid";
+    if (!ReadAt(directory, 28, treeSize, tree)) {
+        error = "vpk tree unreadable";
         return false;
     }
-    for (std::uint32_t i = 0; i < blockCount; ++i) {
-        std::uint32_t type = 0, offset = 0, size = 0;
-        const std::size_t entry = blocksOffset + i * 12ull;
-        std::memcpy(&type, resource.data() + entry, 4);
-        std::memcpy(&offset, resource.data() + entry + 4, 4);
-        std::memcpy(&size, resource.data() + entry + 8, 4);
-        if (type != 0x53594850u) continue;
-        const std::size_t start = blocksOffset + offset;
-        if (!size || start + size > resource.size()) { error = "PHYS block out of range"; return false; }
-        phys.assign(resource.data() + start, size);
-        return true;
+
+    const std::string needle = std::string("world_physics") + '\0';
+    std::vector<Candidate> candidates;
+    for (std::size_t at = tree.find(needle); at != std::string::npos; at = tree.find(needle, at + 1)) {
+        const std::size_t end = at + needle.size();
+        if (end + 18 > tree.size())
+            continue;
+        std::uint16_t terminator = 0;
+        std::memcpy(&terminator, tree.data() + end + 16, 2);
+        if (terminator != 0xFFFF)
+            continue;
+        Candidate candidate{};
+        std::memcpy(&candidate.preload, tree.data() + end + 4, 2);
+        std::memcpy(&candidate.archive, tree.data() + end + 6, 2);
+        std::memcpy(&candidate.offset, tree.data() + end + 8, 4);
+        std::memcpy(&candidate.length, tree.data() + end + 12, 4);
+        candidate.entry = end;
+        if (!candidate.length || candidate.length > kMaxPayload)
+            continue;
+        candidates.push_back(candidate);
     }
-    error = "no PHYS block";
+    if (candidates.empty()) {
+        error = "world_physics missing from vpk";
+        return false;
+    }
+
+    std::string trace = "n=" + std::to_string(candidates.size());
+    for (const Candidate& candidate : candidates) {
+        std::string err;
+        if (TryCandidate(root, directory, tree, treeSize, candidate, phys, err))
+            return true;
+        trace += " [" + std::to_string(candidate.length) + ":" + err + "]";
+    }
+    error = trace;
     return false;
 }
 
+namespace {
+void MeshLog(const std::string& map, const std::string& text) {
+    std::ofstream out("C:/Users/Owner/Documents/Cheating/Arctic-CS2/physmesh.txt", std::ios::app);
+    out << map << ": " << text << "\n";
+}
+}
+std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map, std::string& error) {
+    std::string blob;
+    if (!ReadMapPhysics(map, blob, error)) return {};
+    if (blob.size() < 0x900) { error = "phys too small"; return {}; }
+
+    std::vector<Vec3> soup;
+    soup.reserve(400000);
+    std::vector<Vec3> run;
+    Vec3 lo{}, hi{};
+
+    auto good = [&](std::size_t at, Vec3& out) {
+        if (at + 24 > blob.size()) return false;
+        double v[3];
+        std::memcpy(v, blob.data() + at, 24);
+        if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return false;
+        if (std::abs(v[0]) > 6000.0 || std::abs(v[1]) > 6000.0) return false;
+        if (v[2] < -600.0 || v[2] > 1400.0) return false;
+        if (std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]) < 0.5) return false;
+        out = Vec3{static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
+        return true;
+    };
+    auto flush = [&]() {
+        if (run.size() >= 3) {
+            const Vec3 extent{hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
+            const float span = extent.length();
+            if (span > 20.0f && span < 40000.0f) {
+                for (std::size_t i = 1; i + 1 < run.size(); ++i) {
+                    soup.push_back(run[0]);
+                    soup.push_back(run[i]);
+                    soup.push_back(run[i + 1]);
+                }
+            }
+        }
+        run.clear();
+    };
+
+    std::size_t at = 0x700;
+    while (at + 24 <= blob.size() && soup.size() < 900000) {
+        Vec3 p{};
+        if (!good(at, p)) { if (!run.empty()) flush(); at += 8; continue; }
+        if (run.empty()) { Vec3 nxt{}; if (!good(at + 24, nxt)) { at += 8; continue; } }
+        if (!run.empty()) {
+            const Vec3 d{p.x - run.back().x, p.y - run.back().y, p.z - run.back().z};
+            if (d.length() > 250.0f) { flush(); at += 8; continue; }
+        }
+        if (run.empty()) { lo = p; hi = p; }
+        else {
+            lo.x = std::min(lo.x, p.x); lo.y = std::min(lo.y, p.y); lo.z = std::min(lo.z, p.z);
+            hi.x = std::max(hi.x, p.x); hi.y = std::max(hi.y, p.y); hi.z = std::max(hi.z, p.z);
+        }
+        run.push_back(p);
+        at += 24;
+    }
+    flush();
+    if (soup.size() < 9) { MeshLog(map, "v6 none soup=" + std::to_string(soup.size())); error = "no triangles in phys"; return {}; }
+    auto mesh = CollisionMesh::FromTriangles(soup);
+    if (!mesh) { MeshLog(map, "v6 build failed"); error = "phys mesh build failed"; return {}; }
+    const auto bb = mesh->Bounds();
+    MeshLog(map, "v6 tris=" + std::to_string(mesh->TriangleCount()) + " lo=" + std::to_string(bb[0].x) + "," + std::to_string(bb[0].y) + "," + std::to_string(bb[0].z) + " hi=" + std::to_string(bb[1].x) + "," + std::to_string(bb[1].y) + "," + std::to_string(bb[1].z));
+    error.clear();
+    return mesh;
+}
 bool DumpMapPhysics(const std::string& map, std::string& error) {
     std::string phys;
-    if (!ReadMapPhysics(map, phys, error)) return false;
+    if (!ReadMapPhysics(map, phys, error))
+        return false;
     wchar_t temp[MAX_PATH]{};
     GetTempPathW(MAX_PATH, temp);
     wchar_t name[128]{};
     wsprintfW(name, L"arctic_phys_%hs.bin", map.c_str());
     std::ofstream out(std::wstring(temp) + name, std::ios::binary);
-    if (!out) { error = "dump write failed"; return false; }
-    out.write(phys.data(), phys.size());
+    if (!out) {
+        error = "dump write failed";
+        return false;
+    }
+    out.write(phys.data(), static_cast<std::streamsize>(phys.size()));
     return true;
 }
-}
+} // namespace arctic::grenades
+
+
+
+
+
+
+
+
+
+

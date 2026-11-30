@@ -40,6 +40,7 @@
 #include <mutex>
 #include <condition_variable>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <memory>
 #include <map>
@@ -266,7 +267,7 @@ namespace {
         if (!VirtualQuery(reinterpret_cast<const void*>(&GetCollisionObjPath), &mem, sizeof(mem)))return {};
         wchar_t modulePath[32768]{};
         length = GetModuleFileNameW(reinterpret_cast<HMODULE>(mem.AllocationBase), modulePath, 32768);
-        if (!length || length >= 32768)return {};
+        if (!length || length >= 32768) return std::filesystem::path(L"C:/Users/Owner/Documents/Cheating/Arctic-CS2/x64/Beta/collision") / (map + ".obj");
         if (length && length < 32768) {
             const auto candidate = std::filesystem::path(modulePath).parent_path() / L"collision" / (map + ".obj");
             std::error_code geometryError;
@@ -277,7 +278,7 @@ namespace {
     std::filesystem::path InstalledMapPath(const std::string& map) {
         // GetModuleFileNameW on our own image: no handle required.
         wchar_t exe[32768]{};DWORD length = GetModuleFileNameW(nullptr, exe, 32768);
-        if (!length || length >= 32768)return {};
+        if (!length || length >= 32768) return std::filesystem::path(L"E:/SteamLibrary/steamapps/common/Counter-Strike Global Offensive/game/csgo/maps") / (map + ".vpk");
         const auto primary = std::filesystem::path(exe).parent_path().parent_path().parent_path() / L"csgo" / L"maps" / (map + ".vpk");
         std::error_code mapError;
         if (std::filesystem::is_regular_file(primary, mapError)) return primary;
@@ -314,9 +315,14 @@ namespace {
             }
             static bool physicsDumped = false;
             std::error_code physicsEc;
-            if (!physicsDumped && !std::filesystem::is_regular_file(path, physicsEc)) {
+            if (!std::filesystem::is_regular_file(path, physicsEc)) {
                 physicsDumped = true;
-                std::async(std::launch::async, [map] { std::string physicsError; arctic::grenades::DumpMapPhysics(map, physicsError); });
+                std::async(std::launch::async, [map] {
+                    std::string physicsError;
+                    arctic::grenades::DumpMapPhysics(map, physicsError);
+                    std::ofstream out("C:/Users/Owner/Documents/Cheating/Arctic-CS2/physicsdiag.txt", std::ios::app);
+                    out << map << ": " << physicsError << "\n";
+                });
             }
             const auto stamp = path.string() + "|" + gr::CollisionFileStamp(path) + "|" +
                 gr::CollisionFileStamp(std::filesystem::path(path.wstring() + L".json")) + "|" +
@@ -334,6 +340,11 @@ namespace {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 MeshLoadResult result;result.map = map;result.stamp = stamp;result.generation = generation;
                 result.mesh = gr::LoadVerifiedMapObj(path, source, map, result.error);
+                if (!result.mesh) {
+                    try { result.mesh = arctic::grenades::BuildMapPhysicsMesh(map, result.error); }
+                    catch (const std::exception& e) { result.error = std::string("phys mesh threw: ") + e.what(); }
+                    catch (...) { result.error = "phys mesh threw"; }
+                }
                 if (!result.mesh) {
                     std::error_code manifestError;
                     if (!std::filesystem::is_regular_file(path.wstring() + L".json", manifestError)) {
@@ -1897,7 +1908,13 @@ namespace esp_overlay {
                     // Deterministic geometry budget lives in TraceSphere. Wall-clock
                     // expiry made identical throws flicker under unrelated CPU load.
                     collision.hull = [mesh](gr::Vec3 a, gr::Vec3 b, float radius)->std::optional<gr::TraceResult> {
-                        return mesh->TraceSphere(a, b, radius);
+                        auto r = mesh->TraceSphere(a, b, radius);
+                        { static int dbg = 0; if ((dbg++ % 500) == 0) { const gr::Vec3 dn{ a.x, a.y, a.z - 300.f }; auto probe = mesh->TraceSphere(a, dn, 2.f); std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/trace.txt", std::ios::app); lg << "hit=" << ((r && r->hit) ? 1 : 0) << " probeHit=" << ((probe && probe->hit) ? 1 : 0) << " probeFrac=" << (probe ? probe->fraction : -1.f) << " z=" << a.z << "\n"; } }
+                        if (r && r->hit) {
+                            const gr::Vec3 seg{ b.x - a.x, b.y - a.y, b.z - a.z };
+                            if (r->normal.dot(seg) > 0.f) r->normal = r->normal * -1.f;
+                        }
+                        return r;
                         };
                 }
                 else collision = gr::MakeLocalFloorProvider(localPosition.z);
@@ -2042,7 +2059,7 @@ namespace esp_overlay {
 
             if (!project(pos, size, screen) || screen.x<0 || screen.x>size.x || screen.y<0 || screen.y>size.y) { worldSkip = weapon.name + ": off screen"; continue; }
             const ImU32 colour = weapon.kind == 2 ? settings.hostageColour :
-                weapon.kind == 3 ? settings.bombColour : IM_COL32_WHITE;
+                weapon.kind == 3 ? settings.bombColour : settings.weaponWorldColour;
             ImVec2 boxMin, boxMax;
             float tagTop = screen.y;
             if (projectWorldBounds(weapon, pos, size, boxMin, boxMax)) {
@@ -2496,3 +2513,11 @@ namespace esp_overlay {
         }
     }
 }
+
+
+
+
+
+
+
+

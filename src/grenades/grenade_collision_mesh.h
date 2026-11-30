@@ -17,6 +17,8 @@ public:
     // Row-major affine transform: exported coordinates -> Source world units.
     using Transform = std::array<float,12>;
     static constexpr Transform Identity{1,0,0,0, 0,1,0,0, 0,0,1,0};
+    // Build directly from a flat triangle soup (three vertices per face).
+    static std::shared_ptr<const CollisionMesh> FromTriangles(const std::vector<Vec3>& soup);
     static std::shared_ptr<const CollisionMesh> LoadObj(const std::filesystem::path& path,
                                                          std::string& error,
                                                          const Transform& transform = Identity,
@@ -52,3 +54,4 @@ bool SafeMapName(const std::string& map);
 bool LocalGeometryPath(const std::filesystem::path& path);
 
 } // namespace arctic::grenades
+

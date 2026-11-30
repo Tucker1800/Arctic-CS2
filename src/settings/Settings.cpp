@@ -923,13 +923,11 @@ void InitializeConfigs() {
         std::string name;
         std::getline(in, name);
         if (!SafeConfigName(name).empty() && ReadConfigFile(ConfigDirectory() / (name + ".json"))) {
-            // Box and Chams require an explicit choice each session.
-            const bool adjusted = espLeft[0] || espLeft[3] || chamsMode != 0;
-            espLeft[0] = false;
-            espLeft[3] = false;
-            chamsMode = 0;
-            if (adjusted)
+            // Chams requires an explicit choice each session.
+            if (chamsMode != 0) {
+                chamsMode = 0;
                 profileSaved = false;
+            }
             selectedConfig = name;
             configStatus = "Default config loaded.";
         }

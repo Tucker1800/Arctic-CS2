@@ -212,7 +212,6 @@ const std::set<std::string>& SkyFields() {
             { "C_BaseEntity::m_iTeamNum", 0x3e7 },
             { "C_BaseEntity::m_pGameSceneNode", 0x330 },
             { "C_BasePlayerPawn::m_pWeaponServices", 0x12f0 },
-            { "C_CSPlayerPawn::m_hHudModelArms", 0x1da8 },
             { "C_EconEntity::m_AttributeManager", 0x1290 },
             { "C_EconEntity::m_flFallbackWear", 0x18b0 },
             { "C_EconEntity::m_nFallbackPaintKit", 0x18a8 },

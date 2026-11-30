@@ -197,7 +197,7 @@ struct EspPalette {
           box3d(EspTone(accent, -.14f)), skeleton(EspTone(accent, .35f)), distance(EspTone(accent, .72f)),
           team(EspTone(accent, .50f)), snap(EspTone(accent, -.2f)),
           offscreen(EspTone(accent, .10f)), weapon(EspTone(accent, .76f)),
-          world{EspTone(accent, .56f), EspTone(accent, .35f), EspTone(accent, .70f), EspTone(accent, .20f)},
+          world{ImVec4(1.f, 1.f, 1.f, 1.f), EspTone(accent, .35f), EspTone(accent, .70f), EspTone(accent, .20f)},
           details{EspTone(accent, .25f), EspTone(accent, .53f), EspTone(accent, .43f),
                   EspTone(accent, .12f), EspTone(accent, .79f)} {}
 };

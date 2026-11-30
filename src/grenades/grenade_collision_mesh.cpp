@@ -195,6 +195,30 @@ int CollisionMesh::Build(int begin,int end) {
     return node;
 }
 
+std::shared_ptr<const CollisionMesh> CollisionMesh::FromTriangles(const std::vector<Vec3>& soup) {
+    if(soup.size()<3)return {};
+    auto mesh=std::make_shared<CollisionMesh>();
+    mesh->vertices_.reserve(soup.size());
+    mesh->triangles_.reserve(soup.size()/3);
+    for(size_t i=0;i+2<soup.size();i+=3) {
+        const Vec3 a=soup[i],b=soup[i+1],c=soup[i+2];
+        if(!a.finite()||!b.finite()||!c.finite())continue;
+        const Vec3 normal=Cross(b-a,c-a);
+        const float len=normal.length();
+        if(len<1.0e-4f)continue;
+        const auto base=static_cast<uint32_t>(mesh->vertices_.size());
+        mesh->vertices_.push_back(a);mesh->vertices_.push_back(b);mesh->vertices_.push_back(c);
+        mesh->triangles_.push_back({base,base+1,base+2,normal*(1.0f/len)});
+        if(mesh->triangles_.size()>=400000)break;
+    }
+    { std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/physmesh.txt", std::ios::app); lg << "tris=" << mesh->triangles_.size() << "\n"; }
+    if(mesh->triangles_.empty())return {};
+    mesh->order_.resize(mesh->triangles_.size());
+    std::iota(mesh->order_.begin(),mesh->order_.end(),0);
+    mesh->nodes_.reserve(mesh->triangles_.size()/4+16);
+    mesh->Build(0,static_cast<int>(mesh->triangles_.size()));
+    return mesh;
+}
 std::shared_ptr<const CollisionMesh> CollisionMesh::LoadObj(const std::filesystem::path& path,
     std::string& error,const Transform& transform,size_t vertexHint,size_t triangleHint) {
     error.clear();
@@ -467,3 +491,4 @@ CollisionProvider MakeLocalFloorProvider(float floorHeight) {
     return provider;
 }
 } // namespace arctic::grenades
+

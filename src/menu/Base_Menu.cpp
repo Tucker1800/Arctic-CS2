@@ -3186,6 +3186,7 @@ void Render(bool* visible, bool* stopRequested) {
                 beginCard("##effectsCard", "Visual effects", -1);
                 if (arctic_ui::Button("Match theme menu", ImVec2(-1, arctic_ui::DropdownHeight()))) {
                     ApplyEspTheme(arctic_theme::MenuColour());
+                    espPalette.world[0] = EspTone(arctic_theme::MenuColour(), .56f);
                     profileSaved = false;
                 }
                 reveal("Match theme menu");
