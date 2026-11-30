@@ -2,17 +2,7 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="738d0a1e-188e-435e-9734-d774b9e7e8de" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/aim/AimCore.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/AimCore.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/aim/AimProfiles.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/AimProfiles.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/aim/AimSerialization.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/AimSerialization.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/aim/TriggerCore.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/TriggerCore.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/menu/AimProfileRuntime.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/AimProfileRuntime.cpp" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/menu/Base_Menu.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Base_Menu.cpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/menu/Base_Menu.h" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Base_Menu.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/menu/Menu_State.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Menu_State.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/visuals/environment/NightMode.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/visuals/environment/NightMode.cpp" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -41,6 +31,7 @@
     <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.c" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/driver/ArcticMapper.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/src/visuals/esp/SoundEsp.hpp" root0="SKIP_HIGHLIGHTING" />
+    <setting file="file://$PROJECT_DIR$/src/visuals/esp/SoundEspCore.hpp" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/build-mac/_deps/stb-src/tools/build_matrix.c" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/src/backend.h" root0="SKIP_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/../Arctic-Loader/src/detection_status.h" root0="SKIP_HIGHLIGHTING" />

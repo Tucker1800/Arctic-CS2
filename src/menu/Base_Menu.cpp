@@ -190,7 +190,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Movement", "Air Strafe", "hold space auto strafe"},
         {5, "Dropped items", "Dropped weapons", "weapons text icons"},
         {5, "Dropped items", "Dropped bomb", "c4"},
-        {5, "Sound ESP", "Sound ESP", "footstep audio directional hearing sonar"},
+        {1, "Visual effects", "Sound ESP", "footstep audio directional hearing sonar"},
         {3, "Combat feedback", "Hit Sound", "hitsound audio"},
         {3, "Combat feedback", "Hit sound options", "file picker wav audio volume"},
         {3, "Match utilities", "Auto-Accept Matchmaking", "auto accept queue"},
@@ -1915,11 +1915,11 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
-        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot", "##worldSound"}, {"##worldPreview", "##worldExtras"}}};
+        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview", "##worldExtras"}}};
         else if (activeTab == 1) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
             else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
-            else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard"}, {}}};
+            else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard", "##soundCard"}, {}}};
         }
         std::set<std::string> validPanels, registeredPanels;
         for (const auto& column : defaults) for (const auto& id : column) validPanels.insert(id);
@@ -3180,8 +3180,27 @@ void Render(bool* visible, bool* stopRequested) {
                      ImGui::EndDisabled();
                  }},
                 {"##espChams", "Chams", 1, [&] { drawPlayerChams(); }},
+                {"##soundCard", "Sound ESP", 0,
+                 [&] {
+                     check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
+                     ImGui::BeginDisabled(!soundEspEnabled);
+                     check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
+                     check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
+                     check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
+                     char soundRange[24];
+                     std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
+                     if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange,
+                                             soundEspRange, 200.f, 4000.f, scale, ThemeText()))
+                         profileSaved = false;
+                     reveal("Range");
+                     ImGui::TextDisabled("%s", sound_esp::Status());
+                     ImGui::EndDisabled();
+                 }},
             };
-            auto show = [&](const VisualPanel&) { return child == arctic_sidebar::Players; };
+            auto show = [&](const VisualPanel& panel) {
+                const bool sound = std::string_view(panel.id) == "##soundCard";
+                return sound ? child == arctic_sidebar::Effects : child == arctic_sidebar::Players;
+            };
             int counts[2]{}, positions[2]{};
             for (const auto& panel : panels)
                 if (show(panel))
@@ -3205,8 +3224,22 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 reveal("Match theme menu");
                 ImGui::BeginDisabled(!espEnabled);
-// check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
+                // check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
                 drawVisualEffects();
+                ImGui::EndDisabled();
+                section("Sound ESP");
+                check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
+                ImGui::BeginDisabled(!soundEspEnabled);
+                check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
+                check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
+                check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
+                char soundRange[24];
+                std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
+                if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange,
+                                        soundEspRange, 200.f, 4000.f, scale, ThemeText()))
+                    profileSaved = false;
+                reveal("Range");
+                ImGui::TextDisabled("%s", sound_esp::Status());
                 ImGui::EndDisabled();
                 endCard();
             }
@@ -3311,21 +3344,6 @@ void Render(bool* visible, bool* stopRequested) {
             espRight[0] = droppedWeaponLabelMode != 0;
             select("droppedBomb", "Dropped bomb", worldModes, 3, droppedBombLabelMode, &espPalette.details[3]);
             espDetails[3] = droppedBombLabelMode != 0;
-            ImGui::EndDisabled();
-            endCard();
-            beginCard("##worldSound", "Sound ESP", 0, 2, 3);
-            check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
-            ImGui::BeginDisabled(!soundEspEnabled);
-            check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
-            check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
-            check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
-            char soundRange[24];
-            std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
-            if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange, soundEspRange,
-                                    200.f, 4000.f, scale, ThemeText()))
-                profileSaved = false;
-            reveal("Range");
-            ImGui::TextDisabled("%s", sound_esp::Status());
             ImGui::EndDisabled();
             endCard();
             beginCard("##worldPreview", "Preview", 1, 0, 2);
