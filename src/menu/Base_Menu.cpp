@@ -1459,17 +1459,10 @@ void Render(bool* visible, bool* stopRequested) {
     const bool inlinePreviewOpen = characterPreviewOpen && activeTab == 1 && menuSearchQuery[0] == 0;
     const float frameWidth = bodyWidth + (inlinePreviewOpen ? previewExtensionWidth : 0.f);
     static bool aimMovementOpen = false;
-    static bool recoilVisualiserOpen = false;
-    static bool recoilDemoPlaying = false;
-    static float recoilDemoTime = 0.f;
-    if (activeTab != 0 || menuSearchQuery[0]) {
+    if (activeTab != 0 || menuSearchQuery[0])
         aimMovementOpen = false;
-        recoilVisualiserOpen = false;
-        recoilDemoPlaying = false;
-    }
     constexpr float aimPanelWidth = 350.f, aimPanelHeight = 600.f, aimPanelGap = 16.f;
-    const bool aimSidePanelOpen = aimMovementOpen || recoilVisualiserOpen;
-    const float aimPanelReserve = aimSidePanelOpen ? aimPanelWidth + aimPanelGap : 0.f;
+    const float aimPanelReserve = aimMovementOpen ? aimPanelWidth + aimPanelGap : 0.f;
     const float referenceScale = .75f * appearance::UiScale();
     const float scale = std::max(.1f, std::min({referenceScale,
                                                 (display.x - 20.f) / (frameWidth + dockOffset + aimPanelReserve),
@@ -1492,11 +1485,11 @@ void Render(bool* visible, bool* stopRequested) {
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
     if (ImGui::Begin("##ArcticPreview", nullptr, flags)) {
         ImVec2 position = ImGui::GetWindowPos();
-        if (aimSidePanelOpen && !aimPanelWasOpen)
+        if (aimMovementOpen && !aimPanelWasOpen)
             positionBeforeAimPanel = position;
-        else if (!aimSidePanelOpen && aimPanelWasOpen)
+        else if (!aimMovementOpen && aimPanelWasOpen)
             position = positionBeforeAimPanel;
-        aimPanelWasOpen = aimSidePanelOpen;
+        aimPanelWasOpen = aimMovementOpen;
         const float hostMaxX = std::max(0.f, display.x - (frameWidth + dockOffset + aimPanelReserve) * scale);
         ImGui::SetWindowPos(
             ImVec2(std::clamp(position.x, 0.f, hostMaxX),
@@ -2823,13 +2816,8 @@ void Render(bool* visible, bool* stopRequested) {
                             break;
                         }
                 }
-                if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, arctic_ui::DropdownHeight()))) {
+                if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, arctic_ui::DropdownHeight())))
                     aimMovementOpen = !aimMovementOpen;
-                    if (aimMovementOpen) {
-                        recoilVisualiserOpen = false;
-                        recoilDemoPlaying = false;
-                    }
-                }
                 // Reserve the right-hand space before drawing the compact panel.
                 if (aimMovementOpen && aimPanelReserve > 0.f) {
                     const ImVec2 panelSize(aimPanelWidth * scale, aimPanelHeight * scale);
@@ -2952,15 +2940,6 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::PopStyleVar(5);
                 }
                 reveal("Aim movement");
-            }
-            if (matches("Recoil visualiser")) {
-                if (arctic_ui::Button(recoilVisualiserOpen ? "Hide recoil visualiser" : "Recoil visualiser",
-                                      ImVec2(ImGui::GetContentRegionAvail().x, arctic_ui::DropdownHeight()))) {
-                    recoilVisualiserOpen = !recoilVisualiserOpen;
-                    recoilDemoPlaying = false;
-                    if (recoilVisualiserOpen) aimMovementOpen = false;
-                }
-                reveal("Recoil visualiser");
             }
             aimSlider("##smoothness", "Smoothness", aimSettings.smoothness, 1, 10, "%.2f");
             aimSlider("##fov", "FOV", aimSettings.fov, 1, 180);
@@ -3771,119 +3750,6 @@ void Render(bool* visible, bool* stopRequested) {
             }
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
                 draggedPanel.clear();
-        }
-        // Offline UI demonstration only: no weapon tables, game state, aiming
-        // settings, input injection or live telemetry are read or modified.
-        if (recoilVisualiserOpen && aimPanelReserve > 0.f && activeTab == 0) {
-            constexpr ImVec2 pattern[] = {
-                {0.f, 0.f}, {.025f, -.08f}, {-.018f, -.16f}, {.03f, -.26f},
-                {.12f, -.35f}, {.19f, -.46f}, {.13f, -.55f}, {.27f, -.66f},
-                {.36f, -.63f}, {.30f, -.73f}, {.40f, -.69f}, {.33f, -.78f}
-            };
-            constexpr int pointCount = IM_ARRAYSIZE(pattern);
-            constexpr float step = .16f;
-            constexpr float duration = step * pointCount;
-            if (recoilDemoPlaying) {
-                recoilDemoTime = std::min(duration, recoilDemoTime + ImGui::GetIO().DeltaTime);
-                if (recoilDemoTime >= duration) recoilDemoPlaying = false;
-            }
-            const ImVec2 panelSize(aimPanelWidth * scale, 450.f * scale);
-            ImGui::SetNextWindowSize(panelSize, ImGuiCond_Always);
-            ImGui::SetNextWindowPos({menuPosition.x + menuSize.x + aimPanelGap * scale,
-                                    menuPosition.y + (menuSize.y - panelSize.y) * .5f}, ImGuiCond_Always);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, frameRadius);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-            if (ImGui::Begin("###RecoilVisualiser", &recoilVisualiserOpen,
-                             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse)) {
-                const auto at = ImGui::GetWindowPos();
-                const ImVec2 end(at.x + panelSize.x, at.y + panelSize.y);
-                const float header = 52.f * scale;
-                auto* ink = ImGui::GetWindowDrawList();
-                const ImU32 accent = ImGui::GetColorU32(arctic_theme::Accent());
-                ink->AddRectFilled(at, end,
-                    ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(), appearance::options.opacity)), frameRadius);
-                ink->AddRectFilled(at, {end.x, at.y + header},
-                    ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Header(), appearance::options.opacity)),
-                    frameRadius, ImDrawFlags_RoundCornersTop);
-                ink->AddRect(at, end, border, frameRadius);
-                arctic_theme::AccentLine(ink, {at.x + 1.f, at.y + header}, {end.x - 1.f, at.y + header},
-                                         accent, scale, arctic_theme::rgbEnabled);
-                ink->AddText(titleFont, 18.f * scale, {at.x + 16.f * scale, at.y + 16.f * scale},
-                             ThemeText(), "Recoil visualiser");
-                const ImVec2 closeAt(end.x - 38.f * scale, at.y + 12.f * scale);
-                ImGui::SetCursorScreenPos(closeAt);
-                if (ImGui::InvisibleButton("##closeRecoilDemo", {28.f * scale, 28.f * scale})) {
-                    recoilVisualiserOpen = false;
-                    recoilDemoPlaying = false;
-                }
-                const auto closeInk = ImGui::IsItemHovered() ? accent : ThemeMuted();
-                const ImVec2 cross(closeAt.x + 14.f * scale, closeAt.y + 14.f * scale);
-                ink->AddLine({cross.x - 5.f * scale, cross.y - 5.f * scale},
-                             {cross.x + 5.f * scale, cross.y + 5.f * scale}, closeInk, 1.5f * scale);
-                ink->AddLine({cross.x + 5.f * scale, cross.y - 5.f * scale},
-                             {cross.x - 5.f * scale, cross.y + 5.f * scale}, closeInk, 1.5f * scale);
-                const ImVec2 plotAt(at.x + 14.f * scale, at.y + header + 14.f * scale);
-                const ImVec2 plotEnd(end.x - 14.f * scale, plotAt.y + 260.f * scale);
-                const ImVec2 centre((plotAt.x + plotEnd.x) * .5f, (plotAt.y + plotEnd.y) * .5f);
-                const float radius = 105.f * scale;
-                const float rounding = appearance::Round(8.f) * scale;
-                ink->AddRectFilled(plotAt, plotEnd, IM_COL32(17, 17, 21, 255), rounding);
-                ink->PushClipRect({plotAt.x + 1.f, plotAt.y + 1.f}, {plotEnd.x - 1.f, plotEnd.y - 1.f}, true);
-                const ImU32 grid = IM_COL32(38, 38, 44, 255);
-                const ImU32 rings = IM_COL32(58, 58, 65, 255);
-                for (float x = centre.x; x < plotEnd.x; x += 25.f * scale) {
-                    ink->AddLine({x, plotAt.y}, {x, plotEnd.y}, grid);
-                    if (x > centre.x) ink->AddLine({2.f * centre.x - x, plotAt.y}, {2.f * centre.x - x, plotEnd.y}, grid);
-                }
-                for (float y = centre.y; y < plotEnd.y; y += 25.f * scale) {
-                    ink->AddLine({plotAt.x, y}, {plotEnd.x, y}, grid);
-                    if (y > centre.y) ink->AddLine({plotAt.x, 2.f * centre.y - y}, {plotEnd.x, 2.f * centre.y - y}, grid);
-                }
-                for (int ring = 1; ring <= 4; ++ring)
-                    ink->AddCircle(centre, radius * ring / 4.f, rings, 48, scale);
-                const int visible = std::min(pointCount, static_cast<int>(recoilDemoTime / step));
-                const ImVec4 theme = arctic_theme::Accent();
-                auto colour = [&](float a) { return ImGui::ColorConvertFloat4ToU32({theme.x, theme.y, theme.z, a}); };
-                ImVec2 previous = centre;
-                for (int i = 0; i < visible; ++i) {
-                    const ImVec2 point(centre.x + pattern[i].x * radius, centre.y + pattern[i].y * radius);
-                    const float fade = .35f + .65f * std::max(0.f, 1.f - (visible - 1 - i) * .09f);
-                    if (i) ink->AddLine(previous, point, colour(fade * .65f), 1.5f * scale);
-                    ink->AddCircleFilled(point, 7.f * scale, colour(fade * .10f), 20);
-                    ink->AddCircleFilled(point, 3.f * scale, colour(fade), 16);
-                    previous = point;
-                }
-                const ImU32 white = IM_COL32(245, 245, 245, 255);
-                for (int sign : {-1, 1}) {
-                    ink->AddLine({centre.x + sign * 5.f * scale, centre.y},
-                                 {centre.x + sign * 11.f * scale, centre.y}, white, scale);
-                    ink->AddLine({centre.x, centre.y + sign * 5.f * scale},
-                                 {centre.x, centre.y + sign * 11.f * scale}, white, scale);
-                }
-                ink->AddText(ImGui::GetFont(), 11.f * scale, {plotAt.x + 10.f * scale, plotAt.y + 9.f * scale},
-                             ThemeMuted(), "PATTERN PREVIEW");
-                ink->PopClipRect();
-                ink->AddRect(plotAt, plotEnd, border, rounding);
-                ImGui::SetCursorScreenPos({plotAt.x, plotEnd.y + 10.f * scale});
-                ImGui::TextDisabled("Synthetic pattern - visual demo only");
-                ImGui::SetCursorScreenPos({plotAt.x, plotEnd.y + 34.f * scale});
-                if (arctic_ui::Button(recoilDemoPlaying ? "Pause simulation" : "Play simulation",
-                                      {plotEnd.x - plotAt.x, arctic_ui::DropdownHeight()})) {
-                    if (recoilDemoTime >= duration) recoilDemoTime = 0.f;
-                    recoilDemoPlaying = !recoilDemoPlaying;
-                }
-                ImGui::SetCursorScreenPos({plotAt.x, plotEnd.y + 70.f * scale});
-                if (arctic_ui::Button("Reset pattern", {plotEnd.x - plotAt.x, arctic_ui::DropdownHeight()})) {
-                    recoilDemoTime = 0.f;
-                    recoilDemoPlaying = false;
-                }
-            }
-            ImGui::End();
-            ImGui::PopStyleColor();
-            ImGui::PopStyleVar(3);
         }
         if (!colourPickerDrawn)
             drawLiveColourPicker();
