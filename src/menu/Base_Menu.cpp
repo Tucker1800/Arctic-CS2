@@ -1900,7 +1900,10 @@ void Render(bool* visible, bool* stopRequested) {
                 float panelTop = contentTop;
         using PanelColumns = panel_layouts::Columns;
         auto& panelLayouts = panel_layouts::Get();
-        auto& draggedPanel = arctic::lazyStatic<std::string>();
+        // Keep the drag ID independent of the search cache and player selection.
+        // lazyStatic<T>() shares one instance for each T, not each call site.
+        struct PanelDragState { std::string panel; };
+        auto& draggedPanel = arctic::lazyStatic<PanelDragState>().panel;
         static int dragTab = -1;
         static bool dragCancelled = false;
         struct PanelBounds {
