@@ -1461,7 +1461,7 @@ void Render(bool* visible, bool* stopRequested) {
     static bool aimMovementOpen = false;
     if (activeTab != 0 || menuSearchQuery[0])
         aimMovementOpen = false;
-    constexpr float aimPanelWidth = 460.f, aimPanelGap = 16.f;
+    constexpr float aimPanelWidth = 350.f, aimPanelHeight = 600.f, aimPanelGap = 16.f;
     const float aimPanelReserve = aimMovementOpen ? aimPanelWidth + aimPanelGap : 0.f;
     const float referenceScale = .75f * appearance::UiScale();
     const float scale = std::max(.1f, std::min({referenceScale,
@@ -1490,10 +1490,9 @@ void Render(bool* visible, bool* stopRequested) {
         else if (!aimMovementOpen && aimPanelWasOpen)
             position = positionBeforeAimPanel;
         aimPanelWasOpen = aimMovementOpen;
-        const float hostMinX = aimPanelReserve * scale;
+        const float hostMaxX = std::max(0.f, display.x - (frameWidth + dockOffset + aimPanelReserve) * scale);
         ImGui::SetWindowPos(
-            ImVec2(std::clamp(position.x, hostMinX,
-                              std::max(hostMinX, display.x - (frameWidth + dockOffset) * scale)),
+            ImVec2(std::clamp(position.x, 0.f, hostMaxX),
                    std::clamp(position.y, 0.f, std::max(0.f, display.y - menuSize.y))));
         const ImVec2 host = ImGui::GetWindowPos();
         const ImVec2 origin(host.x + dockOffset * scale, host.y);
@@ -2819,11 +2818,13 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 if (arctic_ui::Button("Aim movement", ImVec2(ImGui::GetContentRegionAvail().x, arctic_ui::DropdownHeight())))
                     aimMovementOpen = !aimMovementOpen;
-                if (aimMovementOpen) {
-                    const ImVec2 panelSize(aimPanelWidth * scale, menuSize.y);
+                // Reserve the right-hand space before drawing the compact panel.
+                if (aimMovementOpen && aimPanelReserve > 0.f) {
+                    const ImVec2 panelSize(aimPanelWidth * scale, aimPanelHeight * scale);
                     ImGui::SetNextWindowSize(panelSize, ImGuiCond_Always);
-                    ImGui::SetNextWindowPos(ImVec2(std::max(0.f, host.x - panelSize.x - aimPanelGap * scale),
-                                                   menuPosition.y), ImGuiCond_Always);
+                    ImGui::SetNextWindowPos(ImVec2(menuPosition.x + menuSize.x + aimPanelGap * scale,
+                                                   menuPosition.y + (menuSize.y - panelSize.y) * .5f),
+                                            ImGuiCond_Always);
                     const float panelRadius = frameRadius;
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, panelRadius);
                     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
@@ -2837,7 +2838,7 @@ void Render(bool* visible, bool* stopRequested) {
                                          ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse)) {
                         const ImVec2 panelAt = ImGui::GetWindowPos();
                         const ImVec2 panelEnd(panelAt.x + panelSize.x, panelAt.y + panelSize.y);
-                        const float headerHeight = 60.f * scale;
+                        const float headerHeight = 52.f * scale;
                         auto* panelDraw = ImGui::GetWindowDrawList();
                         panelDraw->AddRectFilled(panelAt, panelEnd,
                             ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(), appearance::options.opacity)),
@@ -2849,9 +2850,9 @@ void Render(bool* visible, bool* stopRequested) {
                         arctic_theme::AccentLine(panelDraw, {panelAt.x + 1.f, panelAt.y + headerHeight},
                             {panelEnd.x - 1.f, panelAt.y + headerHeight},
                             ImGui::GetColorU32(arctic_theme::Accent()), scale, arctic_theme::rgbEnabled);
-                        panelDraw->AddText(titleFont, 20.f * scale,
-                            {panelAt.x + 20.f * scale, panelAt.y + 19.f * scale}, ThemeText(), "Aim movement");
-                        const ImVec2 closeAt(panelEnd.x - 42.f * scale, panelAt.y + 14.f * scale);
+                        panelDraw->AddText(titleFont, 18.f * scale,
+                            {panelAt.x + 16.f * scale, panelAt.y + 16.f * scale}, ThemeText(), "Aim movement");
+                        const ImVec2 closeAt(panelEnd.x - 38.f * scale, panelAt.y + 12.f * scale);
                         ImGui::SetCursorScreenPos(closeAt);
                         if (ImGui::InvisibleButton("##closeAimMovement", {28.f * scale, 28.f * scale}))
                             aimMovementOpen = false;
@@ -2861,12 +2862,12 @@ void Render(bool* visible, bool* stopRequested) {
                                            {cross.x + 5.f * scale, cross.y + 5.f * scale}, closeInk, 1.5f * scale);
                         panelDraw->AddLine({cross.x + 5.f * scale, cross.y - 5.f * scale},
                                            {cross.x - 5.f * scale, cross.y + 5.f * scale}, closeInk, 1.5f * scale);
-                        ImGui::SetCursorScreenPos({panelAt.x + 16.f * scale, panelAt.y + headerHeight + 14.f * scale});
-                        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {14.f * scale, 10.f * scale});
+                        ImGui::SetCursorScreenPos({panelAt.x + 10.f * scale, panelAt.y + headerHeight + 10.f * scale});
+                        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 8.f * scale});
                         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(10.f) * scale);
                         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.094f, .094f, .102f, .98f * appearance::options.opacity));
                         const bool aimBodyVisible = ImGui::BeginChild("##aimMovementBody",
-                            {panelSize.x - 32.f * scale, panelSize.y - headerHeight - 28.f * scale},
+                            {panelSize.x - 20.f * scale, panelSize.y - headerHeight - 20.f * scale},
                             ImGuiChildFlags_Borders, ImGuiWindowFlags_None);
                         if (aimBodyVisible) {
                         section("Humanisation");
