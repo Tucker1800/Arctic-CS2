@@ -46,7 +46,7 @@ namespace aim_profiles {
         visit("colour.recoilVisual.b",aim.recoilVisualColour.z);
         visit("colour.recoilVisual.a",aim.recoilVisualColour.w);
     }
-    inline nlohmann::json Capture(const Profile& profile) {
+    inline nlohmann::json Capture(Profile profile) {
         auto values=nlohmann::json::object();
         Visit(profile.aim,profile.trigger,[&](const std::string& key,const auto& value){values[key]=value;});
         return values;

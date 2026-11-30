@@ -1919,7 +1919,7 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 1) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
             else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
-            else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard", "##soundCard"}, {}}};
+            else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard"}, {"##soundCard"}}};
         }
         std::set<std::string> validPanels, registeredPanels;
         for (const auto& column : defaults) for (const auto& id : column) validPanels.insert(id);
@@ -3180,27 +3180,8 @@ void Render(bool* visible, bool* stopRequested) {
                      ImGui::EndDisabled();
                  }},
                 {"##espChams", "Chams", 1, [&] { drawPlayerChams(); }},
-                {"##soundCard", "Sound ESP", 0,
-                 [&] {
-                     check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
-                     ImGui::BeginDisabled(!soundEspEnabled);
-                     check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
-                     check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
-                     check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
-                     char soundRange[24];
-                     std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
-                     if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange,
-                                             soundEspRange, 200.f, 4000.f, scale, ThemeText()))
-                         profileSaved = false;
-                     reveal("Range");
-                     ImGui::TextDisabled("%s", sound_esp::Status());
-                     ImGui::EndDisabled();
-                 }},
             };
-            auto show = [&](const VisualPanel& panel) {
-                const bool sound = std::string_view(panel.id) == "##soundCard";
-                return sound ? child == arctic_sidebar::Effects : child == arctic_sidebar::Players;
-            };
+            auto show = [&](const VisualPanel&) { return child == arctic_sidebar::Players; };
             int counts[2]{}, positions[2]{};
             for (const auto& panel : panels)
                 if (show(panel))
@@ -3216,7 +3197,7 @@ void Render(bool* visible, bool* stopRequested) {
                 endCard();
             }
             if (child == arctic_sidebar::Effects) {
-                beginCard("##effectsCard", "Visual effects", -1);
+                beginCard("##effectsCard", "Visual effects", 0, 0, 1);
                 if (arctic_ui::Button("Match theme menu", ImVec2(-1, arctic_ui::DropdownHeight()))) {
                     ApplyEspTheme(arctic_theme::MenuColour());
                     espPalette.world[0] = EspTone(arctic_theme::MenuColour(), .56f);
@@ -3224,10 +3205,10 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 reveal("Match theme menu");
                 ImGui::BeginDisabled(!espEnabled);
-                // check("experimentalTint", "Model tint", espExperimentalTint, &espTintColour);
                 drawVisualEffects();
                 ImGui::EndDisabled();
-                section("Sound ESP");
+                endCard();
+                beginCard("##soundCard", "Sound ESP", 1, 0, 1);
                 check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
                 ImGui::BeginDisabled(!soundEspEnabled);
                 check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
@@ -3239,7 +3220,7 @@ void Render(bool* visible, bool* stopRequested) {
                                         soundEspRange, 200.f, 4000.f, scale, ThemeText()))
                     profileSaved = false;
                 reveal("Range");
-                ImGui::TextDisabled("%s", sound_esp::Status());
+                ImGui::TextDisabled("Footstep pings around nearby players.");
                 ImGui::EndDisabled();
                 endCard();
             }
@@ -3610,38 +3591,44 @@ void Render(bool* visible, bool* stopRequested) {
                                      [&](const char* id, const char* label, bool& value) { check(id, label, value); },
                                      section, reveal});
         }
+        static int dragCommits = 0;
         if (!draggedPanel.empty() && dragTab == pageKey) {
             const auto mouse = ImGui::GetIO().MousePos;
             const auto start = p(contentLeft, panelTop);
-            const auto end = p(contentLeft + settingsWidth, contentBottom);
-            if (mouse.x >= start.x && mouse.x <= end.x && mouse.y >= start.y && mouse.y <= end.y) {
-                const int targetColumn = mouse.x < start.x + leftColumnWidth * scale ? 0 : 1;
-                std::sort(panelBounds.begin(), panelBounds.end(),
-                          [](const auto& a, const auto& b) { return a.top < b.top; });
-                PanelColumns next;
-                std::size_t insertAt = 0;
-                float markerY = start.y;
-                for (const auto& panel : panelBounds) {
-                    if (draggedPanel == panel.id)
-                        continue;
-                    next[panel.column].emplace_back(panel.id);
-                    if (panel.column == targetColumn && mouse.y >= (panel.top + panel.bottom) * .5f) {
-                        ++insertAt;
-                        markerY = panel.bottom;
-                    }
+            const int targetColumn = mouse.x < start.x + leftColumnWidth * scale ? 0 : 1;
+            std::sort(panelBounds.begin(), panelBounds.end(),
+                      [](const auto& a, const auto& b) { return a.top < b.top; });
+            PanelColumns next;
+            std::size_t insertAt = 0;
+            float markerY = start.y;
+            for (const auto& panel : panelBounds) {
+                if (draggedPanel == panel.id)
+                    continue;
+                next[panel.column].emplace_back(panel.id);
+                if (panel.column == targetColumn && mouse.y >= (panel.top + panel.bottom) * .5f) {
+                    ++insertAt;
+                    markerY = panel.bottom;
                 }
-                const float markerX = p(contentLeft + (targetColumn == 0 ? 0.f : leftColumnWidth + panelGap), 0).x;
-                const auto colour = ImGui::GetColorU32(arctic_theme::Accent());
-                draw->AddLine(
-                    ImVec2(markerX, markerY),
-                    ImVec2(markerX + (targetColumn == 0 ? leftColumnWidth : rightColumnWidth) * scale, markerY), colour,
-                    2.f * scale);
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-                    auto& destination = next[targetColumn];
-                    destination.insert(destination.begin() + insertAt, draggedPanel);
-                    layout = std::move(next);
-                    profileSaved = false;
-                }
+            }
+            if (insertAt > next[targetColumn].size())
+                insertAt = next[targetColumn].size();
+            const float markerX = p(contentLeft + (targetColumn == 0 ? 0.f : leftColumnWidth + panelGap), 0).x;
+            const auto colour = ImGui::GetColorU32(arctic_theme::Accent());
+            draw->AddLine(ImVec2(markerX, markerY),
+                          ImVec2(markerX + (targetColumn == 0 ? leftColumnWidth : rightColumnWidth) * scale, markerY),
+                          colour, 3.f * scale);
+            char dbg[176];
+            std::snprintf(dbg, sizeof(dbg), "page=%d panel=[%s] L0=%zu L1=%zu b=%zu tc=%d at=%zu up=%d commits=%d",
+                          pageKey, draggedPanel.c_str(), layout[0].size(), layout[1].size(),
+                          panelBounds.size(), targetColumn, insertAt,
+                          ImGui::IsMouseDown(ImGuiMouseButton_Left) ? 0 : 1, dragCommits);
+            draw->AddText(p(contentLeft, contentBottom - 16.f), IM_COL32(255, 140, 140, 255), dbg);
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                auto& destination = next[targetColumn];
+                destination.insert(destination.begin() + insertAt, draggedPanel);
+                layout = std::move(next);
+                profileSaved = false;
+                ++dragCommits;
             }
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
                 draggedPanel.clear();

@@ -119,8 +119,6 @@ inline std::uint64_t gLastTarget = 0;
 // Menu units -> runtime units. Clamped so a hand-edited config cannot
 // produce a deadzone of zero or a turn speed the integrator cannot use.
 inline aim_core::HumanParams ToHumanParams(const AimSettings& a) {
-    p.leadScale    = leadScale * .01f;
-    p.latencyMs    = latency;
 
     aim_core::HumanParams p;
     p.strength = std::clamp(a.humanisation, 0.f, 100.f);
@@ -133,7 +131,9 @@ inline aim_core::HumanParams ToHumanParams(const AimSettings& a) {
     p.maxSpeed = std::clamp(a.maxTurnSpeed, 100.f, 2000.f);
     p.reactionMs = float(std::clamp(a.reactionDelay, 0, 500));
     p.reactionSpread = std::clamp(a.reactionJitter, 0.f, 100.f) * .01f;
-    return p;
+    p.leadScale = a.leadScale * .01f;
+    p.latencyMs = a.latency;
+return p;
 }
 
 // Call once per frame with the resolved identity, before StepAim.
