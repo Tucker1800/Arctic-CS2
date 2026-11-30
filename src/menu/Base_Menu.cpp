@@ -3609,6 +3609,28 @@ void Render(bool* visible, bool* stopRequested) {
             const auto end = p(contentLeft + settingsWidth, contentBottom);
             const bool inside = mouse.x >= start.x && mouse.x <= end.x &&
                                 mouse.y >= start.y && mouse.y <= end.y;
+            // Show a gentle theme-coloured pulse on movable card headers only
+            // while a drag is active. Draw above the child windows, not behind them.
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                const float pulse = .5f + .5f * std::sin(static_cast<float>(ImGui::GetTime() * 6.283185307 / 1.2));
+                const ImVec4 accent = arctic_theme::Accent();
+                auto* feedback = ImGui::GetForegroundDrawList();
+                feedback->PushClipRect(start, end, true);
+                for (const auto& panel : panelBounds) {
+                    const bool moving = draggedPanel == panel.id;
+                    const float opacity = (moving ? .42f : .18f) + (moving ? .50f : .42f) * pulse;
+                    const float inset = 8.f * scale;
+                    const float y = panel.top + 3.f * scale;
+                    if (panel.right - panel.left <= 2.f * inset)
+                        continue;
+                    feedback->AddRectFilled(
+                        {panel.left + inset, y},
+                        {panel.right - inset, y + 2.5f * scale},
+                        ImGui::ColorConvertFloat4ToU32({accent.x, accent.y, accent.z, accent.w * opacity}),
+                        1.25f * scale);
+                }
+                feedback->PopClipRect();
+            }
             if (inside && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
                 PanelColumns next = layout;
                 int sourceColumn = -1;
