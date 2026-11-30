@@ -1909,7 +1909,7 @@ void Render(bool* visible, bool* stopRequested) {
         struct PanelBounds {
             const char* id;
             int column;
-            float top, bottom;
+            float left, top, right, bottom;
         };
         std::vector<PanelBounds> panelBounds;
         auto& layout = panelLayouts[activeTab][child];
@@ -1933,6 +1933,15 @@ void Render(bool* visible, bool* stopRequested) {
         }
         for (int c = 0; c < 2; ++c) for (const auto& id : defaults[c])
             if (registeredPanels.insert(id).second) layout[c].push_back(id);
+        // Three cards use a 2+1 grid and four cards use a 2+2 grid.
+        if (validPanels.size() > 2 && validPanels.size() <= 4) {
+            for (int c = 0; c < 2; ++c) {
+                while (layout[c].size() > 2) {
+                    layout[1 - c].push_back(std::move(layout[c].back()));
+                    layout[c].pop_back();
+                }
+            }
+        }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragCancelled = false;
         const bool escapeDrag = ImGui::IsKeyPressed(ImGuiKey_Escape);
         if (dragTab != pageKey || settingsSearch[0] || escapeDrag) {
@@ -1999,7 +2008,7 @@ void Render(bool* visible, bool* stopRequested) {
                 y = panelTop + space * before / total + panelGap * row + slide;
             }
             if (movable)
-                panelBounds.push_back({id, column, p(x, y).y, p(x, y + h).y});
+                panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
             const bool styledCard = !settingsSearch[0] && !preview;
             const float padding = arctic_controls::Grid(ui::CARD_PAD);
             const bool floatingTitle = title && *title;
@@ -3594,44 +3603,79 @@ void Render(bool* visible, bool* stopRequested) {
                                      [&](const char* id, const char* label, bool& value) { check(id, label, value); },
                                      section, reveal});
         }
-        static int dragCommits = 0;
         if (!draggedPanel.empty() && dragTab == pageKey) {
             const auto mouse = ImGui::GetIO().MousePos;
             const auto start = p(contentLeft, panelTop);
-            const int targetColumn = mouse.x < start.x + leftColumnWidth * scale ? 0 : 1;
-            std::sort(panelBounds.begin(), panelBounds.end(),
-                      [](const auto& a, const auto& b) { return a.top < b.top; });
-            PanelColumns next;
-            std::size_t insertAt = 0;
-            float markerY = start.y;
-            for (const auto& panel : panelBounds) {
-                if (draggedPanel == panel.id)
-                    continue;
-                next[panel.column].emplace_back(panel.id);
-                if (panel.column == targetColumn && mouse.y >= (panel.top + panel.bottom) * .5f) {
-                    ++insertAt;
-                    markerY = panel.bottom;
+            const auto end = p(contentLeft + settingsWidth, contentBottom);
+            const bool inside = mouse.x >= start.x && mouse.x <= end.x &&
+                                mouse.y >= start.y && mouse.y <= end.y;
+            if (inside && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                PanelColumns next = layout;
+                int sourceColumn = -1;
+                std::size_t sourceRow = 0;
+                for (int c = 0; c < 2; ++c) {
+                    const auto found = std::find(next[c].begin(), next[c].end(), draggedPanel);
+                    if (found != next[c].end()) {
+                        sourceColumn = c;
+                        sourceRow = static_cast<std::size_t>(found - next[c].begin());
+                        break;
+                    }
                 }
-            }
-            if (insertAt > next[targetColumn].size())
-                insertAt = next[targetColumn].size();
-            const float markerX = p(contentLeft + (targetColumn == 0 ? 0.f : leftColumnWidth + panelGap), 0).x;
-            const auto colour = ImGui::GetColorU32(arctic_theme::Accent());
-            draw->AddLine(ImVec2(markerX, markerY),
-                          ImVec2(markerX + (targetColumn == 0 ? leftColumnWidth : rightColumnWidth) * scale, markerY),
-                          colour, 3.f * scale);
-            char dbg[176];
-            std::snprintf(dbg, sizeof(dbg), "page=%d panel=[%s] L0=%zu L1=%zu b=%zu tc=%d at=%zu up=%d commits=%d",
-                          pageKey, draggedPanel.c_str(), layout[0].size(), layout[1].size(),
-                          panelBounds.size(), targetColumn, insertAt,
-                          ImGui::IsMouseDown(ImGuiMouseButton_Left) ? 0 : 1, dragCommits);
-            draw->AddText(p(contentLeft, contentBottom - 16.f), IM_COL32(255, 140, 140, 255), dbg);
-            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-                auto& destination = next[targetColumn];
-                destination.insert(destination.begin() + insertAt, draggedPanel);
-                layout = std::move(next);
-                profileSaved = false;
-                ++dragCommits;
+                if (sourceColumn >= 0 && validPanels.size() == 2) {
+                    // Snap to the nearest edge of the other card. Its displayed
+                    // bounds also work when the two cards already fill one column.
+                    const auto other = std::find_if(panelBounds.begin(), panelBounds.end(),
+                        [&](const auto& panel) { return draggedPanel != panel.id; });
+                    if (other != panelBounds.end()) {
+                        const float dx = (mouse.x - (other->left + other->right) * .5f) /
+                                         std::max(1.f, (other->right - other->left) * .5f);
+                        const float dy = (mouse.y - (other->top + other->bottom) * .5f) /
+                                         std::max(1.f, (other->bottom - other->top) * .5f);
+                        next[0].clear();
+                        next[1].clear();
+                        if (std::abs(dx) > std::abs(dy)) {
+                            const int target = dx < 0.f ? 0 : 1;
+                            next[target].push_back(draggedPanel);
+                            next[1 - target].push_back(other->id);
+                        } else {
+                            if (dy < 0.f) next[0] = {draggedPanel, other->id};
+                            else next[0] = {other->id, draggedPanel};
+                        }
+                    }
+                } else if (sourceColumn >= 0) {
+                    const int targetColumn = mouse.x < (start.x + end.x) * .5f ? 0 : 1;
+                    auto& source = next[sourceColumn];
+                    auto& destination = next[targetColumn];
+                    // A full destination column swaps its nearest card instead
+                    // of producing a third row and an unbalanced grid.
+                    if (targetColumn != sourceColumn && destination.size() >= 2 &&
+                        validPanels.size() <= 4) {
+                        std::size_t nearest = 0;
+                        float distance = FLT_MAX;
+                        for (std::size_t i = 0; i < destination.size(); ++i) {
+                            const auto bounds = std::find_if(panelBounds.begin(), panelBounds.end(),
+                                [&](const auto& panel) { return destination[i] == panel.id; });
+                            if (bounds == panelBounds.end()) continue;
+                            const float delta = std::abs(mouse.y - (bounds->top + bounds->bottom) * .5f);
+                            if (delta < distance) { distance = delta; nearest = i; }
+                        }
+                        std::swap(source[sourceRow], destination[nearest]);
+                    } else {
+                        source.erase(source.begin() + sourceRow);
+                        std::size_t insertAt = 0;
+                        for (const auto& name : destination) {
+                            const auto bounds = std::find_if(panelBounds.begin(), panelBounds.end(),
+                                [&](const auto& panel) { return name == panel.id; });
+                            if (bounds != panelBounds.end() && mouse.y >= (bounds->top + bounds->bottom) * .5f)
+                                ++insertAt;
+                        }
+                        destination.insert(destination.begin() + insertAt, draggedPanel);
+                    }
+                }
+                if (next != layout) {
+                    layout = std::move(next);
+                    profileSaved = false;
+                }
             }
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
                 draggedPanel.clear();
