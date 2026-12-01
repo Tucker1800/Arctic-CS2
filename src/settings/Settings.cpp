@@ -29,7 +29,7 @@
 
 // Read-only feature reference. It never modifies a feature or profile.
 namespace {
-void DrawFeatureLibrary(float scale) {
+void DrawFeatureLibrary(float scale, float width) {
     struct Entry { const char* category; const char* name; const char* description; };
     static constexpr Entry entries[] = {
         {"Targeting", "Enable Aimbot", "Automatically assists with aiming at a selected target."},
@@ -109,10 +109,11 @@ void DrawFeatureLibrary(float scale) {
     };
     static char query[128]{};
     static int category = 0;
-    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
-    const bool openLibrary = arctic_ui::Button("Open Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)});
-    ImGui::PopStyleColor(2);
+    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
+    const bool openLibrary = arctic_ui::Button("Feature Library", {width, arctic_controls::Grid(ui::ROW_H)});
+    ImGui::PopStyleColor(3);
     if (openLibrary) {
         query[0] = '\0';
         category = 0;
@@ -1200,7 +1201,7 @@ void Render(const PanelContext& context) {
         reveal("Unhook");
     };
     {
-        const bool visible = beginCard("##configCard", "Configurations", 0, 0, 2);
+        const bool visible = beginCard("##configCard", "Configurations", 0);
         const SettingsCardScope cardScope{endCard};
         if (visible) {
             const float row = arctic_controls::Grid(ui::ROW_H);
@@ -1211,7 +1212,9 @@ void Render(const PanelContext& context) {
             try {
                 {
                     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, 0});
-                    const bool listVisible = ImGui::BeginChild("##configs", ImVec2(0, std::max(1.f, arctic_controls::Grid(ui::LIST_H))), ImGuiChildFlags_Borders,
+                    const float reserved = 5.f * (row + arctic_controls::Grid(ui::ROW_GAP)) + 2.f * ImGui::GetTextLineHeightWithSpacing();
+                    const float listHeight = std::max(1.f, ImGui::GetContentRegionAvail().y - reserved);
+                    const bool listVisible = ImGui::BeginChild("##configs", ImVec2(0, listHeight), ImGuiChildFlags_Borders,
                                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                     const ConfigChildScope childScope;
                     if (listVisible) {
@@ -1306,10 +1309,9 @@ void Render(const PanelContext& context) {
             ImGui::PopStyleVar(2);
         }
     }
-    {
-        const bool visible = beginCard("##featureLibraryCard", "Feature Library", 0, 1, 2);
-        const SettingsCardScope cardScope{endCard};
-        if (visible) DrawFeatureLibrary(scale);
+    if (context.placeLibraryButton) {
+        const float width = context.placeLibraryButton();
+        if (width > 0.f) DrawFeatureLibrary(scale, width);
     }
     {
         const bool visible = beginCard("##appearanceSurface", "Colour & surface", 1, 0, 2);
