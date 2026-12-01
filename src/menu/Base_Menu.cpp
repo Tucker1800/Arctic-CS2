@@ -2236,8 +2236,12 @@ void Render(bool* visible, bool* stopRequested) {
                 return;
             ImGui::PushID(id);
             ImGui::BeginGroup();
-            ImGui::AlignTextToFramePadding();
-            if (expandable) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + arctic_ui::AccordionIndent());
+            const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+            const float rowHeight = arctic_controls::Grid(ui::ROW_H);
+            const float labelSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::scale;
+            ImGui::PushFont(ImGui::GetFont(), labelSize);
+            ImGui::SetCursorScreenPos({rowStart.x + (expandable ? arctic_ui::AccordionIndent() : 0.f),
+                                       rowStart.y + (rowHeight - ImGui::GetFontSize()) * .5f});
             ImGui::TextUnformatted(display ? display : title);
             ImGui::SameLine();
             const ImVec2 rowAt = ImGui::GetCursorScreenPos();
@@ -2249,7 +2253,7 @@ void Render(bool* visible, bool* stopRequested) {
                                                 : arctic_controls::Grid(ui::CTRL_W);
             const float width = std::max(1.f, std::min(preferredWidth, remaining - moreWidth));
             const float height = arctic_ui::DropdownHeight();
-            const ImVec2 at(rowAt.x + remaining - width, rowAt.y);
+            const ImVec2 at(rowAt.x + remaining - width, rowStart.y + (rowHeight - height) * .5f);
             ImGui::SetCursorScreenPos(at);
             if (arctic_ui::DropdownButton("##select", options[value], width, scale))
                 ImGui::OpenPopup("##options");
@@ -2276,6 +2280,9 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::PopStyleVar();
                 arctic_ui::EndDropdownPopup();
             }
+            ImGui::SetCursorScreenPos(rowStart);
+            ImGui::Dummy({0.f, std::max(0.f, rowHeight - ImGui::GetStyle().ItemSpacing.y)});
+            ImGui::PopFont();
             ImGui::EndGroup();
             reveal(title);
             ImGui::PopID();
@@ -3191,27 +3198,28 @@ void Render(bool* visible, bool* stopRequested) {
                 {"##espMisc", "Player details", 1,
                  [&] {
                      ImGui::BeginDisabled(!espEnabled);
-                     const auto glowRow = ImGui::GetCursorScreenPos();
-                     const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", glowRow,
-                         arctic_ui::AccordionIndent(), arctic_controls::Grid(ui::ROW_H), scale);
+                     const bool glowOpen = arctic_ui::AccordionTrigger(
+                         "##glowAccordion", ImGui::GetCursorScreenPos(),
+                         ImGui::GetContentRegionAvail().x * .45f, arctic_controls::Grid(ui::ROW_H), scale);
                      check("studioGlowEnabled", "Player glow", studioGlow.enabled, &studioGlow.visible, true, false, nullptr, true);
                      arctic_ui::ExpandedOptions("##glowOptions", glowOpen, scale, [&] {
                          auto previewSlider = [&](const char* id, const char* title, float& value,
                                                   float min, float max, const char* format) {
+                             ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * arctic_controls::scale);
+                             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+                             const float right = rowStart.x + ImGui::GetContentRegionAvail().x;
                              ImGui::TextUnformatted(title);
                              const ImVec2 labelAt = ImGui::GetItemRectMin();
                              char number[24];
                              std::snprintf(number, sizeof(number), format, value);
-                             arctic_ui::SliderValue(number,
-                                 ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 14 * scale, labelAt.y),
-                                 scale, ThemeText());
+                             arctic_ui::SliderValue(number, {right, labelAt.y}, scale, ThemeText());
                              ImGui::SetNextItemWidth(-1);
                              arctic_ui::SliderFloat(id, &value, min, max, scale);
+                             ImGui::PopFont();
                          };
                          previewSlider("##studioGlowDistance", "Glow distance", studioGlow.distance, 0.f, 150.f, "%.0f m");
                          previewSlider("##studioGlowIntensity", "Glow intensity", studioGlow.intensity, 0.f, 1.f, "%.2f");
                      });
-                     ImGui::Spacing();
                      check("defuseKit", "Defuse kit", espDetails[2], &espPalette.details[2]);
                      check("playerStatus", "Player status", espPlayerStatus, &espPlayerStatusColour);
                      check("ammoCount", "Ammo count", espAmmoCount, &espPalette.weapon);
@@ -3299,7 +3307,7 @@ void Render(bool* visible, bool* stopRequested) {
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
                 const bool crosshairOpen = arctic_ui::AccordionTrigger("##crosshairAccordion", ImGui::GetCursorScreenPos(),
                     ImGui::GetContentRegionAvail().x * .45f,
-                    ImGui::GetTextLineHeight() + 2.f * ImGui::GetStyle().FramePadding.y, scale,
+                    arctic_controls::Grid(ui::ROW_H), scale,
                     searchRevealTab == activeTab && ImGui::GetTime() <= searchHighlightUntil &&
                     (searchRevealLabel == "Crosshair size" || searchRevealLabel == "Crosshair thickness"));
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
