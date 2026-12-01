@@ -111,29 +111,59 @@ void DrawFeatureLibrary(float scale) {
     static int category = 0;
     ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
-    const bool openLibrary = arctic_ui::Button("Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)});
+    const bool openLibrary = arctic_ui::Button("Open Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)});
     ImGui::PopStyleColor(2);
     if (openLibrary) {
         query[0] = '\0';
         category = 0;
         ImGui::OpenPopup("Feature Library###arcticFeatureLibrary");
     }
+    if (!ImGui::IsPopupOpen("Feature Library###arcticFeatureLibrary")) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(12.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {18.f * scale, 16.f * scale});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(8.f) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.f * scale, 9.f * scale});
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Tone(arctic_theme::Surface(), 1.f, 1.f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, arctic_theme::Tone(arctic_theme::Panel(), 1.f, 1.f));
+    ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, arctic_theme::Button());
+    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Text());
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, arctic_theme::Muted());
+    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
     ImGui::SetNextWindowSize({std::max(1.f, std::min(850.f * scale, display.x - 24.f)),
                               std::max(1.f, std::min(650.f * scale, display.y - 24.f))}, ImGuiCond_Always);
     if (ImGui::BeginPopupModal("Feature Library###arcticFeatureLibrary", nullptr,
-                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize)) {
+                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar)) {
         ImGui::PushID("featureLibrary");
+        ImGui::PushFont(ImGui::GetFont(), appearance::Font(22.f) * scale);
         ImGui::TextColored(arctic_theme::Accent(), "CS2  /  FEATURE LIBRARY");
+        ImGui::PopFont();
+        const ImVec2 rule = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(rule, {rule.x + ImGui::GetContentRegionAvail().x, rule.y},
+                                            ImGui::GetColorU32(arctic_theme::Accent()), 1.5f * scale);
+        ImGui::Dummy({0.f, 3.f * scale});
+        ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * arctic_controls::scale);
         ImGui::TextWrapped("Descriptions explain the purpose of menu controls. Availability depends on the current build.");
         if (arctic_ui::Button("Back to Settings", {150.f * scale, arctic_controls::Grid(ui::ROW_H)}))
             ImGui::CloseCurrentPopup();
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##librarySearch", "Search features...", query, sizeof(query));
         static constexpr const char* categories[] = {"All", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
-        ImGui::SetNextItemWidth(-1);
-        ImGui::Combo("##libraryCategory", &category, categories, IM_ARRAYSIZE(categories));
+        const ImVec2 categoryAt = ImGui::GetCursorScreenPos();
+        const float categoryWidth = ImGui::GetContentRegionAvail().x;
+        const float categoryHeight = arctic_ui::DropdownHeight();
+        if (arctic_ui::DropdownButton("libraryCategory", categories[category], categoryWidth, scale))
+            ImGui::OpenPopup("##libraryCategories");
+        if (arctic_ui::BeginDropdownPopup("##libraryCategories", categoryAt, categoryWidth, categoryHeight, scale)) {
+            for (int i = 0; i < IM_ARRAYSIZE(categories); ++i)
+                if (ImGui::Selectable(categories[i], category == i)) category = i;
+            arctic_ui::EndDropdownPopup();
+        }
         ImGui::Separator();
         auto lower = [](std::string value) {
             for (char& c : value)
@@ -164,9 +194,12 @@ void DrawFeatureLibrary(float scale) {
             if (!count) ImGui::TextDisabled("No matching features.");
         }
         ImGui::EndChild();
+        ImGui::PopFont();
         ImGui::PopID();
         ImGui::EndPopup();
     }
+    ImGui::PopStyleColor(8);
+    ImGui::PopStyleVar(6);
 }
 } // namespace
 
@@ -1167,15 +1200,13 @@ void Render(const PanelContext& context) {
         reveal("Unhook");
     };
     {
-        const bool visible = beginCard("##configCard", "Configurations", 0);
+        const bool visible = beginCard("##configCard", "Configurations", 0, 0, 2);
         const SettingsCardScope cardScope{endCard};
         if (visible) {
             const float row = arctic_controls::Grid(ui::ROW_H);
             const float gap = arctic_controls::Grid(ui::CARD_GUTTER);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, arctic_controls::Grid(ui::ROW_GAP)});
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, arctic_controls::Grid(ui::CARD_RADIUS));
-            DrawFeatureLibrary(scale);
-            ImGui::Spacing();
             ImGui::TextDisabled("Saved settings");
             try {
                 {
@@ -1274,6 +1305,11 @@ void Render(const PanelContext& context) {
             ImGui::TextWrapped("%s", configStatus.c_str());
             ImGui::PopStyleVar(2);
         }
+    }
+    {
+        const bool visible = beginCard("##featureLibraryCard", "Feature Library", 0, 1, 2);
+        const SettingsCardScope cardScope{endCard};
+        if (visible) DrawFeatureLibrary(scale);
     }
     {
         const bool visible = beginCard("##appearanceSurface", "Colour & surface", 1, 0, 2);
