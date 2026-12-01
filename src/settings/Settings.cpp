@@ -431,7 +431,7 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("miscShowClock"))
             values["miscShowClock"] = false;
         if (!values.contains("miscShowWatermark"))
-            values["miscShowWatermark"] = true;
+            values["miscShowWatermark"] = false;
         if (!values.contains("miscSpeedCounter"))
             values["miscSpeedCounter"] = false;
         if (!values.contains("miscSpeedGraph"))
@@ -454,7 +454,7 @@ bool ApplyConfig(const ConfigJson& j) {
             values["grenadePathThickness"] = 1.5f;
         for (const char* key : {"grenadeBounceMarkers", "grenadeEndpoint", "grenadeFlightTime"})
             if (!values.contains(key))
-                values[key] = true;
+                values[key] = false;
         if (!values.contains("grenadePathGlow"))
             values["grenadePathGlow"] = false;
         if (!values.contains("espSkeletonThickness"))
@@ -466,7 +466,7 @@ bool ApplyConfig(const ConfigJson& j) {
                 values[key] = false;
         for (const char* key : {"espStatusScoped", "espStatusDefusing", "espStatusReloading", "espStatusFlashed"})
             if (!values.contains(key))
-                values[key] = true;
+                values[key] = false;
         defaultColour("joints", defaults.joints);
         defaultColour("nameAccent", defaults.nameAccent);
         defaultColour("badgeAccent", defaults.badgeAccent);
