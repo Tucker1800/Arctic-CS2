@@ -121,7 +121,7 @@ void DrawFeatureLibrary(float scale, float width) {
     }
     if (!ImGui::IsPopupOpen("Feature Library###arcticFeatureLibrary")) return;
     const ImVec2 display = ImGui::GetIO().DisplaySize;
-    const float unit = arctic_controls::scale;
+    const float unit = arctic_controls::layoutScale;
     const float row = arctic_controls::Grid(ui::ROW_H);
     const float gap = 12.f * unit;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(12.f) * unit);
@@ -1250,9 +1250,9 @@ void Render(const PanelContext& context) {
         const SettingsCardScope cardScope{endCard};
         if (visible) {
             const float row = arctic_controls::Grid(ui::ROW_H);
-            const float gap = arctic_controls::Grid(ui::CARD_GUTTER);
+            const float gap = arctic_controls::LayoutGrid(ui::CARD_GUTTER);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, arctic_controls::Grid(ui::ROW_GAP)});
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, arctic_controls::Grid(ui::CARD_RADIUS));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, arctic_controls::LayoutGrid(ui::CARD_RADIUS));
             ImGui::TextDisabled("Saved settings");
             try {
                 {
