@@ -26,6 +26,9 @@
 #include "src/misc/AutoAccept.hpp"
 #endif
 #include "src/menu/Base_Menu.h"
+#include "src/grenades/Lineups.hpp"
+#include "src/grenades/LineupsDraw.hpp"
+#include "src/visuals/esp/BspTrace.hpp"
 #include "src/grenades/grenade_prediction.h"
 #include "src/menu/ArcticUiControls.hpp"
 // <glow:auto>
@@ -190,6 +193,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Movement", "Air Strafe", "hold space auto strafe"},
         {5, "Dropped items", "Dropped weapons", "weapons text icons"},
         {5, "Dropped items", "Dropped bomb", "c4"},
+        {5, "Grenade lineups", "Grenade lineups", "smoke flash molotov stand here practice"},
         {1, "Visual effects", "Sound ESP", "footstep audio directional hearing sonar"},
         {3, "Combat feedback", "Hit Sound", "hitsound audio"},
         {3, "Combat feedback", "Hit sound options", "file picker wav audio volume"},
@@ -485,7 +489,6 @@ void NavigateSearchResult(const MenuSearchResult& result) {
 // enabled booleans so older saved profiles continue to work.
 int droppedWeaponLabelMode = 0;
 int droppedBombLabelMode = 0;
-float soundEspRange = 1800.f;
 bool worldModesSynced = false;
 bool previousDroppedWeapons = false, previousDroppedBomb = false;
 
@@ -579,8 +582,6 @@ void ResetValues() {
     worldModesSynced = false;
     espEnabled = false;
     nativeRadarEnabled = false;
-    soundEspEnabled = soundEspEnemies = soundEspFriendly = soundEspTeammatesEnemies = false;
-    soundEspRange = 1800.f;
     aimProfiles = aim_profiles::Store{};
     aimConfigScope = aimConfigCategory = 0;
     capturingAimKey = false;
@@ -1307,15 +1308,6 @@ LiveEspSettings GetLiveEspSettings() {
             espArmorBarStyle, espArmorBarValues};
 }
 
-sound_esp::Settings GetLiveSoundSettings() {
-    return { soundEspEnabled,
-            soundEspEnemies,
-            soundEspFriendly,
-            soundEspTeammatesEnemies,
-            ImGui::ColorConvertFloat4ToU32(soundEspEnemyColour),
-            ImGui::ColorConvertFloat4ToU32(soundEspFriendlyColour),
-            soundEspRange};
-}
 
 LiveMiscSettings GetLiveMiscSettings() {
     return {miscFeatures[2],
@@ -1931,7 +1923,7 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
-        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview", "##worldExtras"}}};
+        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot", "##worldLineups"}, {"##worldPreview", "##worldExtras"}}};
         else if (activeTab == 1) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
             else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
@@ -2964,6 +2956,10 @@ void Render(bool* visible, bool* stopRequested) {
                 reveal("Reaction Delay");
             }
             ImGui::EndDisabled();
+            check("triggerSettings.wallbang", "Wallbang check", triggerSettings.wallbang);
+            ImGui::BeginDisabled(!triggerSettings.wallbang);
+            aimSlider("##triggerSettings.wallThickness", "Max wall thickness", triggerSettings.wallThickness, 4, 80, "%.0f u");
+            ImGui::EndDisabled();
             ImGui::EndDisabled();
             endCard();
             beginCard("##triggerbot", "Triggerbot", 1);
@@ -3270,18 +3266,21 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
                 endCard();
                 beginCard("##soundCard", "Sound ESP", 1, 0, 1);
-                check("soundEsp", "Sound ESP", soundEspEnabled, nullptr, true);
-                ImGui::BeginDisabled(!soundEspEnabled);
-                check("soundEnemies", "Enemies", soundEspEnemies, &soundEspEnemyColour);
-                check("soundFriendly", "Teammates", soundEspFriendly, &soundEspFriendlyColour);
-                check("soundTeammatesEnemies", "Colour teammates as enemies", soundEspTeammatesEnemies);
+                check("soundEsp", "Sound ESP", soundSettings.enabled, nullptr, true);
+                ImGui::BeginDisabled(!soundSettings.enabled);
+                check("soundEnemies", "Enemies", soundSettings.enemies, &soundSettings.enemyColour);
+                check("soundFriendly", "Teammates", soundSettings.friendly, &soundSettings.friendlyColour);
+                check("soundTeammatesEnemies", "Colour teammates as enemies", soundSettings.teammatesEnemies);
                 char soundRange[24];
-                std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundEspRange);
+                std::snprintf(soundRange, sizeof(soundRange), "%.0f m", soundSettings.maxDistance);
                 if (arctic_ui::ScalarRow("##soundRange", "##soundRange", "Range", soundRange,
-                                        soundEspRange, 200.f, 4000.f, scale, ThemeText()))
+                                        soundSettings.maxDistance, 200.f, 4000.f, scale, ThemeText()))
                     profileSaved = false;
                 reveal("Range");
-                ImGui::TextDisabled("Footstep pings around nearby players.");
+                check("soundDim", "Dim when occluded", soundSettings.dimOccluded);
+                reveal("Dim when occluded");
+                if (!bsp_trace::Ready())
+                    ImGui::TextDisabled("Map geometry unavailable");
                 ImGui::EndDisabled();
                 endCard();
             }
@@ -3387,6 +3386,64 @@ void Render(bool* visible, bool* stopRequested) {
             select("droppedBomb", "Dropped bomb", worldModes, 3, droppedBombLabelMode, &espPalette.details[3]);
             espDetails[3] = droppedBombLabelMode != 0;
             ImGui::EndDisabled();
+            endCard();
+            beginCard("##worldLineups", "Grenade lineups", 0, 2, 3);
+            static char lineupNameBuf[48] = "";
+            static int  lineupTypeIdx = 0;
+            static const char* kGrenadeTypes[] = {"Smoke", "Flash", "HE", "Molotov", "Incendiary", "Decoy"};
+            // CS2 item definition indices, so the stored value feeds FromDefinitionIndex.
+            static const int   kGrenadeIds[]   = {44, 43, 48, 45, 47, 46};
+            ImGui::SetNextItemWidth(-1.f);
+            ImGui::InputTextWithHint("##lineupName", "label (optional)", lineupNameBuf, sizeof(lineupNameBuf));
+            ImGui::SetNextItemWidth(-1.f);
+            ImGui::Combo("##lineupType", &lineupTypeIdx, kGrenadeTypes, IM_ARRAYSIZE(kGrenadeTypes));
+            for (int t = 0; t < IM_ARRAYSIZE(kGrenadeTypes); ++t) {
+                if (t) ImGui::SameLine();
+                ImGui::PushID(200 + t);
+                bool on = ((lineups::g_typeMask >> t) & 1u) != 0;
+                if (ImGui::Checkbox("##lt", &on))
+                    lineups::g_typeMask = on ? (lineups::g_typeMask | (1u << t))
+                                             : (lineups::g_typeMask & ~(1u << t));
+                ImGui::PopID();
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kGrenadeTypes[t]);
+            }
+            if (arctic_ui::Button("Save position here", ImVec2(-1, arctic_ui::DropdownHeight()))) {
+                if (lineups::CaptureHere(kGrenadeIds[lineupTypeIdx], lineupNameBuf)) {
+                    lineupNameBuf[0] = '\0';
+                    profileSaved = false;
+                }
+            }
+            reveal("Grenade lineups");
+            lineups::Load();
+            {
+                const auto& saved = lineups::All();
+                int shown = 0;
+                for (int i = 0; i < int(saved.size()); ++i) {
+                    const auto& entry = saved[i];
+                    ImGui::PushID(i);
+                    char row[96];
+                    const char* kind = "nade";
+                    switch (entry.grenade) {
+                        case 44: kind = "smoke"; break;
+                        case 43: kind = "flash"; break;
+                        case 48: kind = "he"; break;
+                        case 45: kind = "molotov"; break;
+                        case 47: kind = "incend"; break;
+                        case 46: kind = "decoy"; break;
+                    }
+                    std::snprintf(row, sizeof(row), "%s  %s", kind,
+                                  entry.name.empty() ? "(unnamed)" : entry.name.c_str());
+                    ImGui::TextUnformatted(row);
+                    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 26.f * scale);
+                    if (ImGui::SmallButton("x")) lineups::Remove(i);
+                    ImGui::PopID();
+                    if (++shown >= 6) break;
+                }
+                if (!saved.empty())
+                    ImGui::TextDisabled("%d saved", int(saved.size()));
+                else
+                    ImGui::TextDisabled("Stand at a spot and save it.");
+            }
             endCard();
             beginCard("##worldPreview", "Preview", 1, 0, 2);
             const ImVec2 previewPos = ImGui::GetCursorScreenPos();

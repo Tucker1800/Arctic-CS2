@@ -34,12 +34,22 @@ namespace aim_profiles {
         ImGuiKey key=ImGuiKey_MouseX2;
         int mode=0;
         float delay=100.f, hitchance=50.f;
+        bool humanised=false;
+        float humanReaction=120.f, humanWhiff=6.f;
+        bool wallbang=true;
+        float wallThickness=25.f;
     };
 
+    struct SoundSettings {
+        bool enabled=false, enemies=true, friendly=false, teammatesEnemies=false, dimOccluded=true;
+        float maxDistance=1800.f;
+        ImVec4 enemyColour{1.f,55/255.f,55/255.f,100/255.f};
+        ImVec4 friendlyColour{55/255.f,155/255.f,1.f,100/255.f};
+    };
     enum class Category { Unknown=-1,Pistols,SMGs,Rifles,Snipers,Shotguns,MachineGuns };
     inline constexpr const char* Labels[]={"Pistols","SMGs","Rifles","Snipers","Shotguns","Machine Guns"};
     inline constexpr const char* Keys[]={"pistols","smgs","rifles","snipers","shotguns","machineGuns"};
-    struct Profile {AimSettings aim;TriggerSettings trigger;};
+    struct Profile {AimSettings aim;TriggerSettings trigger;SoundSettings sound;};
     struct Override {bool enabled=false,initialized=false;Profile settings;};
     struct Store {
         Profile global;

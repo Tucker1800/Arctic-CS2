@@ -37,6 +37,11 @@ struct LiveTriggerSettings {
     float delay;
     bool headOnly;
     float hitchance;
+    bool humanised = false;
+    float humanReaction = 120.f;
+    float humanWhiff = 6.f;
+    bool wallbang = true;
+    float wallThickness = 25.f;
 };
 LiveTriggerSettings GetLiveTriggerSettings();
 struct LiveMiscSettings {

@@ -98,17 +98,6 @@ namespace aim_core {
                  Wrap(from.yaw + Wrap(to.yaw - from.yaw) * a) };
     }
 
-    inline Angles HumanisedSmooth(Angles from, Angles to, float smoothness, float seconds, float strength) {
-        if (strength <= 0.f) return Smooth(from, to, smoothness, seconds);
-        const float s = std::clamp(strength, 0.f, 100.f) * .01f;
-        const float err = AngularError(from, to);
-        const float proximity = 1.f - std::clamp(err / 10.f, 0.f, 1.f);
-        const float damping = std::clamp(smoothness, 1.f, 10.f) + s * (2.5f + 5.5f * proximity);
-        float a = 1.f - std::exp(-60.f * std::clamp(seconds, 0.f, .05f) / damping);
-        a = a * a * (3.f - 2.f * a);
-        return { ClampPitch(from.pitch + (to.pitch - from.pitch) * a),
-                 Wrap(from.yaw + Wrap(to.yaw - from.yaw) * a) };
-    }
 
     // --------------------------------------------------------- recoil, lagged
     struct RecoilState {
@@ -139,14 +128,16 @@ namespace aim_core {
     // `margin`, so two close targets cannot flicker.
     struct Selection {
         float radius, bestScore, margin, lockedScore;
+        float occlusionPenalty = 4.f;
         std::uint64_t locked = 0, chosen = 0;
         Selection(float coneRadius, std::uint64_t lock = 0, float switchMargin = 1.5f)
             : radius(coneRadius), bestScore(coneRadius), margin(std::max(0.f, switchMargin)),
               lockedScore(coneRadius), locked(lock) {}
 
-        bool Consider(std::uint64_t identity, float error, float sizeDeg) {
+        bool Consider(std::uint64_t identity, float error, float sizeDeg, bool occluded = false) {
             if (!identity || !std::isfinite(error) || error < 0.f || error >= radius) return false;
-            const float score = error - std::clamp(sizeDeg, 0.f, 8.f) * 0.30f;
+            const float score = error - std::clamp(sizeDeg, 0.f, 8.f) * 0.30f
+                + (occluded ? occlusionPenalty : 0.f);
             if (identity == locked) {
                 lockedScore = score;
                 if (chosen == locked || score <= bestScore + margin) {

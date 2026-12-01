@@ -36,10 +36,6 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     appearance::Visit(appearance::options, visit);
     visit("espEnabled", espEnabled);
     visit("nativeRadarEnabled", nativeRadarEnabled);
-    visit("sound.enabled", soundEspEnabled);
-    visit("sound.enemies", soundEspEnemies);
-    visit("sound.friendly", soundEspFriendly);
-    visit("sound.teammatesEnemies", soundEspTeammatesEnemies);
     visit("espRange", espRange);
     visit("espBoxStyle", espBoxStyle);
     visit("espBarStyle", espBarStyle);
@@ -65,7 +61,7 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("weaponLabelMode", weaponLabelMode);
     visit("chamsInView", chamsInView);
     visit("chamsBehindWalls", chamsBehindWalls);
-    aim_profiles::Visit(aimSettings, triggerSettings, visit);
+    aim_profiles::Visit(aimSettings, triggerSettings, soundSettings, visit);
     for (int i = 0; i < 4; ++i)
         visit(std::string("espLeft.") + std::to_string(i), espLeft[i]);
     visit("espBoxFill", espBoxFill);

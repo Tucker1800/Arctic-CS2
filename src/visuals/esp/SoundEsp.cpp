@@ -1,5 +1,6 @@
 #include "src/runtime/ModuleNames.h"
 #include "src/visuals/esp/SoundEsp.hpp"
+#include "src/visuals/esp/Occlusion.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "src/memory/BuildCompatibility.hpp"
@@ -185,7 +186,8 @@ void Listener::FireGameEvent(void* event) {
         if(!options.enabled||stopping)return;
         const bool enemy=Enemy(localTeam,playerTeam,options.teammatesEnemies);
         if((enemy&&!options.enemies)||(!enemy&&!options.friendly))return;
-        sounds.Add({position,GetTickCount64(),enemy,distance});
+        const bool blocked = !occlusion::Visible(eye, position, pawn);
+        sounds.Add({position,GetTickCount64(),enemy,distance,blocked});
         createdMarkers.fetch_add(1,std::memory_order_relaxed);
     }catch(...) {status="Sound ESP: event skipped";}
 }

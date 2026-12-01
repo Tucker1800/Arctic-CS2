@@ -21,7 +21,21 @@ namespace base_ui {
 
     LiveTriggerSettings GetLiveTriggerSettings() {
         const auto& t=aimProfiles.Effective(activeAimCategory).trigger;
-        return {t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance};
+        return {t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance,
+            triggerHumanEnabled,triggerHumanReaction,triggerHumanWhiff*.01f,
+            triggerWallbang,triggerWallThickness};
     }
 
+sound_esp::Settings GetLiveSoundSettings() {
+    const auto& snd = aimProfiles.Effective(activeAimCategory).sound;
+    sound_esp::Settings out;
+    out.enabled = snd.enabled;
+    out.enemies = snd.enemies;
+    out.friendly = snd.friendly;
+    out.teammatesEnemies = snd.teammatesEnemies;
+    out.enemyColour = ImGui::ColorConvertFloat4ToU32(snd.enemyColour);
+    out.friendlyColour = ImGui::ColorConvertFloat4ToU32(snd.friendlyColour);
+    out.maxDistance = snd.maxDistance;
+    out.dimOccluded = snd.dimOccluded;
+    return out;
 }

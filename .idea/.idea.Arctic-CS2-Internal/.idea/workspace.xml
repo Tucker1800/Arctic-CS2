@@ -2,9 +2,17 @@
 <project version="4">
   <component name="ChangeListManager">
     <list default="true" id="738d0a1e-188e-435e-9734-d774b9e7e8de" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/aim/AimProfilesJson.hpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/menu/Base_Menu.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Base_Menu.cpp" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/menu/Menu_State.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Menu_State.hpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.Arctic-CS2-Internal/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/driver/build2.bat" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/driver/build3.bat" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/driver/build4.bat" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/driver/build5.bat" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/driver/fix2.ps1" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/menu/Base_Menu.h" beforeDir="false" afterPath="$PROJECT_DIR$/src/menu/Base_Menu.h" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/visuals/esp/EspOverlay.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/visuals/esp/EspOverlay.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/visuals/esp/SoundEsp.cpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/visuals/esp/SoundEsp.cpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/visuals/esp/SoundEsp.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/visuals/esp/SoundEsp.hpp" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/visuals/esp/SoundEspCore.hpp" beforeDir="false" afterPath="$PROJECT_DIR$/src/visuals/esp/SoundEspCore.hpp" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

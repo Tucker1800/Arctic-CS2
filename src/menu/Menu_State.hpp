@@ -62,8 +62,6 @@ inline float espOffscreenArrowSize = 13.f;
 inline bool espBarValues = true;
 inline int espArmorBarStyle = 3;
 inline bool espArmorBarValues = true;
-inline bool soundEspEnabled = false, soundEspEnemies = false, soundEspFriendly = false,
-            soundEspTeammatesEnemies = false;
 inline ImVec4 soundEspEnemyColour = DefaultExtraEspColours.soundEnemy;
 inline ImVec4 soundEspFriendlyColour = DefaultExtraEspColours.soundFriendly;
 // Visual environment effect, disabled by default. Lower exposure is darker.
@@ -83,10 +81,12 @@ inline ImVec4 chamsVisible = DefaultExtraEspColours.chamsVisible;
 inline ImVec4 chamsOccluded = DefaultExtraEspColours.chamsOccluded;
 // Persistent controls consumed by the guarded basic aiming runtime.
 using aim_profiles::AimSettings;
+using aim_profiles::SoundSettings;
 using aim_profiles::TriggerSettings;
 inline aim_profiles::Store aimProfiles;
 inline AimSettings& aimSettings = aimProfiles.global.aim;
 inline TriggerSettings& triggerSettings = aimProfiles.global.trigger;
+inline SoundSettings& soundSettings = aimProfiles.global.sound;
 inline aim_profiles::Category activeAimCategory = aim_profiles::Category::Unknown;
 inline int aimConfigScope = 0, aimConfigCategory = 0;
 inline bool capturingTriggerKey = false;

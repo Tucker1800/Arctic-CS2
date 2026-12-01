@@ -7,6 +7,9 @@
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
 #include "src/aim/AimCore.hpp"
+#include "src/aim/TriggerHuman.hpp"
+#include "src/visuals/esp/BspTrace.hpp"
+#include "src/visuals/esp/Occlusion.hpp"
 #include "src/aim/TriggerCore.hpp"
 #include "src/visuals/esp/NativeRadar.hpp"
 #include "src/memory/LocalMemory.hpp"
@@ -45,6 +48,8 @@
 #include <memory>
 #include <map>
 #include <optional>
+#include "src/grenades/Lineups.hpp"
+#include "src/grenades/LineupsDraw.hpp"
 
 namespace base_ui {
     int GetWeaponLabelMode();
@@ -144,6 +149,10 @@ namespace {
     std::string aimStatus = "Aimbot: disabled";
     bool aimPaused = false;
     aim_core::Gate triggerGate;
+    trigger_human::State triggerHuman;
+    std::string currentMap;
+    std::uint64_t triggerHumanHandle = 0;
+    std::uint32_t triggerHumanRng = 0x9E3779B9u;
     std::string triggerStatus = "Triggerbot: disabled";
     bool triggerPaused = false;
     uintptr_t triggerLocalPawn = 0;
@@ -294,6 +303,20 @@ namespace {
             const bool fresh = state.received != std::chrono::steady_clock::time_point{} &&
                 std::chrono::steady_clock::now() - state.received < std::chrono::seconds(3);
             const std::string map = fresh && gr::SafeMapName(state.map) ? state.map : "";
+            if (map != currentMap) {
+                currentMap = map;
+                if (map.empty())
+                    bsp_trace::Unload();
+                else
+                    bsp_trace::Load(map.c_str());
+            }
+            if (map != currentMap) {
+                currentMap = map;
+                if (map.empty())
+                    bsp_trace::Unload();
+                else
+                    bsp_trace::Load(map.c_str());
+            }
             if (map != collisionMap) { ResetCollision();ClearAreas();collisionMap = map; }
             // Consume old jobs, but never install geometry from a previous map/session.
             if (collisionLoading.valid() && collisionLoading.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
@@ -436,7 +459,7 @@ namespace {
             disconnect(); status = "Waiting for CS2";return false;
         }
         if (attachedPid && (pid != attachedPid || (process && WaitForSingleObject(process, 0) != WAIT_TIMEOUT))) {
-            disconnect();retryAt = 0;
+            bsp_trace::Unload();currentMap.clear();bsp_trace::Unload();currentMap.clear();disconnect();retryAt = 0;
         }
         auto snapshot = runtime_offsets::Current();
         if (snapshot && (!snapshot->espReady || pid != GetCurrentProcessId() ||
@@ -1246,6 +1269,7 @@ namespace esp_overlay {
             eye = { camera->eye.x,camera->eye.y,camera->eye.z };
         }
         if (aimLocalPawn != local) { aimGate.Reset(held);aimLocalPawn = local; }
+        occlusion::ResetCache();
         if (!aimGate.Active(true, held, settings.mode)) { aimStatus = "Aimbot: waiting for aim key";return; }
         static const char* bones[] = { "head","neck_0","spine_2","spine_0","pelvis" };
         // Standard player rig indices for the build without a verified named-bone ABI.
@@ -1284,7 +1308,8 @@ namespace esp_overlay {
                 if (error < closest) { closest = error;closestAngles = target;closestHitbox = i; }
             }
             // Preference changes ranking within the existing FOV/team gates.
-            if (closestHitbox >= 0 && selection.Consider(candidate.pawnHandle, closest * (preference.prioritiseTarget ? .70f : 1.f))) {
+            if (closestHitbox >= 0 && selection.Consider(candidate.pawnHandle, closest * (preference.prioritiseTarget ? .70f : 1.f), 0.f,
+                !occlusion::VisibleFromLocal(candidate.pawnHandle))) {
                 best = &candidate;desired = closestAngles;chosenHitbox = closestHitbox;
             }
         }
@@ -1314,7 +1339,7 @@ namespace esp_overlay {
             recoilUnavailable = !ReadAimPunch(*offsets, local, punch);
             if (!recoilUnavailable)desired = aim_core::CompensateRecoil(desired, punch, settings.recoilX, settings.recoilY);
         }
-        const auto next = aim_core::HumanisedSmooth({ latest.pitch,aim_core::Wrap(latest.yaw) },
+,
             desired, settings.smoothness, ImGui::GetIO().DeltaTime, settings.humanisation);
         if (!std::isfinite(next.pitch) || !std::isfinite(next.yaw) ||
             !local_memory::Write(client + kViewAngles, &next, sizeof(next))) {
@@ -1525,7 +1550,7 @@ namespace esp_overlay {
         int index = 0;
         if (!entityList || !read(client + kEntityList, list) || list != entityList ||
             !read(local + indexOffset->second, index) || index <= 0 || index > 0x7fff) {
-            triggerGate.ClearTarget();triggerStatus = "Triggerbot: no enemy under crosshair";return;
+            trigger_human::Update(triggerHuman, false, now, trigger_human::Params{}, triggerHumanRng);triggerGate.ClearTarget();triggerStatus = "Triggerbot: no enemy under crosshair";return;
         }
         const auto target = resolve(list, static_cast<unsigned>(index));
         const auto player = std::find_if(players.begin(), players.end(), [target](const Player& p) {return p.pawn == target;});
@@ -1539,14 +1564,46 @@ namespace esp_overlay {
             !read(target + kHealth, targetHealth) || targetHealth <= 0 || targetHealth > 100 ||
             !read(target + lifeOffset->second, life) || life != 0 ||
             !read(target + immunityOffset->second, immune) || immune != 0) {
-            triggerGate.ClearTarget();triggerStatus = "Triggerbot: no eligible enemy under crosshair";return;
+            trigger_human::Update(triggerHuman, false, now, trigger_human::Params{}, triggerHumanRng);triggerGate.ClearTarget();triggerStatus = "Triggerbot: no eligible enemy under crosshair";return;
         }
         if (!std::isfinite(settings.hitchance) || settings.hitchance < 0.f || settings.hitchance>100.f) {
             stop("Triggerbot: invalid hit chance");return;
         }
         // Reaction time belongs to the eligible target. A transient head/spread
         // rejection must not restart it; the shot still has to pass right now.
-        const bool delayReady = triggerGate.Ready(handle, now, static_cast<int>(std::ceil(settings.delay)));
+        bool delayReady = false;
+        if (settings.humanised) {
+            if (triggerHumanHandle != handle) { triggerHuman.Reset(); triggerHumanHandle = handle; }
+            trigger_human::Params hp;
+            hp.reactionMs = settings.humanReaction;
+            hp.whiff = settings.humanWhiff;
+            hp.reacquireMs = 120.f;
+            delayReady = trigger_human::Update(triggerHuman, true, now, hp, triggerHumanRng);
+            triggerGate.Ready(handle, now, 0);
+        } else {
+            triggerHuman.Reset();
+            triggerHumanHandle = 0;
+            delayReady = triggerGate.Ready(handle, now, static_cast<int>(std::ceil(settings.delay)));
+        }
+        if (bsp_trace::Ready()) {
+            const auto _scene = offsets->OptionalField("C_BaseEntity::m_pGameSceneNode");
+            const auto _org = offsets->OptionalField("CGameSceneNode::m_vecAbsOrigin");
+            const auto _view = offsets->OptionalField("C_BaseModelEntity::m_vecViewOffset");
+            if (_scene && _org && _view) {
+                const uintptr_t _tp = reinterpret_cast<uintptr_t>(player);
+                uintptr_t _ln = 0, _tn = 0;
+                aim_core::Vec3 _le{}, _te{}, _vo{};
+                if (local_memory::Read(local + _scene, &_ln, sizeof(_ln)) && _ln &&
+                    local_memory::Read(_tp + _scene, &_tn, sizeof(_tn)) && _tn &&
+                    local_memory::Read(_ln + _org, &_le, sizeof(_le)) &&
+                    local_memory::Read(_tn + _org, &_te, sizeof(_te)) &&
+                    local_memory::Read(local + _view, &_vo, sizeof(_vo)) &&
+                    aim_core::Finite(_le) && aim_core::Finite(_te) && aim_core::Finite(_vo)) {
+                    _le.x += _vo.x; _le.y += _vo.y; _le.z += _vo.z;
+                    if (bsp_trace::Thickness(_le, _te) > settings.wallThickness) { triggerStatus = "Triggerbot: wall too thick";return; }
+                }
+            }
+        }
         const auto shot = CheckTriggerShot(*offsets, list, local, *player, settings);
         if (shot != TriggerCheck::Ready) {
             triggerStatus = shot == TriggerCheck::NoHead ? "Triggerbot: crosshair outside head" :
@@ -1824,6 +1881,17 @@ namespace esp_overlay {
 
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
         if (currentViewValid && haveLocal)DrawSoundMarkers(draw, size, now);
+        if (currentViewValid && haveLocal) {
+            lineups::g_highlight = lineups::Match({ localPosition.x, localPosition.y, localPosition.z }, 64.f);
+            lineups::Draw(draw, localPosition.x, localPosition.y, localPosition.z,
+                [&](float lx, float ly, float lz, float& sx, float& sy) {
+                    ImVec2 out{};
+                    if (!project({ lx, ly, lz }, size, out)) return false;
+                    sx = out.x; sy = out.y;
+                    return true;
+                },
+                lineups::g_typeMask, lineups::g_highlight);
+        }
 
         int projected = 0;
 
@@ -2509,7 +2577,7 @@ namespace esp_overlay {
 #ifdef _WIN32
             ReleaseTriggerInput();
 #endif
-            triggerGate.Reset();triggerLocalPawn = 0;triggerPaused = false;triggerStatus = "Triggerbot: stopped";disconnect();retryAt = 0;status = "Waiting for CS2";
+            triggerGate.Reset();triggerHuman.Reset();triggerHumanHandle = 0;triggerLocalPawn = 0;triggerPaused = false;triggerStatus = "Triggerbot: stopped";bsp_trace::Unload();currentMap.clear();bsp_trace::Unload();currentMap.clear();disconnect();retryAt = 0;status = "Waiting for CS2";
         }
     }
 }
