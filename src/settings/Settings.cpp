@@ -655,7 +655,7 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("miscShowClock"))
             values["miscShowClock"] = false;
         if (!values.contains("miscShowWatermark"))
-            values["miscShowWatermark"] = false;
+            values["miscShowWatermark"] = true;
         if (!values.contains("miscSpeedCounter"))
             values["miscSpeedCounter"] = false;
         if (!values.contains("miscSpeedGraph"))
