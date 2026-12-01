@@ -3021,7 +3021,6 @@ void Render(bool* visible, bool* stopRequested) {
             check("triggerHead", "Head Only", triggerSettings.headOnly);
             aimSlider("##triggerDelay", "Trigger Delay (ms)", triggerSettings.delay, 0, 500);
             aimSlider("##triggerChance", "Hit Chance (%)", triggerSettings.hitchance, 0, 100);
-            ImGui::TextDisabled("Hit chance is an estimate.");
             ImGui::EndDisabled();
             section("Filters & Tweaks");
             ImGui::BeginDisabled(!aimSettings.enabled);
