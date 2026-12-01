@@ -1922,7 +1922,7 @@ void Render(bool* visible, bool* stopRequested) {
         PanelColumns defaults;
         if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
+        else if (activeTab == 4) defaults = {{{"##configCard", "##featureLibraryCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
         else if (activeTab == 1) {
@@ -2001,7 +2001,7 @@ void Render(bool* visible, bool* stopRequested) {
             y += slide;
             if (movable && activeTab == 4) {
                 const auto weight = [](const std::string& name) {
-                    return name == "##configCard" ? 3.f : name == "##appearanceSurface" ? 2.f : 1.f;
+                    return name == "##configCard" ? 4.f : name == "##appearanceSurface" ? 2.f : 1.f;
                 };
                 float total = 0.f, before = 0.f;
                 for (int i = 0; i < rows; ++i) {
