@@ -996,20 +996,28 @@ namespace {
         const auto anchor = snapshot->client + 0xb6efe0;
         const auto looksLikeEntry = [](const std::uint8_t* p) {
             return p[0] == 0x48 && p[1] == 0x89 && p[2] == 0x5C && p[3] == 0x24 &&
-                p[6] == 0x48 && p[7] == 0x89 && p[8] == 0x6C && p[9] == 0x24 &&
-                p[11] == 0x57 && p[12] == 0x48 && p[13] == 0x83 && p[14] == 0xEC && p[15] == 0x40;
+                p[5] == 0x48 && p[6] == 0x89 && p[7] == 0x6C && p[8] == 0x24 &&
+                p[10] == 0x57 && p[11] == 0x48 && p[12] == 0x83 && p[13] == 0xEC && p[14] == 0x40;
         };
         frameAddressResolved = true;
+        std::uintptr_t hits[8] = {};
+        int hitCount = 0, total = 0;
         for (std::ptrdiff_t delta = 0; delta <= 0x10000; delta += 0x10) {
             for (int sign = 0; sign < 2; ++sign) {
                 if (!delta && sign)continue;
                 const auto candidate = anchor + (sign ? -delta : delta);
                 if (!looksLikeEntry(reinterpret_cast<const std::uint8_t*>(candidate)))continue;
-                frameAddress = reinterpret_cast<void*>(candidate);
-                std::ofstream("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app)
-                    << "rva=" << std::hex << (candidate - snapshot->client) << " build=" << std::dec << snapshot->build << "\n";
-                return true;
+                ++total;
+                if (hitCount < 8)hits[hitCount++] = candidate;
             }
+        }
+        std::ofstream log("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app);
+        log << "build=" << snapshot->build << " anchor=" << std::hex << (anchor - snapshot->client) << " total=" << std::dec << total << " hits:";
+        for (int i = 0; i < hitCount; ++i)log << " " << std::hex << (hits[i] - snapshot->client);
+        log << "\n";
+        if (hitCount) {
+            frameAddress = reinterpret_cast<void*>(hits[0]);
+            return true;
         }
         char clientName[11]; Dec(kClientDll, clientName);
         const auto scanned = M::FindPattern(clientName, Patterns::FrameStageNotify);
@@ -1018,8 +1026,6 @@ namespace {
             return false;
         }
         frameAddress = scanned;
-        std::ofstream("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app)
-            << "rva=" << std::hex << (reinterpret_cast<uintptr_t>(scanned) - snapshot->client) << " (pattern)\n";
         return true;
     }
     // Retries creation and enabling only. Never scans.

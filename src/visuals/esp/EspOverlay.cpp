@@ -1339,8 +1339,8 @@ namespace esp_overlay {
             recoilUnavailable = !ReadAimPunch(*offsets, local, punch);
             if (!recoilUnavailable)desired = aim_core::CompensateRecoil(desired, punch, settings.recoilX, settings.recoilY);
         }
-,
-            desired, settings.smoothness, ImGui::GetIO().DeltaTime, settings.humanisation);
+        const auto next = aim_core::Smooth({ latest.pitch, aim_core::Wrap(latest.yaw) },
+            desired, settings.smoothness, ImGui::GetIO().DeltaTime);
         if (!std::isfinite(next.pitch) || !std::isfinite(next.yaw) ||
             !local_memory::Write(client + kViewAngles, &next, sizeof(next))) {
             stop("Aimbot: view-angle write unavailable");return;
@@ -1590,7 +1590,7 @@ namespace esp_overlay {
             const auto _org = offsets->OptionalField("CGameSceneNode::m_vecAbsOrigin");
             const auto _view = offsets->OptionalField("C_BaseModelEntity::m_vecViewOffset");
             if (_scene && _org && _view) {
-                const uintptr_t _tp = reinterpret_cast<uintptr_t>(player);
+                const uintptr_t _tp = reinterpret_cast<uintptr_t>(&*player);
                 uintptr_t _ln = 0, _tn = 0;
                 aim_core::Vec3 _le{}, _te{}, _vo{};
                 if (local_memory::Read(local + _scene, &_ln, sizeof(_ln)) && _ln &&
@@ -1698,8 +1698,8 @@ namespace esp_overlay {
             const auto& marker = markers.entries[i];
             if ((marker.enemy && !settings.enemies) || (!marker.enemy && !settings.friendly))continue;
             const float age = float(now - marker.time) * .001f;
-            const float radius = sound_esp::Radius(age), opacity = sound_esp::Opacity(age);
-            ImU32 colour = marker.enemy ? settings.enemyColour : settings.friendlyColour;
+            const float t = age > 1.6f ? 1.f : age * .625f;
+            const float radius = 10.f + 26.f * t, opacity = 1.f - t;
             const unsigned alpha = unsigned(float((colour >> IM_COL32_A_SHIFT) & 255) * opacity);
             colour = (colour & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
             if (!alpha)continue;

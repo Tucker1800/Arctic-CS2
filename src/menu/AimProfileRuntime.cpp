@@ -22,8 +22,8 @@ namespace base_ui {
     LiveTriggerSettings GetLiveTriggerSettings() {
         const auto& t=aimProfiles.Effective(activeAimCategory).trigger;
         return {t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance,
-            triggerHumanEnabled,triggerHumanReaction,triggerHumanWhiff*.01f,
-            triggerWallbang,triggerWallThickness};
+            t.humanised,t.humanReaction,t.humanWhiff*.01f,
+            t.wallbang,t.wallThickness};
     }
 
 sound_esp::Settings GetLiveSoundSettings() {
@@ -38,4 +38,5 @@ sound_esp::Settings GetLiveSoundSettings() {
     out.maxDistance = snd.maxDistance;
     out.dimOccluded = snd.dimOccluded;
     return out;
+}
 }

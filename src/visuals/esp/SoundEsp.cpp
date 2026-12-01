@@ -186,7 +186,7 @@ void Listener::FireGameEvent(void* event) {
         if(!options.enabled||stopping)return;
         const bool enemy=Enemy(localTeam,playerTeam,options.teammatesEnemies);
         if((enemy&&!options.enemies)||(!enemy&&!options.friendly))return;
-        const bool blocked = !occlusion::Visible(eye, position, pawn);
+        const bool blocked = !occlusion::Visible(aim_core::Vec3{eye.x,eye.y,eye.z}, aim_core::Vec3{position.x,position.y,position.z}, pawn);
         sounds.Add({position,GetTickCount64(),enemy,distance,blocked});
         createdMarkers.fetch_add(1,std::memory_order_relaxed);
     }catch(...) {status="Sound ESP: event skipped";}

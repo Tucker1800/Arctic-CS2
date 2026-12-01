@@ -58,9 +58,9 @@ struct Ring {float x,y,radius,thickness;std::uint32_t colour;bool dashed;};
 // far end of the ramp, so enemy/friendly identity survives.
 inline std::uint32_t Heat(std::uint32_t base,float t) {
     const float k=std::clamp(t,0.f,1.f);
-    const auto channel=[k](std::uint32_t packed,int shift,int near) {
-        const int far=int((packed>>shift)&0xFF);
-        return std::uint32_t(int(near+(far-near)*k));
+    const auto channel=[k](std::uint32_t packed,int shift,int prox) {
+        const int f=int((packed>>shift)&0xFF);
+        return std::uint32_t(int(prox+(f-prox)*k));
     };
     return channel(base,0,255)|(channel(base,8,60)<<8)|(channel(base,16,40)<<16)|((base>>24)<<24);
 }
@@ -77,14 +77,14 @@ unsigned BuildRings(const Buffer& buffer,std::uint64_t now,const RingStyle& styl
         ScreenPoint at;
         if(!project(marker.origin,at)||!at.visible)continue;
         const float t=age/float(kLifeMs);
-        const float near=1.f-std::clamp(marker.distance/std::max(1.f,style.maxDistance),0.f,1.f);
+        const float prox=1.f-std::clamp(marker.distance/std::max(1.f,style.maxDistance),0.f,1.f);
         const float fade=(1.f-t)*(marker.occluded&&style.dimOccluded?0.45f:1.f);
         const std::uint32_t base=marker.enemy?style.enemy:style.friendly;
         out[written++]={at.x,at.y,
-            (10.f+26.f*t)*(0.7f+0.9f*near),
-            1.2f+2.4f*near*fade,
-            (Heat(base,1.f-near)&0x00FFFFFFu)|
-                (std::uint32_t(float(base>>24)*(0.25f+0.75f*near)*fade)<<24),
+            (10.f+26.f*t)*(0.7f+0.9f*prox),
+            1.2f+2.4f*prox*fade,
+            (Heat(base,1.f-prox)&0x00FFFFFFu)|
+                (std::uint32_t(float(base>>24)*(0.25f+0.75f*prox)*fade)<<24),
             marker.occluded&&style.dimOccluded};
     }
     return written;
