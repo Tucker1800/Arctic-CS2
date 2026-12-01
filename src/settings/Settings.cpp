@@ -25,6 +25,147 @@
 #include <fstream>
 #include <type_traits>
 
+#include <cctype>
+
+// Read-only feature reference. It never modifies a feature or profile.
+namespace {
+void DrawFeatureLibrary(float scale) {
+    struct Entry { const char* category; const char* name; const char* description; };
+    static constexpr Entry entries[] = {
+        {"Targeting", "Enable Aimbot", "Automatically assists with aiming at a selected target."},
+        {"Targeting", "Aim key / mode", "Choose the input and whether activation uses hold or toggle."},
+        {"Targeting", "Hitboxes / priority", "Choose which body areas are eligible for targeting."},
+        {"Targeting", "Target lock", "Keeps the current target selected while it remains eligible."},
+        {"Targeting", "Smoothness", "Changes how gradual the aim movement is."},
+        {"Targeting", "FOV / FOV ring", "Sets the aiming field of view and optionally draws its outline."},
+        {"Targeting", "Target switch threshold", "Controls when the selected target changes."},
+        {"Targeting", "Reaction delay", "Sets the delay before aim movement starts."},
+        {"Targeting", "Target players / enemies / team", "Choose which player groups are eligible."},
+        {"Targeting", "Wallbang check / max wall thickness", "Controls the wall-related targeting check and its thickness limit."},
+        {"Aim movement", "Humanisation / strength / presets", "Groups controls for the movement style."},
+        {"Aim movement", "Overshoot / first-shot whiff", "Controls simulated movement beyond or short of the selected point."},
+        {"Aim movement", "Lead / latency", "Settings related to target motion and timing."},
+        {"Aim movement", "Hand shake / correction damping", "Controls movement variation and settling."},
+        {"Aim movement", "Deadzone / pitch looseness", "Settings for small movements and vertical movement."},
+        {"Aim movement", "Max turn speed / reaction jitter", "Limits movement speed and varies the reaction delay."},
+        {"Aim movement", "Recoil visual / recoil control", "Displays recoil information or changes recoil compensation."},
+        {"Aim movement", "Recoil X / Y", "Separate horizontal and vertical recoil settings."},
+        {"Triggerbot", "Enable Triggerbot", "Automatically triggers firing under its configured conditions."},
+        {"Triggerbot", "Trigger key / mode", "Sets the activation input and mode."},
+        {"Triggerbot", "Head only", "Restricts eligible hit locations."},
+        {"Triggerbot", "Trigger delay / hit chance", "Controls firing delay and the estimated hit-chance setting."},
+        {"Player visuals", "ESP enabled / team check", "Main player overlay switch and team filter."},
+        {"Player visuals", "Box / box type / box style / box fill", "Controls the shape, outline and interior of player boxes."},
+        {"Player visuals", "Player name / name accent", "Displays player names and changes label styling."},
+        {"Player visuals", "Health bar / armour bar", "Displays health and armour with selectable styles and optional numbers."},
+        {"Player visuals", "Skeleton / joint dots / thickness", "Displays a skeleton outline with adjustable line styling."},
+        {"Player visuals", "View direction / view line length", "Draws a line indicating the direction a player faces."},
+        {"Player visuals", "Head circle / size", "Draws a circle around the head with adjustable size."},
+        {"Player visuals", "Weapon / weapon badge accent", "Displays weapon names or icons and changes badge colour."},
+        {"Player details", "Player glow / distance / intensity", "Highlights player outlines and controls the glow appearance."},
+        {"Player details", "Ammo count / defuse kit", "Displays ammunition information and defuse kit status."},
+        {"Player details", "Player status / status flags", "Displays available scoped, defusing, reloading or flashed indicators."},
+        {"Player indicators", "Distance label", "Displays the distance to a player."},
+        {"Player indicators", "Snap lines / style / origin", "Draws connecting lines with selectable style and starting position."},
+        {"Player indicators", "Off-screen arrows / size / distance", "Shows directional markers for players outside the view."},
+        {"Visual effects", "Health-based box colour / soft box glow", "Changes box colour or adds a soft outline glow."},
+        {"Visual effects", "Match theme menu", "Uses the menu accent for the visual palette."},
+        {"Visual effects", "Sound ESP", "Displays supported sound indicators."},
+        {"Visual effects", "Enemies / teammates / colour teammates as enemies", "Filters and styles the sound indicators."},
+        {"Visual effects", "Range / dim when occluded", "Controls the sound display range and dimming option."},
+        {"Chams", "Style / visible / behind walls", "Controls the model highlighting style and colour options."},
+        {"Camera & view", "Custom crosshair / size / thickness", "Draws a custom dot, cross or ring with adjustable dimensions."},
+        {"Camera & view", "FOV changer / camera FOV", "Changes the camera field-of-view setting."},
+        {"Camera & view", "Third person", "Selects an alternate camera view."},
+        {"Camera & view", "Radar / live browser radar", "Provides radar-related display options."},
+        {"World", "Dropped weapons / dropped bomb", "Controls item and bomb labels."},
+        {"World", "Hostages / other entities", "Controls labels for supported world entities."},
+        {"World", "Grenade prediction / trajectory options", "Displays a predicted grenade path and optional path markers."},
+        {"World", "Path thickness / bounce markers / endpoint marker / flight time / path glow", "Changes the trajectory display appearance."},
+        {"World", "Max distance", "Limits the distance used for world visuals."},
+        {"World", "Skybox / sky colour / tint strength", "Changes sky tint appearance."},
+        {"World", "Night Mode / exposure", "Changes the world lighting appearance."},
+        {"Skin Studio", "Weapons / knives / gloves / other", "Browse the available cosmetic categories."},
+        {"Skin Studio", "Float / wear / pattern seed", "Adjust the selected cosmetic preview properties."},
+        {"Skin Studio", "StatTrak preview / name tag", "Changes the cosmetic counter and label preview."},
+        {"Skin Studio", "Remove skin", "Restores the default cosmetic selection."},
+        {"Utilities", "Watermark / FPS / clock", "Controls the watermark and information displayed on it."},
+        {"Utilities", "Speed counter / speed history", "Displays movement speed and its history."},
+        {"Utilities", "Spectator list / weapon scoreboard / preserve killfeed", "Controls match-information displays."},
+        {"Utilities", "Bunny Hop / Air Strafe", "Movement-related options."},
+        {"Utilities", "Prevent AFK Kick / Auto-Accept Matchmaking", "Match-session automation options."},
+        {"Utilities", "Hit sound / volume", "Plays a selected sound for hit feedback."},
+        {"Utilities", "Log events", "Displays selected hit, miss, damage, purchase and round events."},
+        {"Utilities", "Name / clan tag / animate clan tag", "Controls name and tag preview options."},
+        {"Player List", "Search / sort / group by team", "Browse the connected-player list."},
+        {"Player List", "Ignore / prioritise / selected-only ESP", "Per-player targeting and overlay preferences."},
+        {"Player List", "Reset to Global", "Clears the selected player's overrides."},
+        {"Player List", "Copy SteamID / Open Steam Profile", "Copies an identifier or opens the associated profile."},
+        {"Player List", "Public stats / community reputation", "Displays available external player statistics; coverage may vary."},
+        {"Settings", "Configurations", "Save and load your settings, choose a startup profile, or transfer settings using the clipboard."},
+        {"Settings", "Colour & surface", "Change the menu accent, background, transparency and corner rounding."},
+        {"Settings", "Unhook", "Close and detach the menu."},
+        {"Settings", "Feature Library", "Read descriptions of features without changing their settings."},
+    };
+    static char query[128]{};
+    static int category = 0;
+    if (arctic_ui::Button("Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)})) {
+        query[0] = '\0';
+        category = 0;
+        ImGui::OpenPopup("Feature Library###arcticFeatureLibrary");
+    }
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
+    ImGui::SetNextWindowSize({std::max(1.f, std::min(850.f * scale, display.x - 24.f)),
+                              std::max(1.f, std::min(650.f * scale, display.y - 24.f))}, ImGuiCond_Always);
+    if (ImGui::BeginPopupModal("Feature Library###arcticFeatureLibrary", nullptr,
+                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize)) {
+        ImGui::PushID("featureLibrary");
+        ImGui::TextColored(arctic_theme::Accent(), "CS2  /  FEATURE LIBRARY");
+        ImGui::TextWrapped("Descriptions explain the purpose of menu controls. Availability depends on the current build.");
+        if (arctic_ui::Button("Back to Settings", {150.f * scale, arctic_controls::Grid(ui::ROW_H)}))
+            ImGui::CloseCurrentPopup();
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##librarySearch", "Search features...", query, sizeof(query));
+        static constexpr const char* categories[] = {"All", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
+        ImGui::SetNextItemWidth(-1);
+        ImGui::Combo("##libraryCategory", &category, categories, IM_ARRAYSIZE(categories));
+        ImGui::Separator();
+        auto lower = [](std::string value) {
+            for (char& c : value)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return value;
+        };
+        const std::string needle = lower(query);
+        if (ImGui::BeginChild("##libraryEntries", {0.f, 0.f}, ImGuiChildFlags_Borders)) {
+            const char* previous = nullptr;
+            int count = 0;
+            for (const auto& entry : entries) {
+                if (category != 0 && std::strcmp(categories[category], entry.category) != 0) continue;
+                if (!needle.empty() && lower(std::string(entry.category) + " " + entry.name + " " +
+                                              entry.description).find(needle) == std::string::npos) continue;
+                if (!previous || std::strcmp(previous, entry.category) != 0) {
+                    ImGui::Spacing();
+                    ImGui::TextColored(arctic_theme::Accent(), "%s", entry.category);
+                    ImGui::Separator();
+                    previous = entry.category;
+                }
+                ImGui::TextUnformatted(entry.name);
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", entry.description);
+                ImGui::PopStyleColor();
+                ImGui::Spacing();
+                ++count;
+            }
+            if (!count) ImGui::TextDisabled("No matching features.");
+        }
+        ImGui::EndChild();
+        ImGui::PopID();
+        ImGui::EndPopup();
+    }
+}
+} // namespace
+
 namespace arctic_settings {
 using namespace arctic_menu;
 std::string configStatus, selectedConfig;
@@ -1125,6 +1266,9 @@ void Render(const PanelContext& context) {
                  context.revealLabel == "Export to Clipboard" || context.revealLabel == "Import from Clipboard"))
                 reveal(context.revealLabel.c_str());
             ImGui::TextWrapped("%s", configStatus.c_str());
+            ImGui::Spacing();
+            ImGui::TextUnformatted("Feature Library");
+            DrawFeatureLibrary(scale);
             ImGui::PopStyleVar(2);
         }
     }
