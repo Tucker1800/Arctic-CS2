@@ -311,6 +311,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {4, "Colour & surface", "Background transparency", "pattern opacity"},
         {4, "Colour & surface", "Background colour", "pattern color tint"},
         {4, "Colour & surface", "Corner rounding", "appearance rounded sharp square frame radius"},
+        {4, "Colour & surface", "Feature size", "font text scale controls compact density"},
         {4, "Navigation", "Settings", "configuration options theme rgb session"},
         {4, "Navigation", "Configurations", "Navigation features options settings"},
         {4, "Configurations", "Save current config", "Configurations features options settings"},
