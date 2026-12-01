@@ -1460,7 +1460,7 @@ void Render(bool* visible, bool* stopRequested) {
     const float scale = std::max(.1f, std::min({referenceScale,
                                                 (display.x - 20.f) / (frameWidth + dockOffset + aimPanelReserve),
                                                 (display.y - 20.f) / bodyHeight}));
-    arctic_controls::SetScale(scale, .75f);
+    arctic_controls::SetScale(scale, .75f, appearance::options.fontScale);
     const ImVec2 menuSize(frameWidth * scale, bodyHeight * scale);
     static bool aimPanelWasOpen = false;
     static ImVec2 positionBeforeAimPanel{};
@@ -1876,7 +1876,7 @@ void Render(bool* visible, bool* stopRequested) {
         constexpr float contentLeft = 32.f, contentRight = bodyWidth - 24.f;
         const float contentTop = ((activeTab == 1 || activeTab == 5) && !settingsSearch[0]) ? 244.f : 174.f;
         constexpr float contentBottom = 743.f;
-        const float panelGap = arctic_controls::Grid(ui::CARD_GUTTER) / scale;
+        const float panelGap = arctic_controls::LayoutGrid(ui::CARD_GUTTER) / scale;
         const float contentWidth = contentRight - contentLeft;
         if (activeTab == 1 && !settingsSearch[0]) {
             const ImVec2 at = p(frameWidth - 189, 97), size(165 * scale, 48 * scale);
@@ -2017,7 +2017,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
             const bool fixedConfig = activeTab == 4 && std::string_view(id) == "##configCard";
             if (fixedConfig) {
-                const float buttonHeight = arctic_controls::Grid(ui::ROW_H) / scale;
+                const float buttonHeight = arctic_controls::LayoutGrid(ui::ROW_H) / scale;
                 h = std::max(1.f, h - buttonHeight - panelGap * .5f);
                 libraryButtonAt = p(x, y + h + panelGap * .5f);
                 libraryButtonWidth = w * scale;
@@ -2025,15 +2025,15 @@ void Render(bool* visible, bool* stopRequested) {
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
             const bool styledCard = !settingsSearch[0] && !preview;
-            const float padding = arctic_controls::Grid(ui::CARD_PAD);
+            const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
             const bool floatingTitle = title && *title;
             ImGui::SetCursorScreenPos(p(x, y));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
-            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, arctic_controls::Grid(ui::CARD_RADIUS));
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, arctic_controls::LayoutGrid(ui::CARD_RADIUS));
             const ImVec4 cardFill = styledCard ? ImVec4(.094f, .094f, .102f, .98f * appearance::options.opacity)
                                                : arctic_theme::Translucent(arctic_theme::Panel(), .92f);
             if (styledCard) {
-                arctic_ui::GlassRect(draw, p(x, y), p(x + w, y + h), arctic_controls::Grid(ui::CARD_RADIUS),
+                arctic_ui::GlassRect(draw, p(x, y), p(x + w, y + h), arctic_controls::LayoutGrid(ui::CARD_RADIUS),
                                      ImVec4(.112f, .112f, .121f, .97f * appearance::options.opacity),
                                      ImVec4(.084f, .084f, .091f, .97f * appearance::options.opacity));
             }
@@ -2189,7 +2189,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddText(
-                ImGui::GetFont(), appearance::Font(13) * arctic_controls::scale,
+                ImGui::GetFont(), appearance::Font(13) * arctic_controls::layoutScale,
                 ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
             const ImVec2 more(arctic_controls::RightEdge() - 18.f * arctic_controls::scale, at.y);
             if (arctic_ui::MoreButton("##colour", more, scale)) {
@@ -2209,7 +2209,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            const float labelFontSize = appearance::Font(13) * arctic_controls::scale;
+            const float labelFontSize = appearance::Font(13) * arctic_controls::layoutScale;
             const float labelY = at.y + (arctic_controls::Grid(ui::ROW_H) - labelFontSize) * .5f;
             ImGui::GetWindowDrawList()->AddText(
                 ImGui::GetFont(), labelFontSize,
@@ -2248,7 +2248,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginGroup();
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
             const float rowHeight = arctic_controls::Grid(ui::ROW_H);
-            const float labelSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::scale;
+            const float labelSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale;
             ImGui::PushFont(ImGui::GetFont(), labelSize);
             ImGui::SetCursorScreenPos({rowStart.x + (expandable ? arctic_ui::AccordionIndent() : 0.f),
                                        rowStart.y + (rowHeight - ImGui::GetFontSize()) * .5f});
@@ -3051,7 +3051,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::EndChild();
         } else if (activeTab == 1) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 8 * scale * appearance::Density()));
-            ImGui::PushFont(ImGui::GetFont(), 15.f * scale);
+            ImGui::PushFont(ImGui::GetFont(), appearance::Font(15.f) * scale);
             auto drawVisualEffects = [&] {
                 ImGui::BeginDisabled(!(espLeft[0] || espLeft[3]));
                 check("healthBoxColour", "Health-based box colour", espHealthBoxColour, nullptr, true);
@@ -3214,7 +3214,7 @@ void Render(bool* visible, bool* stopRequested) {
                      arctic_ui::ExpandedOptions("##glowOptions", glowOpen, scale, [&] {
                          auto previewSlider = [&](const char* id, const char* title, float& value,
                                                   float min, float max, const char* format) {
-                             ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * arctic_controls::scale);
+                             ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale);
                              const ImVec2 rowStart = ImGui::GetCursorScreenPos();
                              const float right = rowStart.x + ImGui::GetContentRegionAvail().x;
                              ImGui::TextUnformatted(title);
