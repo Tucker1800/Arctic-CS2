@@ -17,6 +17,7 @@ inline Options SurfaceOnly(const Options& source) {
     result.opacity = source.opacity;
     result.glow = source.glow;
     result.rounding = source.rounding;
+    result.fontScale = source.fontScale;
     result.background = source.background;
     result.backgroundTransparency = source.backgroundTransparency;
     result.backgroundR = source.backgroundR;
@@ -59,7 +60,7 @@ inline bool Bounds(std::string_view key, double& low, double& high) {
     else if (field == "rounding")
         high = 20;
     else if (field == "fontScale") {
-        low = .85;
+        low = .75;
         high = 1.2;
     } else if (field == "animationSpeed") {
         low = .25;
@@ -80,7 +81,7 @@ inline float Round(float value) {
     return value * options.rounding / 10.f;
 }
 inline float Font(float value) {
-    return value * options.fontScale;
+    return value * std::clamp(options.fontScale, .75f, 1.f);
 }
 inline float Density() {
     return options.density == 0 ? .8f : options.density == 2 ? 1.2f : 1.f;
