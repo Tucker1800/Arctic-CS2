@@ -1893,6 +1893,21 @@ namespace esp_overlay {
                 lineups::g_typeMask, lineups::g_highlight);
         }
 
+        // Aim cone drawn in screen space. matrix[5] is 1/tan(vfov/2), so the
+        // ring tracks the real view FOV instead of assuming 90 degrees.
+        if (currentViewValid) {
+            const auto fovSettings = base_ui::GetLiveAimSettings();
+            if (fovSettings.showFovCircle && fovSettings.fov > 0.f) {
+                const float m11 = matrix[5];
+                if (std::isfinite(m11) && m11 > 0.f) {
+                    const float ring = std::min(
+                        std::fabs(std::tan(fovSettings.fov * 3.14159265358979f / 180.f)) * m11 * size.y * 0.5f,
+                        size.y * 4.f);
+                    draw->AddCircle({ size.x * 0.5f, size.y * 0.5f }, ring,
+                                    IM_COL32(235, 240, 250, 150), 96, 1.5f);
+                }
+            }
+        }
         int projected = 0;
 
         Vec3 viewAngles{};
