@@ -2015,7 +2015,7 @@ void Render(bool* visible, bool* stopRequested) {
                 h = space * weight(id) / total;
                 y = panelTop + space * before / total + panelGap * row + slide;
             }
-            const bool fixedConfig = activeTab == 4 && std::strcmp(id, "##configCard") == 0;
+            const bool fixedConfig = activeTab == 4 && std::string_view(id) == "##configCard";
             if (fixedConfig) {
                 const float buttonHeight = arctic_controls::Grid(ui::ROW_H) / scale;
                 h = std::max(1.f, h - buttonHeight - panelGap * .5f);
