@@ -145,3 +145,4 @@ done:
     }
     return result;
 }
+} // namespace occlusion

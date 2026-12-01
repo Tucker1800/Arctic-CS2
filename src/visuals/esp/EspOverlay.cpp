@@ -1700,6 +1700,7 @@ namespace esp_overlay {
             const float age = float(now - marker.time) * .001f;
             const float t = age > 1.6f ? 1.f : age * .625f;
             const float radius = 10.f + 26.f * t, opacity = 1.f - t;
+            ImU32 colour = marker.enemy ? settings.enemyColour : settings.friendlyColour;
             const unsigned alpha = unsigned(float((colour >> IM_COL32_A_SHIFT) & 255) * opacity);
             colour = (colour & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
             if (!alpha)continue;

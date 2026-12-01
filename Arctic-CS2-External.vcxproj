@@ -144,6 +144,9 @@
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
     <ClCompile Include="src\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\skins\SkinRuntime.cpp" />
+    <ClCompile Include="src\visuals\esp\Occlusion.cpp" />
+    <ClCompile Include="src\visuals\esp\BspTrace.cpp" />
+    <ClCompile Include="src\grenades\Lineups.cpp" />
     <ClCompile Include="src\visuals\environment\NightMode.cpp" />
     <ClCompile Include="src\visuals\environment\Sky.cpp" />
     <ClCompile Include="src\grenades\grenade_imgui.cpp" />
