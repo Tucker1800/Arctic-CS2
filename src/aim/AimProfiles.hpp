@@ -36,12 +36,12 @@ namespace aim_profiles {
         float delay=100.f, hitchance=50.f;
         bool humanised=false;
         float humanReaction=120.f, humanWhiff=6.f;
-        bool wallbang=true;
+        bool wallbang=false;
         float wallThickness=25.f;
     };
 
     struct SoundSettings {
-        bool enabled=false, enemies=true, friendly=false, teammatesEnemies=false, dimOccluded=true;
+        bool enabled=false, enemies=false, friendly=false, teammatesEnemies=false, dimOccluded=false;
         float maxDistance=1800.f;
         ImVec4 enemyColour{1.f,55/255.f,55/255.f,100/255.f};
         ImVec4 friendlyColour{55/255.f,155/255.f,1.f,100/255.f};
