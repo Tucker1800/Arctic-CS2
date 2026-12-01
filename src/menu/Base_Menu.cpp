@@ -3464,8 +3464,12 @@ void Render(bool* visible, bool* stopRequested) {
                     reveal("Max distance");
                 }
                 ImGui::EndDisabled();
-                check("skybox", "Skybox", skyboxEnabled);
-                if (skyboxEnabled) {
+                const bool skyboxOpen = arctic_ui::AccordionTrigger(
+                    "##skyboxAccordion", ImGui::GetCursorScreenPos(),
+                    ImGui::GetContentRegionAvail().x * .45f, arctic_controls::Grid(ui::ROW_H), scale);
+                check("skybox", "Skybox", skyboxEnabled, nullptr, false, true, nullptr, true);
+                arctic_ui::ExpandedOptions("##skyboxOptions", skyboxOpen, scale, [&] {
+                    ImGui::BeginDisabled(!skyboxEnabled);
                     const char* skyTints[] = {"Blue", "Red", "Green", "Purple", "Orange", "Cyan", "Pink", "White"};
                     select("skyTint", "Sky colour", skyTints, 8, skyboxTintPreset, nullptr, false);
                     char skyValue[24];
@@ -3473,7 +3477,8 @@ void Render(bool* visible, bool* stopRequested) {
                     if (arctic_ui::ScalarRow("##skyStrength", "##skyStrength", "Tint strength", skyValue,
                                             skyboxTintStrength, 0.f, 8.f, scale, ThemeText()))
                         profileSaved = false;
-                }
+                    ImGui::EndDisabled();
+                });
                 check("nightMode", "Night Mode", nightModeEnabled);
                 if (nightModeEnabled) {
                     char value[24];
