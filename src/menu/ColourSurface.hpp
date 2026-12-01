@@ -109,6 +109,8 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
         }
     }
     slider("rounding", "Corner rounding", look.rounding, 0, 20);
+    look.fontScale = std::clamp(look.fontScale, .75f, 1.f);
+    slider("featureSize", "Feature size", look.fontScale, .75f, 1.f, true);
     ImGui::PopStyleVar(2);
     return modified;
 }
