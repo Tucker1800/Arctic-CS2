@@ -220,7 +220,7 @@ inline float espViewDirectionLength = 50.f;
 inline ImVec4 espViewDirectionColour = DefaultExtraEspColours.viewDirection;
 inline bool espStatusScoped = false, espStatusDefusing = false, espStatusReloading = false, espStatusFlashed = false;
 inline ImVec4 espHeadCircleColour = DefaultExtraEspColours.headCircle;
-inline bool miscShowWatermark = false;
+inline bool miscShowWatermark = true;
 inline bool miscWeaponScoreboard = false;
 inline bool miscBrowserRadar = false;
 inline bool miscPreserveKillfeed = false, miscDynamicLight = false;
