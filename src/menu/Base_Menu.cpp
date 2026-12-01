@@ -1922,7 +1922,7 @@ void Render(bool* visible, bool* stopRequested) {
         PanelColumns defaults;
         if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 4) defaults = {{{"##configCard", "##featureLibraryCard"}, {"##appearanceSurface", "##unhookCard"}}};
+        else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
         else if (activeTab == 1) {
@@ -1972,6 +1972,8 @@ void Render(bool* visible, bool* stopRequested) {
         };
         int openCards = 0;
         const CardGuard cardGuard{&openCards, scale};
+        ImVec2 libraryButtonAt{};
+        float libraryButtonWidth = 0.f;
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
             const bool movable = !preview && !settingsSearch[0] && validPanels.count(id);
@@ -2013,6 +2015,13 @@ void Render(bool* visible, bool* stopRequested) {
                 h = space * weight(id) / total;
                 y = panelTop + space * before / total + panelGap * row + slide;
             }
+            const bool fixedConfig = activeTab == 4 && std::strcmp(id, "##configCard") == 0;
+            if (fixedConfig) {
+                const float buttonHeight = arctic_controls::Grid(ui::ROW_H) / scale;
+                h = std::max(1.f, h - buttonHeight - panelGap * .5f);
+                libraryButtonAt = p(x, y + h + panelGap * .5f);
+                libraryButtonWidth = w * scale;
+            }
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
             const bool styledCard = !settingsSearch[0] && !preview;
@@ -2031,10 +2040,10 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, styledCard ? ImVec4(0, 0, 0, 0) : cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             const bool childVisible = ImGui::BeginChild(id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
-                              (activeTab == 4 ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
+                              (activeTab == 4 && !fixedConfig ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
-            if (childVisible)
+            if (childVisible && !fixedConfig)
                 arctic_ui::SmoothChildScroll(scale);
             ImGui::PopStyleColor(2);
             ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
@@ -3732,7 +3741,11 @@ void Render(bool* visible, bool* stopRequested) {
                                      },
                                      endCard,
                                      [&](const char* id, const char* label, bool& value) { check(id, label, value); },
-                                     section, reveal});
+                                     section, reveal,
+                                     [&]() {
+                                         if (libraryButtonWidth > 0.f) ImGui::SetCursorScreenPos(libraryButtonAt);
+                                         return libraryButtonWidth;
+                                     }});
         }
         if (!draggedPanel.empty() && dragTab == pageKey) {
             const auto mouse = ImGui::GetIO().MousePos;
