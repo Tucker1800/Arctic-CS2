@@ -562,7 +562,7 @@ void ResetValues() {
     espViewDirection = espAmmoCount = false;
     espViewDirectionLength = 50.f;
     espStatusScoped = espStatusDefusing = espStatusReloading = espStatusFlashed = false;
-    miscShowWatermark = false;
+    miscShowWatermark = true;
     miscWeaponScoreboard = false;
     miscBrowserRadar = false;
     miscPreserveKillfeed = miscDynamicLight = false;
