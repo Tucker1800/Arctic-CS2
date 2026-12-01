@@ -148,14 +148,27 @@ void DrawFeatureLibrary(float scale, float width) {
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Tone(arctic_theme::Accent(), 1.f, .13f));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Tone(arctic_theme::Accent(), 1.f, .32f));
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
-    ImGui::SetNextWindowSize({std::max(1.f, std::min(1050.f * scale, display.x - 24.f)),
-                              std::max(1.f, std::min(760.f * scale, display.y - 24.f))}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize({std::max(1.f, std::min(740.f * scale, display.x - 24.f)),
+                              std::max(1.f, std::min(540.f * scale, display.y - 24.f))}, ImGuiCond_Always);
     if (ImGui::BeginPopupModal("Feature Library###arcticFeatureLibrary", nullptr,
                               ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize |
                               ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar)) {
         ImGui::PushID("featureLibrary");
         const ImVec2 header = ImGui::GetCursorScreenPos();
         const float contentWidth = ImGui::GetContentRegionAvail().x;
+        const ImVec2 windowAt = ImGui::GetWindowPos();
+        const ImVec2 windowSize = ImGui::GetWindowSize();
+        const float headerBottom = header.y + row + gap;
+        auto* headerDraw = ImGui::GetWindowDrawList();
+        headerDraw->PushClipRect(windowAt, {windowAt.x + windowSize.x, windowAt.y + windowSize.y}, false);
+        headerDraw->AddRectFilled({windowAt.x + 1.f, windowAt.y + 1.f},
+                                  {windowAt.x + windowSize.x - 1.f, headerBottom},
+                                  ImGui::GetColorU32(arctic_theme::Header()),
+                                  appearance::Round(12.f) * unit, ImDrawFlags_RoundCornersTop);
+        headerDraw->AddLine({windowAt.x + 1.f, headerBottom},
+                            {windowAt.x + windowSize.x - 1.f, headerBottom},
+                            ImGui::GetColorU32(arctic_theme::Accent()), 1.5f * unit);
+        headerDraw->PopClipRect();
         ImGui::PushFont(ImGui::GetFont(), appearance::Font(23.f) * unit);
         ImGui::TextUnformatted("ARCTIC");
         ImGui::PopFont();
@@ -167,10 +180,7 @@ void DrawFeatureLibrary(float scale, float width) {
         ImGui::SetCursorScreenPos({header.x + contentWidth - closeWidth, header.y});
         if (arctic_ui::Button("Back", {closeWidth, row}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
             ImGui::CloseCurrentPopup();
-        ImGui::SetCursorScreenPos({header.x, header.y + row + gap});
-        const ImVec2 rule = ImGui::GetCursorScreenPos();
-        ImGui::GetWindowDrawList()->AddLine(rule, {rule.x + contentWidth, rule.y},
-                                            ImGui::GetColorU32(arctic_theme::Accent()), 1.5f * unit);
+        ImGui::SetCursorScreenPos({header.x, headerBottom});
         ImGui::Dummy({0.f, 5.f * unit});
         ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * unit);
         ImGui::SetNextItemWidth(-1);
@@ -183,7 +193,7 @@ void DrawFeatureLibrary(float scale, float width) {
         };
         const std::string needle = lower(query);
         const float bodyHeight = std::max(1.f, ImGui::GetContentRegionAvail().y);
-        const float navWidth = std::max(1.f, std::min(205.f * unit, contentWidth * .30f));
+        const float navWidth = std::max(1.f, std::min(165.f * unit, contentWidth * .32f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f * unit, 12.f * unit});
         if (ImGui::BeginChild("##libraryNavigation", {navWidth, bodyHeight}, ImGuiChildFlags_Borders)) {
             ImGui::TextDisabled("CATEGORIES");
