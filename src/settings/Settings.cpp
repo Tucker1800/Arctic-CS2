@@ -109,7 +109,11 @@ void DrawFeatureLibrary(float scale) {
     };
     static char query[128]{};
     static int category = 0;
-    if (arctic_ui::Button("Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)})) {
+    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Accent());
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::HoverAccent());
+    const bool openLibrary = arctic_ui::Button("Feature Library", {-1.f, arctic_controls::Grid(ui::ROW_H)});
+    ImGui::PopStyleColor(2);
+    if (openLibrary) {
         query[0] = '\0';
         category = 0;
         ImGui::OpenPopup("Feature Library###arcticFeatureLibrary");
@@ -1170,6 +1174,8 @@ void Render(const PanelContext& context) {
             const float gap = arctic_controls::Grid(ui::CARD_GUTTER);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, arctic_controls::Grid(ui::ROW_GAP)});
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, arctic_controls::Grid(ui::CARD_RADIUS));
+            DrawFeatureLibrary(scale);
+            ImGui::Spacing();
             ImGui::TextDisabled("Saved settings");
             try {
                 {
@@ -1266,9 +1272,6 @@ void Render(const PanelContext& context) {
                  context.revealLabel == "Export to Clipboard" || context.revealLabel == "Import from Clipboard"))
                 reveal(context.revealLabel.c_str());
             ImGui::TextWrapped("%s", configStatus.c_str());
-            ImGui::Spacing();
-            ImGui::TextUnformatted("Feature Library");
-            DrawFeatureLibrary(scale);
             ImGui::PopStyleVar(2);
         }
     }
