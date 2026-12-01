@@ -2199,9 +2199,12 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float labelFontSize = appearance::Font(13) * arctic_controls::scale;
+            const float labelY = at.y + (arctic_controls::Grid(ui::ROW_H) - labelFontSize) * .5f;
             ImGui::GetWindowDrawList()->AddText(
-                ImGui::GetFont(), appearance::Font(13) * arctic_controls::scale,
-                ImVec2(at.x + (expandable ? arctic_ui::AccordionIndent() : 0.f), at.y + (arctic_controls::Grid(ui::ROW_H) - arctic_controls::LabelSize * arctic_controls::scale) * .5f), ImGui::GetColorU32(ImGuiCol_Text), display ? display : title);
+                ImGui::GetFont(), labelFontSize,
+                ImVec2(at.x + (expandable ? arctic_ui::AccordionIndent() : 0.f), labelY),
+                ImGui::GetColorU32(ImGuiCol_Text), display ? display : title);
             const float rowRight = at.x + ImGui::GetContentRegionAvail().x;
             const ImVec2 togglePos{rowRight - arctic_controls::Grid(ui::TOGGLE_W),
                                    arctic_controls::SwitchTop(at.y)};
@@ -2955,10 +2958,9 @@ void Render(bool* visible, bool* stopRequested) {
                     profileSaved = false;
                 reveal("Reaction Delay");
             }
-            ImGui::EndDisabled();
             const bool wallbangOpen = arctic_ui::AccordionTrigger(
                 "##wallbangAccordion", ImGui::GetCursorScreenPos(),
-                ImGui::GetContentRegionAvail().x * .45f, arctic_ui::DropdownHeight(), scale);
+                ImGui::GetContentRegionAvail().x * .45f, arctic_controls::Grid(ui::ROW_H), scale);
             check("triggerSettings.wallbang", "Wallbang check", triggerSettings.wallbang,
                   nullptr, false, true, nullptr, true);
             arctic_ui::ExpandedOptions("##wallbangOptions", wallbangOpen, scale, [&] {
@@ -2967,7 +2969,8 @@ void Render(bool* visible, bool* stopRequested) {
                           triggerSettings.wallThickness, 4, 80, "%.0f u");
                 ImGui::EndDisabled();
             });
-            ImGui::EndDisabled();
+            ImGui::EndDisabled(); // Aimbot disabled scope.
+            ImGui::EndDisabled(); // Inherited profile scope.
             endCard();
             beginCard("##triggerbot", "Triggerbot", 1);
             ImGui::BeginDisabled(inherited);
@@ -3101,7 +3104,7 @@ void Render(bool* visible, bool* stopRequested) {
                      };
                      const auto accordion = [&](const char* id, bool reveal = false) {
                          return arctic_ui::AccordionTrigger(id, ImGui::GetCursorScreenPos(),
-                             ImGui::GetContentRegionAvail().x*.45f, arctic_ui::DropdownHeight(), scale, reveal);
+                             ImGui::GetContentRegionAvail().x * .45f, arctic_controls::Grid(ui::ROW_H), scale, reveal);
                      };
                      bool boxEnabled = espLeft[0] || espLeft[3];
                      const bool boxOpen = accordion("##boxAccordion", revealOptions("Box type") ||
@@ -3295,7 +3298,8 @@ void Render(bool* visible, bool* stopRequested) {
                 beginCard("##viewCamera", "Camera & crosshair", 0);
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
                 const bool crosshairOpen = arctic_ui::AccordionTrigger("##crosshairAccordion", ImGui::GetCursorScreenPos(),
-                    ImGui::GetContentRegionAvail().x*.45f, arctic_ui::DropdownHeight(), scale,
+                    ImGui::GetContentRegionAvail().x * .45f,
+                    ImGui::GetTextLineHeight() + 2.f * ImGui::GetStyle().FramePadding.y, scale,
                     searchRevealTab == activeTab && ImGui::GetTime() <= searchHighlightUntil &&
                     (searchRevealLabel == "Crosshair size" || searchRevealLabel == "Crosshair thickness"));
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
