@@ -1923,10 +1923,10 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
-        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot", "##worldLineups"}, {"##worldPreview", "##worldExtras"}}};
+        else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
         else if (activeTab == 1) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
-            else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera"}, {"##viewRadar"}}};
+            else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera", "##worldLineups"}, {"##viewRadar", "##worldExtras"}}};
             else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard"}, {"##soundCard"}}};
         }
         std::set<std::string> validPanels, registeredPanels;
@@ -3361,6 +3361,116 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
 #endif
                 endCard();
+                beginCard("##worldLineups", "Grenade lineups", 0, 2, 3);
+                static char lineupNameBuf[48] = "";
+                static int  lineupTypeIdx = 0;
+                static const char* kGrenadeTypes[] = {"Smoke", "Flash", "HE", "Molotov", "Incendiary", "Decoy"};
+                // CS2 item definition indices, so the stored value feeds FromDefinitionIndex.
+                static const int   kGrenadeIds[]   = {44, 43, 48, 45, 47, 46};
+                ImGui::SetNextItemWidth(-1.f);
+                ImGui::InputTextWithHint("##lineupName", "label (optional)", lineupNameBuf, sizeof(lineupNameBuf));
+                ImGui::SetNextItemWidth(-1.f);
+                ImGui::Combo("##lineupType", &lineupTypeIdx, kGrenadeTypes, IM_ARRAYSIZE(kGrenadeTypes));
+                for (int t = 0; t < IM_ARRAYSIZE(kGrenadeTypes); ++t) {
+                    if (t) ImGui::SameLine();
+                    ImGui::PushID(200 + t);
+                    bool on = ((lineups::g_typeMask >> t) & 1u) != 0;
+                    if (ImGui::Checkbox("##lt", &on))
+                        lineups::g_typeMask = on ? (lineups::g_typeMask | (1u << t))
+                                                 : (lineups::g_typeMask & ~(1u << t));
+                    ImGui::PopID();
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kGrenadeTypes[t]);
+                }
+                if (arctic_ui::Button("Save position here", ImVec2(-1, arctic_ui::DropdownHeight()))) {
+                    if (lineups::CaptureHere(kGrenadeIds[lineupTypeIdx], lineupNameBuf)) {
+                        lineupNameBuf[0] = '\0';
+                        profileSaved = false;
+                    }
+                }
+                reveal("Grenade lineups");
+                lineups::Load();
+                {
+                    const auto& saved = lineups::All();
+                    int shown = 0;
+                    for (int i = 0; i < int(saved.size()); ++i) {
+                        const auto& entry = saved[i];
+                        ImGui::PushID(i);
+                        char row[96];
+                        const char* kind = "nade";
+                        switch (entry.grenade) {
+                            case 44: kind = "smoke"; break;
+                            case 43: kind = "flash"; break;
+                            case 48: kind = "he"; break;
+                            case 45: kind = "molotov"; break;
+                            case 47: kind = "incend"; break;
+                            case 46: kind = "decoy"; break;
+                        }
+                        std::snprintf(row, sizeof(row), "%s  %s", kind,
+                                      entry.name.empty() ? "(unnamed)" : entry.name.c_str());
+                        ImGui::TextUnformatted(row);
+                        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 26.f * scale);
+                        if (ImGui::SmallButton("x")) lineups::Remove(i);
+                        ImGui::PopID();
+                        if (++shown >= 6) break;
+                    }
+                    if (!saved.empty())
+                        ImGui::TextDisabled("%d saved", int(saved.size()));
+                    else
+                        ImGui::TextDisabled("Stand at a spot and save it.");
+                }
+                endCard();
+
+                beginCard("##worldExtras", "Grenades & environment", 1, 1, 2);
+                ImGui::BeginDisabled(!espEnabled);
+                check("grenadePrediction", "Grenade prediction", espDetails[1], &espPalette.details[1]);
+                if (espDetails[1]) {
+                    const auto at = ImGui::GetCursorScreenPos();
+                    const float width = ImGui::GetContentRegionAvail().x, height = arctic_ui::DropdownHeight();
+                    if (arctic_ui::DropdownButton("trajectoryOptions", "Trajectory options", width, scale))
+                        ImGui::OpenPopup("##trajectoryOptions");
+                    openSearchedPopup("##trajectoryOptions", {"Trajectory options", "Path thickness", "Bounce markers",
+                                                              "Endpoint marker", "Flight time", "Path glow"});
+                    if (arctic_ui::BeginDropdownPopup("##trajectoryOptions", at, width, height, scale)) {
+                        ImGui::TextUnformatted("Path thickness");
+                        ImGui::SetNextItemWidth(-1);
+                        if (arctic_ui::SliderFloat("##pathThickness", &grenadePathThickness, .5f, 4.f, scale))
+                            profileSaved = false;
+                        reveal("Path thickness");
+                        check("bounceMarkers", "Bounce markers", grenadeBounceMarkers);
+                        check("endpointMarker", "Endpoint marker", grenadeEndpoint);
+                        check("flightTime", "Flight time", grenadeFlightTime);
+                        check("pathGlow", "Path glow", grenadePathGlow);
+                        arctic_ui::EndDropdownPopup();
+                    }
+                }
+                if (matches("Max distance")) {
+                    char distance[24];
+                    std::snprintf(distance, sizeof(distance), "%.2f m", espRange);
+                    if (arctic_ui::ScalarRow("##range", "rangeValue", "Max distance", distance,
+                                            espRange, 1.f, 100.f, scale, ThemeText()))
+                        profileSaved = false;
+                    reveal("Max distance");
+                }
+                ImGui::EndDisabled();
+                check("skybox", "Skybox", skyboxEnabled);
+                if (skyboxEnabled) {
+                    const char* skyTints[] = {"Blue", "Red", "Green", "Purple", "Orange", "Cyan", "Pink", "White"};
+                    select("skyTint", "Sky colour", skyTints, 8, skyboxTintPreset, nullptr, false);
+                    char skyValue[24];
+                    std::snprintf(skyValue, sizeof(skyValue), "%.2f", skyboxTintStrength);
+                    if (arctic_ui::ScalarRow("##skyStrength", "##skyStrength", "Tint strength", skyValue,
+                                            skyboxTintStrength, 0.f, 8.f, scale, ThemeText()))
+                        profileSaved = false;
+                }
+                check("nightMode", "Night Mode", nightModeEnabled);
+                if (nightModeEnabled) {
+                    char value[24];
+                    std::snprintf(value, sizeof(value), "%.2f", nightExposure);
+                    if (arctic_ui::ScalarRow("##nightExposure", "##nightExposure", "Exposure", value,
+                                            nightExposure, .05f, .8f, scale, ThemeText()))
+                        profileSaved = false;
+                }
+                endCard();
             }
             // Inline right-hand preview extends the window; closing it restores
             // the original compact width without affecting either settings column.
@@ -3394,121 +3504,12 @@ void Render(bool* visible, bool* stopRequested) {
             espDetails[3] = droppedBombLabelMode != 0;
             ImGui::EndDisabled();
             endCard();
-            beginCard("##worldLineups", "Grenade lineups", 0, 2, 3);
-            static char lineupNameBuf[48] = "";
-            static int  lineupTypeIdx = 0;
-            static const char* kGrenadeTypes[] = {"Smoke", "Flash", "HE", "Molotov", "Incendiary", "Decoy"};
-            // CS2 item definition indices, so the stored value feeds FromDefinitionIndex.
-            static const int   kGrenadeIds[]   = {44, 43, 48, 45, 47, 46};
-            ImGui::SetNextItemWidth(-1.f);
-            ImGui::InputTextWithHint("##lineupName", "label (optional)", lineupNameBuf, sizeof(lineupNameBuf));
-            ImGui::SetNextItemWidth(-1.f);
-            ImGui::Combo("##lineupType", &lineupTypeIdx, kGrenadeTypes, IM_ARRAYSIZE(kGrenadeTypes));
-            for (int t = 0; t < IM_ARRAYSIZE(kGrenadeTypes); ++t) {
-                if (t) ImGui::SameLine();
-                ImGui::PushID(200 + t);
-                bool on = ((lineups::g_typeMask >> t) & 1u) != 0;
-                if (ImGui::Checkbox("##lt", &on))
-                    lineups::g_typeMask = on ? (lineups::g_typeMask | (1u << t))
-                                             : (lineups::g_typeMask & ~(1u << t));
-                ImGui::PopID();
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kGrenadeTypes[t]);
-            }
-            if (arctic_ui::Button("Save position here", ImVec2(-1, arctic_ui::DropdownHeight()))) {
-                if (lineups::CaptureHere(kGrenadeIds[lineupTypeIdx], lineupNameBuf)) {
-                    lineupNameBuf[0] = '\0';
-                    profileSaved = false;
-                }
-            }
-            reveal("Grenade lineups");
-            lineups::Load();
-            {
-                const auto& saved = lineups::All();
-                int shown = 0;
-                for (int i = 0; i < int(saved.size()); ++i) {
-                    const auto& entry = saved[i];
-                    ImGui::PushID(i);
-                    char row[96];
-                    const char* kind = "nade";
-                    switch (entry.grenade) {
-                        case 44: kind = "smoke"; break;
-                        case 43: kind = "flash"; break;
-                        case 48: kind = "he"; break;
-                        case 45: kind = "molotov"; break;
-                        case 47: kind = "incend"; break;
-                        case 46: kind = "decoy"; break;
-                    }
-                    std::snprintf(row, sizeof(row), "%s  %s", kind,
-                                  entry.name.empty() ? "(unnamed)" : entry.name.c_str());
-                    ImGui::TextUnformatted(row);
-                    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 26.f * scale);
-                    if (ImGui::SmallButton("x")) lineups::Remove(i);
-                    ImGui::PopID();
-                    if (++shown >= 6) break;
-                }
-                if (!saved.empty())
-                    ImGui::TextDisabled("%d saved", int(saved.size()));
-                else
-                    ImGui::TextDisabled("Stand at a spot and save it.");
-            }
-            endCard();
             beginCard("##worldPreview", "Preview", 1, 0, 2);
             const ImVec2 previewPos = ImGui::GetCursorScreenPos();
             const ImVec2 previewSize = ImGui::GetContentRegionAvail();
             if (previewSize.x > 0.f && previewSize.y > 0.f) {
                 ImGui::Dummy(previewSize);
                 DrawEspPreview(previewPos, previewSize);
-            }
-            endCard();
-            beginCard("##worldExtras", "Grenades & environment", 1, 1, 2);
-            ImGui::BeginDisabled(!espEnabled);
-            check("grenadePrediction", "Grenade prediction", espDetails[1], &espPalette.details[1]);
-            if (espDetails[1]) {
-                const auto at = ImGui::GetCursorScreenPos();
-                const float width = ImGui::GetContentRegionAvail().x, height = arctic_ui::DropdownHeight();
-                if (arctic_ui::DropdownButton("trajectoryOptions", "Trajectory options", width, scale))
-                    ImGui::OpenPopup("##trajectoryOptions");
-                openSearchedPopup("##trajectoryOptions", {"Trajectory options", "Path thickness", "Bounce markers",
-                                                          "Endpoint marker", "Flight time", "Path glow"});
-                if (arctic_ui::BeginDropdownPopup("##trajectoryOptions", at, width, height, scale)) {
-                    ImGui::TextUnformatted("Path thickness");
-                    ImGui::SetNextItemWidth(-1);
-                    if (arctic_ui::SliderFloat("##pathThickness", &grenadePathThickness, .5f, 4.f, scale))
-                        profileSaved = false;
-                    reveal("Path thickness");
-                    check("bounceMarkers", "Bounce markers", grenadeBounceMarkers);
-                    check("endpointMarker", "Endpoint marker", grenadeEndpoint);
-                    check("flightTime", "Flight time", grenadeFlightTime);
-                    check("pathGlow", "Path glow", grenadePathGlow);
-                    arctic_ui::EndDropdownPopup();
-                }
-            }
-            if (matches("Max distance")) {
-                char distance[24];
-                std::snprintf(distance, sizeof(distance), "%.2f m", espRange);
-                if (arctic_ui::ScalarRow("##range", "rangeValue", "Max distance", distance,
-                                        espRange, 1.f, 100.f, scale, ThemeText()))
-                    profileSaved = false;
-                reveal("Max distance");
-            }
-            ImGui::EndDisabled();
-            check("skybox", "Skybox", skyboxEnabled);
-            if (skyboxEnabled) {
-                const char* skyTints[] = {"Blue", "Red", "Green", "Purple", "Orange", "Cyan", "Pink", "White"};
-                select("skyTint", "Sky colour", skyTints, 8, skyboxTintPreset, nullptr, false);
-                char skyValue[24];
-                std::snprintf(skyValue, sizeof(skyValue), "%.2f", skyboxTintStrength);
-                if (arctic_ui::ScalarRow("##skyStrength", "##skyStrength", "Tint strength", skyValue,
-                                        skyboxTintStrength, 0.f, 8.f, scale, ThemeText()))
-                    profileSaved = false;
-            }
-            check("nightMode", "Night Mode", nightModeEnabled);
-            if (nightModeEnabled) {
-                char value[24];
-                std::snprintf(value, sizeof(value), "%.2f", nightExposure);
-                if (arctic_ui::ScalarRow("##nightExposure", "##nightExposure", "Exposure", value,
-                                        nightExposure, .05f, .8f, scale, ThemeText()))
-                    profileSaved = false;
             }
             endCard();
             ImGui::PopStyleVar();
