@@ -283,9 +283,6 @@
   <ItemGroup>
     <ResourceCompile Include="src\resources\OffsetsResource.rc" />
   </ItemGroup>
-  <ItemGroup>
-    <Text Include="src\memory\combined.txt" />
-  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyArcticAssets" AfterTargets="Build">
     <Copy SourceFiles="Runtime-Offsets.json" DestinationFiles="$(OutDir)Runtime-Offsets.json" SkipUnchangedFiles="true" />
