@@ -156,6 +156,23 @@ inline void SmoothChildScroll(float scale) {
     storage->SetBool(activeId, active);
 }
 
+// Keep the card heading in its parent; only this body participates in scrolling.
+inline bool BeginPanelBody(float scale) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
+    const bool visible = ImGui::BeginChild("##panelBody", {0, 0}, 0,
+        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
+    if (visible) SmoothChildScroll(scale);
+    ImGui::PopStyleVar(2);
+    return visible;
+}
+inline float EndPanelBody(float scale) {
+    const float contentHeight = ImGui::GetCursorPosY() / scale;
+    ScrollEndShadow(scale);
+    ImGui::EndChild();
+    return contentHeight;
+}
+
 // Native button behaviour preserves pointer, keyboard and disabled-state handling.
 inline void DrawSwitch(ImVec2 min, ImVec2 max, bool value, float scale) {
     const bool hovered = ImGui::IsItemHovered();

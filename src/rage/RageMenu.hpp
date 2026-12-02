@@ -4,10 +4,24 @@
 #include "src/rage/RageBot.hpp"
 #endif
 #include "src/menu/ArcticUiControls.hpp"
+#include "src/menu/PanelLayouts.hpp"
 #include <cstdio>
 #include <functional>
 
 namespace rage {
+
+struct PanelInfo { const char* id; int column; float rows; };
+inline constexpr PanelInfo Panels[] = {{"##rageTargeting", 0, 22}, {"##rageAntiAim", 0, 12},
+                                       {"##rageShooting", 1, 11}, {"##rageResolver", 1, 7}};
+inline panel_layouts::Columns DefaultPanels() {
+    panel_layouts::Columns result;
+    for (const auto& panel : Panels) result[panel.column].push_back(panel.id);
+    return result;
+}
+inline float PreferredHeight(const std::string& id, float rowHeight, float chrome) {
+    for (const auto& panel : Panels) if (id == panel.id) return chrome + panel.rows * rowHeight;
+    return chrome + rowHeight;
+}
 
 struct TabApi {
     float scale = 1.f;

@@ -1995,7 +1995,7 @@ void Render(bool* visible, bool* stopRequested) {
         PanelColumns defaults;
         if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 7) defaults = {{{"##rageTargeting", "##rageAntiAim"}, {"##rageShooting", "##rageResolver"}}};
+        else if (activeTab == 7) defaults = rage::DefaultPanels();
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
@@ -2014,13 +2014,27 @@ void Render(bool* visible, bool* stopRequested) {
         for (int c = 0; c < 2; ++c) for (const auto& id : defaults[c])
             if (registeredPanels.insert(id).second) layout[c].push_back(id);
         // Three cards use a 2+1 grid and four cards use a 2+2 grid.
-        if (validPanels.size() > 2 && validPanels.size() <= 4) {
+        if (activeTab != 7 && validPanels.size() > 2 && validPanels.size() <= 4) {
             for (int c = 0; c < 2; ++c) {
                 while (layout[c].size() > 2) {
                     layout[1 - c].push_back(std::move(layout[c].back()));
                     layout[c].pop_back();
                 }
             }
+        }
+        if (activeTab == 7) panel_layouts::NormalizeStacks(layout);
+        struct RagePanelSizing { std::map<std::string, float> heights; };
+        auto& rageSizing = arctic::lazyStatic<RagePanelSizing>();
+        const auto previousRageHeights = rageSizing.heights;
+        const float rageRow = arctic_controls::LayoutGrid(ui::ROW_H) / scale;
+        const float rageChrome = (2 * arctic_controls::LayoutGrid(ui::CARD_PAD)) / scale + rageRow;
+        std::array<std::vector<panel_layouts::Frame>, 2> rageFrames;
+        if (activeTab == 7) for (int c = 0; c < 2; ++c) {
+            rageFrames[c] = panel_layouts::StackFrames(layout[c], panelTop, contentBottom - panelTop, panelGap,
+                rageChrome + rageRow, [&](const std::string& id) {
+                    const auto found = previousRageHeights.find(id);
+                    return found == previousRageHeights.end() ? rage::PreferredHeight(id, rageRow, rageChrome) : found->second;
+                });
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragCancelled = false;
         const bool escapeDrag = ImGui::IsKeyPressed(ImGuiKey_Escape);
@@ -2034,7 +2048,9 @@ void Render(bool* visible, bool* stopRequested) {
         struct CardGuard {
             int* open;
             float scale;
+            bool* body;
             ~CardGuard() {
+                if (*body) { ImGui::EndChild(); *body = false; }
                 while (*open > 0) {
                     --*open;
                     arctic_ui::ScrollEndShadow(scale);
@@ -2045,7 +2061,10 @@ void Render(bool* visible, bool* stopRequested) {
             }
         };
         int openCards = 0;
-        const CardGuard cardGuard{&openCards, scale};
+        bool rageBodyOpen = false, rageBodyVisible = false;
+        std::string ragePanelId;
+        float ragePanelChrome = 0;
+        const CardGuard cardGuard{&openCards, scale, &rageBodyOpen};
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
@@ -2089,6 +2108,10 @@ void Render(bool* visible, bool* stopRequested) {
                 h = space * weight(id) / total;
                 y = panelTop + space * before / total + panelGap * row + slide;
             }
+            if (movable && activeTab == 7) {
+                const auto& frame = rageFrames[column][row];
+                h = frame.height; y = frame.top + slide;
+            }
             const bool fixedConfig = activeTab == 4 && std::string_view(id) == "##configCard";
             if (fixedConfig) {
                 const float buttonHeight = arctic_controls::LayoutGrid(ui::ROW_H) / scale;
@@ -2117,8 +2140,9 @@ void Render(bool* visible, bool* stopRequested) {
                               (activeTab == 4 && !fixedConfig ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
-            if (childVisible && !fixedConfig)
+            if (childVisible && !fixedConfig && activeTab != 7)
                 arctic_ui::SmoothChildScroll(scale);
+            if (activeTab == 7) ImGui::SetScrollY(0.f);
             ImGui::PopStyleColor(2);
             ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
@@ -2148,12 +2172,23 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::Dummy(ImVec2(0, 0));
                 ImGui::Spacing();
             }
+            if (childVisible && activeTab == 7 && movable) {
+                ragePanelId = id;
+                ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
+                rageBodyVisible = arctic_ui::BeginPanelBody(scale);
+                rageBodyOpen = true;
+                return rageBodyVisible;
+            }
             return childVisible;
         };
         auto endCard = [&]() {
+            if (rageBodyOpen) {
+                const float content = arctic_ui::EndPanelBody(scale);
+                if (rageBodyVisible) rageSizing.heights[ragePanelId] = ragePanelChrome + content;
+                rageBodyOpen = false;
+            } else arctic_ui::ScrollEndShadow(scale);
             if (openCards > 0)
                 --openCards;
-            arctic_ui::ScrollEndShadow(scale);
             ImGui::EndChild();
             ImGui::PopStyleColor(2);
             ImGui::PopStyleVar(2);
@@ -3880,7 +3915,9 @@ void Render(bool* visible, bool* stopRequested) {
                 ImVec2(8 * scale, 8 * scale * appearance::Density()));
             rage::RenderTab({scale,
                 [&](const char* id, const char* title, int column, int row, int rows) {
-                    return beginCard(id, title, column, row, rows);
+                    const bool visible = beginCard(id, title, column, row, rows);
+                    if (!visible) endCard();
+                    return visible;
                 },
                 endCard,
                 [&](const char* id, const char* label, bool& value, void* colour,
@@ -3943,7 +3980,17 @@ void Render(bool* visible, bool* stopRequested) {
                         break;
                     }
                 }
-                if (sourceColumn >= 0 && validPanels.size() == 2) {
+                if (sourceColumn >= 0 && activeTab == 7) {
+                    const int targetColumn = mouse.x < (start.x + end.x) * .5f ? 0 : 1;
+                    std::size_t insertAt = 0;
+                    for (const auto& name : next[targetColumn]) {
+                        if (name == draggedPanel) continue;
+                        const auto bounds = std::find_if(panelBounds.begin(), panelBounds.end(),
+                            [&](const auto& panel) { return name == panel.id; });
+                        if (bounds != panelBounds.end() && mouse.y >= (bounds->top + bounds->bottom) * .5f) ++insertAt;
+                    }
+                    panel_layouts::Move(next, draggedPanel, targetColumn, insertAt);
+                } else if (sourceColumn >= 0 && validPanels.size() == 2) {
                     // Snap to the nearest edge of the other card. Its displayed
                     // bounds also work when the two cards already fill one column.
                     const auto other = std::find_if(panelBounds.begin(), panelBounds.end(),
