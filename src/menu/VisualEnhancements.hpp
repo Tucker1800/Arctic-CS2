@@ -148,7 +148,7 @@ inline void DrawConceptTracks(ImDrawList* draw, const esp_layout::Bars& bars) {
             draw->AddRectFilled(track.min, track.max, IM_COL32(145, 145, 150, 145));
 }
 inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge edge, float value, ImU32 colour,
-                      int style, bool number, float scale, bool health = true) {
+                      int style, bool number, float scale, bool health = true, bool previewOutline = false) {
     if (!draw || !RectValid(rect.min, rect.max) || !std::isfinite(value) || !std::isfinite(scale) || scale <= 0.f)
         return;
     const float fraction = std::clamp(value / 100.f, 0.f, 1.f);
@@ -168,10 +168,12 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
                 {x+1.2f*u,y+4.f*u},{x-1.2f*u,y+4.f*u},{x-1.2f*u,y+1.2f*u},
                 {x-4.f*u,y+1.2f*u},{x-4.f*u,y-1.2f*u},{x-1.2f*u,y-1.2f*u}
             };
+            if (previewOutline) for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],IM_COL32(0,0,0,255),stroke+2.f*std::max(1.f,std::round(scale)));
             for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],white,stroke);
         } else {
             const ImVec2 shield[] = {{x-3.8f*u,y-3.f*u},{x,y-4.f*u},{x+3.8f*u,y-3.f*u},
                 {x+3.2f*u,y+1.5f*u},{x,y+4.5f*u},{x-3.2f*u,y+1.5f*u}};
+            if (previewOutline) for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],IM_COL32(0,0,0,255),stroke+2.f*std::max(1.f,std::round(scale)));
             for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],white,stroke);
         }
         // Left/right placements use true vertical fills; top/bottom are
@@ -195,7 +197,7 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
             ImFont* font = esp_style::LabelFont(true);
             const float labelHeight = font->CalcTextSizeA(size,FLT_MAX,0.f,label).y;
             esp_style::OutlinedLabel(draw,font,size,label,
-                a.x+(side && right ? 27.f : 21.f)*u,y-labelHeight*.5f,white,u);
+                a.x+(side && right ? 27.f : 21.f)*u,y-labelHeight*.5f,white,u,previewOutline);
         }
         return;
     }
@@ -216,7 +218,7 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
         vertical ? std::clamp(rect.max.y - (rect.max.y - rect.min.y) * fraction - measured.y * .5f,
                               rect.min.y - measured.y * .5f, rect.max.y - measured.y * .5f)
                  : (edge == esp_layout::Bottom ? rect.max.y + 3.f * scale : rect.min.y - measured.y - 3.f * scale);
-    esp_style::OutlinedLabel(draw, font, size, text, x, y, colour, scale);
+    esp_style::OutlinedLabel(draw, font, size, text, x, y, colour, scale, previewOutline);
 }
 
 inline void Line(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, float thickness = 1.5f,
