@@ -61,10 +61,7 @@ uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWOR
        (nt.FileHeader.TimeDateStamp!=timestamp && nt.FileHeader.TimeDateStamp!=alternateTimestamp) || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
     return base;
 }
-void cdiag(const char* text) {
-    HANDLE ch=CreateFileA("C:\\Users\\Owner\\Documents\\Cheating\\Arctic-CS2\\glowdiag.txt",FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
-    if(ch!=INVALID_HANDLE_VALUE) {DWORD w=0; SetFilePointer(ch,0,nullptr,FILE_END); WriteFile(ch,text,(DWORD)strlen(text),&w,nullptr); CloseHandle(ch);}
-}
+void cdiag(const char*) {} // File diagnostics disabled.
 
 // Checks if the given pointer points to an executable memory region. This is used to validate that function pointers we are hooking into are valid and executable.
 bool Executable(uintptr_t p) {
