@@ -1,4 +1,6 @@
-﻿#include "src/visuals/environment/CameraRuntime.hpp"
+﻿#ifdef _WIN32
+#include "src/visuals/environment/CameraRuntime.hpp"
+#endif
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
@@ -231,6 +233,9 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
         {1, "View", "Camera options", "fov field of view third person camera"},
         {1, "View", "Third Person", "third person camera shoulder chase view"},
+        {1, "View", "Third Person Key", "third person camera bind hotkey"},
+        {1, "View", "Override scope", "camera scope override"},
+        {1, "View", "Override scope Key", "scope bind hotkey"},
         {3, "HUD", "Speed counter", "velocity movement hud"},
         {3, "HUD", "Speed history", "velocity graph chart hud"},
         {1, "View", "Custom crosshair", "dot cross ring"},
@@ -3383,15 +3388,19 @@ void Render(bool* visible, bool* stopRequested) {
                     }
                 });
                 if (matches("Camera options") || matches("FOV Changer") ||
-                    matches("Camera FOV") || matches("Third Person") ||
+                    matches("Camera FOV") || matches("Third Person") || matches("Third Person Key") ||
+                    matches("Override scope") || matches("Override scope Key") ||
                     (searchPopupPending && searchRevealTab == activeTab &&
                      (searchRevealLabel == "Camera options" || searchRevealLabel == "FOV Changer" ||
-                      searchRevealLabel == "Camera FOV" || searchRevealLabel == "Third Person"))) {
+                      searchRevealLabel == "Camera FOV" || searchRevealLabel == "Third Person" ||
+                      searchRevealLabel == "Third Person Key" || searchRevealLabel == "Override scope" ||
+                      searchRevealLabel == "Override scope Key"))) {
                     const auto at = ImGui::GetCursorScreenPos();
                     const float width = ImGui::GetContentRegionAvail().x, height = arctic_ui::DropdownHeight();
                     if (arctic_ui::DropdownButton("cameraOptions", "Camera options", width, scale))
                         ImGui::OpenPopup("##miscCamera");
-                    openSearchedPopup("##miscCamera", {"Camera options", "FOV Changer", "Camera FOV", "Third Person"});
+                    openSearchedPopup("##miscCamera", {"Camera options", "FOV Changer", "Camera FOV", "Third Person",
+                        "Third Person Key", "Override scope", "Override scope Key"});
                     if (arctic_ui::BeginDropdownPopup("##miscCamera", at, width, height, scale)) {
                         check("cameraFovEnabled", "FOV Changer", miscFovEnabled, nullptr, true);
                         reveal("FOV Changer");
@@ -3403,53 +3412,107 @@ void Render(bool* visible, bool* stopRequested) {
                             profileSaved = false;
                         ImGui::EndDisabled();
                         reveal("Camera FOV");
-                        {
-                            static bool camArm = false; static int camSet = 0;
-                            if (camArm && ++camSet > 3) {
-                                int ch = 0;
-                                const int mk[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
-                                for (int k = 0; k < 5 && !ch; ++k) if (GetAsyncKeyState(mk[k]) & 0x8000) ch = mk[k];
-                                for (int k = 0x08; k < 0xFF && !ch; ++k) { if (k == VK_ESCAPE) continue; if (GetAsyncKeyState(k) & 0x8000) ch = k; }
-                                if (ch) { camera_runtime::SetToggleKey(ch); camArm = false; camSet = 0; }
+                        // Use the same switch and key-button geometry as the other menu controls.
+                        static int cameraCapture = 0;
+                        static int captureFrame = 0;
+                        static std::array<bool, 256> previousKeys{};
+#ifdef _WIN32
+                        auto keyName = [](int key) -> std::string {
+                            switch (key) {
+                            case 0: return "None";
+                            case VK_LBUTTON: return "Mouse 1";
+                            case VK_RBUTTON: return "Mouse 2";
+                            case VK_MBUTTON: return "Mouse 3";
+                            case VK_XBUTTON1: return "Mouse 4";
+                            case VK_XBUTTON2: return "Mouse 5";
+                            default: break;
                             }
-                            const bool tpOn = miscThirdPerson;
-                            if (tpOn) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-                            if (ImGui::Button("Third Person", ImVec2(width * 0.52f, 0))) miscThirdPerson = !miscThirdPerson;
-                            if (tpOn) ImGui::PopStyleColor();
+                            if (key >= VK_F1 && key <= VK_F24)
+                                return "F" + std::to_string(key - VK_F1 + 1);
+                            const UINT scan = MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC_EX);
+                            const LONG param = static_cast<LONG>((scan & 0xffu) << 16) |
+                                ((scan & 0xff00u) ? (1L << 24) : 0);
+                            char name[64]{};
+                            if (GetKeyNameTextA(param, name, sizeof(name)) > 0)
+                                return name;
+                            return "Key " + std::to_string(key);
+                        };
+                        auto keyDown = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+#else
+                        static bool previewScope = false;
+                        static int previewThirdKey = ImGuiKey_F7, previewScopeKey = ImGuiKey_F8;
+                        auto keyName = [](int key) -> std::string {
+                            return key == ImGuiKey_None ? "None" : AimKeyName(static_cast<ImGuiKey>(key));
+                        };
+#endif
+                        auto cameraKeyRow = [&](int target, const char* title, int key, auto setKey) {
+                            ImGui::PushID(target);
+                            ImGui::AlignTextToFramePadding();
+                            ImGui::TextUnformatted(title);
                             ImGui::SameLine();
-                            char kb[48]; const int cur = camera_runtime::ToggleKey();
-                            if (camArm) std::snprintf(kb, sizeof(kb), "press a key##camBind");
-                            else if (cur >= VK_F1 && cur <= VK_F12) std::snprintf(kb, sizeof(kb), "F%d##camBind", cur - VK_F1 + 1);
-                            else if (cur == VK_XBUTTON1) std::snprintf(kb, sizeof(kb), "Mouse 4##camBind");
-                            else if (cur == VK_XBUTTON2) std::snprintf(kb, sizeof(kb), "Mouse 5##camBind");
-                            else if (cur) std::snprintf(kb, sizeof(kb), "Key %d##camBind", cur);
-                            else std::snprintf(kb, sizeof(kb), "unbound##camBind");
-                            if (ImGui::Button(kb, ImVec2(width * 0.30f, 0))) { camArm = !camArm; camSet = 0; }
-                            reveal("Third Person");
-                        }
-                        {
-                            static bool scArm = false; static int scSet = 0;
-                            if (scArm && ++scSet > 3) {
-                                int ch = 0;
-                                const int mk2[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
-                                for (int k = 0; k < 5 && !ch; ++k) if (GetAsyncKeyState(mk2[k]) & 0x8000) ch = mk2[k];
-                                for (int k = 0x08; k < 0xFF && !ch; ++k) { if (k == VK_ESCAPE) continue; if (GetAsyncKeyState(k) & 0x8000) ch = k; }
-                                if (ch) { camera_runtime::SetScopeKey(ch); scArm = false; scSet = 0; }
+                            const float controlWidth = std::min(arctic_controls::Grid(ui::CTRL_W),
+                                                                ImGui::GetContentRegionAvail().x);
+                            ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - controlWidth);
+                            const std::string label = cameraCapture == target ? "Press a key..." : keyName(key);
+                            if (arctic_ui::Button(label.c_str(), ImVec2(ImGui::GetContentRegionAvail().x,
+                                                                      arctic_ui::DropdownHeight()))) {
+                                capturingAimKey = capturingTriggerKey = false;
+                                cameraCapture = target;
+                                captureFrame = ImGui::GetFrameCount();
+#ifdef _WIN32
+                                for (int k = 1; k < 256; ++k) previousKeys[k] = keyDown(k);
+#endif
                             }
-                            const bool scOn = camera_runtime::OverrideScope();
-                            if (scOn) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-                            if (ImGui::Button("Override scope", ImVec2(width * 0.52f, 0))) camera_runtime::SetOverrideScope(!scOn);
-                            if (scOn) ImGui::PopStyleColor();
-                            ImGui::SameLine();
-                            char sb[48]; const int scur = camera_runtime::ScopeKey();
-                            if (scArm) std::snprintf(sb, sizeof(sb), "press a key##scopeBind");
-                            else if (scur >= VK_F1 && scur <= VK_F12) std::snprintf(sb, sizeof(sb), "F%d##scopeBind", scur - VK_F1 + 1);
-                            else if (scur == VK_XBUTTON1) std::snprintf(sb, sizeof(sb), "Mouse 4##scopeBind");
-                            else if (scur == VK_XBUTTON2) std::snprintf(sb, sizeof(sb), "Mouse 5##scopeBind");
-                            else if (scur) std::snprintf(sb, sizeof(sb), "Key %d##scopeBind", scur);
-                            else std::snprintf(sb, sizeof(sb), "unbound##scopeBind");
-                            if (ImGui::Button(sb, ImVec2(width * 0.30f, 0))) { scArm = !scArm; scSet = 0; }
-                        }
+                            ImGui::PopID();
+                            reveal(title);
+                            if (cameraCapture != target || ImGui::GetFrameCount() <= captureFrame + 1)
+                                return;
+                            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                                cameraCapture = 0;
+                                return;
+                            }
+#ifdef _WIN32
+                            int chosen = 0;
+                            for (int k = 1; k < 255; ++k) {
+                                const bool down = keyDown(k);
+                                const bool valid = k == VK_LBUTTON || k == VK_RBUTTON || k == VK_MBUTTON ||
+                                    k == VK_XBUTTON1 || k == VK_XBUTTON2 || k >= VK_BACK;
+                                if (!chosen && valid && k != VK_ESCAPE && k != VK_INSERT &&
+                                    down && !previousKeys[k]) chosen = k;
+                                previousKeys[k] = down;
+                            }
+#else
+                            int chosen = 0;
+                            for (int k = ImGuiKey_NamedKey_BEGIN; k <= ImGuiKey_MouseX2; ++k) {
+                                if ((k >= ImGuiKey_GamepadStart && k < ImGuiKey_MouseLeft) ||
+                                    k == ImGuiKey_Escape || k == ImGuiKey_Insert) continue;
+                                if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(k), false)) {
+                                    chosen = k;
+                                    break;
+                                }
+                            }
+#endif
+                            if (chosen) {
+                                setKey(chosen);
+                                cameraCapture = 0;
+                            }
+                        };
+                        check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
+#ifdef _WIN32
+                        cameraKeyRow(1, "Third Person Key", camera_runtime::ToggleKey(),
+                                     [](int key) { camera_runtime::SetToggleKey(key); });
+                        bool scopeOn = camera_runtime::OverrideScope();
+                        if (check("cameraOverrideScope", "Override scope", scopeOn, nullptr, true, false))
+                            camera_runtime::SetOverrideScope(scopeOn);
+                        cameraKeyRow(2, "Override scope Key", camera_runtime::ScopeKey(),
+                                     [](int key) { camera_runtime::SetScopeKey(key); });
+#else
+                        cameraKeyRow(1, "Third Person Key", previewThirdKey,
+                                     [](int key) { previewThirdKey = key; });
+                        check("cameraOverrideScope", "Override scope", previewScope, nullptr, true, false);
+                        cameraKeyRow(2, "Override scope Key", previewScopeKey,
+                                     [](int key) { previewScopeKey = key; });
+#endif
                         check("miscUnlockLoadout", "Unlock Loadout", miscUnlockLoadout, nullptr, true);
                         reveal("Unlock Loadout");
                         reveal("Third Person");
