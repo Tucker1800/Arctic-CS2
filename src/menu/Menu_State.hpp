@@ -236,10 +236,6 @@ inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, 
 inline float miscCameraFov = 90.f;
 // Published by the game worker; read by the menu without crossing render state.
 inline std::atomic<const char*> miscCameraStatus{"Camera: off"};
-inline constexpr std::size_t namePreviewTextCapacity = 65;
-inline std::string miscPreviewName;
-inline std::string miscPreviewTag;
-inline bool miscAnimatePreviewTag = false;
 inline std::string miscHitSoundFile = "hit.wav";
 inline float miscHitSoundVolume = 100.f;
 inline ImVec4 espBoxFillColour = DefaultExtraEspColours.boxFill;

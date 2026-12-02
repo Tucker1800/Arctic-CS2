@@ -246,7 +246,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Combat feedback", "Hit Sound", "hitsound audio"},
         {3, "Combat feedback", "Hit sound options", "file picker wav audio volume"},
         {3, "Match utilities", "Auto-Accept Matchmaking", "auto accept queue"},
-        {3, "Match utilities", "Name / Clan Tag", "name clantag animation preview"},
         {3, "Combat feedback", "Log Events", "hits misses damage purchases round events logs"},
         {4, "Configurations", "Save", "json config profile"},
         {4, "Configurations", "Load", "json config profile"},
@@ -315,7 +314,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Combat feedback", "Damage", "Combat feedback features options settings"},
         {3, "Combat feedback", "Purchases", "Combat feedback features options settings"},
         {3, "Combat feedback", "Round Events", "Combat feedback features options settings"},
-        {3, "Match utilities", "Animate clan tag", "Match utilities features options settings"},
         {3, "HUD", "Preserve killfeed", "HUD & camera features options settings"},
         {1, "Radar", "Live browser radar", "browser radar live overlay"},
         {1, "Radar", "Open live radar", "HUD & camera features options settings"},
@@ -656,9 +654,6 @@ void ResetValues() {
     miscCrosshairSize = 5.f;
     miscCrosshairThickness = 1.5f;
     miscCrosshairColour = ImVec4(1.f, 1.f, 1.f, 1.f);
-    miscPreviewName.clear();
-    miscPreviewTag.clear();
-    miscAnimatePreviewTag = false;
     // Keep the live detour state in step with the cleared preview values.
     miscUntrustedMode = false;
     miscHitSoundFile = "hit.wav";
@@ -3616,6 +3611,7 @@ void Render(bool* visible, bool* stopRequested) {
                         // A .wav that is not PCM still lists, so it is visible
                         // instead of looking like a missing file.
                         ImGui::BeginDisabled(!playable);
+                        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f) * scale);
 #ifdef _WIN32
                         const float rowHeight = ImGui::GetFrameHeight();
                         const float iconWidth = 24.f * scale;
@@ -3649,6 +3645,7 @@ void Render(bool* visible, bool* stopRequested) {
                             profileSaved = false;
                         }
 #endif
+                        ImGui::PopStyleVar();
                         ImGui::EndDisabled();
                         ImGui::PopID();
                     };
@@ -3725,45 +3722,6 @@ void Render(bool* visible, bool* stopRequested) {
             if (miscDynamicLight)
                 ImGui::TextWrapped("%s", native_utilities::lightStatus.load());
 #endif
-            if (ImGui::Button("Name / Clan Tag", ImVec2(-1, 28 * scale)))
-                ImGui::OpenPopup("##miscNamePreview");
-            reveal("Name / Clan Tag");
-            ImGui::SetNextWindowSize(ImVec2(330 * scale, 0), ImGuiCond_Appearing);
-            openSearchedPopup("##miscNamePreview", {"Name / Clan Tag", "Animate clan tag"});
-            if (ImGui::BeginPopup("##miscNamePreview")) {
-                const auto previewInput = [&](const char* id, const char* hint, std::string& value) {
-                    char buffer[namePreviewTextCapacity];
-                    std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
-                    ImGui::SetNextItemWidth(-1);
-                    if (ImGui::InputTextWithHint(id, hint, buffer, sizeof(buffer))) {
-                        value = buffer;
-                        profileSaved = false;
-                    }
-                };
-                previewInput("##previewName", "Display name", miscPreviewName);
-                previewInput("##previewTag", "Clan tag", miscPreviewTag);
-                check("animatePreviewTag", "Animate clan tag", miscAnimatePreviewTag);
-
-                std::string tag = miscPreviewTag;
-                if (miscAnimatePreviewTag && !tag.empty()) {
-                    // End the visible prefix on a UTF-8 character boundary.
-                    std::vector<std::size_t> ends;
-                    for (std::size_t i = 1; i <= tag.size(); ++i) {
-                        if (i == tag.size() || (static_cast<unsigned char>(tag[i]) & 0xc0) != 0x80)
-                            ends.push_back(i);
-                    }
-                    const auto step = static_cast<std::size_t>(ImGui::GetTime() / 0.4) % (2 * ends.size());
-                    const auto index = step < ends.size() ? step : 2 * ends.size() - step - 1;
-                    tag.resize(ends[index]);
-                }
-                const std::string name = miscPreviewName.empty() ? "Player" : miscPreviewName;
-                const std::string preview = tag.empty() ? name : "[" + tag + "] " + name;
-                ImGui::TextDisabled("Overlay preview");
-                ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Accent());
-                ImGui::TextWrapped("%s", preview.c_str());
-                ImGui::PopStyleColor();
-                ImGui::EndPopup();
-            }
             endCard();
             beginCard("##miscMovement", "Movement", 1, 0, 2);
             check("untrustedMode", "Untrusted Mode", miscUntrustedMode);

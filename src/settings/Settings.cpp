@@ -96,7 +96,6 @@ void DrawFeatureLibrary(float scale, float width) {
         {"Utilities", "Prevent AFK Kick / Auto-Accept Matchmaking", "Match-session automation options."},
         {"Utilities", "Hit sound / volume", "Plays a selected sound for hit feedback."},
         {"Utilities", "Log events", "Displays selected hit, miss, damage, purchase and round events."},
-        {"Utilities", "Name / clan tag / animate clan tag", "Controls name and tag preview options."},
         {"Player List", "Search / sort / group by team", "Browse the connected-player list."},
         {"Player List", "Ignore / prioritise / selected-only ESP", "Per-player targeting and overlay preferences."},
         {"Player List", "Reset to Global", "Clears the selected player's overrides."},
@@ -379,9 +378,6 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscThirdPerson", miscThirdPerson);
     visit("miscUnlockLoadout", miscUnlockLoadout);
     visit("miscCameraFov", miscCameraFov);
-    visit("miscPreviewName", miscPreviewName);
-    visit("miscPreviewTag", miscPreviewTag);
-    visit("miscAnimatePreviewTag", miscAnimatePreviewTag);
     colour("colour.boxFill", espBoxFillColour);
     colour("colour.tint", espTintColour);
     colour("colour.name", espPalette.name);
@@ -700,12 +696,6 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("espHeadCircleSize"))
             values["espHeadCircleSize"] = 1.f;
         defaultColour("headCircle", DefaultExtraEspColours.headCircle);
-        if (!values.contains("miscPreviewName"))
-            values["miscPreviewName"] = "";
-        if (!values.contains("miscPreviewTag"))
-            values["miscPreviewTag"] = "";
-        if (!values.contains("miscAnimatePreviewTag"))
-            values["miscAnimatePreviewTag"] = false;
         if (!values.contains("miscHitSoundFile"))
             values["miscHitSoundFile"] = "hit.wav";
         if (!values.contains("miscHitSoundVolume"))
@@ -786,11 +776,7 @@ bool ApplyConfig(const ConfigJson& j) {
                 if (!v.is_string())
                     throw std::runtime_error("Expected text");
                 const auto& name = v.get_ref<const std::string&>();
-                if (key == "miscPreviewName" || key == "miscPreviewTag") {
-                    if (name.size() >= namePreviewTextCapacity ||
-                        std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; }))
-                        throw std::runtime_error("Invalid name or clan tag preview text");
-                } else if (!name.empty() && !hit_sounds::IsWaveFile(name)) {
+                if (!name.empty() && !hit_sounds::IsWaveFile(name)) {
                     throw std::runtime_error("Invalid hit sound filename");
                 }
             } else {
