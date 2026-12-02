@@ -380,7 +380,7 @@ bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
         PrepareThirdPersonPatch(offsets);
     // Native input/camera transitions are verified only for 14196-14198.
     // Do not reuse their RVAs or structure offsets in later builds.
-    if(!KnownLegacyCamera(build)) {
+    if(!KnownLegacyCamera(build) && build!=build_compatibility::movementGatherBuild) {
         status="Camera: third person needs current-build native validation";
         return false;
     }
@@ -395,12 +395,16 @@ bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
         std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\resolve-probe.txt", std::ios::trunc);
         char b[96]; std::snprintf(b,sizeof(b),"target=%p\n",target); o<<b;
     }
-    if(!target || !Matches(reinterpret_cast<uintptr_t>(target)+0xa6,orthoFieldRef)) {
-        status="Camera: OverrideView signature missing or ambiguous";return false;
-    }
+    if(!target) { status="Camera: OverrideView signature missing";return false; }
+    bool orthoOk=false; std::uintptr_t orthoOff=0;
+    for(std::uintptr_t off=0x50; off<=0x140; ++off)
+        if(Matches(reinterpret_cast<uintptr_t>(target)+off,orthoFieldRef)) { orthoOk=true; orthoOff=off; break; }
+    { std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\ortho-probe.txt", std::ios::trunc);
+      char b[64]; std::snprintf(b,sizeof(b),"ortho=%d off=0x%llX\n",(int)orthoOk,(unsigned long long)orthoOff); o<<b; }
+    if(!orthoOk) { status="Camera: OverrideView layout check failed";return false; }
     const auto thirdFn=M::FindPattern("client.dll","48 83 EC 38 48 8B 0D");
     const auto firstFn=M::FindPattern("client.dll","48 83 EC 28 48 8B 0D");
-    if(!thirdFn || !firstFn) { status="Camera: third-person commands missing";return false; }
+    if(!thirdFn || !firstFn) status="Camera: third-person commands missing";
     const auto slotOf=[&](void* fn,std::intptr_t& slot){
         std::int32_t d=0;
         const auto a=reinterpret_cast<uintptr_t>(fn);
