@@ -39,7 +39,7 @@ struct ExtraEspColours {
           chamsVisibleGlow(EspTone(accent, .25f)), chamsHiddenGlow(EspTone(accent, -.22f)),
           chamsVisible(EspTone(accent, .36f)), chamsOccluded(EspTone(accent, -.29f)),
           viewDirection(EspTone(accent, .55f)), headCircle(EspTone(accent, .63f)),
-          armour(EspTone(accent, -.2f)), playerStatus(EspTone(accent, .75f)),
+          armour(EspTone(accent, -.2f)), playerStatus(1.f, 1.f, 1.f, 1.f),
           boxFill(EspTone(accent, -.45f, .5f)), tint(EspTone(accent, .20f)) {}
 };
 inline constexpr ExtraEspColours DefaultExtraEspColours{};
@@ -196,13 +196,13 @@ struct EspPalette {
           distanceBackground(EspTone(accent, -.88f, 225.f / 255.f)),
           kitBackground(EspTone(accent, -.89f, 225.f / 255.f)),
           droppedWeaponBackground(EspTone(accent, -.90f, 0.f)), bombBackground(EspTone(accent, -.86f, 0.f)),
-          box(EspTone(accent, 0.f)), name(EspTone(accent, .82f)), health(EspTone(accent, .12f)),
-          box3d(EspTone(accent, -.14f)), skeleton(EspTone(accent, .35f)), distance(EspTone(accent, .72f)),
+          box(EspTone(accent, 0.f)), name(1.f, 1.f, 1.f, 1.f), health(EspTone(accent, .12f)),
+          box3d(EspTone(accent, -.14f)), skeleton(EspTone(accent, .35f)), distance(1.f, 1.f, 1.f, 1.f),
           team(EspTone(accent, .50f)), snap(EspTone(accent, -.2f)),
-          offscreen(EspTone(accent, .10f)), weapon(EspTone(accent, .76f)),
-          world{ImVec4(1.f, 1.f, 1.f, 1.f), EspTone(accent, .35f), EspTone(accent, .70f), EspTone(accent, .20f)},
-          details{EspTone(accent, .25f), EspTone(accent, .53f), EspTone(accent, .43f),
-                  EspTone(accent, .12f), EspTone(accent, .79f)} {}
+          offscreen(EspTone(accent, .10f)), weapon(1.f, 1.f, 1.f, 1.f),
+          world{ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(1.f, 1.f, 1.f, 1.f)},
+          details{EspTone(accent, .25f), EspTone(accent, .53f), ImVec4(1.f, 1.f, 1.f, 1.f),
+                  ImVec4(1.f, 1.f, 1.f, 1.f), ImVec4(1.f, 1.f, 1.f, 1.f)} {}
 };
 
 inline EspPalette espPalette;
