@@ -90,7 +90,7 @@ inline void RenderTab(const TabApi& api) {
         ImGui::EndDisabled();
         ImGui::Separator();
         ImGui::TextDisabled("%s", Status());
-        ImGui::TextDisabled("%d targets  |  fov %.0f", TargetCount(), CurrentFov());
+        ImGui::TextDisabled("%d targets  |  yaw %.0f", TargetCount(), CurrentFov());
         api.endCard();
     }
 

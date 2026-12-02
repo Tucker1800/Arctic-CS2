@@ -1777,17 +1777,10 @@ void Render(bool* visible, bool* stopRequested) {
             draw->AddRect({dockMin.x + .5f, dockMin.y + .5f}, {dockMax.x - .5f, dockMax.y - .5f}, border,
                           std::max(0.f, dockRadius - .5f), 0, 1.f);
             // World is a Visuals subtab, not a redundant main navigation page.
-<<<<<<< Updated upstream
-            constexpr int pages[] = {0, 1, 2, 3, 6, 7, 4};
-            constexpr int glyphs[] = {0, 1, 2, 3, 6, 8, 4};
-            constexpr const char* names[] = {"Legit", "Visuals", "Skins", "Misc", "Player List", "Rage", "Settings"};
-            for (int i = 0; i < dockCount; ++i) {
-=======
             constexpr int pages[] = {7, 0, 1, 2, 3, 6, 4};
             constexpr int glyphs[] = {8, 0, 1, 2, 3, 6, 4};
-            constexpr const char* names[] = {"Rage", "Aimbot", "Visuals", "Skins", "Misc", "Player List", "Settings"};
-            for (int i = 0; i < 7; ++i) {
->>>>>>> Stashed changes
+            constexpr const char* names[] = {"Rage", "Legit", "Visuals", "Skins", "Misc", "Player List", "Settings"};
+            for (int i = 0; i < dockCount; ++i) {
                 ImGui::PushID(i);
                 const float y = dockCentreY - ((dockCount - 1) * pitch + tile) * .5f + i * pitch;
                 const ImVec2 a = p(-52.f - tile * .5f, y), b = p(-52.f + tile * .5f, y + tile);
@@ -1795,7 +1788,7 @@ void Render(bool* visible, bool* stopRequested) {
                 const bool clicked =
                     ImGui::InvisibleButton("##dock", {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_EnableNav);
                 const bool hovered = ImGui::IsItemHovered();
-                const bool selected = activeTab == pages[i] || (i == 1 && activeTab == 5);
+                const bool selected = activeTab == pages[i] || (i == 2 && activeTab == 5);
                 const float blend = arctic_sidebar::Transition(ImGui::GetID("dockBlend"),
                                                                selected  ? 1.f
                                                                : hovered ? .2f
@@ -1818,7 +1811,7 @@ void Render(bool* visible, bool* stopRequested) {
                         visualSubtab = 0;
                         sidebar.selected[1] = arctic_sidebar::Players;
                     }
-                    if (i != 1 && activeTab < 8)
+                    if (i != 2 && activeTab < 8)
                         sidebar.adopt(activeTab);
                     settingsSearch[0] = 0;
                     capturingAimKey = false;

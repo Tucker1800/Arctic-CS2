@@ -1,6 +1,5 @@
 ﻿#include "src/visuals/esp/SoundEsp.hpp"
 
-#include "src/rage/RageBot.hpp"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
 #include "src/menu/Watermark.h"
@@ -48,6 +47,7 @@
 #include "src/resources/resource.h"
 #include <fstream>
 #include "src/catalogue/Catalogue_Data.h"
+#include "src/rage/RageBot.hpp"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
@@ -324,8 +324,6 @@ void InstallLoadoutUnlock() {
         // Keep the forwarding address valid until already-dispatched calls drain.
         bunny_hop::SetContext(nullptr, false, true);
         camera_runtime::SetOptions(false, 90.f, false);
-    // Rage reads rage::settings itself; the bind key is polled inside Tick.
-    rage::Tick();
         misc_runtime::StopHitSound();
         misc_runtime::Reset();
         glow::shutdown();
@@ -529,6 +527,13 @@ void InstallLoadoutUnlock() {
         scopeKeyHeld = scNow;
     }
     camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && (misc.thirdPerson != camInvert));
+
+    // Rage polls its own bind key, so no shared input state is needed here.
+    rage::Tick();
+
+        // key itself, so no shared input state is needed here.
+
+        // key itself, so no shared input state is needed here.
         g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());
