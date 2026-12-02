@@ -1,0 +1,4 @@
+& "C:\Users\Owner\Downloads\Injector-x64\Injector-x64.exe" "C:\Users\Owner\Documents\Cheating\Arctic-CS2\x64\Beta\ArcticCS2Internal-Beta.dll" cs2.exe
+
+.\tools\run-diag.ps1 2>&1 | Tee-Object "$env:TEMP\build.txt" | Out-String
+Get-Content "$env:TEMP\build.txt" -Tail 15

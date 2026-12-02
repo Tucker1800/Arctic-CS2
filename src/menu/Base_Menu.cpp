@@ -1,10 +1,7 @@
-<<<<<<< Updated upstream
-﻿#ifdef _WIN32
+#ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #endif
-=======
 #include "src/visuals/environment/CameraRuntime.hpp"
->>>>>>> Stashed changes
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"

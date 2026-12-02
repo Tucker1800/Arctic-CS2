@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 namespace rage {
 
@@ -106,6 +107,11 @@ inline bool Bounds(const char* key, double& low, double& high) {
     return false;
 }
 
+// Settings.cpp passes the key as a std::string, so this overload keeps that
+// call site unchanged while the range table stays keyed on const char*.
+inline bool Bounds(const std::string& key, double& low, double& high) {
+    return Bounds(key.c_str(), low, high);
+}
 template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.enabled",             s.enabled);
     visit("rage.key",                 s.key);
