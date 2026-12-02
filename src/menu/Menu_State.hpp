@@ -11,7 +11,7 @@
 
 namespace arctic_menu {
 // Seven stable page IDs; the sidebar defines their display order.
-inline int activeTab = 0;
+inline int activeTab = 7; // First visible tab: Rage; stable internal page IDs are retained.
 inline int activeProfile = 0;
 inline bool profileSaved = false;
 inline std::string menuTitle = "CS2";
