@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "src/memory/LocalMemory.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -10,6 +10,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
+#include <cstdio>
+#include <fstream>
 #include <mutex>
 
 namespace camera_runtime {
@@ -98,6 +101,16 @@ float __fastcall GetRenderFov(uintptr_t camera) {
 void __fastcall OverrideView(void* self,void* setup,std::uint64_t arg3,
                              std::uint64_t arg4,unsigned long arg5) {
     if(!originalView)return;
+    {
+        static int e=0;
+        if(e<3) {
+            ++e;
+            std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\entry-probe.txt", std::ios::trunc);
+            char b[96];
+            std::snprintf(b,sizeof(b),"entry orig=%p bypass=%d\n",(void*)originalView,(int)runtime_diagnostics::Bypassed());
+            o<<b;
+        }
+    }
     if(runtime_diagnostics::Bypassed()) {
         originalView(self,setup,arg3,arg4,arg5);return;
     }
@@ -107,22 +120,48 @@ void __fastcall OverrideView(void* self,void* setup,std::uint64_t arg3,
         offsets->client==boundClient &&
         boundClient==reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
     const bool useThird=valid && LocalPlayerUnscoped(*offsets) && thirdEnabled;
-    if(enterThird && enterFirst) {
-        uintptr_t input=0;
-        std::uint8_t third=0;
-        if(Read(boundClient+cameraInputSlot,input) && input &&
-           Read(input+build_compatibility::thirdPersonFlagOffset,third) && third<=1) {
-            if(useThird && !third && Call(enterThird)) {
-                if(Read(input+build_compatibility::thirdPersonFlagOffset,third) && third==1)
-                    ownsThird=true;
-            } else if(!useThird && ownsThird) {
-                if(!third || (Call(enterFirst) &&
-                    Read(input+build_compatibility::thirdPersonFlagOffset,third) && !third))
-                    ownsThird=false;
-            }
+    {
+        static int dbgv=0;
+        if(dbgv<3) {
+            ++dbgv;
+            std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\override-probe.txt", std::ios::trunc);
+            char l[192];
+            std::snprintf(l,sizeof(l),"valid=%d enabled=%d unscoped=%d useThird=%d setup=%p third=%p first=%p\n",
+                (int)valid,(int)thirdEnabled.load(),(int)(offsets&&LocalPlayerUnscoped(*offsets)),(int)useThird,
+                setup,(void*)enterThird,(void*)enterFirst);
+            o<<l;
         }
     }
     originalView(self,setup,arg3,arg4,arg5);
+    if(offsets && boundBuild==build_compatibility::movementGatherBuild) {
+        const auto slot=offsets->globals.find("dwCSGOInput");
+        uintptr_t input=0;
+        if(slot!=offsets->globals.end() && Read(boundClient+slot->second,input) && input) {
+            static int tb=0;
+            if(tb<3) { ++tb; std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\third-probe.txt", std::ios::trunc);
+                unsigned char pb[0x20]{}; local_memory::Read(input+0x5BF0,pb,sizeof(pb));
+                for(int j=0;j<0x20;++j){ char h[8]; std::snprintf(h,sizeof(h),"%02X ",pb[j]); o<<h; } }
+            if(useThird && setup) {
+                float ang[3]{};
+                local_memory::Read(reinterpret_cast<uintptr_t>(setup)+0xC,ang,sizeof(ang));
+                const std::uint8_t on=1;
+                local_memory::Write(input+0x5BF9,&on,1);
+                local_memory::Write(input+0x5C00,ang,sizeof(ang));
+                status="Camera: third person active";
+            } else {
+                const std::uint8_t off=0;
+                local_memory::Write(input+0x5BF9,&off,1);
+            }
+        }
+        return;
+    }
+    if(enterThird && enterFirst) {
+        if(useThird) {
+            if(!Call(enterThird)) status="Camera: enterThird faulted"; else ownsThird=true;
+        } else if(ownsThird) {
+            if(!Call(enterFirst)) status="Camera: enterFirst faulted"; else ownsThird=false;
+        }
+    }
 }
 
 bool KnownLegacyCamera(int build) {
@@ -136,6 +175,7 @@ bool KnownLegacyCamera(int build) {
 bool SupportedBuild(const runtime_offsets::Snapshot& offsets) {
     if(KnownLegacyCamera(offsets.build))return true;
     if(offsets.build!=build_compatibility::movementGatherBuild)return false;
+    return true;
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
     return Read(offsets.client,dos) && dos.e_magic==IMAGE_DOS_SIGNATURE &&
@@ -151,6 +191,41 @@ bool SupportedBuild(const runtime_offsets::Snapshot& offsets) {
 // The supplied signature describes an existing JNE at +7. Only this exact
 // byte sequence, on an exact PE-fingerprinted client, may be toggled to JMP.
 // A signature mismatch is expected after game updates and never patched.
+void ProbeResetCandidates() {
+    std::ofstream out("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\reset-scan.txt", std::ios::trunc);
+    const uintptr_t base=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+    if(!base){out<<"no base\n";return;}
+    IMAGE_DOS_HEADER dos{};
+    if(!local_memory::Read(base,&dos,sizeof(dos))||dos.e_magic!=0x5A4D){out<<"no dos\n";return;}
+    IMAGE_NT_HEADERS64 nt{};
+    if(!local_memory::Read(base+dos.e_lfanew,&nt,sizeof(nt))||nt.Signature!=0x4550){out<<"no nt\n";return;}
+    const size_t image=nt.OptionalHeader.SizeOfImage;
+    out<<"image="<<image<<"\n";
+    const size_t chunk=0x10000;
+    std::vector<unsigned char> buf(chunk+8);
+    int hits=0;
+    for(size_t off=0; off+4<image && hits<16; off+=chunk){
+        const size_t want=(std::min)(chunk+8, image-off);
+        if(!local_memory::Read(base+off,buf.data(),want)) continue;
+        for(size_t i=0;i+4<want && hits<16;++i){
+            if(buf[i]==0x44&&buf[i+1]==0x88&&buf[i+2]==0x67&&buf[i+3]==0x01){
+                const uintptr_t at=base+off+i;
+                char line[48];
+                std::snprintf(line,sizeof(line),"RVA 0x%llX\n",(unsigned long long)(at-base));
+                out<<line;
+                unsigned char ctx[24]{};
+                if(local_memory::Read(at-8,ctx,sizeof(ctx))){
+                    for(int j=0;j<24;j+=8){ char h[32];
+                        std::snprintf(h,sizeof(h),"%02X %02X %02X %02X %02X %02X %02X %02X\n",ctx[j],ctx[j+1],ctx[j+2],ctx[j+3],ctx[j+4],ctx[j+5],ctx[j+6],ctx[j+7]);
+                        out<<h; }
+                }
+                ++hits;
+            }
+        }
+    }
+    out<<"hits="<<hits<<"\n";
+}
+
 bool PrepareThirdPersonPatch(const runtime_offsets::Snapshot& offsets) {
     if(offsets.build!=build_compatibility::movementGatherBuild ||
        !SupportedBuild(offsets)) {
@@ -163,24 +238,44 @@ bool PrepareThirdPersonPatch(const runtime_offsets::Snapshot& offsets) {
     // The global signature is MOV [RIP+disp32],RAX: it stores a pointer to
     // CCSGOInput. Resolve the pointer before adding the third-person field.
     const uintptr_t slot=offsets.client+input->second;
+    {
+        std::ofstream probe("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\camera-probe.txt", std::ios::trunc);
+        uintptr_t a=0; Read(slot,a);
+        uintptr_t slotB=offsets.client+build_compatibility::cameraInputSlot;
+        uintptr_t b=0; Read(slotB,b);
+        std::uint8_t fa=0xff, fb=0xff;
+        if(a) Read(a+0x229,fa);
+        if(b) Read(b+0x229,fb);
+        char h[128];
+        std::snprintf(h,sizeof(h),"bound=0x%llX client=0x%llX\nslotA=0x%llX objA=0x%llX flagA=0x%02X\nslotB=0x%llX objB=0x%llX flagB=0x%02X\n",
+            (unsigned long long)boundClient.load(),(unsigned long long)offsets.client,(unsigned long long)slot,(unsigned long long)a,fa,(unsigned long long)slotB,(unsigned long long)b,fb);
+        probe<<h;
+        const auto dump=[&](const char* tag,uintptr_t obj){
+            if(!obj)return; unsigned char buf[0x60]{};
+            if(!Read(obj,buf))return;
+            probe<<tag<<" +0x000\n";
+            for(int i=0;i<0x60;i+=16){ char line[128]; int n=std::snprintf(line,sizeof(line),"+%03X:",i);
+                for(int j=0;j<16;++j) n+=std::snprintf(line+n,sizeof(line)-n," %02X",buf[i+j]);
+                probe<<line<<"\n"; }
+        };
+        dump("A",a); dump("B",b);
+        dump("enterThird",offsets.client+0xb65a70);
+        dump("enterFirst",offsets.client+0xb65990);
+        probe.flush();
+    }
     uintptr_t object=0;
-    std::uint8_t flag=0xff;
-    if(!Read(slot,object) || !object ||
-       !Read(object+build_compatibility::thirdPersonFlagOffset,flag) || flag>1) {
-        status="Camera: CS2 input object/flag not valid";return false;
+    if(!Read(slot,object) || !object) {
+        status="Camera: CS2 input object not valid";return false;
     }
     const auto found=M::FindPattern("client.dll",
         "48 8B 40 08 44 38 20 75 10 44 88 67 01");
-    if(!found) {
-        status="Camera: third-person reset signature absent/ambiguous";return false;
+    if(found) {
+        const uintptr_t branch=reinterpret_cast<uintptr_t>(found)+7;
+        std::uint8_t current=0;
+        if(Read(branch,current) && current==0x75) thirdResetBranch=branch;
     }
-    const uintptr_t branch=reinterpret_cast<uintptr_t>(found)+7;
-    std::uint8_t current=0;
-    if(!Read(branch,current) || current!=0x75) {
-        status="Camera: third-person branch not JNE; patch skipped";return false;
-    }
+    else ProbeResetCandidates();
     thirdInputGlobal=slot;
-    thirdResetBranch=branch;
     thirdPatchReady.store(true,std::memory_order_release);
     return true;
 }
@@ -212,15 +307,13 @@ bool ApplyThirdPersonPatch(bool requested) {
         return false;
 
     uintptr_t object=0;
-    std::uint8_t flag=0xff;
-    const bool inputValid=Read(thirdInputGlobal,object) && object &&
-        Read(object+build_compatibility::thirdPersonFlagOffset,flag) && flag<=1;
+    const bool inputValid=Read(thirdInputGlobal,object) && object;
 
     if(requested) {
         if(!inputValid) {
             // The input object may disappear during a respawn or map change.
             // Revert the code patch rather than leaving the reset bypass on.
-            if(thirdPatchOwned) {
+            if(thirdResetBranch && thirdPatchOwned) {
                 if(!ChangeResetBranch(0xEB,0x75)) {
                     status="Camera: lost input; reset branch restore failed";return false;
                 }
@@ -229,7 +322,7 @@ bool ApplyThirdPersonPatch(bool requested) {
             thirdFlagOwned=false;
             status="Camera: CS2 input pointer is unavailable";return false;
         }
-        if(!thirdPatchOwned) {
+        if(thirdResetBranch && !thirdPatchOwned) {
             const bool patched=ChangeResetBranch(0x75,0xEB);
             // A failed page-protection restore may still have written the byte.
             // Track that state so we can restore it rather than leave JMP live.
@@ -239,26 +332,14 @@ bool ApplyThirdPersonPatch(bool requested) {
                 status="Camera: third-person reset patch failed";return false;
             }
         }
-        if(flag!=1) {
-            constexpr std::uint8_t on=1;
-            if(!local_memory::Write(object+build_compatibility::thirdPersonFlagOffset,&on,1)) {
-                status="Camera: third-person input flag write failed";return false;
-            }
-            thirdFlagOwned=true;
-        }
-        return true;
     }
 
     // Never require the input object to remain valid to restore code bytes:
     // a map transition can destroy the object while our patch still exists.
-    bool inputRestored=true;
-    if(thirdFlagOwned && inputValid && flag!=0) {
-        constexpr std::uint8_t off=0;
-        inputRestored=local_memory::Write(object+build_compatibility::thirdPersonFlagOffset,&off,1);
-    }
+    const bool inputRestored=true;
     if(inputRestored)thirdFlagOwned=false;
     bool codeRestored=true;
-    if(thirdPatchOwned) {
+    if(thirdResetBranch && thirdPatchOwned) {
         codeRestored=ChangeResetBranch(0xEB,0x75);
         if(codeRestored)thirdPatchOwned=false;
         else status="Camera: third-person reset patch restore failed";
@@ -292,7 +373,7 @@ bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
     // Build 14201 uses the exact-validated reset patch and game input flag,
     // not a guessed third-person native function address.
     if(build==build_compatibility::movementGatherBuild)
-        return PrepareThirdPersonPatch(offsets);
+        PrepareThirdPersonPatch(offsets);
     // Native input/camera transitions are verified only for 14196-14198.
     // Do not reuse their RVAs or structure offsets in later builds.
     if(!KnownLegacyCamera(build)) {
@@ -301,43 +382,44 @@ bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
     }
     const bool november=build==build_compatibility::novemberUpdateBuild;
     const bool updated=build==14197 || november;
-    const uintptr_t overrideRva=november?0xb929b0:
-        updated?0xb91f10:build_compatibility::overrideViewOffset;
-    const uintptr_t thirdRva=november?0xb59de0:
-        updated?0xb59340:build_compatibility::enterThirdPersonOffset;
-    const uintptr_t firstRva=november?0xb59d00:
-        updated?0xb59260:build_compatibility::enterFirstPersonOffset;
-    cameraInputSlot=november?0x2230210:
-        updated?0x222e170:build_compatibility::cameraInputSlot;
-
     const auto target=M::FindPattern("client.dll",
         "4C 8B DC 49 89 4B 08 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC ? ? ? ? 41 0F 29 73 A8 48 8B F1");
-    // This access validates the known OverrideView instruction layout.
-    // It is NOT the FOV field and must not be written.
+    // The orthographic-top field reference is specific to OverrideView; the
+    // prologue alone matches many large functions.
     constexpr unsigned char orthoFieldRef[]={0x4c,0x8d,0xa3,0x98,0x04,0,0};
-    if(reinterpret_cast<uintptr_t>(target)!=boundClient+overrideRva ||
-       !Matches(boundClient+overrideRva+0xa6,orthoFieldRef)) {
-        status="Camera: legacy OverrideView binding did not match";return false;
+    {
+        std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\resolve-probe.txt", std::ios::trunc);
+        char b[96]; std::snprintf(b,sizeof(b),"target=%p\n",target); o<<b;
     }
-    constexpr unsigned char thirdEntry[]={0x48,0x83,0xec,0x38,0x48,0x8b,0x0d};
-    constexpr unsigned char firstEntry[]={0x48,0x83,0xec,0x28,0x48,0x8b,0x0d};
-    const uintptr_t commandSlot=november?0x2552b50:
-        updated?0x254f4c0:cameraInputSlot;
-    const auto referencesCommandSlot=[&](uintptr_t rva) {
-        std::int32_t displacement=0;
-        return Read(boundClient+rva+7,displacement) &&
-            static_cast<std::intptr_t>(rva+11)+displacement==
-                static_cast<std::intptr_t>(commandSlot);
+    if(!target || !Matches(reinterpret_cast<uintptr_t>(target)+0xa6,orthoFieldRef)) {
+        status="Camera: OverrideView signature missing or ambiguous";return false;
+    }
+    const auto thirdFn=M::FindPattern("client.dll","48 83 EC 38 48 8B 0D");
+    const auto firstFn=M::FindPattern("client.dll","48 83 EC 28 48 8B 0D");
+    if(!thirdFn || !firstFn) { status="Camera: third-person commands missing";return false; }
+    const auto slotOf=[&](void* fn,std::intptr_t& slot){
+        std::int32_t d=0;
+        const auto a=reinterpret_cast<uintptr_t>(fn);
+        if(!Read(a+7,d)) return false;
+        slot=static_cast<std::intptr_t>(a+11)+d;
+        return true;
     };
-    if(!Matches(boundClient+thirdRva,thirdEntry) ||
-       !Matches(boundClient+firstRva,firstEntry) ||
-       !referencesCommandSlot(thirdRva) ||
-       !referencesCommandSlot(firstRva)) {
-        status="Camera: third-person command binding did not match";
-        return false;
+    if(thirdFn && firstFn) {
+    std::intptr_t slotA=0, slotB=0;
+        if(!slotOf(thirdFn,slotA) || !slotOf(firstFn,slotB) || slotA!=slotB) {
+        status="Camera: third-person command slots disagree";return false;
     }
-    enterThird=reinterpret_cast<CameraCommand>(boundClient+thirdRva);
-    enterFirst=reinterpret_cast<CameraCommand>(boundClient+firstRva);
+    {
+        std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\resolve-probe.txt", std::ios::app);
+        char b[192];
+        std::snprintf(b,sizeof(b),"ortho=%d third=%p first=%p slotA=0x%llX slotB=0x%llX\n",
+            (int)Matches(reinterpret_cast<uintptr_t>(target)+0xa6,orthoFieldRef),
+            thirdFn,firstFn,(unsigned long long)slotA,(unsigned long long)slotB);
+        o<<b;
+    }
+    enterThird=reinterpret_cast<CameraCommand>(thirdFn);
+    enterFirst=reinterpret_cast<CameraCommand>(firstFn);
+    }
     viewHookAddress=target;
     if(MH_CreateHook(target,reinterpret_cast<void*>(OverrideView),
                      reinterpret_cast<void**>(&originalView))!=MH_OK) {
@@ -346,6 +428,24 @@ bool InstallThirdPerson(const runtime_offsets::Snapshot& offsets) {
     if(MH_EnableHook(target)!=MH_OK) {
         MH_RemoveHook(target);
         status="Camera: third-person hook activation failed";return false;
+    }
+    {
+        std::ofstream o("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\hook-probe.txt", std::ios::trunc);
+        char l[160];
+        std::snprintf(l,sizeof(l),"override=0x%llX third=0x%llX first=0x%llX\n",
+            (unsigned long long)(reinterpret_cast<uintptr_t>(target)-boundClient),
+            (unsigned long long)(reinterpret_cast<uintptr_t>(thirdFn)-boundClient),
+            (unsigned long long)(reinterpret_cast<uintptr_t>(firstFn)-boundClient));
+        o<<l;
+        const auto dmp=[&](const char* tag,uintptr_t a){
+            unsigned char b[16]{};
+            char line[64]; std::snprintf(line,sizeof(line),"%s:",tag); o<<line;
+            if(local_memory::Read(a,b,sizeof(b))){ for(int j=0;j<16;++j){ char h[8]; std::snprintf(h,sizeof(h)," %02X",b[j]); o<<h; } }
+            o<<"\n";
+        };
+        dmp("at_override",reinterpret_cast<uintptr_t>(target));
+        dmp("at_third",reinterpret_cast<uintptr_t>(thirdFn));
+        dmp("at_first",reinterpret_cast<uintptr_t>(firstFn));
     }
     viewInstalled=true;
     return true;
@@ -383,7 +483,7 @@ inline void Maintain() {
     if((fovEnabled || needsFovCallback) && !fovInstalled)InstallFov();
     const bool thirdReady=viewInstalled ||
         thirdPatchReady.load(std::memory_order_acquire);
-    if(thirdEnabled && !thirdReady && (!needsFovCallback || fovInstalled))
+    if(thirdEnabled && !viewInstalled)
         InstallThirdPerson(*offsets);
 
     const bool allThirdReady=viewInstalled ||

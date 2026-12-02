@@ -1,4 +1,4 @@
-#include "src/game-state/GameState.hpp"
+﻿#include "src/game-state/GameState.hpp"
 #include "third_party/json.hpp"
 #include <cstdlib>
 
@@ -62,8 +62,8 @@ bool DecodeGameState(const std::string& body,const std::string& token,GameState&
                     if(st.contains("health")&&st.at("health").is_number()) gp.health=st.at("health").get<int>();
                     if(st.contains("armor")&&st.at("armor").is_number()) gp.armour=st.at("armor").get<int>();
                 }
-                if(pl.contains("position")&&pl.at("position").is_string())
-                    if(!ParseVec(pl.at("position").get<std::string>(),gp.x,gp.y,gp.z)) continue;
+                if(pl.contains("position")&&pl.at("position").is_string()&&
+                   !ParseVec(pl.at("position").get<std::string>(),gp.x,gp.y,gp.z)) { gp.x=gp.y=gp.z=0; }
                 gp.local=!localId.empty()&&gp.id==localId;
                 result.players.push_back(std::move(gp));
             }

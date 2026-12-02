@@ -1,7 +1,8 @@
-#ifndef WIN32_LEAN_AND_MEAN
+﻿#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
+#include "RadarFeed.hpp"
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <objbase.h>
@@ -173,21 +174,30 @@ void AppendJson(std::string& out, const std::string& s) {
 std::string BuildRadarJson(const GameState& gs) {
     std::string out = "{\"status\":\"GSI connected\",\"map\":";
     AppendJson(out, gs.map);
+    out += ",\"esp\":"; AppendJson(out, radar_feed::Status());
     out += ",\"players\":[";
     bool first = true;
-    for (const auto& p : gs.players) {
-        if (p.team != 2 && p.team != 3) continue;
+    const auto emit = [&](const std::string& id, const std::string& name, int team, int health,
+                         bool local, float x, float y, float z) {
+        if (team != 2 && team != 3) return;
         if (!first) out.push_back(0x2C);
         first = false;
-        out += "{\"id\":"; AppendJson(out, p.id);
-        out += ",\"name\":"; AppendJson(out, p.name);
-        out += ",\"team\":" + std::to_string(p.team);
-        out += ",\"health\":" + std::to_string(p.health);
-        out += p.local ? ",\"local\":true" : ",\"local\":false";
-        out += ",\"x\":" + std::to_string(p.x);
-        out += ",\"y\":" + std::to_string(p.y);
-        out += ",\"z\":" + std::to_string(p.z);
+        out += "{\"id\":"; AppendJson(out, id);
+        out += ",\"name\":"; AppendJson(out, name);
+        out += ",\"team\":" + std::to_string(team);
+        out += ",\"health\":" + std::to_string(health);
+        out += local ? ",\"local\":true" : ",\"local\":false";
+        out += ",\"x\":" + std::to_string(x);
+        out += ",\"y\":" + std::to_string(y);
+        out += ",\"z\":" + std::to_string(z);
         out.push_back(0x7D);
+    };
+    // Live entity feed wins; GSI players are the spectator fallback.
+    std::vector<radar_feed::Entry> feed;
+    if (radar_feed::Fresh(feed)) {
+        for (const auto& p : feed) emit(p.id, p.name, p.team, p.health, p.local, p.x, p.y, p.z);
+    } else {
+        for (const auto& p : gs.players) emit(p.id, p.name, p.team, p.health, p.local, p.x, p.y, p.z);
     }
     out += "]}";
     return out;
@@ -224,6 +234,7 @@ void GsiServer::Run() {
                 setsockopt(client.value, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
                 std::string body, route;GameState decoded;
                 const bool received = Receive(client.value, body, stopping, route);
+                if (received && route.empty()) { std::ofstream raw("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\gsi-raw.json", std::ios::trunc); raw << body; }
                 if (received && !route.empty()) {
                     if (radarEnabled && route == "/radar?key=" + token)
                         ReplyData(client.value, browser_radar::Page, "text/html; charset=utf-8");
@@ -297,7 +308,7 @@ void GsiServer::PublishRadar(std::string json) {
 std::string GsiServer::RadarSnapshot() {
     std::lock_guard<std::mutex> guard(mutex);
     if (!radarEnabled || radarReceived == std::chrono::steady_clock::time_point{} ||
-        std::chrono::steady_clock::now() - radarReceived > std::chrono::seconds(1))
+        std::chrono::steady_clock::now() - radarReceived > std::chrono::seconds(3))
         return R"({"status":"Waiting for live player positions","players":[]})";
     return radarJson;
 }

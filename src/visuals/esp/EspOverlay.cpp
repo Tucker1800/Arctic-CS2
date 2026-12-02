@@ -1,4 +1,5 @@
-#include "src/visuals/esp/SkeletonPose.hpp"
+﻿#include "src/visuals/esp/SkeletonPose.hpp"
+#include "../../game-state/RadarFeed.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/EspVisualStyle.hpp"
@@ -414,6 +415,19 @@ namespace {
     std::condition_variable_any tintWake;
 
     std::thread tintWorker;
+    std::thread radarWorker;
+    bool radarWorkerStop = false;
+
+    void update();
+    void runRadarWorker() {
+        while (!radarWorkerStop) {
+            {
+                std::lock_guard<std::recursive_mutex> lock(stateMutex);
+                if (client) update();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
 
     bool tintWorkerStop = false;
 
@@ -431,6 +445,7 @@ namespace {
         if (process) CloseHandle(process);
         process = nullptr;attachedPid = 0;client = engine = localNode = entityList = 0;players.clear();player_list::ClearPlayers();ClearWeapons();worldPollAt = 0;localTeam = 0;
         controllersFound = pawnsFound = 0;diagnostics = "No game data yet";motion.clear();previousFrame = 0;sampleMs = 0.f;
+        radar_feed::SetStatus("update entered");
         aimPollAt = triggerPollAt = renderPollAt = 0;
         trajectoryStatus = "Trajectory: disconnected";
         lastLocalSampleAt = 0;
@@ -651,6 +666,7 @@ namespace {
         player_list::Publish(std::move(roster));
     }
 
+
     void update() {
         player_list::ClearPlayers();
         uintptr_t list = 0, local = 0;
@@ -661,6 +677,7 @@ namespace {
         std::uint8_t team = 0;
         if (!read(client + kEntityList, list) || !list) {
             { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
+                radar_feed::SetStatus("gate: entity list");
             players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";glow::engine::flush();return;
         }
         // The roster does not depend on a live local pawn, so it is published
@@ -670,10 +687,12 @@ namespace {
             !read(local + kTeam, team) || !read(local + kHealth, localHealth) ||
             (team != 2 && team != 3) || localHealth < 0 || localHealth>100) {
                 { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
+                radar_feed::SetStatus("gate: pawn/team/health");
                 players.clear();localNode = entityList = 0;status = "ESP: waiting for game state";diagnostics = "No valid game data";glow::engine::flush();return;
         }
         for (float v : view) if (!std::isfinite(v)) {
             { std::lock_guard<std::recursive_mutex> tint(tintMutex); clearTint(); }
+                radar_feed::SetStatus("gate: view matrix");
             players.clear();status = "ESP: invalid view matrix";diagnostics = "No valid game data";glow::engine::flush();return;
         }
 
@@ -694,6 +713,7 @@ namespace {
                 localNode = entityList = 0;
                 status = "ESP: schema entity layout check pending";
                 diagnostics = "No controller handle resolved to the local pawn";glow::engine::flush();
+                radar_feed::SetStatus("gate: schema layout");
                 return;
             }
         }
@@ -734,6 +754,16 @@ namespace {
             if (glow::engine::ready()) { if (glow::studioGlow.enabled) { const float gdx=p.pos.x-glowLocal.x, gdy=p.pos.y-glowLocal.y, gdz=p.pos.z-glowLocal.z; glow::engine::queueFromSettings(reinterpret_cast<void*>(p.pawn), std::sqrt(gdx*gdx+gdy*gdy+gdz*gdz)*0.0254f); } else glow::engine::clear(reinterpret_cast<void*>(p.pawn)); }
         }
         uintptr_t node = 0;
+        { int localHealth = 0; read(local + kHealth, localHealth);
+          std::vector<radar_feed::Entry> feed; feed.reserve(next.size() + 1);
+          radar_feed::Entry me; me.id = "local"; me.name = "You"; me.team = team; me.health = localHealth; me.local = true;
+          me.x = glowLocal.x; me.y = glowLocal.y; me.z = glowLocal.z; feed.push_back(std::move(me));
+          for (const auto& rp : next) {
+              radar_feed::Entry e; e.id = std::to_string(rp.steamId); e.name = rp.name;
+              e.team = rp.team; e.health = rp.health; e.x = rp.pos.x; e.y = rp.pos.y; e.z = rp.pos.z;
+              feed.push_back(std::move(e)); }
+          radar_feed::SetStatus("ok: publishing");
+          radar_feed::Publish(std::move(feed)); }
         localNode = read(local + kScene, node) ? node : 0; entityList = list;
         glow::engine::commit();
         std::copy(view, view + 16, matrix);localTeam = team;players = std::move(next);status = "ESP: connected";
@@ -1853,6 +1883,7 @@ namespace esp_overlay {
                 tintWorker = std::thread(runTintWorker);
             }
         }
+            if (!radarWorker.joinable()) { radarWorkerStop = false; radarWorker = std::thread(runRadarWorker); }
 
         tintWake.notify_one();
 
@@ -2606,6 +2637,7 @@ namespace esp_overlay {
         }
     }
 }
+
 
 
 

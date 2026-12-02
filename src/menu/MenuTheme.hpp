@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "MenuRgb.hpp"
 #include "Appearance.hpp"
 #include <algorithm>
@@ -65,7 +65,7 @@ inline ImVec4 Border() {
     return Rgb(0x343438);
 }
 inline ImVec4 Text() {
-    return Rgb(0xF2F2F4);
+    return Rgb(0xFFFFFF);
 }
 inline ImVec4 Muted() {
     return Rgb(0x99999F);

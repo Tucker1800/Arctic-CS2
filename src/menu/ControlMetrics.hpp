@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include "src/menu/Typography.hpp"
 #include "../../tools/ui_rows.h"
 
 // Identical physical control dimensions in each menu, independent of its canvas units.
@@ -40,8 +41,8 @@ inline void PageTitle(ImDrawList* draw, ImFont* font, ImVec2 marker, const char*
     const float fontSize = PageTitleSize * titleScale;
     const float textHeight = font->CalcTextSizeA(fontSize, 10000.f, 0.f, title).y;
     const float titleY = marker.y + (26.f * titleScale - textHeight) * .5f;
-    draw->AddText(font, fontSize, {textLeft, titleY}, text, title);
-    draw->AddText(font, 12.f * titleScale, {textLeft, marker.y + 28.f * titleScale},
+    arctic_ui::Text(draw,font, fontSize, {textLeft, titleY}, text, title);
+    arctic_ui::Text(draw,font, 12.f * titleScale, {textLeft, marker.y + 28.f * titleScale},
                   ImGui::GetColorU32(ImGuiCol_TextDisabled), subtitle);
 }
 inline float RightEdge() {

@@ -1,40 +1,69 @@
-#include "MenuRgb.hpp"
+﻿#include "MenuRgb.hpp"
+#include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
+#include "src/menu/Typography.hpp"
 #include "SectionTabs.hpp"
+#include "src/menu/Typography.hpp"
 #include "ChamsPreview.hpp"
+#include "src/menu/Typography.hpp"
 #include "PanelLayouts.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/settings/Environment.hpp"
+#include "src/menu/Typography.hpp"
 #include "ColourPicker.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/menu/VisualEnhancements.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/PlayerListState.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
+#include "src/menu/Typography.hpp"
 #include <bitset>
+#include "src/menu/Typography.hpp"
 #include "src/misc/HitSounds.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/runtime/Lazy_Static.h"
+#include "src/menu/Typography.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "src/menu/Typography.hpp"
 #include <shellapi.h>
+#include "src/menu/Typography.hpp"
 #pragma comment(lib, "shell32.lib")
 #include "src/visuals/esp/EspOverlay.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/misc/MiscRuntime.hpp"
+#include "src/menu/Typography.hpp"
 #include <shlobj.h>
+#include "src/menu/Typography.hpp"
 #include "src/game-state/GsiServer.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/misc/AutoAccept.hpp"
+#include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Base_Menu.h"
+#include "src/menu/Typography.hpp"
 #include "src/grenades/Lineups.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/grenades/LineupsDraw.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/BspTrace.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/grenades/grenade_prediction.h"
+#include "src/menu/Typography.hpp"
 #include "src/menu/ArcticUiControls.hpp"
+#include "src/menu/Typography.hpp"
 // <glow:auto>
 #include "src/menu/StudioGlowPreview.hpp"
+#include "src/menu/Typography.hpp"
 #ifdef _WIN32
 #include "src/visuals/esp/Glow.h"
+#include "src/menu/Typography.hpp"
 #else
 namespace glow {
 inline studio_glow_preview::Options studioGlow;
@@ -42,26 +71,45 @@ inline studio_glow_preview::Options studioGlow;
 #endif
 // </glow:auto>
 #include "src/menu/Skin_Changer.h"
+#include "src/menu/Typography.hpp"
 #include "imgui.h"
+#include "src/menu/Typography.hpp"
 #include <functional>
+#include "src/menu/Typography.hpp"
 #include "src/resources/CsgoWeaponIcons.h"
+#include "src/menu/Typography.hpp"
 #include "src/menu/EspVisualStyle.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/menu/EspEditorHistory.hpp"
+#include "src/menu/Typography.hpp"
 #include <algorithm>
+#include "src/menu/Typography.hpp"
 #include <array>
+#include "src/menu/Typography.hpp"
 #include <initializer_list>
+#include "src/menu/Typography.hpp"
 #include <string>
+#include "src/menu/Typography.hpp"
 #include <string_view>
+#include "src/menu/Typography.hpp"
 #include <cstdlib>
+#include "src/menu/Typography.hpp"
 #include <cstdio>
+#include "src/menu/Typography.hpp"
 #include <sstream>
+#include "src/menu/Typography.hpp"
 #include <vector>
+#include "src/menu/Typography.hpp"
 #include <cmath>
+#include "src/menu/Typography.hpp"
 #ifndef _WIN32
 #include <strings.h>
+#include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Menu_State.hpp"
+#include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
+#include "src/menu/Typography.hpp"
 
 namespace {
 using namespace arctic_menu;
@@ -739,7 +787,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     const ImTextureID character = catalogue_images::GetVisualsCharacter();
     const ImTextureID mask = catalogue_images::GetVisualsCharacterMask();
     if (!character) {
-        draw->AddText(ImVec2(at.x + 16 * scale, at.y + available.y * .43f), ImGui::GetColorU32(arctic_theme::Muted()),
+        arctic_ui::Text(draw,ImVec2(at.x + 16 * scale, at.y + available.y * .43f), ImGui::GetColorU32(arctic_theme::Muted()),
                       "Character preview asset missing");
         draw->PopClipRect();
         return;
@@ -1103,9 +1151,9 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
     const ImVec2 uv1((cropX + cropW) / 1774.f, (cropY + cropH) / 887.f);
     const ImTextureID scene = catalogue_images::GetESPPreview();
     if (!scene) {
-        draw->AddText(ImVec2(at.x + 12 * scale, at.y + available.y * .36f), ImGui::GetColorU32(arctic_theme::Text()),
+        arctic_ui::Text(draw,ImVec2(at.x + 12 * scale, at.y + available.y * .36f), ImGui::GetColorU32(arctic_theme::Text()),
                       "World preview asset missing:");
-        draw->AddText(ImVec2(at.x + 12 * scale, at.y + available.y * .36f + 18 * scale),
+        arctic_ui::Text(draw,ImVec2(at.x + 12 * scale, at.y + available.y * .36f + 18 * scale),
                       ImGui::GetColorU32(arctic_theme::Muted()), "assets/esp-world-items.png");
         draw->PopClipRect();
         return;
@@ -1497,7 +1545,7 @@ void Render(bool* visible, bool* stopRequested) {
             draw->AddRectFilled(p(x, y), p(x + w, y + h), colour, appearance::Round(radius) * scale);
         };
         auto text = [&](float x, float y, const char* value, float size, ImU32 colour) {
-            draw->AddText(ImGui::GetFont(), appearance::Font(size) * scale, p(x, y), colour, value);
+            arctic_ui::Text(draw,ImGui::GetFont(), appearance::Font(size) * scale, p(x, y), colour, value);
         };
         auto button = [&](const char* id, float x, float y, float w, float h) {
             ImGui::SetCursorScreenPos(p(x, y));
@@ -1531,7 +1579,7 @@ void Render(bool* visible, bool* stopRequested) {
         const float statusWidth = ImGui::GetFont()->CalcTextSizeA(12 * scale, 10000.f, 0, pageStatus).x / scale;
         const ImVec2 statusAt = p(frameWidth - 32 - statusWidth, 800);
         draw->AddCircleFilled({statusAt.x - 16 * scale, statusAt.y + 7 * scale}, 3 * scale, statusColour);
-        draw->AddText(ImGui::GetFont(), 12 * scale, statusAt, statusColour, pageStatus);
+        arctic_ui::Text(draw,ImGui::GetFont(), 12 * scale, statusAt, statusColour, pageStatus);
         ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
         const float brandFontSize = 20.f * arctic_controls::scale;
         const ImVec2 brandExtent = titleFont->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
@@ -1539,11 +1587,11 @@ void Render(bool* visible, bool* stopRequested) {
         const auto internalExtent = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL");
         const float groupLeft = p(32, 0).x;
         const float brandMidY = p(0, 38).y;
-        draw->AddText(titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(), "ARCTIC");
+        arctic_ui::Text(draw,titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(), "ARCTIC");
         const float dividerX = groupLeft + brandExtent.x + 14.f * scale;
         draw->AddLine({dividerX, brandMidY - 12.f * scale}, {dividerX, brandMidY + 12.f * scale},
                       ImGui::GetColorU32(arctic_theme::Accent()), std::max(1.f, scale));
-        draw->AddText(ImGui::GetFont(), internalFontSize,
+        arctic_ui::Text(draw,ImGui::GetFont(), internalFontSize,
                       {dividerX + 12.f * scale, brandMidY - internalExtent.y * .5f},
                       ImGui::GetColorU32(arctic_theme::Accent()), "INTERNAL");
         button("##dragHeader", 4, 4, 566, 62);
@@ -1653,7 +1701,7 @@ void Render(bool* visible, bool* stopRequested) {
                 if (csgo_icons::font) {
                     const float size = 24.f * scale;
                     const ImVec2 extent = csgo_icons::font->CalcTextSizeA(size, 10000.f, 0.f, knife);
-                    draw->AddText(csgo_icons::font, size, ImVec2(centre.x - extent.x * .5f, centre.y - extent.y * .5f),
+                    arctic_ui::Text(draw,csgo_icons::font, size, ImVec2(centre.x - extent.x * .5f, centre.y - extent.y * .5f),
                                   colour, knife);
                 }
             } else if (index == 3) {
@@ -1893,7 +1941,7 @@ void Render(bool* visible, bool* stopRequested) {
             const float left = (at.x + end.x - textSize.x - 30 * scale) * .5f;
             const float middle = (at.y + end.y) * .5f;
             arctic_tabs::DrawIcon(draw, arctic_tabs::Icon::Player, {left + 10 * scale, middle}, scale, ThemeText());
-            draw->AddText(ImGui::GetFont(), fontSize, {left + 30 * scale, middle - textSize.y * .5f}, ThemeText(),
+            arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + 30 * scale, middle - textSize.y * .5f}, ThemeText(),
                           label);
         }
         const bool showPlayerPreview = inlinePreviewOpen;
@@ -2067,7 +2115,7 @@ void Render(bool* visible, bool* stopRequested) {
                 } else
                     ImGui::Dummy({0, 19 * scale});
                 auto* cardDraw = ImGui::GetWindowDrawList();
-                cardDraw->AddText(label, ink, title);
+                arctic_ui::Text(cardDraw,label, ink, title);
                 cardDraw->AddLine({cardMin.x + padding, content.y + 26 * scale},
                                   {cardMin.x + w * scale - padding, content.y + 26 * scale},
                                   ImGui::GetColorU32(arctic_theme::Border()), scale);
@@ -2189,7 +2237,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddText(
+            arctic_ui::Text(ImGui::GetWindowDrawList(),
                 ImGui::GetFont(), appearance::Font(13) * arctic_controls::layoutScale,
                 ImVec2(at.x, at.y + 2 * scale), ImGui::GetColorU32(ImGuiCol_Text), title);
             const ImVec2 more(arctic_controls::RightEdge() - 18.f * arctic_controls::scale, at.y);
@@ -2212,7 +2260,7 @@ void Render(bool* visible, bool* stopRequested) {
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const float labelFontSize = appearance::Font(13) * arctic_controls::layoutScale;
             const float labelY = at.y + (arctic_controls::Grid(ui::ROW_H) - labelFontSize) * .5f;
-            ImGui::GetWindowDrawList()->AddText(
+            arctic_ui::Text(ImGui::GetWindowDrawList(),
                 ImGui::GetFont(), labelFontSize,
                 ImVec2(at.x + (expandable ? arctic_ui::AccordionIndent() : 0.f), labelY),
                 ImGui::GetColorU32(ImGuiCol_Text), display ? display : title);
@@ -2320,10 +2368,10 @@ void Render(bool* visible, bool* stopRequested) {
                         const ImVec2 at = ImGui::GetCursorScreenPos();
                         const bool selected = ImGui::Selectable("##result", false, 0, ImVec2(0, rowHeight));
                         ImDrawList* list = ImGui::GetWindowDrawList();
-                        list->AddText(ImGui::GetFont(), 14.f * scale, {at.x + 10.f * scale, at.y + 5.f * scale},
+                        arctic_ui::Text(list,ImGui::GetFont(), 14.f * scale, {at.x + 10.f * scale, at.y + 5.f * scale},
                                       ThemeText(), result.label.c_str());
                         const std::string path = std::string(tabs[result.tab]) + "  /  " + result.section;
-                        list->AddText(ImGui::GetFont(), 11.f * scale, {at.x + 10.f * scale, at.y + 26.f * scale},
+                        arctic_ui::Text(list,ImGui::GetFont(), 11.f * scale, {at.x + 10.f * scale, at.y + 26.f * scale},
                                       ThemeMuted(), path.c_str());
                         if (ImGui::IsItemHovered()) {
                             list->AddLine({at.x + 1.f, at.y + 4.f * scale},
@@ -2449,19 +2497,19 @@ void Render(bool* visible, bool* stopRequested) {
                                     list->AddRectFilled(iconMin, iconMax, ImGui::GetColorU32(arctic_theme::Surface(1.8f)),
                                                         appearance::Round(6.f) * scale);
                                     const char initials[] = {entry.name.empty() ? '?' : entry.name.front(), '\0'};
-                                    list->AddText(ImVec2(iconMin.x + 9 * scale, iconMin.y + 5 * scale),
+                                    arctic_ui::Text(list,ImVec2(iconMin.x + 9 * scale, iconMin.y + 5 * scale),
                                                   ImGui::GetColorU32(arctic_theme::Text()), initials);
                                 }
                                 const char* team = entry.team == 3 ? "CT" : entry.team == 2 ? "T" : "Unknown";
                                 const float teamWidth = ImGui::CalcTextSize(team).x;
                                 list->AddRectFilled({right - teamWidth - 8.f * scale, at.y + scale},
                                                     {right, at.y + 17.f * scale}, tint(.15f), appearance::Round(4.f) * scale);
-                                list->AddText({right - teamWidth - 4.f * scale, at.y + scale}, ThemeText(), team);
+                                arctic_ui::Text(list,{right - teamWidth - 4.f * scale, at.y + scale}, ThemeText(), team);
                                 const bool priority = player_list::Get(entry.steamId).prioritiseTarget;
                                 const std::string health =
                                     std::to_string(entry.health) + " HP" + (priority ? "  |  Priority" : "");
                                 const float healthLeft = right - ImGui::CalcTextSize(health.c_str()).x;
-                                list->AddText({healthLeft, at.y + 19.f * scale}, priority ? tint(1.f) : ThemeMuted(),
+                                arctic_ui::Text(list,{healthLeft, at.y + 19.f * scale}, priority ? tint(1.f) : ThemeMuted(),
                                               health.c_str());
                                 const float left = at.x + 44.f * scale;
                                 const float clipRight =
@@ -2469,8 +2517,8 @@ void Render(bool* visible, bool* stopRequested) {
                                 const std::string identity =
                                     entry.steamId ? std::to_string(entry.steamId) : "SteamID unavailable";
                                 list->PushClipRect({left, at.y}, {clipRight, at.y + rowH}, true);
-                                list->AddText({left, at.y + 3.f * scale}, ThemeText(), entry.name.c_str());
-                                list->AddText({left, at.y + 19.f * scale}, ThemeMuted(), identity.c_str());
+                                arctic_ui::Text(list,{left, at.y + 3.f * scale}, ThemeText(), entry.name.c_str());
+                                arctic_ui::Text(list,{left, at.y + 19.f * scale}, ThemeMuted(), identity.c_str());
                                 list->PopClipRect();
                                 ImGui::PopID();
                             }
@@ -2505,7 +2553,7 @@ void Render(bool* visible, bool* stopRequested) {
                     } else {
                         header->AddRectFilled(at, end, ImGui::GetColorU32(arctic_theme::Surface(1.8f)), appearance::Round(7.f) * scale);
                         const auto mark = ImGui::CalcTextSize("?");
-                        header->AddText({at.x + (side - mark.x) * .5f, at.y + (side - mark.y) * .5f}, ThemeMuted(), "?");
+                        arctic_ui::Text(header,{at.x + (side - mark.x) * .5f, at.y + (side - mark.y) * .5f}, ThemeMuted(), "?");
                     }
                     header->AddRect(at, end, tint(.50f), appearance::Round(7.f) * scale);
                     ImGui::Dummy({side, side});
@@ -2863,7 +2911,7 @@ void Render(bool* visible, bool* stopRequested) {
                         arctic_theme::AccentLine(panelDraw, {panelAt.x + 1.f, panelAt.y + headerHeight},
                             {panelEnd.x - 1.f, panelAt.y + headerHeight},
                             ImGui::GetColorU32(arctic_theme::Accent()), scale, arctic_theme::rgbEnabled);
-                        panelDraw->AddText(titleFont, 18.f * scale,
+                        arctic_ui::Text(panelDraw,titleFont, 18.f * scale,
                             {panelAt.x + 16.f * scale, panelAt.y + 16.f * scale}, ThemeText(), "Aim movement");
                         const ImVec2 closeAt(panelEnd.x - 38.f * scale, panelAt.y + 12.f * scale);
                         ImGui::SetCursorScreenPos(closeAt);

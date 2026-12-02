@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include "src/menu/Typography.hpp"
 #include "imgui.h"
 #include "MenuTheme.hpp"
 #include "ControlMetrics.hpp"
@@ -228,7 +229,7 @@ inline bool ColourControls(const char* id, ImVec2 right, ImVec4 colour, float sc
     const float fontSize = arctic_controls::LabelSize * arctic_controls::scale;
     const auto text = font->CalcTextSizeA(fontSize, FLT_MAX, 0, hex);
     auto* draw = ImGui::GetWindowDrawList();
-    draw->AddText(font, fontSize, {dots.x - gap - text.x, right.y + (height - text.y) * .5f},
+    arctic_ui::Text(draw,font, fontSize, {dots.x - gap - text.x, right.y + (height - text.y) * .5f},
                   ImGui::GetColorU32(ImGuiCol_TextDisabled), hex);
     ImGui::PushID(id);
     const bool more = MoreButton("##more", dots, scale);
@@ -510,7 +511,7 @@ inline void SliderValue(const char* text, ImVec2 right, float scale, ImU32 colou
     ImFont* font = ImGui::GetFont();
     const float size = 11.f * scale;
     const ImVec2 measured = font->CalcTextSizeA(size, 10000.f, 0.f, text);
-    ImGui::GetWindowDrawList()->AddText(font, size, ImVec2(right.x - measured.x, right.y), ImGui::GetColorU32(colour),
+    arctic_ui::Text(ImGui::GetWindowDrawList(),font, size, ImVec2(right.x - measured.x, right.y), ImGui::GetColorU32(colour),
                                         text);
 }
 
@@ -614,7 +615,7 @@ inline bool ScalarRow(const char* sliderId, const char* valueId, const char* lab
     auto* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(at, {std::max(at.x, valueRight - arctic_controls::Grid(ui::VALUE_W)), at.y + frame}, true);
     if (label)
-        draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {at.x, textY}, ImGui::GetColorU32(colour), label);
+        arctic_ui::Text(draw,ImGui::GetFont(), ImGui::GetFontSize(), {at.x, textY}, ImGui::GetColorU32(colour), label);
     draw->PopClipRect();
     bool changed = SliderValue(valueId, formatted, {valueRight, textY}, scale, colour, &value, static_cast<T>(low), static_cast<T>(high), displayScale);
     ImGui::SetCursorScreenPos({controlX, at.y});

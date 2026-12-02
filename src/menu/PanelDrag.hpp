@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include "src/menu/Typography.hpp"
 #include "imgui.h"
 #include <algorithm>
 
@@ -37,7 +38,7 @@ public:
     void Heading(int panel, const char* title) {
         const auto at = ImGui::GetCursorScreenPos();
         Handle(panel, at, {std::max(1.f, ImGui::GetContentRegionAvail().x), ImGui::GetTextLineHeight()});
-        ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), title);
+        arctic_ui::Text(ImGui::GetWindowDrawList(),at, ImGui::GetColorU32(ImGuiCol_Text), title);
         ImGui::Separator();
     }
 

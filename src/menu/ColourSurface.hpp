@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include "src/menu/Typography.hpp"
 #include "ArcticUiControls.hpp"
 #include "ColourPicker.hpp"
 #include <algorithm>
@@ -54,7 +55,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
         const float frame = arctic_ui::DropdownHeight();
         const float right = at.x + ImGui::GetContentRegionAvail().x;
         const float textY = at.y + (frame - ImGui::GetFontSize()) * .5f;
-        ImGui::GetWindowDrawList()->AddText({at.x, textY}, ImGui::GetColorU32(ImGuiCol_Text), label);
+        arctic_ui::Text(ImGui::GetWindowDrawList(),{at.x, textY}, ImGui::GetColorU32(ImGuiCol_Text), label);
         if (arctic_ui::ColourControls(id, {right, at.y + (frame - arctic_controls::Grid(ui::SWATCH_H)) * .5f}, colour, scale))
             ImGui::OpenPopup(popup);
         ImGui::SetCursorScreenPos(at);

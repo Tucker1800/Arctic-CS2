@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+#include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
 
 namespace arctic_tabs {
@@ -90,7 +91,7 @@ inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool se
     const float middle = (min.y + max.y) * .5f;
     const ImU32 ink = ImGui::GetColorU32(arctic_theme::Text());
     DrawIcon(draw, icon, {left + 11 * scale, middle}, scale, ink);
-    draw->AddText(ImGui::GetFont(), fontSize, {left + 32 * scale, middle - textSize.y * .5f}, ink, label);
+    arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + 32 * scale, middle - textSize.y * .5f}, ink, label);
     if (selected && appearance::options.tabStyle == 0) {
         const float x = (min.x + max.x) * .5f;
         draw->AddTriangleFilled({x - 7 * scale, max.y}, {x + 7 * scale, max.y}, {x, max.y + 7 * scale},
