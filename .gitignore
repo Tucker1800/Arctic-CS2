@@ -1,43 +1,52 @@
-# Generated files and local settings
+# Build outputs and generated files
 /build/
 /out/
-*.bak
-/.vs/
-**/.vs/
-/.arctic-trajectory-backups/
 /x64/
 /Arctic-C.AABDBA90/x64/
+/src/driver/x64/
 /tests/bin/
 /tests/grenade-bin/
 /tests/input-bin/
+/tests/cmake-build/
 *.obj
 *.pdb
 *.ilk
+*.tlog
+*.lastbuildstate
 *.opendb
 *.vsidx
 *.vcxproj.user
-/*.log
+*.suo
+*.log
+
+# Local IDE and OS files
+.vs/
+.idea/
 .DS_Store
-
-# Local OS and generated IDE artefacts
 Thumbs.db
-*.tlog
 
-# Local-only diagnostic text
+# Temporary backups and source snapshots
+/.bak_next/
+/.arctic-trajectory-backups/
+*.bak
+*.bak-*
+*.bak.*
+*.crtbak
+*.cpp.keep
+*.orig
+*.tmp
+*~
+/src/**/combined.txt
+
+# Local diagnostic and test artifacts
 dis.txt
-glowdiag.txt
-glowdiag.txt
-*.txt
-*.txt
-glowdiag.txt
-*.txt
-glowdiag.txt
-framediag.txt.20261202-134922
-framediag.txt.20261202-135126
-framediag.txt.20261202-135350
-framediag.txt.20261202-135739
-framediag.txt.20261202-142243
-framediag.txt.20261202-143253
-framediag.txt.20261202-143351
-framediag.txt.20261202-144731
-framediag.txt.20261202-145451
+*diag.txt
+*diag.txt.*
+/remembered-state-test.ini
+/src/resources/RCa[0-9]*
+
+# Accidental shell redirect outputs
+/dir
+/qc
+/query
+/start

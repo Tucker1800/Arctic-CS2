@@ -436,7 +436,4 @@
   <ItemGroup>
     <ResourceCompile Include="src\resources\OffsetsResource.rc" />
   </ItemGroup>
-  <ItemGroup>
-    <Text Include="src\memory\combined.txt" />
-  </ItemGroup>
 </Project>
