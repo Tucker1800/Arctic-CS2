@@ -268,13 +268,14 @@ function validName(raw){
  return /^[a-z0-9_]{2,48}$/.test(s)?s:"";
 }
 function pretty(id){return id.replace(/^(de_|cs_|ar_)/,"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());}
-function setMapOptions(ids){
- const select=$("map"),previous=select.value;
- select.replaceChildren(new Option("Auto (game map)",""));
- for(const name of ids)select.add(new Option(pretty(name),name));
- select.value=previous;
- $("mapbtn").querySelector("span").textContent=select.selectedOptions[0].text;
-}
+ function setMapOptions(ids){
+  const select=$("map"),previous=select.value;
+  select.replaceChildren(new Option("Auto (game map)",""));
+  for(const name of ids)select.add(new Option(pretty(name),name));
+  select.value=previous;
+  $("mapbtn").querySelector("span").textContent=select.selectedOptions[0].text;
+  $("mapopts").innerHTML=Array.from(select.options).map(o=>`<button data-map="${o.value}"${o.value===select.value?' class="on"'}>${o.text}</button>`).join("");
+ }
 setMapOptions(knownMaps);
 function imageFor(url){
  if(images.has(url))return images.get(url);

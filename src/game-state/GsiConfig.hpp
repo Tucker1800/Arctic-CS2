@@ -45,6 +45,11 @@ inline std::string Text(const std::string& token) {
         " \"timeout\" \"5.0\"\n \"buffer\" \"0.1\"\n \"throttle\" \"0.5\"\n \"heartbeat\" \"1.0\"\n"
         " \"auth\" { \"token\" \"" + token + "\" }\n \"data\"\n {\n"
         "  \"provider\" \"1\"\n  \"map\" \"1\"\n  \"round\" \"1\"\n"
-        "  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n }\n}\n";
+        "  \"player_id\" \"1\"\n  \"player_state\" \"1\"\n"
+        "  \"allplayers\" \"1\"\n"
+        "  \"allplayers_state\" \"1\"\n"
+        "  \"allplayers_position\" \"1\"\n"
+        "  \"player_position\" \"1\"\n"
+        "  \"player_forward\" \"1\"\n }\n}\n";
 }
 }

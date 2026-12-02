@@ -2323,8 +2323,6 @@ namespace esp_overlay {
                     armor = 0;
                 }
             }
-                }
-            }
             const float actualHealth = float(std::clamp(p.health, 0, 100));
             const float actualArmor = float(std::clamp(armor, 0, 100));
             // Follow value changes with frame-rate-independent easing (~250 ms

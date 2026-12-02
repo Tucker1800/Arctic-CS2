@@ -11,3 +11,1296 @@ chams: Chams: off style=0 vis=0 hid=0
 chams: Chams: off style=0 vis=0 hid=0
 chams: Chams: off style=0 vis=0 hid=0
 chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+glow: guard BAB8B0 entry BAB8B0 hit 1
+glow: total 1
+glow: create 0
+glow: enable 0
+glow: installHook -> 0
+loadout: sig not found
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+glow: guard BAB8B0 entry BAB8B0 hit 1
+glow: total 1
+glow: create 0
+glow: enable 0
+glow: installHook -> 0
+loadout: sig not found
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+glow: guard BAB8B0 entry BAB8B0 hit 1
+glow: total 1
+glow: create 0
+glow: enable 0
+glow: installHook -> 0
+loadout: sig not found
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=0 hid=0
+chams: Chams: off style=0 vis=1 hid=0
+chams: Chams: off style=0 vis=1 hid=1
+chams: Chams: off style=0 vis=1 hid=1
+chamsmods scene=6b04a8d8/978000 mat=6afcfdd8/186000 tier=6af4a3e4/401000
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 8280 | hidden primitives: 8280
+Empty hidden calls: 0 | reordered lists: 345 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 19080 | hidden primitives: 19080
+Empty hidden calls: 0 | reordered lists: 795 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 43490 | hidden primitives: 43490
+Empty hidden calls: 0 | reordered lists: 1473 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 71550 | hidden primitives: 71550
+Empty hidden calls: 0 | reordered lists: 2193 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 98030 | hidden primitives: 98030
+Empty hidden calls: 0 | reordered lists: 2913 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 121290 | hidden primitives: 121290
+Empty hidden calls: 0 | reordered lists: 3635 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 143480 | hidden primitives: 143480
+Empty hidden calls: 0 | reordered lists: 4356 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 166500 | hidden primitives: 166500
+Empty hidden calls: 0 | reordered lists: 5076 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 181230 | hidden primitives: 181230
+Empty hidden calls: 0 | reordered lists: 5556 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 193320 | hidden primitives: 193320
+Empty hidden calls: 0 | reordered lists: 6009 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 202320 | hidden primitives: 202320
+Empty hidden calls: 0 | reordered lists: 6459 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 211320 | hidden primitives: 211320
+Empty hidden calls: 0 | reordered lists: 6909 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 222240 | hidden primitives: 222240
+Empty hidden calls: 0 | reordered lists: 7359 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 236460 | hidden primitives: 236460
+Empty hidden calls: 0 | reordered lists: 7804 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 250180 | hidden primitives: 250180
+Empty hidden calls: 0 | reordered lists: 8254 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 262780 | hidden primitives: 262780
+Empty hidden calls: 0 | reordered lists: 8704 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 275380 | hidden primitives: 275380
+Empty hidden calls: 0 | reordered lists: 9154 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 286390 | hidden primitives: 286390
+Empty hidden calls: 0 | reordered lists: 9607 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 297230 | hidden primitives: 297230
+Empty hidden calls: 0 | reordered lists: 10057 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 312950 | hidden primitives: 312950
+Empty hidden calls: 0 | reordered lists: 10534 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 328840 | hidden primitives: 328840
+Empty hidden calls: 0 | reordered lists: 11080 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 347710 | hidden primitives: 347710
+Empty hidden calls: 0 | reordered lists: 11596 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 364490 | hidden primitives: 364490
+Empty hidden calls: 0 | reordered lists: 12092 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 380860 | hidden primitives: 380860
+Empty hidden calls: 0 | reordered lists: 12683 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 396340 | hidden primitives: 396340
+Empty hidden calls: 0 | reordered lists: 13574 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 405360 | hidden primitives: 405360
+Empty hidden calls: 0 | reordered lists: 14272 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 412580 | hidden primitives: 412580
+Empty hidden calls: 0 | reordered lists: 14904 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 422040 | hidden primitives: 422040
+Empty hidden calls: 0 | reordered lists: 15540 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 428530 | hidden primitives: 428530
+Empty hidden calls: 0 | reordered lists: 16085 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 432790 | hidden primitives: 432790
+Empty hidden calls: 0 | reordered lists: 16458 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 437250 | hidden primitives: 437250
+Empty hidden calls: 0 | reordered lists: 16830 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 443020 | hidden primitives: 443020
+Empty hidden calls: 0 | reordered lists: 17280 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 451120 | hidden primitives: 451120
+Empty hidden calls: 0 | reordered lists: 17737 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 457750 | hidden primitives: 457750
+Empty hidden calls: 0 | reordered lists: 18134 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 459560 | hidden primitives: 459560
+Empty hidden calls: 0 | reordered lists: 18225 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 461350 | hidden primitives: 461350
+Empty hidden calls: 0 | reordered lists: 18315 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 463150 | hidden primitives: 463150
+Empty hidden calls: 0 | reordered lists: 18405 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 465050 | hidden primitives: 465050
+Empty hidden calls: 0 | reordered lists: 18515 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 472190 | hidden primitives: 472190
+Empty hidden calls: 0 | reordered lists: 18965 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 479440 | hidden primitives: 479440
+Empty hidden calls: 0 | reordered lists: 19417 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 486650 | hidden primitives: 486650
+Empty hidden calls: 0 | reordered lists: 19868 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 493870 | hidden primitives: 493870
+Empty hidden calls: 0 | reordered lists: 20320 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 501070 | hidden primitives: 501070
+Empty hidden calls: 0 | reordered lists: 20770 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 508490 | hidden primitives: 508490
+Empty hidden calls: 0 | reordered lists: 21242 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 516520 | hidden primitives: 516520
+Empty hidden calls: 0 | reordered lists: 21808 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 521250 | hidden primitives: 521250
+Empty hidden calls: 0 | reordered lists: 22151 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 521810 | hidden primitives: 521810
+Empty hidden calls: 0 | reordered lists: 22201 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 521810 | hidden primitives: 521810
+Empty hidden calls: 0 | reordered lists: 22201 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 527720 | hidden primitives: 527720
+Empty hidden calls: 0 | reordered lists: 22466 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 542080 | hidden primitives: 542080
+Empty hidden calls: 0 | reordered lists: 22918 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 557490 | hidden primitives: 557490
+Empty hidden calls: 0 | reordered lists: 23414 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 572210 | hidden primitives: 572210
+Empty hidden calls: 0 | reordered lists: 23866 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 580140 | hidden primitives: 580140
+Empty hidden calls: 0 | reordered lists: 24266 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 582460 | hidden primitives: 582460
+Empty hidden calls: 0 | reordered lists: 24463 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 588900 | hidden primitives: 588900
+Empty hidden calls: 0 | reordered lists: 24937 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 604110 | hidden primitives: 604110
+Empty hidden calls: 0 | reordered lists: 25811 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 622130 | hidden primitives: 622130
+Empty hidden calls: 0 | reordered lists: 26671 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 634460 | hidden primitives: 634460
+Empty hidden calls: 0 | reordered lists: 27352 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 643490 | hidden primitives: 643490
+Empty hidden calls: 0 | reordered lists: 27805 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 654290 | hidden primitives: 654290
+Empty hidden calls: 0 | reordered lists: 28255 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 665090 | hidden primitives: 665090
+Empty hidden calls: 0 | reordered lists: 28705 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 675920 | hidden primitives: 675920
+Empty hidden calls: 0 | reordered lists: 29158 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 686750 | hidden primitives: 686750
+Empty hidden calls: 0 | reordered lists: 29611 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 696480 | hidden primitives: 696480
+Empty hidden calls: 0 | reordered lists: 30062 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 701880 | hidden primitives: 701880
+Empty hidden calls: 0 | reordered lists: 30512 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 707290 | hidden primitives: 707290
+Empty hidden calls: 0 | reordered lists: 30963 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 712700 | hidden primitives: 712700
+Empty hidden calls: 0 | reordered lists: 31414 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 718110 | hidden primitives: 718110
+Empty hidden calls: 0 | reordered lists: 31865 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 723510 | hidden primitives: 723510
+Empty hidden calls: 0 | reordered lists: 32315 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 730160 | hidden primitives: 730160
+Empty hidden calls: 0 | reordered lists: 32890 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 737360 | hidden primitives: 737360
+Empty hidden calls: 0 | reordered lists: 33520 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 744560 | hidden primitives: 744560
+Empty hidden calls: 0 | reordered lists: 34150 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 753040 | hidden primitives: 753040
+Empty hidden calls: 0 | reordered lists: 34821 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 768440 | hidden primitives: 768440
+Empty hidden calls: 0 | reordered lists: 35886 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 783740 | hidden primitives: 783740
+Empty hidden calls: 0 | reordered lists: 36966 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 798200 | hidden primitives: 798200
+Empty hidden calls: 0 | reordered lists: 38047 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 811250 | hidden primitives: 811250
+Empty hidden calls: 0 | reordered lists: 39004 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 824760 | hidden primitives: 824760
+Empty hidden calls: 0 | reordered lists: 39995 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 838100 | hidden primitives: 838100
+Empty hidden calls: 0 | reordered lists: 40969 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 851030 | hidden primitives: 851030
+Empty hidden calls: 0 | reordered lists: 41869 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 864420 | hidden primitives: 864420
+Empty hidden calls: 0 | reordered lists: 42769 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 865450 | hidden primitives: 865450
+Empty hidden calls: 0 | reordered lists: 42868 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 866350 | hidden primitives: 866350
+Empty hidden calls: 0 | reordered lists: 42958 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 876120 | hidden primitives: 876120
+Empty hidden calls: 0 | reordered lists: 43660 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 888750 | hidden primitives: 888750
+Empty hidden calls: 0 | reordered lists: 44563 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 902330 | hidden primitives: 902330
+Empty hidden calls: 0 | reordered lists: 45068 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 911280 | hidden primitives: 911280
+Empty hidden calls: 0 | reordered lists: 45530 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 917750 | hidden primitives: 917750
+Empty hidden calls: 0 | reordered lists: 46087 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 926570 | hidden primitives: 926570
+Empty hidden calls: 0 | reordered lists: 46717 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 934210 | hidden primitives: 934210
+Empty hidden calls: 0 | reordered lists: 47347 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 941410 | hidden primitives: 941410
+Empty hidden calls: 0 | reordered lists: 47977 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 952560 | hidden primitives: 952560
+Empty hidden calls: 0 | reordered lists: 48690 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 962520 | hidden primitives: 962520
+Empty hidden calls: 0 | reordered lists: 49278 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 978720 | hidden primitives: 978720
+Empty hidden calls: 0 | reordered lists: 50178 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 994940 | hidden primitives: 994940
+Empty hidden calls: 0 | reordered lists: 51080 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1011150 | hidden primitives: 1011150
+Empty hidden calls: 0 | reordered lists: 51981 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1029960 | hidden primitives: 1029960
+Empty hidden calls: 0 | reordered lists: 52818 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1040480 | hidden primitives: 1040480
+Empty hidden calls: 0 | reordered lists: 53277 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1046650 | hidden primitives: 1046650
+Empty hidden calls: 0 | reordered lists: 53729 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1052060 | hidden primitives: 1052060
+Empty hidden calls: 0 | reordered lists: 54180 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1057460 | hidden primitives: 1057460
+Empty hidden calls: 0 | reordered lists: 54630 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1064500 | hidden primitives: 1064500
+Empty hidden calls: 0 | reordered lists: 55080 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1076550 | hidden primitives: 1076550
+Empty hidden calls: 0 | reordered lists: 55660 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1091280 | hidden primitives: 1091280
+Empty hidden calls: 0 | reordered lists: 56383 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1107770 | hidden primitives: 1107770
+Empty hidden calls: 0 | reordered lists: 57103 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1124870 | hidden primitives: 1124870
+Empty hidden calls: 0 | reordered lists: 57823 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1140410 | hidden primitives: 1140410
+Empty hidden calls: 0 | reordered lists: 58544 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1154160 | hidden primitives: 1154160
+Empty hidden calls: 0 | reordered lists: 59268 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1164660 | hidden primitives: 1164660
+Empty hidden calls: 0 | reordered lists: 59988 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1174560 | hidden primitives: 1174560
+Empty hidden calls: 0 | reordered lists: 60708 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1187970 | hidden primitives: 1187970
+Empty hidden calls: 0 | reordered lists: 61431 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1207850 | hidden primitives: 1207850
+Empty hidden calls: 0 | reordered lists: 62232 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1226610 | hidden primitives: 1226610
+Empty hidden calls: 0 | reordered lists: 63132 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1245700 | hidden primitives: 1245700
+Empty hidden calls: 0 | reordered lists: 64092 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1266610 | hidden primitives: 1266610
+Empty hidden calls: 0 | reordered lists: 64992 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1290910 | hidden primitives: 1290910
+Empty hidden calls: 0 | reordered lists: 65892 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1315240 | hidden primitives: 1315240
+Empty hidden calls: 0 | reordered lists: 66794 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1339560 | hidden primitives: 1339560
+Empty hidden calls: 0 | reordered lists: 67696 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1361450 | hidden primitives: 1361450
+Empty hidden calls: 0 | reordered lists: 68485 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1375350 | hidden primitives: 1375350
+Empty hidden calls: 0 | reordered lists: 68989 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1386300 | hidden primitives: 1386300
+Empty hidden calls: 0 | reordered lists: 69353 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1392090 | hidden primitives: 1392090
+Empty hidden calls: 0 | reordered lists: 69713 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 1400730 | hidden primitives: 1400730
+Empty hidden calls: 0 | reordered lists: 70078 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1409680 | hidden primitives: 1409680
+Empty hidden calls: 0 | reordered lists: 70705 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1418680 | hidden primitives: 1418680
+Empty hidden calls: 0 | reordered lists: 71335 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1430620 | hidden primitives: 1430620
+Empty hidden calls: 0 | reordered lists: 72014 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1445020 | hidden primitives: 1445020
+Empty hidden calls: 0 | reordered lists: 72734 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1462670 | hidden primitives: 1462670
+Empty hidden calls: 0 | reordered lists: 73454 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1481570 | hidden primitives: 1481570
+Empty hidden calls: 0 | reordered lists: 74174 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1502670 | hidden primitives: 1502670
+Empty hidden calls: 0 | reordered lists: 74894 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1526070 | hidden primitives: 1526070
+Empty hidden calls: 0 | reordered lists: 75614 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1549470 | hidden primitives: 1549470
+Empty hidden calls: 0 | reordered lists: 76334 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1572870 | hidden primitives: 1572870
+Empty hidden calls: 0 | reordered lists: 77054 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1596270 | hidden primitives: 1596270
+Empty hidden calls: 0 | reordered lists: 77774 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1619730 | hidden primitives: 1619730
+Empty hidden calls: 0 | reordered lists: 78497 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1643130 | hidden primitives: 1643130
+Empty hidden calls: 0 | reordered lists: 79217 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1666530 | hidden primitives: 1666530
+Empty hidden calls: 0 | reordered lists: 79937 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1689930 | hidden primitives: 1689930
+Empty hidden calls: 0 | reordered lists: 80657 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 1709890 | hidden primitives: 1709890
+Empty hidden calls: 0 | reordered lists: 81314 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1724290 | hidden primitives: 1724290
+Empty hidden calls: 0 | reordered lists: 82034 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1741530 | hidden primitives: 1741530
+Empty hidden calls: 0 | reordered lists: 82754 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1763020 | hidden primitives: 1763020
+Empty hidden calls: 0 | reordered lists: 83474 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1785520 | hidden primitives: 1785520
+Empty hidden calls: 0 | reordered lists: 84194 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1808020 | hidden primitives: 1808020
+Empty hidden calls: 0 | reordered lists: 84914 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1831610 | hidden primitives: 1831610
+Empty hidden calls: 0 | reordered lists: 85635 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1851570 | hidden primitives: 1851570
+Empty hidden calls: 0 | reordered lists: 86355 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1871310 | hidden primitives: 1871310
+Empty hidden calls: 0 | reordered lists: 87076 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1890210 | hidden primitives: 1890210
+Empty hidden calls: 0 | reordered lists: 87796 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 1909120 | hidden primitives: 1909120
+Empty hidden calls: 0 | reordered lists: 88517 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1928130 | hidden primitives: 1928130
+Empty hidden calls: 0 | reordered lists: 89239 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1950850 | hidden primitives: 1950850
+Empty hidden calls: 0 | reordered lists: 89905 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1969280 | hidden primitives: 1969280
+Empty hidden calls: 0 | reordered lists: 90526 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1980700 | hidden primitives: 1980700
+Empty hidden calls: 0 | reordered lists: 90976 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 1994210 | hidden primitives: 1994210
+Empty hidden calls: 0 | reordered lists: 91565 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2012830 | hidden primitives: 2012830
+Empty hidden calls: 0 | reordered lists: 92147 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2030510 | hidden primitives: 2030510
+Empty hidden calls: 0 | reordered lists: 92867 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2045810 | hidden primitives: 2045810
+Empty hidden calls: 0 | reordered lists: 93491 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2060350 | hidden primitives: 2060350
+Empty hidden calls: 0 | reordered lists: 93950 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 2071330 | hidden primitives: 2071330
+Empty hidden calls: 0 | reordered lists: 94400 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2088560 | hidden primitives: 2088560
+Empty hidden calls: 0 | reordered lists: 94969 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2106560 | hidden primitives: 2106560
+Empty hidden calls: 0 | reordered lists: 95599 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2124740 | hidden primitives: 2124740
+Empty hidden calls: 0 | reordered lists: 96247 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2147690 | hidden primitives: 2147690
+Empty hidden calls: 0 | reordered lists: 97265 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2161650 | hidden primitives: 2161650
+Empty hidden calls: 0 | reordered lists: 97890 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2172480 | hidden primitives: 2172480
+Empty hidden calls: 0 | reordered lists: 98343 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2183290 | hidden primitives: 2183290
+Empty hidden calls: 0 | reordered lists: 98794 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2191460 | hidden primitives: 2191460
+Empty hidden calls: 0 | reordered lists: 99245 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2201000 | hidden primitives: 2201000
+Empty hidden calls: 0 | reordered lists: 99710 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2210240 | hidden primitives: 2210240
+Empty hidden calls: 0 | reordered lists: 100160 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2225310 | hidden primitives: 2225310
+Empty hidden calls: 0 | reordered lists: 100721 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2243050 | hidden primitives: 2243050
+Empty hidden calls: 0 | reordered lists: 101293 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2249440 | hidden primitives: 2249440
+Empty hidden calls: 0 | reordered lists: 101842 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2257270 | hidden primitives: 2257270
+Empty hidden calls: 0 | reordered lists: 102477 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2266730 | hidden primitives: 2266730
+Empty hidden calls: 0 | reordered lists: 103227 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2280870 | hidden primitives: 2280870
+Empty hidden calls: 0 | reordered lists: 104202 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2293160 | hidden primitives: 2293160
+Empty hidden calls: 0 | reordered lists: 105013 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2308370 | hidden primitives: 2308370
+Empty hidden calls: 0 | reordered lists: 105949 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2321920 | hidden primitives: 2321920
+Empty hidden calls: 0 | reordered lists: 106743 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2334900 | hidden primitives: 2334900
+Empty hidden calls: 0 | reordered lists: 107475 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2344150 | hidden primitives: 2344150
+Empty hidden calls: 0 | reordered lists: 108022 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2349940 | hidden primitives: 2349940
+Empty hidden calls: 0 | reordered lists: 108511 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2356240 | hidden primitives: 2356240
+Empty hidden calls: 0 | reordered lists: 109051 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2363170 | hidden primitives: 2363170
+Empty hidden calls: 0 | reordered lists: 109654 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2370390 | hidden primitives: 2370390
+Empty hidden calls: 0 | reordered lists: 110286 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2378490 | hidden primitives: 2378490
+Empty hidden calls: 0 | reordered lists: 110916 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2391090 | hidden primitives: 2391090
+Empty hidden calls: 0 | reordered lists: 111546 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2403690 | hidden primitives: 2403690
+Empty hidden calls: 0 | reordered lists: 112176 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2416290 | hidden primitives: 2416290
+Empty hidden calls: 0 | reordered lists: 112806 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2428890 | hidden primitives: 2428890
+Empty hidden calls: 0 | reordered lists: 113436 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2443280 | hidden primitives: 2443280
+Empty hidden calls: 0 | reordered lists: 114095 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2458420 | hidden primitives: 2458420
+Empty hidden calls: 0 | reordered lists: 114799 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2473720 | hidden primitives: 2473720
+Empty hidden calls: 0 | reordered lists: 115519 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2488890 | hidden primitives: 2488890
+Empty hidden calls: 0 | reordered lists: 116226 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2507810 | hidden primitives: 2507810
+Empty hidden calls: 0 | reordered lists: 116988 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2528240 | hidden primitives: 2528240
+Empty hidden calls: 0 | reordered lists: 117798 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2548050 | hidden primitives: 2548050
+Empty hidden calls: 0 | reordered lists: 118609 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2567860 | hidden primitives: 2567860
+Empty hidden calls: 0 | reordered lists: 119420 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2582310 | hidden primitives: 2582310
+Empty hidden calls: 0 | reordered lists: 120085 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2594920 | hidden primitives: 2594920
+Empty hidden calls: 0 | reordered lists: 120716 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2602400 | hidden primitives: 2602400
+Empty hidden calls: 0 | reordered lists: 121218 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2607800 | hidden primitives: 2607800
+Empty hidden calls: 0 | reordered lists: 121668 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2613200 | hidden primitives: 2613200
+Empty hidden calls: 0 | reordered lists: 122118 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2618600 | hidden primitives: 2618600
+Empty hidden calls: 0 | reordered lists: 122568 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2624000 | hidden primitives: 2624000
+Empty hidden calls: 0 | reordered lists: 123018 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2629400 | hidden primitives: 2629400
+Empty hidden calls: 0 | reordered lists: 123468 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2634800 | hidden primitives: 2634800
+Empty hidden calls: 0 | reordered lists: 123918 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2640200 | hidden primitives: 2640200
+Empty hidden calls: 0 | reordered lists: 124368 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2645600 | hidden primitives: 2645600
+Empty hidden calls: 0 | reordered lists: 124818 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2651340 | hidden primitives: 2651340
+Empty hidden calls: 0 | reordered lists: 125302 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2658560 | hidden primitives: 2658560
+Empty hidden calls: 0 | reordered lists: 125934 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2665760 | hidden primitives: 2665760
+Empty hidden calls: 0 | reordered lists: 126564 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2676860 | hidden primitives: 2676860
+Empty hidden calls: 0 | reordered lists: 127320 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2691260 | hidden primitives: 2691260
+Empty hidden calls: 0 | reordered lists: 128220 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 2705660 | hidden primitives: 2705660
+Empty hidden calls: 0 | reordered lists: 129120 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2720070 | hidden primitives: 2720070
+Empty hidden calls: 0 | reordered lists: 130021 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2731650 | hidden primitives: 2731650
+Empty hidden calls: 0 | reordered lists: 130571 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2754400 | hidden primitives: 2754400
+Empty hidden calls: 0 | reordered lists: 131319 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2791920 | hidden primitives: 2791920
+Empty hidden calls: 0 | reordered lists: 132440 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2828090 | hidden primitives: 2828090
+Empty hidden calls: 0 | reordered lists: 133613 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2857890 | hidden primitives: 2857890
+Empty hidden calls: 0 | reordered lists: 134605 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2879910 | hidden primitives: 2879910
+Empty hidden calls: 0 | reordered lists: 135415 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2900610 | hidden primitives: 2900610
+Empty hidden calls: 0 | reordered lists: 136225 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 2921430 | hidden primitives: 2921430
+Empty hidden calls: 0 | reordered lists: 137036 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 2943490 | hidden primitives: 2943490
+Empty hidden calls: 0 | reordered lists: 137832 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2963290 | hidden primitives: 2963290
+Empty hidden calls: 0 | reordered lists: 138552 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 2983110 | hidden primitives: 2983110
+Empty hidden calls: 0 | reordered lists: 139273 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3002910 | hidden primitives: 3002910
+Empty hidden calls: 0 | reordered lists: 139993 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3021900 | hidden primitives: 3021900
+Empty hidden calls: 0 | reordered lists: 140713 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3045680 | hidden primitives: 3045680
+Empty hidden calls: 0 | reordered lists: 141555 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3071780 | hidden primitives: 3071780
+Empty hidden calls: 0 | reordered lists: 142455 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3099290 | hidden primitives: 3099290
+Empty hidden calls: 0 | reordered lists: 143355 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3120590 | hidden primitives: 3120590
+Empty hidden calls: 0 | reordered lists: 144125 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3134990 | hidden primitives: 3134990
+Empty hidden calls: 0 | reordered lists: 144755 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3149500 | hidden primitives: 3149500
+Empty hidden calls: 0 | reordered lists: 145411 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3164670 | hidden primitives: 3164670
+Empty hidden calls: 0 | reordered lists: 146269 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3189580 | hidden primitives: 3189580
+Empty hidden calls: 0 | reordered lists: 147227 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 3202750 | hidden primitives: 3202750
+Empty hidden calls: 0 | reordered lists: 147818 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 3203710 | hidden primitives: 3203710
+Empty hidden calls: 0 | reordered lists: 147870 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 3212350 | hidden primitives: 3212350
+Empty hidden calls: 0 | reordered lists: 148281 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 3226410 | hidden primitives: 3226410
+Empty hidden calls: 0 | reordered lists: 148812 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 5
+Visible primitives: 3240810 | hidden primitives: 3240810
+Empty hidden calls: 0 | reordered lists: 149262 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3255410 | hidden primitives: 3255410
+Empty hidden calls: 0 | reordered lists: 149754 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3271070 | hidden primitives: 3271070
+Empty hidden calls: 0 | reordered lists: 150329 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3287290 | hidden primitives: 3287290
+Empty hidden calls: 0 | reordered lists: 150960 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3303540 | hidden primitives: 3303540
+Empty hidden calls: 0 | reordered lists: 151593 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3319740 | hidden primitives: 3319740
+Empty hidden calls: 0 | reordered lists: 152223 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3335640 | hidden primitives: 3335640
+Empty hidden calls: 0 | reordered lists: 152853 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3347340 | hidden primitives: 3347340
+Empty hidden calls: 0 | reordered lists: 153483 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3357290 | hidden primitives: 3357290
+Empty hidden calls: 0 | reordered lists: 154113 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3364730 | hidden primitives: 3364730
+Empty hidden calls: 0 | reordered lists: 154767 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3372140 | hidden primitives: 3372140
+Empty hidden calls: 0 | reordered lists: 155418 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3378710 | hidden primitives: 3378710
+Empty hidden calls: 0 | reordered lists: 156002 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3378710 | hidden primitives: 3378710
+Empty hidden calls: 0 | reordered lists: 156002 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3385430 | hidden primitives: 3385430
+Empty hidden calls: 0 | reordered lists: 156310 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3406340 | hidden primitives: 3406340
+Empty hidden calls: 0 | reordered lists: 157034 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3426830 | hidden primitives: 3426830
+Empty hidden calls: 0 | reordered lists: 157750 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3448550 | hidden primitives: 3448550
+Empty hidden calls: 0 | reordered lists: 158521 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3466890 | hidden primitives: 3466890
+Empty hidden calls: 0 | reordered lists: 159106 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3483990 | hidden primitives: 3483990
+Empty hidden calls: 0 | reordered lists: 159646 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3501110 | hidden primitives: 3501110
+Empty hidden calls: 0 | reordered lists: 160188 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3519200 | hidden primitives: 3519200
+Empty hidden calls: 0 | reordered lists: 160753 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3529760 | hidden primitives: 3529760
+Empty hidden calls: 0 | reordered lists: 161090 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3529800 | hidden primitives: 3529800
+Empty hidden calls: 0 | reordered lists: 161094 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3529810 | hidden primitives: 3529810
+Empty hidden calls: 0 | reordered lists: 161095 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 9
+Visible primitives: 3529840 | hidden primitives: 3529840
+Empty hidden calls: 0 | reordered lists: 161098 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3530970 | hidden primitives: 3530970
+Empty hidden calls: 0 | reordered lists: 161211 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3531070 | hidden primitives: 3531070
+Empty hidden calls: 0 | reordered lists: 161221 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 6
+Visible primitives: 3533600 | hidden primitives: 3533600
+Empty hidden calls: 0 | reordered lists: 161465 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3546860 | hidden primitives: 3546860
+Empty hidden calls: 0 | reordered lists: 161999 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 7
+Visible primitives: 3566770 | hidden primitives: 3566770
+Empty hidden calls: 0 | reordered lists: 162531 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3587800 | hidden primitives: 3587800
+Empty hidden calls: 0 | reordered lists: 163014 | sort failures: 0
+chams: Chams: active (independent of ESP range) | targets: 8
+Visible primitives: 3609330 | hidden primitives: 3609330
+Empty hidden calls: 0 | reordered lists: 163465 | sort failures: 0

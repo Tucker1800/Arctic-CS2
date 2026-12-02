@@ -161,6 +161,39 @@ GameState GsiServer::Snapshot() {
     }
     return result;
 }
+namespace {
+void AppendJson(std::string& out, const std::string& s) {
+    out.push_back(0x22);
+    for (char c : s) {
+        if (c == 0x22 || c == 0x5C) { out.push_back(0x5C); out += c; }
+        else if (static_cast<unsigned char>(c) >= 32) out += c;
+    }
+    out.push_back(0x22);
+}
+std::string BuildRadarJson(const GameState& gs) {
+    std::string out = "{\"status\":\"GSI connected\",\"map\":";
+    AppendJson(out, gs.map);
+    out += ",\"players\":[";
+    bool first = true;
+    for (const auto& p : gs.players) {
+        if (p.team != 2 && p.team != 3) continue;
+        if (!first) out.push_back(0x2C);
+        first = false;
+        out += "{\"id\":"; AppendJson(out, p.id);
+        out += ",\"name\":"; AppendJson(out, p.name);
+        out += ",\"team\":" + std::to_string(p.team);
+        out += ",\"health\":" + std::to_string(p.health);
+        out += p.local ? ",\"local\":true" : ",\"local\":false";
+        out += ",\"x\":" + std::to_string(p.x);
+        out += ",\"y\":" + std::to_string(p.y);
+        out += ",\"z\":" + std::to_string(p.z);
+        out.push_back(0x7D);
+    }
+    out += "]}";
+    return out;
+}
+}
+
 void GsiServer::Run() {
     if (!wsapi.Load()) { std::lock_guard<std::mutex> guard(mutex);state.status = "Winsock unavailable";return; }
     const auto& socket = wsapi.socket; const auto& setsockopt = wsapi.setsockopt;
@@ -200,7 +233,12 @@ void GsiServer::Run() {
                     continue;
                 }
                 bool ok = received && DecodeGameState(body, token, decoded);
-                if (ok) { ++accepted;std::lock_guard<std::mutex> guard(mutex);state = std::move(decoded); }
+                if (ok) {
+                    ++accepted;
+                    std::string radar;
+                    { std::lock_guard<std::mutex> guard(mutex); state = decoded; radar = BuildRadarJson(state); }
+                    PublishRadar(std::move(radar));
+                }
                 else if (received) ++rejected;
                 else ++receiveFailed;
                 Reply(client.value, ok);

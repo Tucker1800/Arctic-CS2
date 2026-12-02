@@ -1,7 +1,19 @@
 #include "src/game-state/GameState.hpp"
 #include "third_party/json.hpp"
+#include <cstdlib>
 
 using nlohmann::json;
+
+namespace {
+bool ParseVec(const std::string& s, float& x, float& y, float& z) {
+    const char* p = s.c_str(); char* end = nullptr;
+    x = std::strtof(p, &end); if (end == p) return false;
+    if (*end != ',') return false; ++end;
+    y = std::strtof(end, &end); if (*end != ',') return false; ++end;
+    z = std::strtof(end, &end);
+    return true;
+}
+}
 
 bool DecodeGameState(const std::string& body,const std::string& token,GameState& output) {
     if(body.size()>262144) return false;
@@ -22,8 +34,11 @@ bool DecodeGameState(const std::string& body,const std::string& token,GameState&
         };
         if(j.contains("map")) result.map=text(j.at("map"),"name",result.map);
         if(j.contains("round")) result.phase=text(j.at("round"),"phase",result.phase);
+        std::string localId;
         if(j.contains("player")) {
             auto& player=j.at("player"); result.player=text(player,"name",result.player);
+            if(player.contains("steamid")&&player.at("steamid").is_string())
+                localId=player.at("steamid").get<std::string>();
             if(player.contains("state")) {
                 auto& state=player.at("state");
                 auto number=[&](const char* key) {
@@ -31,6 +46,26 @@ bool DecodeGameState(const std::string& body,const std::string& token,GameState&
                     int v=state.at(key).get<int>(); return v>=0 && v<=100 ? v : -1;
                 };
                 result.health=number("health"); result.armour=number("armor");
+            }
+        }
+        if(j.contains("allplayers")&&j.at("allplayers").is_object()) {
+            for(const auto& entry : j.at("allplayers").items()) {
+                const auto& pl=entry.value();
+                if(!pl.is_object()) continue;
+                GsiPlayer gp; gp.id=entry.key(); gp.name=text(pl,"name",gp.id);
+                if(pl.contains("team")) {
+                    const auto team=text(pl,"team","");
+                    gp.team = team=="CT" ? 3 : (team=="T" ? 2 : 0);
+                }
+                if(pl.contains("state")&&pl.at("state").is_object()) {
+                    const auto& st=pl.at("state");
+                    if(st.contains("health")&&st.at("health").is_number()) gp.health=st.at("health").get<int>();
+                    if(st.contains("armor")&&st.at("armor").is_number()) gp.armour=st.at("armor").get<int>();
+                }
+                if(pl.contains("position")&&pl.at("position").is_string())
+                    if(!ParseVec(pl.at("position").get<std::string>(),gp.x,gp.y,gp.z)) continue;
+                gp.local=!localId.empty()&&gp.id==localId;
+                result.players.push_back(std::move(gp));
             }
         }
         result.status="GSI connected"; result.received=std::chrono::steady_clock::now();
