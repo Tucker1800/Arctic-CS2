@@ -1,4 +1,5 @@
-﻿#include "MenuRgb.hpp"
+﻿#include "src/visuals/environment/CameraRuntime.hpp"
+#include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
 #include "src/menu/Typography.hpp"
@@ -3402,7 +3403,53 @@ void Render(bool* visible, bool* stopRequested) {
                             profileSaved = false;
                         ImGui::EndDisabled();
                         reveal("Camera FOV");
-                        check("cameraThirdPerson", "Third Person", miscThirdPerson, nullptr, true);
+                        {
+                            static bool camArm = false; static int camSet = 0;
+                            if (camArm && ++camSet > 3) {
+                                int ch = 0;
+                                const int mk[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+                                for (int k = 0; k < 5 && !ch; ++k) if (GetAsyncKeyState(mk[k]) & 0x8000) ch = mk[k];
+                                for (int k = 0x08; k < 0xFF && !ch; ++k) { if (k == VK_ESCAPE) continue; if (GetAsyncKeyState(k) & 0x8000) ch = k; }
+                                if (ch) { camera_runtime::SetToggleKey(ch); camArm = false; camSet = 0; }
+                            }
+                            const bool tpOn = miscThirdPerson;
+                            if (tpOn) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                            if (ImGui::Button("Third Person", ImVec2(width * 0.52f, 0))) miscThirdPerson = !miscThirdPerson;
+                            if (tpOn) ImGui::PopStyleColor();
+                            ImGui::SameLine();
+                            char kb[48]; const int cur = camera_runtime::ToggleKey();
+                            if (camArm) std::snprintf(kb, sizeof(kb), "press a key##camBind");
+                            else if (cur >= VK_F1 && cur <= VK_F12) std::snprintf(kb, sizeof(kb), "F%d##camBind", cur - VK_F1 + 1);
+                            else if (cur == VK_XBUTTON1) std::snprintf(kb, sizeof(kb), "Mouse 4##camBind");
+                            else if (cur == VK_XBUTTON2) std::snprintf(kb, sizeof(kb), "Mouse 5##camBind");
+                            else if (cur) std::snprintf(kb, sizeof(kb), "Key %d##camBind", cur);
+                            else std::snprintf(kb, sizeof(kb), "unbound##camBind");
+                            if (ImGui::Button(kb, ImVec2(width * 0.30f, 0))) { camArm = !camArm; camSet = 0; }
+                            reveal("Third Person");
+                        }
+                        {
+                            static bool scArm = false; static int scSet = 0;
+                            if (scArm && ++scSet > 3) {
+                                int ch = 0;
+                                const int mk2[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+                                for (int k = 0; k < 5 && !ch; ++k) if (GetAsyncKeyState(mk2[k]) & 0x8000) ch = mk2[k];
+                                for (int k = 0x08; k < 0xFF && !ch; ++k) { if (k == VK_ESCAPE) continue; if (GetAsyncKeyState(k) & 0x8000) ch = k; }
+                                if (ch) { camera_runtime::SetScopeKey(ch); scArm = false; scSet = 0; }
+                            }
+                            const bool scOn = camera_runtime::OverrideScope();
+                            if (scOn) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                            if (ImGui::Button("Override scope", ImVec2(width * 0.52f, 0))) camera_runtime::SetOverrideScope(!scOn);
+                            if (scOn) ImGui::PopStyleColor();
+                            ImGui::SameLine();
+                            char sb[48]; const int scur = camera_runtime::ScopeKey();
+                            if (scArm) std::snprintf(sb, sizeof(sb), "press a key##scopeBind");
+                            else if (scur >= VK_F1 && scur <= VK_F12) std::snprintf(sb, sizeof(sb), "F%d##scopeBind", scur - VK_F1 + 1);
+                            else if (scur == VK_XBUTTON1) std::snprintf(sb, sizeof(sb), "Mouse 4##scopeBind");
+                            else if (scur == VK_XBUTTON2) std::snprintf(sb, sizeof(sb), "Mouse 5##scopeBind");
+                            else if (scur) std::snprintf(sb, sizeof(sb), "Key %d##scopeBind", scur);
+                            else std::snprintf(sb, sizeof(sb), "unbound##scopeBind");
+                            if (ImGui::Button(sb, ImVec2(width * 0.30f, 0))) { scArm = !scArm; scSet = 0; }
+                        }
                         check("miscUnlockLoadout", "Unlock Loadout", miscUnlockLoadout, nullptr, true);
                         reveal("Unlock Loadout");
                         reveal("Third Person");

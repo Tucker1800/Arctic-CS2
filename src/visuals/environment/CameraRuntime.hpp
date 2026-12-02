@@ -1,7 +1,4 @@
-﻿std::atomic toggleKey{VK_F7};
-std::atomic overrideScope{false};
-std::atomic scopeKey{VK_F8};
-#pragma once
+﻿#pragma once
 
 #include "src/memory/LocalMemory.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -61,6 +58,9 @@ bool fovInstalled = false, viewInstalled = false;
 std::atomic<bool> fovEnabled{false}, thirdEnabled{false}, stopping{false}, thirdLive{false};
 std::atomic<float> requestedFov{90.f};
 std::atomic<float> thirdDistance{150.f};
+std::atomic<int> toggleKey{VK_F7};
+std::atomic<bool> overrideScope{false};
+std::atomic<int> scopeKey{VK_F8};
 std::atomic<const char*> status{"Camera: off"};
 std::atomic<uintptr_t> boundClient{0};
 std::atomic<int> boundBuild{0};
