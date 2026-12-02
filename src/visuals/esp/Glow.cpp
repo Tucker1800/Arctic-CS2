@@ -753,11 +753,7 @@ __int64 __fastcall onDrawGlow(__int64 a1) {
 }
 
 extern "C" void WINAPI ArcticLogText(const char* text);
-void diag(const char* text) {
-    HANDLE h = CreateFileA("C:\\Users\\Owner\\Documents\\Cheating\\Arctic-CS2\\glowdiag.txt", FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD n = 0; WriteFile(h, text, (DWORD)strlen(text), &n, nullptr); CloseHandle(h);
-}
+void diag(const char*) {} // File diagnostics disabled.
 int installHook() {
     if (g_drawGlowAddr) return 1;
     HMODULE client = GetModuleHandleW(L"client.dll");
