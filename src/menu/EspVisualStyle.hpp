@@ -51,11 +51,20 @@ inline bool FillBox3D(ImDrawList* draw,const ImVec2* corners,const bool* valid,I
     draw->AddConvexPolyFilled(hull.data(),n,colour);return true;
 }
 inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char* text,
-                          float centreX, float y, ImU32 colour, float scale=1.f) {
+                          float centreX, float y, ImU32 colour, float scale=1.f, bool previewOutline=false) {
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const ImVec2 at(std::floor(centreX-measured.x*.5f),std::floor(y));
     const unsigned opacity = (colour >> IM_COL32_A_SHIFT) & 255u;
-    draw->AddText(font,size,{at.x+scale,at.y+scale},IM_COL32(0,0,0,opacity*3/5),text);
+    if (previewOutline) {
+        const float outline = std::max(1.f, std::round(scale));
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy)
+                    draw->AddText(font, size, {at.x + dx * outline, at.y + dy * outline},
+                                  IM_COL32(0, 0, 0, opacity), text);
+    } else {
+        draw->AddText(font,size,{at.x+scale,at.y+scale},IM_COL32(0,0,0,opacity*3/5),text);
+    }
     draw->AddText(font,size,at,colour,text);
 }
 // Optional presentation-only effects; no additional game-state reads.
@@ -193,7 +202,7 @@ inline float PlayerDetailsHeight(const DetailBadgePart* parts,int count,float sc
 }
 // No plate, no border: outlined white text, accent separators, optional centred kit icon below.
 inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const DetailBadgePart* parts,int count,
-                              float scale,ImU32 accent,bool kitIcon) {
+                              float scale,ImU32 accent,bool kitIcon,bool previewOutline=false) {
     if(!draw||count<=0) return;
     const float width=DetailRowWidth(parts,count,scale);
     float rowH=0.f;
@@ -202,12 +211,12 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
     for(int i=0;i<count;++i) {
         const auto& p=parts[i];
         const ImVec2 e=p.font->CalcTextSizeA(p.size,FLT_MAX,0.f,p.label);
-        OutlinedLabel(draw,p.font,p.size,p.label,x+e.x*.5f,top,IM_COL32_WHITE,scale);
+        OutlinedLabel(draw,p.font,p.size,p.label,x+e.x*.5f,top,IM_COL32_WHITE,scale,previewOutline);
         x+=e.x;
         if(i+1<count) {
             const ImVec2 s=LabelFont()->CalcTextSizeA(PlayerLabelSize*scale,FLT_MAX,0.f,"|");
             x+=4.f*scale;
-            OutlinedLabel(draw,LabelFont(),PlayerLabelSize*scale,"|",x+s.x*.5f,top,accent,scale);
+            OutlinedLabel(draw,LabelFont(),PlayerLabelSize*scale,"|",x+s.x*.5f,top,accent,scale,previewOutline);
             x+=s.x+4.f*scale;
         }
     }
@@ -219,6 +228,7 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
     for (float side : {-1.f,1.f}) {
         const ImVec2 arm[] = {point(side*.25f,-.48f),point(side*.22f,-.19f),
                               point(-side*.09f,.04f),point(-side*.34f,.46f)};
+        if (previewOutline) draw->AddPolyline(arm,4,IM_COL32(0,0,0,255),1.4f*scale+2.f*std::max(1.f,std::round(scale)));
         draw->AddPolyline(arm,4,IM_COL32_WHITE,1.4f*scale);
     }
 }
@@ -227,7 +237,7 @@ inline void DrawPlayerDetails(ImDrawList* draw,float centreX,float top,const Det
 inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
                      const char* text, float centreX, float top, ImU32 colour,
                      int mode, ImFont* iconFont, char glyph,
-                     float scale, ImU32 /*accent*/) {
+                     float scale, ImU32 /*accent*/, bool previewOutline=false) {
     if (!draw || !textFont || !text || mode==0) return;
     const float iconSize = 18.f*scale;
     const char symbol[2] = {glyph, 0};
@@ -237,17 +247,17 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
     const float size = fontIcon ? iconSize : textSize;
     const char* label = fontIcon ? symbol : text;
     const float height = font->CalcTextSizeA(size,FLT_MAX,0.f,label).y;
-    OutlinedLabel(draw,font,size,label,centreX,top-height-3.f*scale,colour,scale);
+    OutlinedLabel(draw,font,size,label,centreX,top-height-3.f*scale,colour,scale,previewOutline);
 }
 
 inline void PlayerName(ImDrawList* draw, ImFont* font, float size, const char* text,
-                       float centreX, float y, ImU32 colour, ImU32 accent, float scale) {
+                       float centreX, float y, ImU32 colour, ImU32 accent, float scale, bool previewOutline=false) {
     if (!draw || !font || !text || !*text)
         return;
     const float width = font->CalcTextSizeA(size, FLT_MAX, 0.f, text).x;
     const float left = std::floor(centreX - width * .5f);
     draw->AddRectFilled({left - 5.f * scale, y}, {left - 3.f * scale, y + size}, accent);
-    OutlinedLabel(draw, font, size, text, centreX, y, colour, scale);
+    OutlinedLabel(draw, font, size, text, centreX, y, colour, scale, previewOutline);
 }
 
 
