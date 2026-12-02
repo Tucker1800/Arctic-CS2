@@ -299,53 +299,57 @@ bool ChangeResetBranch(std::uint8_t expected,std::uint8_t replacement) {
 // with a final forced restore from Stop(), rather than UI/render controls.
 bool ApplyThirdPersonPatch(bool requested) {
     std::lock_guard<std::mutex> lock(thirdPatchMutex);
-    // Stop() may race a camera callback that sampled the old toggle. The
-    // final shutdown decision must be rechecked while holding this lock.
-    if(stopping.load(std::memory_order_acquire))requested=false;
-    if(!thirdPatchReady.load(std::memory_order_acquire))return true;
-    if(boundClient.load()!=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")))
+    if (stopping.load(std::memory_order_acquire))
+        requested = false;
+    if (!thirdPatchReady.load(std::memory_order_acquire))
+        return true;
+    if (boundClient.load() != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")))
         return false;
 
-    uintptr_t object=0;
-    const bool inputValid=Read(thirdInputGlobal,object) && object;
+    uintptr_t object = 0;
+    const bool inputValid = Read(thirdInputGlobal, object) && object;
 
-    if(requested) {
-        if(!inputValid) {
-            // The input object may disappear during a respawn or map change.
-            // Revert the code patch rather than leaving the reset bypass on.
-            if(thirdResetBranch && thirdPatchOwned) {
-                if(!ChangeResetBranch(0xEB,0x75)) {
-                    status="Camera: lost input; reset branch restore failed";return false;
+    if (requested) {
+        if (!inputValid) {
+            // Input object can disappear on respawn/map change: revert the
+            // code patch rather than leaving the reset bypass on.
+            if (thirdResetBranch && thirdPatchOwned) {
+                if (!ChangeResetBranch(0xEB, 0x75)) {
+                    status = "Camera: lost input; reset branch restore failed";
+                    return false;
                 }
-                thirdPatchOwned=false;
+                thirdPatchOwned = false;
             }
-            thirdFlagOwned=false;
-            status="Camera: CS2 input pointer is unavailable";return false;
+            status = "Camera: CS2 input pointer is unavailable";
+            return false;
         }
-        if(thirdResetBranch && !thirdPatchOwned) {
-            const bool patched=ChangeResetBranch(0x75,0xEB);
-            // A failed page-protection restore may still have written the byte.
-            // Track that state so we can restore it rather than leave JMP live.
-            std::uint8_t byte=0;
-            if(Read(thirdResetBranch,byte) && byte==0xEB)thirdPatchOwned=true;
-            if(!patched || !thirdPatchOwned) {
-                status="Camera: third-person reset patch failed";return false;
+        if (thirdResetBranch && !thirdPatchOwned) {
+            const bool patched = ChangeResetBranch(0x75, 0xEB);
+            std::uint8_t byte = 0;
+            if (Read(thirdResetBranch, byte) && byte == 0xEB)
+                thirdPatchOwned = true;
+            if (!patched || !thirdPatchOwned) {
+                status = "Camera: third-person reset patch failed";
+                return false;
             }
         }
+        return true; // <-- keep the patch live; do NOT fall through to restore
     }
 
-    // Never require the input object to remain valid to restore code bytes:
-    // a map transition can destroy the object while our patch still exists.
-    const bool inputRestored=true;
-    if(inputRestored)thirdFlagOwned=false;
-    bool codeRestored=true;
-    if(thirdResetBranch && thirdPatchOwned) {
-        codeRestored=ChangeResetBranch(0xEB,0x75);
-        if(codeRestored)thirdPatchOwned=false;
-        else status="Camera: third-person reset patch restore failed";
+    // Restore path — only runs when third person is requested OFF.
+    // Never require the input object to remain valid here: a map
+    // transition can destroy the object while our patch still exists.
+    thirdFlagOwned = false;
+    if (thirdResetBranch && thirdPatchOwned) {
+        if (!ChangeResetBranch(0xEB, 0x75)) {
+            status = "Camera: third-person reset patch restore failed";
+            return false;
+        }
+        thirdPatchOwned = false;
     }
-    return inputRestored && codeRestored;
+    return true;
 }
+
 
 bool InstallFov() {
     // GetRenderFov is a float-returning member: do not reuse the unrelated
