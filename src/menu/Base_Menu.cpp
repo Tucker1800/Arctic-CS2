@@ -139,6 +139,7 @@ struct MenuSearchDefinition {
     const char* keywords;
 };
 arctic_sidebar::Navigation sidebar;
+int rageSubtab = 0;
 int visualSubtab = 0; // Players / World / View / Effects
 char menuSearchQuery[96]{};
 std::string searchRevealLabel;
@@ -232,16 +233,18 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {2, "Catalogue", "Gloves", "glove"},
         {2, "Catalogue", "Other", ""},
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
-        {7, "Targeting", "Enable Ragebot", "rage ragebot automatic shooting"},
-        {7, "Targeting", "Min damage", "rage damage threshold"},
-        {7, "Targeting", "Min hitchance", "rage accuracy percentage"},
-        {7, "Shooting", "Wallbang", "penetration through walls"},
-        {7, "Shooting", "Auto fire", "automatic shooting"},
-        {7, "Shooting", "Auto scope", "scope sniper zoom"},
-        {7, "Resolver", "Enable resolver", "desync anti-aim break"},
+        {7, "Aim Assist", "Enable Ragebot", "rage ragebot automatic shooting"},
+        {7, "Targeting", "Force body aim", "rage body chest stomach pelvis head override"},
+        {7, "Navigation", "OVERRIDE SAFTETY-NET", "rage session unlock official matchmaking"},
+        {7, "Aim Tuning", "Min damage", "rage damage threshold"},
+        {7, "Aim Tuning", "Min hitchance", "rage accuracy percentage"},
+        {7, "Automation", "Wallbang", "penetration through walls"},
+        {7, "Automation", "Auto fire", "automatic shooting"},
+        {7, "Automation", "Auto scope", "scope sniper zoom"},
+        {7, "Resolver", "Enable Resolver", "desync anti-aim break"},
         {7, "Resolver", "Backtrack", "lag compensation history"},
-        {7, "Anti-aim", "Enable anti-aim", "antiaim aa desync jitter yaw"},
-        {7, "Anti-aim", "Yaw base", "antiaim jitter direction"},
+        {7, "Anti-Aim", "Enable Anti-Aim", "antiaim aa desync jitter yaw"},
+        {7, "Anti-Aim", "Yaw base", "antiaim jitter direction"},
         {1, "View", "Camera options", "fov field of view third person camera"},
         {1, "View", "Third Person", "third person camera shoulder chase view"},
         {1, "View", "Third Person Key", "third person camera bind hotkey"},
@@ -483,6 +486,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
     capturingAimKey = false;
     capturingTriggerKey = false;
     if (result.tab < 7) sidebar.adopt(result.tab);
+    if (result.tab == 7) rageSubtab = result.section == "Anti-Aim" || result.section == "Resolver" ? 1 : 0;
     if (result.tab == 5)
         visualSubtab = arctic_sidebar::World;
     if (result.tab == 1) {
@@ -1824,7 +1828,7 @@ void Render(bool* visible, bool* stopRequested) {
         }
         auto* tabStorage = ImGui::GetStateStorage();
         const auto& category = sidebar.category(activeTab < 8 ? activeTab : 6);
-        int child = activeTab < 8 ? sidebar.child(activeTab) : 0;
+        int child = activeTab == 7 ? rageSubtab : activeTab < 8 ? sidebar.child(activeTab) : 0;
         const ImVec2 configAt = p(24, 803.f - arctic_controls::FrameHeight * arctic_controls::scale / (2.f * scale));
         ImGui::SetCursorScreenPos(configAt);
         static bool resetConfirmRequested = false;
@@ -1917,6 +1921,26 @@ void Render(bool* visible, bool* stopRequested) {
             : (activeTab == 1 || activeTab == 5) ? visualDescriptions[visualSubtab] : descriptions[activeTab];
         arctic_controls::PageTitle(draw, ImGui::GetFont(), p(32, 97), heading, subtitle,
                                    ImGui::GetColorU32(arctic_theme::Accent()), ThemeText());
+        if (activeTab == 7 && !settingsSearch[0]) {
+            const float right = bodyWidth - 24.f;
+            const float switchWidth = arctic_controls::Grid(ui::TOGGLE_W);
+            const ImVec2 toggleAt = p(right, 105);
+            bool allowed = rage::SessionOverride();
+            const char* overrideLabel = "OVERRIDE SAFTETY-NET";
+            const float labelSize = appearance::Font(14.f) * scale;
+            const float labelWidth = ImGui::GetFont()->CalcTextSizeA(labelSize, FLT_MAX, 0, overrideLabel).x;
+            arctic_ui::Text(draw, ImGui::GetFont(), labelSize,
+                {toggleAt.x - switchWidth - arctic_controls::Grid(ui::DOT_GAP) - labelWidth, toggleAt.y},
+                ThemeText(), overrideLabel);
+            if (arctic_ui::Toggle("##rageOverride", {toggleAt.x - switchWidth, toggleAt.y}, &allowed, scale))
+                rage::SetSessionOverride(allowed);
+            const char* warning = "Avoid Official Match Making servers.";
+            const float warningSize = appearance::Font(12.f) * scale;
+            const auto warningWidth = ImGui::GetFont()->CalcTextSizeA(warningSize, FLT_MAX, 0, warning).x;
+            arctic_ui::Text(draw, ImGui::GetFont(), warningSize,
+                {toggleAt.x - warningWidth, p(0, 137).y},
+                ImGui::GetColorU32(ImVec4(1.f, .65f, .25f, 1.f)), warning);
+        }
         if ((activeTab == 1 || activeTab == 5) && !settingsSearch[0]) {
             constexpr const char* labels[] = {"Players", "World", "View", "Effects"};
             constexpr arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Player, arctic_tabs::Icon::World,
@@ -1936,6 +1960,19 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::PopID();
             }
         }
+        if (activeTab == 7 && !settingsSearch[0]) {
+            const char* labels[] = {"Aim settings", "Anti-aim"};
+            const arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Global, arctic_tabs::Icon::Effects};
+            const float gap = 13.f, width = (bodyWidth - 56.f - gap) * .5f;
+            for (int page = 0; page < 2; ++page) {
+                ImGui::PushID(700 + page);
+                const float x = 32.f + page * (width + gap);
+                if (arctic_tabs::Button(labels[page], icons[page], p(x, 174), p(x + width, 219),
+                                       rageSubtab == page, settingsLeft[0], scale))
+                    rageSubtab = child = page;
+                ImGui::PopID();
+            }
+        }
         bool openColourPicker = false;
         static bool pickerPreviewShown = false;
         if (arctic_environment::Read("ARCTIC_CAPTURE") && arctic_environment::Read("ARCTIC_COLOUR_PREVIEW") &&
@@ -1947,7 +1984,7 @@ void Render(bool* visible, bool* stopRequested) {
             pickerPreviewShown = true;
         }
         constexpr float contentLeft = 32.f, contentRight = bodyWidth - 24.f;
-        const float contentTop = ((activeTab == 1 || activeTab == 5) && !settingsSearch[0]) ? 244.f : 174.f;
+        const float contentTop = ((activeTab == 1 || activeTab == 5 || activeTab == 7) && !settingsSearch[0]) ? 244.f : 174.f;
         constexpr float contentBottom = 743.f;
         const float panelGap = arctic_controls::LayoutGrid(ui::CARD_GUTTER) / scale;
         const float contentWidth = contentRight - contentLeft;
@@ -1995,7 +2032,7 @@ void Render(bool* visible, bool* stopRequested) {
         PanelColumns defaults;
         if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 7) defaults = rage::DefaultPanels();
+        else if (activeTab == 7) defaults = rage::DefaultPanels(child);
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
@@ -2003,6 +2040,15 @@ void Render(bool* visible, bool* stopRequested) {
             if (child == arctic_sidebar::Players) defaults = {{{"##playerCard"}, {"##espMisc", "##espChams"}}};
             else if (child == arctic_sidebar::View) defaults = {{{"##viewCamera", "##worldLineups"}, {"##viewRadar", "##worldExtras"}}};
             else if (child == arctic_sidebar::Effects) defaults = {{{"##effectsCard"}, {"##soundCard"}}};
+        }
+        if (activeTab == 7) {
+            const auto hasPanel = [&](const char* id) {
+                return std::any_of(layout.begin(), layout.end(), [&](const auto& column) {
+                    return std::find(column.begin(), column.end(), id) != column.end();
+                });
+            };
+            // Migrate the former combined page without changing any feature values.
+            if (child == 0 && !hasPanel("##rageAimAssist") && !hasPanel("##rageAimTuning")) layout = defaults;
         }
         std::set<std::string> validPanels, registeredPanels;
         for (const auto& column : defaults) for (const auto& id : column) validPanels.insert(id);
@@ -2032,8 +2078,12 @@ void Render(bool* visible, bool* stopRequested) {
         if (activeTab == 7) for (int c = 0; c < 2; ++c) {
             rageFrames[c] = panel_layouts::StackFrames(layout[c], panelTop, contentBottom - panelTop, panelGap,
                 rageChrome + rageRow, [&](const std::string& id) {
+                    // Matching stacks share row edges; uneven stacks still size independently.
+                    if (layout[0].size() == layout[1].size() && layout[0].size() > 1)
+                        return rageChrome + 4 * rageRow;
                     const auto found = previousRageHeights.find(id);
-                    return found == previousRageHeights.end() ? rage::PreferredHeight(id, rageRow, rageChrome) : found->second;
+                    const float desired = found == previousRageHeights.end() ? rage::PreferredHeight(id, rageRow, rageChrome) : found->second;
+                    return desired;
                 });
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragCancelled = false;
@@ -2122,7 +2172,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
             const bool styledCard = !settingsSearch[0] && !preview;
-            const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
+            const float padding = arctic_controls::LayoutGrid(activeTab == 7 ? ui::CARD_PAD - ui::ROW_GAP : ui::CARD_PAD);
             const bool floatingTitle = title && *title;
             ImGui::SetCursorScreenPos(p(x, y));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
@@ -2169,8 +2219,12 @@ void Render(bool* visible, bool* stopRequested) {
                                   {cardMin.x + w * scale - padding, content.y + 26 * scale},
                                   ImGui::GetColorU32(arctic_theme::Border()), scale);
                 ImGui::PopFont();
-                ImGui::Dummy(ImVec2(0, 0));
-                ImGui::Spacing();
+                if (activeTab == 7)
+                    ImGui::SetCursorScreenPos({content.x, content.y + 26 * scale + arctic_controls::LayoutGrid(ui::ROW_GAP)});
+                else {
+                    ImGui::Dummy(ImVec2(0, 0));
+                    ImGui::Spacing();
+                }
             }
             if (childVisible && activeTab == 7 && movable) {
                 ragePanelId = id;
@@ -3912,7 +3966,8 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
         } else if (activeTab == 7) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                ImVec2(8 * scale, 8 * scale * appearance::Density()));
+                ImVec2(arctic_controls::Grid(ui::DOT_GAP), arctic_controls::Grid(ui::ROW_GAP) * appearance::Density()));
+            ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
             rage::RenderTab({scale,
                 [&](const char* id, const char* title, int column, int row, int rows) {
                     const bool visible = beginCard(id, title, column, row, rows);
@@ -3925,7 +3980,12 @@ void Render(bool* visible, bool* stopRequested) {
                     return check(id, label, value, static_cast<ImVec4*>(colour), always,
                                  markDirty, display, expandable);
                 },
-                reveal});
+                reveal,
+                [&](const char* id, const char* label, const char* const* options, int count, int& value) {
+                    select(id, label, options, count, value);
+                },
+                AimKeyName}, child);
+            ImGui::PopFont();
             ImGui::PopStyleVar();
         } else {
             arctic_settings::Render({scale, stopRequested, activeTab == searchRevealTab, searchRevealLabel,

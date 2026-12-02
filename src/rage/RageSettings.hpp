@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "imgui.h"
 #include <atomic>
 #include <cstdint>
@@ -32,6 +32,7 @@ struct Settings {
     // targeting
     std::uint32_t hitboxes    = HitboxHead | HitboxChest | HitboxStomach;
     bool          preferHead  = true;
+    bool          forceBodyAim = false;
     int           multipoint  = 3;              // 1..5 samples per hitbox
     float         multipointScale = .55f;
     float         minDamage   = 30.f;
@@ -68,6 +69,13 @@ struct Settings {
 };
 
 inline Settings settings;
+
+inline std::uint32_t EffectiveHitboxes(const Settings& value) {
+    constexpr std::uint32_t body = HitboxChest | HitboxStomach | HitboxPelvis;
+    if (!value.forceBodyAim) return value.hitboxes;
+    const auto selected = value.hitboxes & body;
+    return selected ? selected : body;
+}
 
 // Never serialized: an unverified session starts locked on every launch.
 inline std::atomic<bool> sessionOverride{false};
@@ -120,6 +128,7 @@ template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.maxDistance",         s.maxDistance);
     visit("rage.hitboxes",            s.hitboxes);
     visit("rage.preferHead",          s.preferHead);
+    visit("rage.forceBodyAim",        s.forceBodyAim);
     visit("rage.multipoint",          s.multipoint);
     visit("rage.multipointScale",     s.multipointScale);
     visit("rage.minDamage",           s.minDamage);

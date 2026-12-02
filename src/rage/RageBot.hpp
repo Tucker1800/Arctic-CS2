@@ -327,8 +327,9 @@ struct AimPoint {
 inline void CollectAimPoints(const Enemy& enemy, std::vector<AimPoint>& out) {
     out.clear();
     const int ring = std::clamp(settings.multipoint, 1, 5);
+    const auto hitboxes = EffectiveHitboxes(settings);
     auto add = [&](int bone, float radius, std::uint32_t box) {
-        if (!(settings.hitboxes & box)) return;
+        if (!(hitboxes & box)) return;
         Vec3 pos{};
         if (!BonePos(enemy.bones, enemy.boneCount, bone, pos)) return;
         out.push_back({pos, radius, box});
