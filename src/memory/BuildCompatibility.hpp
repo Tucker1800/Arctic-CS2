@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <cstdint>
 
 namespace build_compatibility {
@@ -57,6 +57,7 @@ namespace build_compatibility {
         if (build == schemaLayoutBuild) return schemaFrameStageOffset;
         if (build == updatedFrameStageBuild) return 0xb628b0;
         if (build == novemberUpdateBuild) return 0xb63350;
+        if (build == movementGatherBuild) return 0xb67ea0;
         return 0;
     }
     constexpr bool SupportsNightMode(int build) {

@@ -405,6 +405,8 @@ const std::set<std::string>& SkyFields() {
             wanted.insert("C_BaseCSGrenade::m_flThrowStrength");
             wanted.insert("C_CSPlayerPawn::m_bIsDefusing");
             wanted.insert("C_CSPlayerPawn::m_ArmorValue");
+        wanted.insert("C_CSPlayerPawnBase::m_ArmorValue");
+        wanted.insert("CCSPlayerPawnBase::m_ArmorValue");
             wanted.insert("C_CSWeaponBase::m_bInReload");
             wanted.insert("CPlayer_WeaponServices::m_hMyWeapons");
             // Optional aiming fields do not affect ESP/Misc readiness.

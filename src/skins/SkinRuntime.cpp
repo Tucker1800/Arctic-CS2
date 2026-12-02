@@ -928,7 +928,7 @@ namespace {
         __try { ApplyOwnedWeapons(stage);return true; }
         __except (local_memory::Filter(GetExceptionCode())) { return false; }
     }
-    constexpr bool kFramePassthrough = true;
+    constexpr bool kFramePassthrough = false;
     void __fastcall FrameBody(void* instance, int stage) {
         if (kFramePassthrough) { original(instance, stage); return; }
         sound_esp::TickGameThread();
@@ -976,12 +976,16 @@ namespace {
     // game down. Count occurrences and always chain to the original callback.
     static volatile LONG g_frameFaults = 0;
     void __fastcall Frame(void* instance, int stage) {
-        __try { FrameBody(instance, stage); }
-        __except (local_memory::Filter(GetExceptionCode())) {
-            InterlockedIncrement(&g_frameFaults);
-            if (original)original(instance, stage);
-        }
+    static thread_local int depth = 0;
+    if (depth++ > 8) { --depth; return; }
+    if (kFramePassthrough) { --depth; if (original) original(instance, stage); return; }
+    __try { FrameBody(instance, stage); }
+    __except (local_memory::Filter(GetExceptionCode())) {
+        InterlockedIncrement(&g_frameFaults);
+        if (original) original(instance, stage);
     }
+    --depth;
+}
     // One-time verification of the frame-stage entry. The verified RVA is used
     // directly and the pattern scan only cross-checks it once, so a failing
     // install never re-scans the module image.
@@ -991,37 +995,80 @@ namespace {
         if (!snapshot)return false;
         const auto offset = build_compatibility::FrameStageOffset(snapshot->build);
         const auto expected = offset ? snapshot->client + offset : 0;
-        // Past the known table: anchor on the last verified RVA and walk a window
-        // for the exact prologue instead of trusting the first pattern hit.
-        const auto anchor = snapshot->client + 0xb6efe0;
+        // 14201 is past the known table. Anchor on the newest verified RVA (14197)
+        // and walk outward, nearest first, requiring the full 20-byte prologue:
+        // the 15-byte generic frame setup alone matches far too much.
+        const auto anchor = snapshot->client + 0xb628b0;
         const auto looksLikeEntry = [](const std::uint8_t* p) {
             return p[0] == 0x48 && p[1] == 0x89 && p[2] == 0x5C && p[3] == 0x24 &&
                 p[5] == 0x48 && p[6] == 0x89 && p[7] == 0x6C && p[8] == 0x24 &&
-                p[10] == 0x57 && p[11] == 0x48 && p[12] == 0x83 && p[13] == 0xEC && p[14] == 0x40;
+                p[10] == 0x57 && p[11] == 0x48 && p[12] == 0x83 && p[13] == 0xEC && p[14] == 0x40 &&
+                p[15] == 0x48 && p[16] == 0x8B && p[17] == 0xF9 && p[18] == 0x33 && p[19] == 0xED;
+        };
+        // The body switches on the stage argument, which arrives in EDX (this in RCX).
+        const auto dispatchScore = [](const std::uint8_t* p) {
+            int s = 0;
+            for (std::size_t i = 0; i + 2 < 0x100; ++i) {
+                if (p[i] == 0x83 && p[i + 1] >= 0xF8)++s;
+                else if (p[i] == 0x81 && p[i + 1] >= 0xF8)s += 2;
+                else if (p[i] == 0xFF && p[i + 1] == 0x24)s += 3;
+            }
+            return s;
         };
         frameAddressResolved = true;
-        std::uintptr_t hits[8] = {};
-        int hitCount = 0, total = 0;
-        for (std::ptrdiff_t delta = 0; delta <= 0x10000; delta += 0x10) {
+        std::ofstream log("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app);
+        std::uintptr_t strong = 0, weak = 0;
+        int strongScore = 0, total = 0;
+        for (std::ptrdiff_t delta = 0; delta <= 0x80000; delta += 0x10) {
             for (int sign = 0; sign < 2; ++sign) {
                 if (!delta && sign)continue;
                 const auto candidate = anchor + (sign ? -delta : delta);
-                if (!looksLikeEntry(reinterpret_cast<const std::uint8_t*>(candidate)))continue;
+                const auto* bytes = reinterpret_cast<const std::uint8_t*>(candidate);
+                if (!looksLikeEntry(bytes))continue;
+                const int score = dispatchScore(bytes);
                 ++total;
-                if (hitCount < 8)hits[hitCount++] = candidate;
+                log << "cand=" << std::hex << (candidate - snapshot->client)
+                    << " dir=" << (sign ? '-' : '+') << " delta=" << std::dec << delta
+                    << " score=" << score << " b0=";
+                for (int i = 0; i < 20; ++i)log << std::hex << std::setw(2) << std::setfill('0') << int(bytes[i]);
+                log << "\n";
+                if (score >= 3 && !strong) { strong = candidate; strongScore = score; }
+                if (!weak)weak = candidate;
             }
+            if (strong && delta > 0x4000)break;
         }
-        std::ofstream log("C:/Users/Owner/Documents/Cheating/Arctic-CS2/framediag.txt", std::ios::app);
-        log << "build=" << snapshot->build << " anchor=" << std::hex << (anchor - snapshot->client) << " total=" << std::dec << total << " hits:";
-        for (int i = 0; i < hitCount; ++i)log << " " << std::hex << (hits[i] - snapshot->client);
-        log << "\n";
-        if (hitCount) {
-            frameAddress = reinterpret_cast<void*>(hits[0]);
+        log << "resolve: anchor=" << std::hex << (anchor - snapshot->client)
+            << " total=" << std::dec << total
+            << " strong=" << std::hex << (strong ? strong - snapshot->client : 0)
+            << " weak=" << std::hex << (weak ? weak - snapshot->client : 0) << "\n";
+        log.flush();
+        if (strong) {
+            log << "resolve: accepted strong (score " << std::dec << strongScore << ")\n";
+            frameAddress = reinterpret_cast<void*>(strong);
+            return true;
+        }
+        if (weak) {
+            log << "resolve: weak-only match\n";
+            frameAddress = reinterpret_cast<void*>(weak);
             return true;
         }
         char clientName[11]; Dec(kClientDll, clientName);
         const auto scanned = M::FindPattern(clientName, Patterns::FrameStageNotify);
-        if (!scanned || (expected && reinterpret_cast<uintptr_t>(scanned) != expected)) {
+        if (!scanned) {
+            SetStatus(Lit(kStFrameEntry));
+            return false;
+        }
+        // Past the table there is no expected RVA to compare against, so the
+        // pattern hit is validated against the full prologue before trusting it.
+        if (expected && reinterpret_cast<uintptr_t>(scanned) != expected) {
+            log << "pattern=" << std::hex << (reinterpret_cast<uintptr_t>(scanned) - snapshot->client)
+                << " != expected=" << std::hex << (expected - snapshot->client) << "\n";
+            SetStatus(Lit(kStFrameEntry));
+            return false;
+        }
+        if (!looksLikeEntry(reinterpret_cast<const std::uint8_t*>(scanned))) {
+            log << "pattern=" << std::hex << (reinterpret_cast<uintptr_t>(scanned) - snapshot->client)
+                << " rejected: prologue mismatch\n";
             SetStatus(Lit(kStFrameEntry));
             return false;
         }
@@ -1185,4 +1232,5 @@ namespace skin_runtime {
     std::uint64_t StatusVersion() { return statusVersion.load(std::memory_order_relaxed); }
     void BindCallbacks() { submit = Queue;statusProvider = Status; }
 }
+
 

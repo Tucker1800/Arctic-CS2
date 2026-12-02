@@ -2311,8 +2311,19 @@ namespace esp_overlay {
 
             int armor = 0;
             if (settings.armorBar && attachedOffsets) {
-                const auto offset = attachedOffsets->OptionalField("C_CSPlayerPawn::m_ArmorValue");
-                if (!offset || !read(p.pawn + offset, armor) || armor < 0 || armor>100)armor = 0;
+                static constexpr const char* kArmorFields[] = {
+                    "C_CSPlayerPawn::m_ArmorValue",
+                    "C_CSPlayerPawnBase::m_ArmorValue",
+                    "CCSPlayerPawnBase::m_ArmorValue",
+                };
+                for (const char* field : kArmorFields) {
+                    const auto offset = attachedOffsets->OptionalField(field);
+                    if (!offset)continue;
+                    if (read(p.pawn + offset, armor) && armor > 0 && armor <= 100)break;
+                    armor = 0;
+                }
+            }
+                }
             }
             const float actualHealth = float(std::clamp(p.health, 0, 100));
             const float actualArmor = float(std::clamp(armor, 0, 100));
