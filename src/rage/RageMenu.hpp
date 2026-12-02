@@ -38,7 +38,27 @@ inline bool KeyCapture(int& key) {
 } // namespace
 
 inline void RenderTab(const TabApi& api) {
+    bool allowed = SessionOverride();
+    if (!allowed) settings.enabled = false;
     if (api.beginCard("##rageTargeting", "Targeting", 0, 0, 1)) {
+        ImGui::TextColored(ImVec4(1.f, .30f, .30f, 1.f),
+                           "%s", allowed ? "Manual override active" : "Rage locked");
+        ImGui::TextWrapped("%s", allowed
+            ? "Server type is unverified. Lock Rage before joining public matchmaking."
+            : "Server type cannot be verified. Rage is disabled by default.");
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.58f, .07f, .10f, 1.f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.76f, .10f, .14f, 1.f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(.90f, .12f, .16f, 1.f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
+        if (arctic_ui::Button(allowed ? "Lock Rage" : "Override restriction",
+                              ImVec2(-1, arctic_ui::DropdownHeight()))) {
+            settings.enabled = false;
+            allowed = !allowed;
+            SetSessionOverride(allowed);
+        }
+        ImGui::PopStyleColor(4);
+        ImGui::Separator();
+        ImGui::BeginDisabled(!allowed);
         api.check("rageEnabled", "Enable Ragebot", settings.enabled, nullptr, true, true, nullptr, false);
         api.reveal("Enable Ragebot");
 
@@ -85,10 +105,12 @@ inline void RenderTab(const TabApi& api) {
         api.reveal("Min damage");
         FloatRow("##rageMinHitchance", "Min hitchance", settings.minHitchance, 0.f, 100.f, "%.0f%%");
         api.reveal("Min hitchance");
+        ImGui::EndDisabled();
         api.endCard();
     }
 
     if (api.beginCard("##rageShooting", "Shooting", 1, 0, 1)) {
+        ImGui::BeginDisabled(!allowed);
         api.check("rageAutofire", "Auto fire", settings.autofire, nullptr, true, true, nullptr, false);
         api.check("rageAutoscope", "Auto scope", settings.autoscope, nullptr, true, true, nullptr, false);
         api.check("rageAutostop", "Auto stop", settings.autostop, nullptr, true, true, nullptr, false);
@@ -102,10 +124,12 @@ inline void RenderTab(const TabApi& api) {
         ImGui::Separator();
         ImGui::TextDisabled("%s", Status());
         ImGui::TextDisabled("%d targets  |  yaw %.0f", TargetCount(), CurrentYaw());
+        ImGui::EndDisabled();
         api.endCard();
     }
 
     if (api.beginCard("##rageResolver", "Resolver", 1, 1, 2)) {
+        ImGui::BeginDisabled(!allowed);
         api.check("rageResolver", "Enable resolver", settings.resolver, nullptr, true, true, nullptr, false);
         ImGui::BeginDisabled(!settings.resolver);
         const char* resolverModes[] = {"Estimate", "Brute force", "Hybrid"};
@@ -118,10 +142,12 @@ inline void RenderTab(const TabApi& api) {
         FloatRow("##rageBacktrackMs", "Window", settings.backtrackMs, 0.f, 200.f, "%.0f ms");
         ImGui::EndDisabled();
         ImGui::EndDisabled();
+        ImGui::EndDisabled();
         api.endCard();
     }
 
     if (api.beginCard("##rageAntiAim", "Anti-aim", 0, 1, 2)) {
+        ImGui::BeginDisabled(!allowed);
         api.check("rageAntiAim", "Enable anti-aim", settings.antiAim, nullptr, true, true, nullptr, false);
         ImGui::BeginDisabled(!settings.antiAim);
         const char* bases[] = {"Local view", "Back", "At targets", "Left", "Right", "Jitter"};
@@ -136,6 +162,7 @@ inline void RenderTab(const TabApi& api) {
         FloatRow("##rageDesync", "Desync limit", settings.desyncLimit, 0.f, 58.f, "%.0f deg");
         api.check("rageAaFiring", "Active while firing", settings.aaActiveWhenFiring,
                   nullptr, true, true, nullptr, false);
+        ImGui::EndDisabled();
         ImGui::EndDisabled();
         api.endCard();
     }

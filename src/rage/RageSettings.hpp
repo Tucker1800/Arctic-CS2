@@ -1,5 +1,6 @@
 #pragma once
 #include "imgui.h"
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 
@@ -66,6 +67,11 @@ struct Settings {
 };
 
 inline Settings settings;
+
+// Never serialized: an unverified session starts locked on every launch.
+inline std::atomic<bool> sessionOverride{false};
+inline bool SessionOverride() { return sessionOverride.load(std::memory_order_acquire); }
+inline void SetSessionOverride(bool allowed) { sessionOverride.store(allowed, std::memory_order_release); }
 
 // Every numeric key must appear here. The loader falls back to [0,1] for keys
 // it does not know, which is how a slider range silently rejects a profile.

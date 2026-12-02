@@ -343,11 +343,14 @@ inline int ActiveWeaponIndex(const runtime_offsets::Snapshot& o, uintptr_t pawn)
     return local_memory::Read(weapon + item, &index, sizeof(index)) ? index : 0;
 }
 
+bool g_attackAsserted = false;
+
 inline void SetAttack(const runtime_offsets::Snapshot& o, bool down) {
     const auto slot = o.globals.find("dwForceAttack");
     if (slot == o.globals.end()) return;
     const int value = down ? settings.pressValue : settings.releaseValue;
-    local_memory::Write(o.client + slot->second, &value, sizeof(value));
+    if (local_memory::Write(o.client + slot->second, &value, sizeof(value)))
+        g_attackAsserted = down;
 }
 
 inline bool Scoped(const runtime_offsets::Snapshot& o, uintptr_t pawn) {
@@ -614,6 +617,22 @@ inline float CurrentYaw() { return g_currentYaw.load(std::memory_order_relaxed);
 
 inline void Tick() {
     if (runtime_diagnostics::Bypassed()) return;
+    if (!SessionOverride()) {
+        // No feature reads or writes while locked, except releasing a previous attack.
+        if (g_attackAsserted) {
+            const auto previous = runtime_offsets::Current();
+            if (previous && previous->client &&
+                previous->client == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")))
+                SetAttack(*previous, false);
+        }
+        g_pendingShot = {};
+        g_enemies.clear();
+        g_targetCount.store(0, std::memory_order_relaxed);
+        g_currentYaw.store(0.f, std::memory_order_relaxed);
+        g_holding.store(false, std::memory_order_relaxed);
+        g_status = "Rage: server unverified, locked";
+        return;
+    }
 
     const auto o = runtime_offsets::Current();
     if (!o || !o->client ||
