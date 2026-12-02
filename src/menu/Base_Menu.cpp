@@ -1,7 +1,6 @@
 ﻿#ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #endif
-#include "src/visuals/environment/CameraRuntime.hpp"
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"

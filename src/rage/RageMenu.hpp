@@ -1,6 +1,10 @@
 ﻿#pragma once
+#include "src/rage/RageSettings.hpp"
+#ifdef _WIN32
 #include "src/rage/RageBot.hpp"
+#endif
 #include "src/menu/ArcticUiControls.hpp"
+#include <cstdio>
 #include <functional>
 
 namespace rage {
@@ -89,8 +93,13 @@ inline void RenderTab(const TabApi& api) {
         SliderRow("##rageWallScale", "Wall damage", settings.wallbangScale, .1f, 1.f, "%.2f", scale);
         ImGui::EndDisabled();
         ImGui::Separator();
+#ifdef _WIN32
         ImGui::TextDisabled("%s", Status());
         ImGui::TextDisabled("%d targets  |  fov %.0f", TargetCount(), CurrentFov());
+#else
+        // Standalone preview does not load or execute the Windows runtime.
+        ImGui::TextDisabled("UI preview only");
+#endif
         api.endCard();
     }
 
