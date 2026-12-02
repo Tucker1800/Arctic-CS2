@@ -441,9 +441,9 @@ ConfigJson CapturePanelLayouts() {
 }
 panel_layouts::Layouts ReadPanelLayouts(const ConfigJson& json) {
     panel_layouts::Layouts result;
-    if (!json.is_array() || json.size() != result.size())
+    if (!json.is_array() || json.size() > result.size() || json.size() + 1 < result.size())
         throw std::runtime_error("Invalid panel layouts");
-    for (std::size_t tab = 0; tab < result.size(); ++tab) {
+    for (std::size_t tab = 0; tab < json.size(); ++tab) {
         if (!json[tab].is_array() || json[tab].size() != 5)
             throw std::runtime_error("Invalid layout pages");
         for (std::size_t page = 0; page < 5; ++page) {

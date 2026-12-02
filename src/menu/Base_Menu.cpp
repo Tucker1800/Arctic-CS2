@@ -485,7 +485,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
     menuSearchQuery[0] = 0;
     capturingAimKey = false;
     capturingTriggerKey = false;
-    sidebar.adopt(result.tab);
+    if (result.tab < 7) sidebar.adopt(result.tab);
     if (result.tab == 5)
         visualSubtab = arctic_sidebar::World;
     if (result.tab == 1) {
@@ -1808,7 +1808,7 @@ void Render(bool* visible, bool* stopRequested) {
                         visualSubtab = 0;
                         sidebar.selected[1] = arctic_sidebar::Players;
                     }
-                    if (i != 1)
+                    if (i != 1 && activeTab < 7)
                         sidebar.adopt(activeTab);
                     settingsSearch[0] = 0;
                     capturingAimKey = false;
@@ -1820,8 +1820,8 @@ void Render(bool* visible, bool* stopRequested) {
             }
         }
         auto* tabStorage = ImGui::GetStateStorage();
-        const auto& category = sidebar.category(activeTab);
-        int child = sidebar.child(activeTab);
+        const auto& category = sidebar.category(activeTab < 7 ? activeTab : 6);
+        int child = activeTab < 7 ? sidebar.child(activeTab) : 0;
         const ImVec2 configAt = p(24, 803.f - arctic_controls::FrameHeight * arctic_controls::scale / (2.f * scale));
         ImGui::SetCursorScreenPos(configAt);
         static bool resetConfirmRequested = false;
@@ -1899,7 +1899,8 @@ void Render(bool* visible, bool* stopRequested) {
                                ? .35f + .65f * std::clamp(elapsed / appearance::Duration(.18f), 0.f, 1.f)
                                : 1.f;
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
-        const char* heading = settingsSearch[0] ? "Search results" : category.label;
+        const char* heading = settingsSearch[0] ? "Search results"
+                            : activeTab == 7 ? "Rage" : category.label;
         constexpr const char* descriptions[] = {
             "Aim behaviour and targeting.", "Player and world overlays.", "Finishes and local presets.",
             "Movement and utility settings.", "Appearance and configurations.",

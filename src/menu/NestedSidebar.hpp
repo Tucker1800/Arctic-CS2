@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "src/menu/Typography.hpp"
 #include "ArcticUiControls.hpp"
 #include <array>
@@ -23,7 +23,7 @@ inline constexpr Category categories[] = {
     {"Misc", 3, nullptr, 0},     {"Skins", 2, nullptr, 0},
     {"Settings", 4, nullptr, 0}, {"Profile", 6, profiles, IM_ARRAYSIZE(profiles)}};
 struct Navigation {
-    std::array<int, 7> selected{};
+    std::array<int, 8> selected{};
     int parent(int tab) const {
         return tab == 5 ? 1 : tab;
     }
