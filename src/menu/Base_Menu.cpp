@@ -1,6 +1,10 @@
+<<<<<<< Updated upstream
 ﻿#ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #endif
+=======
+#include "src/visuals/environment/CameraRuntime.hpp"
+>>>>>>> Stashed changes
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
@@ -110,6 +114,7 @@ inline studio_glow_preview::Options studioGlow;
 #include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Menu_State.hpp"
+#include "src/rage/RageMenu.hpp"
 #include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
 #include "src/menu/Typography.hpp"
@@ -231,6 +236,16 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {2, "Catalogue", "Gloves", "glove"},
         {2, "Catalogue", "Other", ""},
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
+        {7, "Targeting", "Enable Ragebot", "rage ragebot automatic shooting"},
+        {7, "Targeting", "Min damage", "rage damage threshold"},
+        {7, "Targeting", "Min hitchance", "rage accuracy percentage"},
+        {7, "Shooting", "Wallbang", "penetration through walls"},
+        {7, "Shooting", "Auto fire", "automatic shooting"},
+        {7, "Shooting", "Auto scope", "scope sniper zoom"},
+        {7, "Resolver", "Enable resolver", "desync anti-aim break"},
+        {7, "Resolver", "Backtrack", "lag compensation history"},
+        {7, "Anti-aim", "Enable anti-aim", "antiaim aa desync jitter yaw"},
+        {7, "Anti-aim", "Yaw base", "antiaim jitter direction"},
         {1, "View", "Camera options", "fov field of view third person camera"},
         {1, "View", "Third Person", "third person camera shoulder chase view"},
         {1, "View", "Third Person Key", "third person camera bind hotkey"},
@@ -1447,8 +1462,8 @@ void Render(bool* visible, bool* stopRequested) {
         if (!page)
             activeTab = 0;
         if (page) {
-            const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players"};
-            for (int i = 0; i < 7; ++i)
+            const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players", "rage"};
+            for (int i = 0; i < 8; ++i)
                 if (*page == pages[i])
                     activeTab = i;
             if (*page == "view" || *page == "effects") {
@@ -1727,6 +1742,10 @@ void Render(bool* visible, bool* stopRequested) {
             } else if (index == 6) {
                 draw->AddCircle(q(0, -5), 4 * scale, colour, 24, 1.7f * scale);
                 draw->AddBezierCubic(q(-9, 9), q(-9, 0), q(9, 0), q(9, 9), colour, 1.7f * scale);
+            } else if (index == 8) {
+                // Rage: bolt
+                draw->AddTriangleFilled(q(2, -11), q(9, -1), q(-2, -1), colour);
+                draw->AddTriangleFilled(q(-2, 11), q(-9, 1), q(2, 1), colour);
             } else {
                 line(-10, -7, 10, -7);
                 line(-10, 0, 10, 0);
@@ -1754,13 +1773,13 @@ void Render(bool* visible, bool* stopRequested) {
             draw->AddRect({dockMin.x + .5f, dockMin.y + .5f}, {dockMax.x - .5f, dockMax.y - .5f}, border,
                           std::max(0.f, dockRadius - .5f), 0, 1.f);
             // World is a Visuals subtab, not a redundant main navigation page.
-            constexpr int pages[] = {0, 1, 2, 3, 6, 4};
-            constexpr int glyphs[] = {0, 1, 2, 3, 6, 4};
-            constexpr const char* names[] = {"Aimbot", "Visuals", "Skins", "Misc", "Player List", "Settings"};
-            for (int i = 0; i < 6; ++i) {
+            constexpr int pages[] = {0, 1, 2, 3, 6, 7, 4};
+            constexpr int glyphs[] = {0, 1, 2, 3, 6, 8, 4};
+            constexpr const char* names[] = {"Aimbot", "Visuals", "Skins", "Misc", "Player List", "Rage", "Settings"};
+            for (int i = 0; i < 7; ++i) {
                 ImGui::PushID(i);
-                constexpr float tile = 52.f, pitch = 62.f;
-                const float y = (230.f + 620.f - 5.f * pitch - tile) * .5f + i * pitch;
+                constexpr float tile = 52.f, pitch = 56.f;
+                const float y = (230.f + 620.f - 6.f * pitch - tile) * .5f + i * pitch;
                 const ImVec2 a = p(-52.f - tile * .5f, y), b = p(-52.f + tile * .5f, y + tile);
                 ImGui::SetCursorScreenPos(a);
                 const bool clicked =
@@ -1884,7 +1903,7 @@ void Render(bool* visible, bool* stopRequested) {
         constexpr const char* descriptions[] = {
             "Aim behaviour and targeting.", "Player and world overlays.", "Finishes and local presets.",
             "Movement and utility settings.", "Appearance and configurations.",
-            "World entities and environment.", "Live players and individual preferences."
+            "World entities and environment.", "Live players and individual preferences.", "Aggressive targeting, resolver and anti-aim."
         };
         constexpr const char* visualDescriptions[] = {
             "Player boxes, labels and indicators.", "Dropped items and environment.",
@@ -1972,6 +1991,7 @@ void Render(bool* visible, bool* stopRequested) {
         PanelColumns defaults;
         if (activeTab == 0) defaults = {{{"##aimGeneral"}, {"##triggerbot"}}};
         else if (activeTab == 6) defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
+        else if (activeTab == 7) defaults = {{{"##rageTargeting", "##rageAntiAim"}, {"##rageShooting", "##rageResolver"}}};
         else if (activeTab == 4) defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
         else if (activeTab == 3) defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5) defaults = {{{"##worldObjects", "##worldLoot"}, {"##worldPreview"}}};
@@ -3851,6 +3871,21 @@ void Render(bool* visible, bool* stopRequested) {
             check("showClock", "Clock on watermark", miscShowClock);
             ImGui::EndDisabled();
             endCard();
+        } else if (activeTab == 7) {
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                ImVec2(8 * scale, 8 * scale * appearance::Density()));
+            rage::RenderTab({scale,
+                [&](const char* id, const char* title, int column, int row, int rows) {
+                    return beginCard(id, title, column, row, rows);
+                },
+                endCard,
+                [&](const char* id, const char* label, bool& value, void* colour,
+                    bool always, bool markDirty, const char* display, bool expandable) {
+                    return check(id, label, value, static_cast<ImVec4*>(colour), always,
+                                 markDirty, display, expandable);
+                },
+                reveal});
+            ImGui::PopStyleVar();
         } else {
             arctic_settings::Render({scale, stopRequested, activeTab == searchRevealTab, searchRevealLabel,
                                      [&](const char* id, const char* title, int column, int row, int rows) {

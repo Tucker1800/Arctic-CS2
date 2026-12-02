@@ -8,6 +8,7 @@
 #include <shlobj.h>
 #endif
 #include "Settings.hpp"
+#include "src/rage/RageSettings.hpp"
 #include "src/aim/AimProfilesJson.hpp"
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
@@ -378,6 +379,7 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscThirdPerson", miscThirdPerson);
     visit("miscUnlockLoadout", miscUnlockLoadout);
     visit("miscCameraFov", miscCameraFov);
+    rage::Visit(rage::settings, visit);
     colour("colour.boxFill", espBoxFillColour);
     colour("colour.tint", espTintColour);
     colour("colour.name", espPalette.name);
@@ -708,6 +710,13 @@ bool ApplyConfig(const ConfigJson& j) {
             values["miscUnlockLoadout"] = false;
         if (!values.contains("miscCameraFov"))
             values["miscCameraFov"] = 90.f;
+
+        {
+            rage::Settings rageDefaults;
+            rage::Visit(rageDefaults, [&](const char* key, const auto& value) {
+                if (!values.contains(key)) values[key] = value;
+            });
+        }
         if (!values.contains("aim.targetLock"))
             values["aim.targetLock"] = false;
         // New aim settings retain their defaults when loading older profiles.
@@ -804,6 +813,8 @@ bool ApplyConfig(const ConfigJson& j) {
                 } else if (key == "miscCameraFov") {
                     low = 20;
                     high = 160;
+                } else if (rage::Bounds(key, low, high)) {
+                    // handled by rage::Bounds
                 } else if (key == "miscHitSoundVolume")
                     high = 100;
                 else if (key == "miscCrosshair")
