@@ -276,7 +276,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
     // Supplement the original index with controls from every menu page,
     // including nested options, the live player list, World, Radar and Settings.
     static constexpr MenuSearchDefinition additionalFeatures[] = {
-        {0, "Navigation", "Aimbot", "aim aimlock targeting aim key crosshair combat"},
+        {0, "Navigation", "Legit", "aimbot aim aimlock targeting aim key crosshair combat"},
         {0, "Navigation", "Triggerbot", "Navigation features options settings"},
         {0, "Aim movement", "Strength", "Aim movement features options settings"},
         {0, "Aim movement", "Humanisation", "Aim movement features options settings"},
@@ -1463,6 +1463,8 @@ void Render(bool* visible, bool* stopRequested) {
             for (int i = 0; i < 8; ++i)
                 if (*page == pages[i])
                     activeTab = i;
+            if (*page == "legit")
+                activeTab = 0;
             if (*page == "view" || *page == "effects") {
                 activeTab = 1;
                 visualSubtab = *page == "view" ? arctic_sidebar::View : arctic_sidebar::Effects;
@@ -1754,7 +1756,12 @@ void Render(bool* visible, bool* stopRequested) {
         };
         // Seven-icon floating dock, as in the supplied target preview.
         {
-            const ImVec2 da = p(-90, 230), db = p(-14, 620);
+            // Leave room for the selected tile's glow at both ends of the dock.
+            constexpr float dockCentreY = 425.f, tile = 52.f, pitch = 56.f;
+            constexpr int dockCount = 7;
+            constexpr float dockHalfHeight = ((dockCount - 1) * pitch + tile) * .5f + 10.f;
+            const ImVec2 da = p(-90, dockCentreY - dockHalfHeight),
+                         db = p(-14, dockCentreY + dockHalfHeight);
             const ImVec2 dockMin(pixelSnap(da.x), pixelSnap(da.y));
             const ImVec2 dockMax(pixelSnap(db.x), pixelSnap(db.y));
             const float dockRadius = appearance::Round(std::max(10.f, std::round(20.f * scale)));
@@ -1772,11 +1779,10 @@ void Render(bool* visible, bool* stopRequested) {
             // World is a Visuals subtab, not a redundant main navigation page.
             constexpr int pages[] = {0, 1, 2, 3, 6, 7, 4};
             constexpr int glyphs[] = {0, 1, 2, 3, 6, 8, 4};
-            constexpr const char* names[] = {"Aimbot", "Visuals", "Skins", "Misc", "Player List", "Rage", "Settings"};
-            for (int i = 0; i < 7; ++i) {
+            constexpr const char* names[] = {"Legit", "Visuals", "Skins", "Misc", "Player List", "Rage", "Settings"};
+            for (int i = 0; i < dockCount; ++i) {
                 ImGui::PushID(i);
-                constexpr float tile = 52.f, pitch = 56.f;
-                const float y = (230.f + 620.f - 6.f * pitch - tile) * .5f + i * pitch;
+                const float y = dockCentreY - ((dockCount - 1) * pitch + tile) * .5f + i * pitch;
                 const ImVec2 a = p(-52.f - tile * .5f, y), b = p(-52.f + tile * .5f, y + tile);
                 ImGui::SetCursorScreenPos(a);
                 const bool clicked =
