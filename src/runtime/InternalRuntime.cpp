@@ -511,7 +511,20 @@ void InstallLoadoutUnlock() {
         auto_accept::Configure(misc.autoAccept && !gArcticStopRequested.load());
         const bool active = focused && !gArcticStopRequested.load();
         bunny_hop::SetContext(gameWindow, misc.bunnyHop && !gArcticStopRequested.load(), menuVisible || !focused, misc.airStrafe && !gArcticStopRequested.load());
-        camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && misc.thirdPerson);
+    static bool camKeyHeld = false, camInvert = false, scopeKeyHeld = false;
+    {
+        const int camCode = camera_runtime::ToggleKey();
+        const bool camNow = camCode && (GetAsyncKeyState(camCode) & 0x8000) != 0;
+        if (camNow && !camKeyHeld) camInvert = !camInvert;
+        camKeyHeld = camNow;
+    }
+    {
+        const int scCode = camera_runtime::ScopeKey();
+        const bool scNow = scCode && (GetAsyncKeyState(scCode) & 0x8000) != 0;
+        if (scNow && !scopeKeyHeld) camera_runtime::SetOverrideScope(!camera_runtime::OverrideScope());
+        scopeKeyHeld = scNow;
+    }
+    camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && (misc.thirdPerson != camInvert));
         g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
         if (!gArcticStopRequested.load())runtime_perf::Measure(runtime_perf::Misc, [&] {misc_runtime::Update(gameWindow, menuVisible);});
         sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());

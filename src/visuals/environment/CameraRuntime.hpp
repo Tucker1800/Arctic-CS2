@@ -1,4 +1,7 @@
-﻿#pragma once
+﻿std::atomic toggleKey{VK_F7};
+std::atomic overrideScope{false};
+std::atomic scopeKey{VK_F8};
+#pragma once
 
 #include "src/memory/LocalMemory.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -69,6 +72,7 @@ std::atomic<unsigned> hookCalls{0};
 std::atomic<unsigned long long> lastHookCall{0};
 
 int g_pass = 0;
+int g_lockedPass = 0;
 ULONGLONG nextCameraAttempt = 0;
 
 struct Candidate {
@@ -431,6 +435,7 @@ void __fastcall OverrideView(void* self, void* setup, std::uint64_t arg3, std::u
     if (!setupLocked.load(std::memory_order_acquire)) {
         if (ValidateSetup(setupAddress)) {
             setupLocked.store(true, std::memory_order_release);
+            g_lockedPass = g_pass;
             float fov = 0.f;
             Read(setupAddress + kSetupFov, fov);
             char line[128];
@@ -456,7 +461,7 @@ void __fastcall OverrideView(void* self, void* setup, std::uint64_t arg3, std::u
     if (offsets) {
         if (AliveState(*offsets) == 0)
             return;
-        if (ScopedState(*offsets) == 1)
+        if (ScopedState(*offsets) == 1 && !overrideScope.load(std::memory_order_relaxed))
             return;
     }
     ApplyThirdPerson(setupAddress);
@@ -469,7 +474,7 @@ float __fastcall GetRenderFov(uintptr_t camera) {
         return gameFov;
     const auto offsets = runtime_offsets::Current();
     if (!offsets || offsets->build != boundBuild || offsets->client != boundClient ||
-        boundClient != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) || ScopedState(*offsets) == 1)
+        boundClient != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) || (ScopedState(*offsets) == 1 && !overrideScope.load(std::memory_order_relaxed)))
         return gameFov;
     return requestedFov.load(std::memory_order_relaxed);
 }
@@ -525,12 +530,17 @@ void ProbeTick(uintptr_t base) {
 
     if (setupLocked.load(std::memory_order_acquire)) {
         const unsigned long long last = lastHookCall.load(std::memory_order_relaxed);
-        if (last != 0 && now > last && (now - last) > 4000) {
+        // A pass 0 lock is already proven by the struct itself (+0x498 in range,
+        // +0x4B8 matching dwViewAngles), so silence means "not rendering" (alt-tab),
+        // not "wrong function". Only a loose lock may ever be reconsidered.
+        if (g_lockedPass > 0 && last != 0 && now > last && (now - last) > 15000) {
             char line[128];
-            std::snprintf(line, sizeof(line), "unlock: silent %llu ms rva=0x%llX\n", (unsigned long long)(now - last),
+            std::snprintf(line, sizeof(line), "unlock: silent %llu ms rva=0x%llX\n",
+                          (unsigned long long)(now - last),
                           (unsigned long long)((uintptr_t)viewHookAddress - base));
             LogRaw(line);
             setupLocked.store(false, std::memory_order_release);
+            g_lockedPass = 0;
             lastHookCall.store(0, std::memory_order_relaxed);
             RemoveProbe();
             ++g_candidateIndex;
@@ -633,11 +643,33 @@ inline void SetThirdPersonDistance(float units) {
     if (std::isfinite(units))
         thirdDistance = std::clamp(units, 20.f, 400.f);
 }
+inline void SetToggleKey(int key) { toggleKey.store(key, std::memory_order_relaxed); }
+inline int ToggleKey() { return toggleKey.load(std::memory_order_relaxed); }
+inline void SetScopeKey(int key) { scopeKey.store(key, std::memory_order_relaxed); }
+inline int ScopeKey() { return scopeKey.load(std::memory_order_relaxed); }
+inline void SetOverrideScope(bool on) { overrideScope.store(on, std::memory_order_relaxed); }
+inline bool OverrideScope() { return overrideScope.load(std::memory_order_relaxed); }
+
 inline const char* Status() {
     return status.load(std::memory_order_relaxed);
 }
 
 inline void Maintain() {
+    static bool camKeyDown = false;
+    const bool camKey = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
+    if (camKey && !camKeyDown) {
+        const bool fovNow = fovEnabled.load(std::memory_order_relaxed);
+        const float degNow = requestedFov.load(std::memory_order_relaxed);
+        if (thirdEnabled.load(std::memory_order_relaxed)) {
+            SetOptions(fovNow, degNow, false);
+            status = "Camera: third person off";
+        } else {
+            SetOptions(fovNow, degNow, true);
+            status = "Camera: third person starting";
+        }
+    }
+    camKeyDown = camKey;
+
     if (stopping || (!fovEnabled && !thirdEnabled))
         return;
 
