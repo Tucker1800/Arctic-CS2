@@ -945,7 +945,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             rect.max.x = centreX + width * .5f;
             esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, "Enemy", centreX,
                                   rect.min.y, ink(espPalette.name),
-                                  ink(espPalette.nameAccent), tagScale);
+                                  ink(espPalette.nameAccent), tagScale, true);
             editPlacement("##moveName", esp_layout::Name, rect);
         }
         // Demonstrate live bar motion in the draggable character preview.
@@ -979,7 +979,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float barScale = scale * espLayout[element].scale * (style == 3 ? conceptScale : 1.f);
             visual_enhancements::LayoutBar(draw, rect, bars.edges[element], health ? previewHealth : previewArmor,
                                            ink(health ? espPalette.health : espArmorColour), style, values,
-                                           barScale, health);
+                                           barScale, health, true);
             editPlacement(
                 health ? "##moveHealth" : "##moveArmor", element,
                 {{rect.min.x - barScale, rect.min.y - barScale}, {rect.max.x + barScale, rect.max.y + barScale}});
@@ -988,7 +988,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const float statusSize = 10.f * scale;
             const float statusWidth = font->CalcTextSizeA(statusSize, FLT_MAX, 0, "SCOPED").x;
             esp_style::OutlinedLabel(draw, font, statusSize, "SCOPED", b.x + 4.f * scale + statusWidth * .5f, a.y,
-                                     ink(espPlayerStatusColour), scale);
+                                     ink(espPlayerStatusColour), scale, true);
         }
         if (espExtras[1]) {
             const ImU32 color = ink(espPalette.skeleton);
@@ -1062,7 +1062,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             const auto tag=esp_layout::PlaceLabel(box,bars,layout,
                 {{initialX,initialY},{initialX+extent.x,initialY+extent.y}},
                 scale,nameBounds?&*nameBounds:nullptr);
-            esp_style::DrawPlayerDetails(draw,tag.min.x+extent.x*.5f,tag.min.y,parts,row.count,detailScale,ink(espPalette.badgeAccent),row.kitIcon);
+            esp_style::DrawPlayerDetails(draw,tag.min.x+extent.x*.5f,tag.min.y,parts,row.count,detailScale,ink(espPalette.badgeAccent),row.kitIcon,true);
             editPlacement("##moveDetails", esp_layout::Details, tag);
         }
     }
@@ -1126,7 +1126,7 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
             return;
         const ImVec2 anchor = point(x, y);
         esp_style::WorldTag(draw, font, fontSize, label, anchor.x, anchor.y, tint, mode, csgo_icons::font,
-                            csgo_icons::Glyph(itemName), tagScale, ImGui::GetColorU32(arctic_theme::Accent()));
+                            csgo_icons::Glyph(itemName), tagScale, ImGui::GetColorU32(arctic_theme::Accent()), true);
     };
     // The weapon toggle controls BOTH the AK-47 and the USP-S.
     if (espRight[0] && droppedWeaponLabelMode > 0 && espRange >= 8.f) {
