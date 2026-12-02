@@ -1,4 +1,4 @@
-#include "src/visuals/esp/SoundEsp.hpp"
+﻿#include "src/visuals/esp/SoundEsp.hpp"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
 #include "src/menu/Watermark.h"
@@ -422,8 +422,8 @@ void InstallLoadoutUnlock() {
             };
         auto regular = loadFont(Lit(kFontRegular), 18.f);
         auto bold = loadFont(Lit(kFontBold), 20.f);
-        esp_style::mediumFont = loadFont("BarlowSemiCondensed-Medium.ttf", 14.f);
-        esp_style::semiBoldFont = loadFont("BarlowSemiCondensed-SemiBold.ttf", 14.f);
+        esp_style::mediumFont = loadFont("BarlowSemiCondensed-Medium.ttf", 20.f);
+        esp_style::semiBoldFont = loadFont("BarlowSemiCondensed-SemiBold.ttf", 20.f);
 
         // Set after the fonts, because loadFont may have corrected the root.
         ArcticLogPath("init: root", root.c_str());

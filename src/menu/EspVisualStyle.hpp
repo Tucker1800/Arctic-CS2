@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "imgui.h"
 #include <array>
 #include <algorithm>
@@ -14,7 +14,7 @@ inline ImFont* LabelFont(bool bold = false) {
     ImFont* font = bold ? semiBoldFont : mediumFont;
     return font ? font : ImGui::GetFont();
 }
-inline constexpr float PlayerLabelSize = 10.f;
+inline constexpr float PlayerLabelSize = 11.f;
 inline constexpr float WeaponIconSize = 13.f;
 // Keep distant labels readable while allowing a smaller footprint on short boxes.
 // Projected height avoids dependence on game-specific distance units.
@@ -55,16 +55,14 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const ImVec2 at(std::floor(centreX-measured.x*.5f),std::floor(y));
     const unsigned opacity = (colour >> IM_COL32_A_SHIFT) & 255u;
-    if (previewOutline) {
-        const float outline = std::max(1.f, std::round(scale));
-        for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                if (dx || dy)
-                    draw->AddText(font, size, {at.x + dx * outline, at.y + dy * outline},
-                                  IM_COL32(0, 0, 0, opacity), text);
-    } else {
-        draw->AddText(font,size,{at.x+scale,at.y+scale},IM_COL32(0,0,0,opacity*3/5),text);
-    }
+    // Solid ring on every side, thickness scaled by the glyph size so labels stay
+    // readable against any background instead of leaning on a directional shadow.
+    const float outline = std::clamp(std::round(size / 11.f), 1.f, 3.f) * .75f;
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+            if (dx || dy)
+                draw->AddText(font, size, {at.x + dx * outline, at.y + dy * outline},
+                              IM_COL32(0, 0, 0, opacity * 200 / 255), text);
     draw->AddText(font,size,at,colour,text);
 }
 // Optional presentation-only effects; no additional game-state reads.
@@ -118,7 +116,8 @@ inline void OffscreenArrow(ImDrawList* draw, ImVec2 screen, float relativeYaw,
         const ImVec2 extent=ImGui::CalcTextSize(label);
         const ImVec2 at(center.x-direction.x*icon*2.2f-extent.x*.5f,
                         center.y-direction.y*icon*2.2f-extent.y*.5f);
-        draw->AddText({at.x+1.f,at.y+1.f},IM_COL32(0,0,0,220),label);
+        for (int dy=-1;dy<=1;++dy) for (int dx=-1;dx<=1;++dx)
+            if (dx||dy) draw->AddText({at.x+dx,at.y+dy},IM_COL32(0,0,0,170),label);
         draw->AddText(at,IM_COL32_WHITE,label);
     }
 }
@@ -128,9 +127,13 @@ inline void Box2D(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 colour, float scal
     ImVec4 shade=ImGui::ColorConvertU32ToFloat4(colour);
     shade.x*=.85f; shade.y*=.85f; shade.z*=.85f;
     const ImU32 cornerColour=ImGui::ColorConvertFloat4ToU32(shade);
+    // Crisp black edge under the colour so the box holds up on bright surfaces.
+    draw->AddRect(a,b,IM_COL32(0,0,0,200),0,0,1.15f*scale+2.4f*scale);
     draw->AddRect(a,b,colour,0,0,1.15f*scale);
     for(int ix=0;ix<2;++ix)for(int iy=0;iy<2;++iy) {
         const float x=ix?b.x:a.x,y=iy?b.y:a.y,sx=ix?-1.f:1.f,sy=iy?-1.f:1.f;
+        draw->AddLine(ImVec2(x,y),ImVec2(x+sx*corner,y),IM_COL32(0,0,0,200),1.84f*scale+2.2f*scale);
+        draw->AddLine(ImVec2(x,y),ImVec2(x,y+sy*corner),IM_COL32(0,0,0,200),1.84f*scale+2.2f*scale);
         draw->AddLine(ImVec2(x,y),ImVec2(x+sx*corner,y),cornerColour,1.84f*scale);
         draw->AddLine(ImVec2(x,y),ImVec2(x,y+sy*corner),cornerColour,1.84f*scale);
     }

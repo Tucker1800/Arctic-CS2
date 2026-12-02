@@ -1,4 +1,4 @@
-#include <exception>
+﻿#include <exception>
 #include <string>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -348,6 +348,10 @@ namespace {
     // no handler and takes the whole process down instead of landing in the
     // __try/__except below. Register the table ourselves with the validated base.
     // Unnecessary on a loader map, which is why it is only called on the manual path.
+    // Erasing the headers removes AddressOfEntryPoint, which ArcticDetach needs to
+    // find the entry again. Cache it on the way in.
+    ULONG_PTR gEntryPoint = 0;
+
     bool RegisterExceptionTable(HMODULE self) {
         if (!self) return false;
 
@@ -427,6 +431,48 @@ namespace {
 
             offset += span;
         }
+    }
+    // The debug directory carries the PDB GUID/age and normally an absolute build
+    // path, so a scanner that finds the image also fingerprints the exact binary
+    // and the author's folder layout. Clear the CodeView payload.
+    void StripDebugDirectory(HMODULE self) {
+        if (!self) return;
+        auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(reinterpret_cast<BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+        const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+        if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_DEBUG_DIRECTORY)) return;
+        auto* entries = reinterpret_cast<IMAGE_DEBUG_DIRECTORY*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
+        const std::size_t count = dir.Size / sizeof(IMAGE_DEBUG_DIRECTORY);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (entries[i].Type != IMAGE_DEBUG_TYPE_CODEVIEW) continue;
+            if (!entries[i].AddressOfRawData || entries[i].SizeOfData < 4) continue;
+            auto* blob = reinterpret_cast<BYTE*>(self) + entries[i].AddressOfRawData;
+            DWORD old = 0;
+            if (!VirtualProtect(blob, entries[i].SizeOfData, PAGE_READWRITE, &old)) continue;
+            SecureZeroMemory(blob, entries[i].SizeOfData);
+            VirtualProtect(blob, entries[i].SizeOfData, old, &old);
+            LogEarly("shim: codeview stripped");
+        }
+    }
+
+    // A manual map leaves a valid MZ/PE image in memory with no file behind it,
+    // which is the cheapest thing for a scanner to find. The headers are only
+    // needed during this attach, so erase them once everything above is done.
+    void EraseHeaders(HMODULE self) {
+        if (!self) return;
+        auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(self);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(reinterpret_cast<BYTE*>(self) + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+        const std::size_t headerSize = nt->OptionalHeader.SizeOfHeaders;
+        if (!headerSize || headerSize > 0x4000) return;
+        DWORD old = 0;
+        if (!VirtualProtect(self, headerSize, PAGE_READWRITE, &old)) return;
+        SecureZeroMemory(self, headerSize);
+        VirtualProtect(self, headerSize, old, &old);
+        LogEarly("shim: headers erased");
     }
 
     // A manual map skips the loader, so the image CFG check-function pointer is never
@@ -750,6 +796,9 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         return FALSE;
     }
     LogEarly("shim: validated");
+    gEntryPoint = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+        reinterpret_cast<const BYTE*>(self) +
+        reinterpret_cast<const IMAGE_DOS_HEADER*>(self)->e_lfanew)->OptionalHeader.AddressOfEntryPoint;
 
     Log("shim: module=%p reason=%lu\r\n", self, reason);
 
@@ -768,6 +817,8 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         // of unwind support.
         InstallCfgCheck(self);
         MarkImageValidTarget(self);
+        StripDebugDirectory(self);
+        EraseHeaders(self);
     }
 
     if (!IsHostProcess()) {
@@ -802,12 +853,17 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 // fresh thread with the image base as the argument. Forwards straight into the
 // attach path; the gAttached guard above makes a second call harmless.
 static BOOL ArcticEntry(HMODULE module, DWORD reason) {
-    const auto dos = (const IMAGE_DOS_HEADER *)module;
-    if (!dos || dos->e_magic != IMAGE_DOS_SIGNATURE) return FALSE;
-    const auto nt = (const IMAGE_NT_HEADERS *)((const BYTE *)module + dos->e_lfanew);
-    if (!nt || nt->Signature != IMAGE_NT_SIGNATURE) return FALSE;
-    const DWORD rva = nt->OptionalHeader.AddressOfEntryPoint;
-    if (!rva || rva >= nt->OptionalHeader.SizeOfImage) return FALSE;
+    if (!module) return FALSE;
+    DWORD rva = static_cast<DWORD>(gEntryPoint);
+    if (!rva) {
+        const auto dos = (const IMAGE_DOS_HEADER *)module;
+        if (!dos || dos->e_magic != IMAGE_DOS_SIGNATURE) return FALSE;
+        const auto nt = (const IMAGE_NT_HEADERS *)((const BYTE *)module + dos->e_lfanew);
+        if (!nt || nt->Signature != IMAGE_NT_SIGNATURE) return FALSE;
+        rva = nt->OptionalHeader.AddressOfEntryPoint;
+        gEntryPoint = rva;
+    }
+    if (!rva) return FALSE;
     using PFN = BOOL (WINAPI *)(HMODULE, DWORD, LPVOID);
     return ((PFN)((const BYTE *)module + rva))(module, reason, nullptr);
 }

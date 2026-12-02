@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "src/menu/EspLayout.hpp"
 #include "EspVisualStyle.hpp"
 #include <cstdio>
@@ -168,12 +168,12 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
                 {x+1.2f*u,y+4.f*u},{x-1.2f*u,y+4.f*u},{x-1.2f*u,y+1.2f*u},
                 {x-4.f*u,y+1.2f*u},{x-4.f*u,y-1.2f*u},{x-1.2f*u,y-1.2f*u}
             };
-            if (previewOutline) for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],IM_COL32(0,0,0,255),stroke+2.f*std::max(1.f,std::round(scale)));
+            for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],IM_COL32(0,0,0,170),stroke+2.f*std::max(1.f,std::round(scale)));
             for (int k=0;k<12;++k) draw->AddLine(cross[k],cross[(k+1)%12],white,stroke);
         } else {
             const ImVec2 shield[] = {{x-3.8f*u,y-3.f*u},{x,y-4.f*u},{x+3.8f*u,y-3.f*u},
                 {x+3.2f*u,y+1.5f*u},{x,y+4.5f*u},{x-3.2f*u,y+1.5f*u}};
-            if (previewOutline) for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],IM_COL32(0,0,0,255),stroke+2.f*std::max(1.f,std::round(scale)));
+            for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],IM_COL32(0,0,0,170),stroke+2.f*std::max(1.f,std::round(scale)));
             for (int k=0;k<6;++k) draw->AddLine(shield[k],shield[(k+1)%6],white,stroke);
         }
         // Left/right placements use true vertical fills; top/bottom are
