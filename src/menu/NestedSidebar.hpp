@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "src/menu/Typography.hpp"
 #include "ArcticUiControls.hpp"
 #include <array>
@@ -19,7 +19,12 @@ struct Category {
 inline constexpr Child visuals[] = {{"Players", 1, 6}, {"World", 5, 5}, {"View", 1, 9}, {"Effects", 1, 8}};
 inline constexpr Child profiles[] = {{"Player List", 6, 6}};
 inline constexpr Category categories[] = {
+<<<<<<< Updated upstream
     {"Legit", 0, nullptr, 0},   {"Visuals", 1, visuals, IM_ARRAYSIZE(visuals)},
+=======
+    {"Rage", 7, nullptr, 0},
+    {"Aimbot", 0, nullptr, 0},   {"Visuals", 1, visuals, IM_ARRAYSIZE(visuals)},
+>>>>>>> Stashed changes
     {"Misc", 3, nullptr, 0},     {"Skins", 2, nullptr, 0},
     {"Settings", 4, nullptr, 0}, {"Profile", 6, profiles, IM_ARRAYSIZE(profiles)}};
 struct Navigation {

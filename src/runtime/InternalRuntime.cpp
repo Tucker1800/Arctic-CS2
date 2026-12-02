@@ -1,4 +1,6 @@
 ﻿#include "src/visuals/esp/SoundEsp.hpp"
+
+#include "src/rage/RageBot.hpp"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
 #include "src/menu/Watermark.h"
@@ -322,6 +324,8 @@ void InstallLoadoutUnlock() {
         // Keep the forwarding address valid until already-dispatched calls drain.
         bunny_hop::SetContext(nullptr, false, true);
         camera_runtime::SetOptions(false, 90.f, false);
+    // Rage reads rage::settings itself; the bind key is polled inside Tick.
+    rage::Tick();
         misc_runtime::StopHitSound();
         misc_runtime::Reset();
         glow::shutdown();

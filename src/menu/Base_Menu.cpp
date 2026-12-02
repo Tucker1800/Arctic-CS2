@@ -1,4 +1,4 @@
-#ifdef _WIN32
+﻿#ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #endif
 #include "src/visuals/environment/CameraRuntime.hpp"
@@ -1777,10 +1777,17 @@ void Render(bool* visible, bool* stopRequested) {
             draw->AddRect({dockMin.x + .5f, dockMin.y + .5f}, {dockMax.x - .5f, dockMax.y - .5f}, border,
                           std::max(0.f, dockRadius - .5f), 0, 1.f);
             // World is a Visuals subtab, not a redundant main navigation page.
+<<<<<<< Updated upstream
             constexpr int pages[] = {0, 1, 2, 3, 6, 7, 4};
             constexpr int glyphs[] = {0, 1, 2, 3, 6, 8, 4};
             constexpr const char* names[] = {"Legit", "Visuals", "Skins", "Misc", "Player List", "Rage", "Settings"};
             for (int i = 0; i < dockCount; ++i) {
+=======
+            constexpr int pages[] = {7, 0, 1, 2, 3, 6, 4};
+            constexpr int glyphs[] = {8, 0, 1, 2, 3, 6, 4};
+            constexpr const char* names[] = {"Rage", "Aimbot", "Visuals", "Skins", "Misc", "Player List", "Settings"};
+            for (int i = 0; i < 7; ++i) {
+>>>>>>> Stashed changes
                 ImGui::PushID(i);
                 const float y = dockCentreY - ((dockCount - 1) * pitch + tile) * .5f + i * pitch;
                 const ImVec2 a = p(-52.f - tile * .5f, y), b = p(-52.f + tile * .5f, y + tile);
@@ -1811,7 +1818,7 @@ void Render(bool* visible, bool* stopRequested) {
                         visualSubtab = 0;
                         sidebar.selected[1] = arctic_sidebar::Players;
                     }
-                    if (i != 1 && activeTab < 7)
+                    if (i != 1 && activeTab < 8)
                         sidebar.adopt(activeTab);
                     settingsSearch[0] = 0;
                     capturingAimKey = false;
@@ -1823,8 +1830,8 @@ void Render(bool* visible, bool* stopRequested) {
             }
         }
         auto* tabStorage = ImGui::GetStateStorage();
-        const auto& category = sidebar.category(activeTab < 7 ? activeTab : 6);
-        int child = activeTab < 7 ? sidebar.child(activeTab) : 0;
+        const auto& category = sidebar.category(activeTab < 8 ? activeTab : 6);
+        int child = activeTab < 8 ? sidebar.child(activeTab) : 0;
         const ImVec2 configAt = p(24, 803.f - arctic_controls::FrameHeight * arctic_controls::scale / (2.f * scale));
         ImGui::SetCursorScreenPos(configAt);
         static bool resetConfirmRequested = false;
