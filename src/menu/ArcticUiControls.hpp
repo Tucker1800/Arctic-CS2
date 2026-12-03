@@ -134,8 +134,7 @@ inline void ScrollEndShadow(float scale, float height = 18.f, ImVec2 windowMin =
 // Call immediately after BeginChild() on children using NoScrollWithMouse.
 // Wheel input builds a destination and eases toward it, while direct navigation,
 // SetScrollHereY(), filtering and content-size changes remain authoritative.
-// Middle-drag pans anywhere; left-drag pans when the press lands on empty card
-// space, so sliders, toggles and the heading drag handle are never stolen.
+// Middle-drag pans the scroll surface; left clicks remain reserved for widgets.
 inline void SmoothChildScroll(float scale) {
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID base = ImGui::GetID("##arcticSmoothScroll");
@@ -147,20 +146,17 @@ inline void SmoothChildScroll(float scale) {
     const float current = ImGui::GetScrollY();
     const float maximum = ImGui::GetScrollMaxY();
 
-    // HoveredId is the item submitted under the cursor on the previous frame.
-    // Zero means the press landed on the card body itself, not on a control.
     const ImGuiIO& io = ImGui::GetIO();
-    const bool onEmptySpace = ImGui::GetCurrentContext()->HoveredId == 0;
     const bool hoverScrollSurface =
         ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_NoPopupHierarchy);
 
     bool dragging = storage->GetBool(dragId, false);
-    if (dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+    if (dragging && (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) || maximum <= 0.f))
         dragging = false;
-    if (!dragging && hoverScrollSurface && maximum > 0.f &&
-        (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) ||
-         (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && onEmptySpace)))
+    if (!dragging && hoverScrollSurface && maximum > 0.f && ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) {
         dragging = true;
+        storage->SetFloat(anchorId, io.MousePos.y);
+    }
     storage->SetBool(dragId, dragging);
 
     if (dragging && maximum > 0.f) {
@@ -176,12 +172,9 @@ inline void SmoothChildScroll(float scale) {
             storage->SetFloat(appliedId, panned);
             storage->SetBool(activeId, false);
         }
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
         return; // the drag owns the scroll this frame
     }
     storage->SetFloat(anchorId, io.MousePos.y);
-    if (hoverScrollSurface && maximum > 0.f && onEmptySpace)
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 
     bool active = storage->GetBool(activeId, false);
     float target = storage->GetFloat(targetId, current);
@@ -226,10 +219,11 @@ inline void SmoothChildScroll(float scale) {
 // Keep the card heading in its parent; only this body participates in scrolling.
 // The height comes from the row budget, never from the content, so every card
 // that passes the same budget is exactly the same height.
-inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows) {
+inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvailableHeight = false) {
+    const float height = fillAvailableHeight ? std::max(1.f, ImGui::GetContentRegionAvail().y) : PanelBodyHeight(rows);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
-    const bool visible = ImGui::BeginChild("##panelBody", {0, PanelBodyHeight(rows)}, 0,
+    const bool visible = ImGui::BeginChild("##panelBody", {0, height}, 0,
                                            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
     if (visible)
         SmoothChildScroll(scale);
