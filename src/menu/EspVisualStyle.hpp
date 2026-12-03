@@ -254,12 +254,9 @@ inline void WorldTag(ImDrawList* draw, ImFont* textFont, float textSize,
 }
 
 inline void PlayerName(ImDrawList* draw, ImFont* font, float size, const char* text,
-                       float centreX, float y, ImU32 colour, ImU32 accent, float scale, bool previewOutline=false) {
+                       float centreX, float y, ImU32 colour, ImU32 /*legacyAccent*/, float scale, bool previewOutline=false) {
     if (!draw || !font || !text || !*text)
         return;
-    const float width = font->CalcTextSizeA(size, FLT_MAX, 0.f, text).x;
-    const float left = std::floor(centreX - width * .5f);
-    draw->AddRectFilled({left - 5.f * scale, y}, {left - 3.f * scale, y + size}, accent);
     OutlinedLabel(draw, font, size, text, centreX, y, colour, scale, previewOutline);
 }
 
