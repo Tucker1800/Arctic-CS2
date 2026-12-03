@@ -2110,20 +2110,6 @@ void Render(bool* visible, bool* stopRequested) {
             }
         }
         if (activeTab == 7) panel_layouts::NormalizeStacks(layout);
-        struct RagePanelSizing { std::map<std::string, float> heights; };
-        auto& rageSizing = arctic::lazyStatic<RagePanelSizing>();
-        const auto previousRageHeights = rageSizing.heights;
-        const float rageRow = arctic_controls::LayoutGrid(ui::ROW_H) / scale;
-        const float rageChrome = (2 * arctic_controls::LayoutGrid(ui::CARD_PAD)) / scale + rageRow;
-        std::array<std::vector<panel_layouts::Frame>, 2> rageFrames;
-        if (activeTab == 7) for (int c = 0; c < 2; ++c) {
-            rageFrames[c] = panel_layouts::StackFrames(layout[c], panelTop, contentBottom - panelTop, panelGap,
-                rageChrome + rageRow, [&](const std::string& id) {
-                    const auto found = previousRageHeights.find(id);
-                    const float desired = found == previousRageHeights.end() ? rage::PreferredHeight(id, rageRow, rageChrome) : found->second;
-                    return desired;
-                });
-        }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragCancelled = false;
         const bool escapeDrag = ImGui::IsKeyPressed(ImGuiKey_Escape);
         if (dragTab != pageKey || settingsSearch[0] || escapeDrag) {
@@ -2155,9 +2141,9 @@ void Render(bool* visible, bool* stopRequested) {
         const CardGuard cardGuard{&openCards, scale, &rageBodyOpen};
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
-        float legitScroll = 0.f;
+
         const float legitCardHeight = (contentBottom - panelTop - panelGap) * .5f;
-        const float legitPageHeight = 3 * legitCardHeight + 2 * panelGap;
+
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
             const bool movable = !preview && !settingsSearch[0] && validPanels.count(id);
@@ -2173,9 +2159,9 @@ void Render(bool* visible, bool* stopRequested) {
                 }
             }
             const bool fullWidth = !preview && (column < 0 || (layout[0].empty() != layout[1].empty()));
-            const float x = preview ? previewLeft
+            float x = preview ? previewLeft
                                     : contentLeft + (fullWidth || column == 0 ? 0.f : leftColumnWidth + panelGap);
-            const float w = preview     ? previewWidth
+            float w = preview ? previewWidth
                             : fullWidth ? settingsWidth
                                         : (column == 0 ? leftColumnWidth : rightColumnWidth);
             float h = (contentBottom - panelTop - panelGap * (rows - 1)) / rows;
@@ -2199,13 +2185,12 @@ void Render(bool* visible, bool* stopRequested) {
                 h = space * weight(id) / total;
                 y = panelTop + space * before / total + panelGap * row + slide;
             }
-            if (movable && activeTab == 7) {
-                const auto& frame = rageFrames[column][row];
-                h = frame.height; y = frame.top + slide;
-            }
             if (activeTab == 0 && !settingsSearch[0] && legit_layout::IsPanel(id)) {
+                const int slot = std::string_view(id) == "##triggerbot" ? 4 : 2 * row + column;
+                w = (settingsWidth - 2.f * panelGap) / 3.f;
+                x = contentLeft + (slot % 3) * (w + panelGap);
                 h = legitCardHeight;
-                y = panelTop + row * (h + panelGap) - legitScroll + slide;
+                y = panelTop + (slot / 3) * (h + panelGap) + slide;
             }
             const bool fixedConfig = activeTab == 4 && std::string_view(id) == "##configCard";
             if (fixedConfig) {
@@ -2281,8 +2266,7 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto endCard = [&]() {
             if (rageBodyOpen) {
-                const float content = arctic_ui::EndPanelBody(scale);
-                if (rageBodyVisible && activeTab == 7) rageSizing.heights[ragePanelId] = ragePanelChrome + content;
+                arctic_ui::EndPanelBody(scale);
                 rageBodyOpen = false;
             } else arctic_ui::ScrollEndShadow(scale);
             if (openCards > 0)
@@ -2854,21 +2838,11 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::SetCursorScreenPos(p(contentLeft, panelTop));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
-            if (legitRevealPending) {
-                ImGui::SetNextWindowScroll({0, legitRevealTrigger ? (legitPageHeight - pageHeight) * scale : 0.f});
-                legitRevealPending = false;
-            }
-            ImGui::BeginChild("##legitPage", {settingsWidth * scale + 2 * arctic_controls::LayoutGrid(ui::ROW_GAP), pageHeight * scale}, 0,
-                              ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
+            legitRevealPending = false;
+            ImGui::SetNextWindowScroll({0.f, 0.f});
+            ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
+                              ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar(2);
-            const float wheel = ImGui::GetIO().MouseWheel;
-            const auto* hovered = ImGui::GetCurrentContext()->HoveredWindow;
-            if (hovered && hovered != ImGui::GetCurrentWindow() && hovered->ScrollMax.y > 0.f &&
-                ((wheel > 0.f && hovered->Scroll.y > 0.f) || (wheel < 0.f && hovered->Scroll.y < hovered->ScrollMax.y)))
-                ImGui::GetIO().MouseWheel = 0.f;
-            arctic_ui::SmoothChildScroll(scale);
-            ImGui::GetIO().MouseWheel = wheel;
-            legitScroll = ImGui::GetScrollY() / scale;
             auto aimSlider = [&](const char* id, const char* title, float& value, float min, float max,
                                  const char* format = "%.2f", bool searchable = true) {
                 if (searchable && !matches(title))
@@ -3193,8 +3167,7 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::EndDisabled();
                 });
             });
-            ImGui::SetCursorScreenPos(p(contentLeft, panelTop + legitPageHeight - legitScroll));
-            ImGui::Dummy({1, 1});
+
             ImGui::EndChild();
             if (inlineAimMovementOpen) {
                 const bool visible = beginCard("##aimMovementPanel", "Aim Movement", 2);

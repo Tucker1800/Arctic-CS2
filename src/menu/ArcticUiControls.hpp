@@ -1,4 +1,5 @@
 #pragma once
+#include "imgui_internal.h"
 #include "src/menu/Typography.hpp"
 #include "imgui.h"
 #include "MenuTheme.hpp"
@@ -57,15 +58,14 @@ inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
 // Draw this immediately before EndChild(). It adds a soft depth cue only while
 // more content exists below the visible child region, so complete lists remain
 // visually untouched and hidden scrollbars still feel intentional.
-inline void ScrollEndShadow(float scale, float height = 38.f) {
+inline void ScrollEndShadow(float scale, float height = 38.f, ImVec2 windowMin = {}, ImVec2 windowMax = {}) {
     const float remaining = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
     if (remaining <= .5f || ImGui::GetWindowSize().y <= 2.f)
         return;
 
     float strength = std::clamp(remaining / std::max(1.f, 18.f * scale), 0.f, 1.f);
     strength = strength * strength * (3.f - 2.f * strength);
-    const ImVec2 windowMin = ImGui::GetWindowPos();
-    const ImVec2 windowMax(windowMin.x + ImGui::GetWindowSize().x, windowMin.y + ImGui::GetWindowSize().y);
+    if (windowMax.y <= windowMin.y) { windowMin = ImGui::GetWindowPos(); windowMax = {windowMin.x + ImGui::GetWindowWidth(), windowMin.y + ImGui::GetWindowHeight()}; }
     const float inset = std::max(1.f, ImGui::GetStyle().ChildBorderSize);
     const float bottom = windowMax.y - inset;
     const float fadeHeight = std::min(height * scale, ImGui::GetWindowSize().y * .28f);
@@ -74,7 +74,8 @@ inline void ScrollEndShadow(float scale, float height = 38.f) {
     const float rounding = std::clamp(ImGui::GetStyle().ChildRounding - inset, 0.f, (bottom - top) * .5f);
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->PushClipRect(windowMin, windowMax, true);
+    const auto clip = ImGui::GetCurrentWindow()->ParentWindow ? ImGui::GetCurrentWindow()->ParentWindow->OuterRectClipped : ImGui::GetCurrentWindow()->OuterRectClipped;
+    draw->PushClipRect({std::max(windowMin.x, clip.Min.x), std::max(windowMin.y, clip.Min.y)}, {std::min(windowMax.x, clip.Max.x), std::min(windowMax.y, clip.Max.y)}, false);
     const auto roundedFade = [&](ImVec4 topColour, ImVec4 middleColour, ImVec4 bottomColour) {
         topColour.w *= strength;
         middleColour.w *= strength;
@@ -169,7 +170,8 @@ inline bool BeginPanelBody(float scale) {
 }
 inline float EndPanelBody(float scale) {
     const float contentHeight = ImGui::GetCursorPosY() / scale;
-    ScrollEndShadow(scale, 12.f);
+    auto* card = ImGui::GetCurrentWindow()->ParentWindow;
+    ScrollEndShadow(scale, 12.f, card->Pos, {card->Pos.x + card->Size.x, card->Pos.y + card->Size.y});
     ImGui::EndChild();
     return contentHeight;
 }
