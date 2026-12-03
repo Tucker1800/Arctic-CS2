@@ -134,14 +134,55 @@ inline void ScrollEndShadow(float scale, float height = 18.f, ImVec2 windowMin =
 // Call immediately after BeginChild() on children using NoScrollWithMouse.
 // Wheel input builds a destination and eases toward it, while direct navigation,
 // SetScrollHereY(), filtering and content-size changes remain authoritative.
+// Middle-drag pans anywhere; left-drag pans when the press lands on empty card
+// space, so sliders, toggles and the heading drag handle are never stolen.
 inline void SmoothChildScroll(float scale) {
     ImGuiStorage* storage = ImGui::GetStateStorage();
     const ImGuiID base = ImGui::GetID("##arcticSmoothScroll");
     const ImGuiID targetId = base ^ 0x51A9u;
     const ImGuiID appliedId = base ^ 0x726Du;
     const ImGuiID activeId = base ^ 0x93C1u;
+    const ImGuiID dragId = base ^ 0x2F17u;
+    const ImGuiID anchorId = base ^ 0x4A63u;
     const float current = ImGui::GetScrollY();
     const float maximum = ImGui::GetScrollMaxY();
+
+    // HoveredId is the item submitted under the cursor on the previous frame.
+    // Zero means the press landed on the card body itself, not on a control.
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool onEmptySpace = ImGui::GetCurrentContext()->HoveredId == 0;
+    const bool hoverScrollSurface =
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_NoPopupHierarchy);
+
+    bool dragging = storage->GetBool(dragId, false);
+    if (dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+        dragging = false;
+    if (!dragging && hoverScrollSurface && maximum > 0.f &&
+        (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) ||
+         (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && onEmptySpace)))
+        dragging = true;
+    storage->SetBool(dragId, dragging);
+
+    if (dragging && maximum > 0.f) {
+        // 1:1 panning: the content follows the cursor, no easing, so the
+        // document does not lag behind the hand.
+        const float anchor = storage->GetFloat(anchorId, io.MousePos.y);
+        const float delta = io.MousePos.y - anchor;
+        storage->SetFloat(anchorId, io.MousePos.y);
+        if (delta != 0.f) {
+            const float panned = std::clamp(current - delta, 0.f, maximum);
+            ImGui::SetScrollY(panned);
+            storage->SetFloat(targetId, panned);
+            storage->SetFloat(appliedId, panned);
+            storage->SetBool(activeId, false);
+        }
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        return; // the drag owns the scroll this frame
+    }
+    storage->SetFloat(anchorId, io.MousePos.y);
+    if (hoverScrollSurface && maximum > 0.f && onEmptySpace)
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+
     bool active = storage->GetBool(activeId, false);
     float target = storage->GetFloat(targetId, current);
     const float lastApplied = storage->GetFloat(appliedId, current);
@@ -156,9 +197,7 @@ inline void SmoothChildScroll(float scale) {
 
     // Accordion children are part of this scroll surface. Accept wheel input
     // over them as well as over the parent, but leave floating popups alone.
-    const bool hoverScrollSurface =
-        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_NoPopupHierarchy);
-    const float wheel = hoverScrollSurface && !ImGui::GetIO().KeyShift ? ImGui::GetIO().MouseWheel : 0.f;
+    const float wheel = hoverScrollSurface && !io.KeyShift ? io.MouseWheel : 0.f;
     if (maximum > 0.f && wheel != 0.f) {
         if (!active)
             target = current;
@@ -169,7 +208,7 @@ inline void SmoothChildScroll(float scale) {
     float next = current;
     if (active) {
         const float response =
-            1.f - std::exp(-15.f * appearance::options.animationSpeed * std::min(ImGui::GetIO().DeltaTime, .05f));
+            1.f - std::exp(-15.f * appearance::options.animationSpeed * std::min(io.DeltaTime, .05f));
         next = current + (target - current) * response;
         if (std::abs(target - next) <= .35f * scale) {
             next = target;
