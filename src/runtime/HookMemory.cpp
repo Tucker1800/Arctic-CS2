@@ -59,12 +59,12 @@ namespace {
 
 } // namespace
 
-int ArcticHookPoolReserve(void* imageBase) {
+int ArcticHookPoolReserve(void* imageBase, unsigned long imageSize) {
     Lock();
     if (gBase) { Unlock(); return 1; }
     if (!imageBase) { Unlock(); return 0; }
 
-    const DWORD size = ImageSize(imageBase);
+    const DWORD size = imageSize ? imageSize : ImageSize(imageBase);
     if (!size) { Unlock(); return 0; }
 
     // First 64 KB boundary past the image, then walk forward until a reservation

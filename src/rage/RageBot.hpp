@@ -455,7 +455,7 @@ inline bool BacktrackPoint(const PlayerState& state, unsigned long long now,
 inline void CollectAimPoints(const Enemy& enemy, std::vector<AimPoint>& out) {
     out.clear();
     auto add = [&](int bone, float radius, std::uint32_t box) {
-        if (!(EffectiveHitboxes(settings) & box)) return;
+        if (!(settings.hitboxes & box)) return;
         Vec3 pos{};
         if (BonePos(enemy.bones, enemy.boneCount, bone, pos))
             out.push_back(AimPoint{pos, radius, box});
@@ -919,27 +919,27 @@ inline unsigned Ticks() { return g_ticks.load(std::memory_order_relaxed); }
 inline void Tick() {
     g_ticks.fetch_add(1, std::memory_order_relaxed);
 
-    // Heartbeat written from inside Tick(): if this file exists, Tick() is
-    // running. It answers "is the runtime calling us" without any patching at
-    // the call site, and records the stage we stopped at.
-    {
-        static unsigned lastBeat = 0;
-        const unsigned now = g_ticks.load(std::memory_order_relaxed);
-        if (now - lastBeat >= 60 || lastBeat == 0) {
-            lastBeat = now;
-            std::ofstream beat("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\rage-heartbeat.txt",
-                               std::ios::trunc);
-            if (beat) {
-                beat << "ticks=" << now
-                     << "\nstatus=" << g_status.load(std::memory_order_relaxed)
-                     << "\ntargets=" << g_targetCount.load(std::memory_order_relaxed)
-                     << "\nstride=0x" << std::hex << g_stride.load(std::memory_order_relaxed) << std::dec
-                     << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
-                     << "\nantiAim=" << (settings.antiAim ? 1 : 0)
-                     << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
-                     << "\nmode=" << settings.mode << "\n";
-            }
-        }
+    // Heartbeat written from inside Tick(): if this file exists, Tick() is
+    // running. It answers "is the runtime calling us" without any patching at
+    // the call site, and records the stage we stopped at.
+    {
+        static unsigned lastBeat = 0;
+        const unsigned now = g_ticks.load(std::memory_order_relaxed);
+        if (now - lastBeat >= 60 || lastBeat == 0) {
+            lastBeat = now;
+            std::ofstream beat("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\rage-heartbeat.txt",
+                               std::ios::trunc);
+            if (beat) {
+                beat << "ticks=" << now
+                     << "\nstatus=" << g_status.load(std::memory_order_relaxed)
+                     << "\ntargets=" << g_targetCount.load(std::memory_order_relaxed)
+                     << "\nstride=0x" << std::hex << g_stride.load(std::memory_order_relaxed) << std::dec
+                     << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
+                     << "\nantiAim=" << (settings.antiAim ? 1 : 0)
+                     << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
+                     << "\nmode=" << settings.mode << "\n";
+            }
+        }
     }
     if (runtime_diagnostics::Bypassed()) { g_status = "Rage: bypass"; return; }
 
@@ -963,11 +963,11 @@ inline void Tick() {
     if (!EyeOf(f, local, eye)) { g_status = "Rage: eye unresolved"; return; }
 
     g_occlusionReady.store(OcclusionReady(eye, local), std::memory_order_relaxed);
-
-    // Anti-aim is independent of targets: apply it here, before any
-    // entity-list gate, so it still works when the entity decode fails.
-    // The later calls in Tick() handle aaActiveWhenFiring.
-    if (settings.antiAim && !settings.aaActiveWhenFiring)
+
+    // Anti-aim is independent of targets: apply it here, before any
+    // entity-list gate, so it still works when the entity decode fails.
+    // The later calls in Tick() handle aaActiveWhenFiring.
+    if (settings.antiAim && !settings.aaActiveWhenFiring)
         ApplyAntiAim(*o, eye);
     const uintptr_t list = EntityList(*o);
     if (!list) { g_status = "Rage: entity list null"; return; }

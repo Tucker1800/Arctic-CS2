@@ -1,4 +1,4 @@
-﻿#ifdef _WIN32
+#ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #endif
 #include "MenuRgb.hpp"
@@ -2119,9 +2119,6 @@ void Render(bool* visible, bool* stopRequested) {
         if (activeTab == 7) for (int c = 0; c < 2; ++c) {
             rageFrames[c] = panel_layouts::StackFrames(layout[c], panelTop, contentBottom - panelTop, panelGap,
                 rageChrome + rageRow, [&](const std::string& id) {
-                    // Matching stacks share row edges; uneven stacks still size independently.
-                    if (layout[0].size() == layout[1].size() && layout[0].size() > 1)
-                        return rageChrome + 4 * rageRow;
                     const auto found = previousRageHeights.find(id);
                     const float desired = found == previousRageHeights.end() ? rage::PreferredHeight(id, rageRow, rageChrome) : found->second;
                     return desired;

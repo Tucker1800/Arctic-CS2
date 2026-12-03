@@ -8,7 +8,7 @@ extern "C" {
 
     // Reserve the pool immediately after the image. Reads SizeOfImage itself.
     // Returns 1 on success. Idempotent.
-    int   ArcticHookPoolReserve(void* imageBase);
+    int   ArcticHookPoolReserve(void* imageBase, unsigned long imageSize);
     // 16-byte aligned bump allocation. Commits as it goes, RWX.
     void* ArcticHookAlloc(size_t size);
     // Page-aligned variant: the block allocator needs whole pages.

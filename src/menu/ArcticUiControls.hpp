@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "src/menu/Typography.hpp"
 #include "imgui.h"
 #include "MenuTheme.hpp"
@@ -149,6 +149,7 @@ inline void SmoothChildScroll(float scale) {
             next = target;
             active = false;
         }
+        if (active && std::abs(next - current) < 1.f) next = current + std::clamp(target - current, -1.f, 1.f);
         ImGui::SetScrollY(next);
     }
     storage->SetFloat(targetId, target);
@@ -168,7 +169,7 @@ inline bool BeginPanelBody(float scale) {
 }
 inline float EndPanelBody(float scale) {
     const float contentHeight = ImGui::GetCursorPosY() / scale;
-    ScrollEndShadow(scale);
+    ScrollEndShadow(scale, 12.f);
     ImGui::EndChild();
     return contentHeight;
 }

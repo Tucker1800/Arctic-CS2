@@ -337,7 +337,8 @@ static int DoMap(HANDLE dev, const wchar_t* dll, const wchar_t* target)
 
     // Check the NTSTATUS first: a rejected map fails the IRP, so !ok is true for
     // a clean rejection too and would otherwise be reported as an ioctl fault.
-    if (resp.Status < 0) return 7;
+    if (resp.Status != 0) return 7;
+    if (!resp.Base) { wprintf(L"map returned no base\n"); return 7; }
     if (!ok) return 6;
     wprintf(L"mapped ok\n");
     return 0;
@@ -358,12 +359,27 @@ static int DoUnmap(HANDLE dev, const wchar_t* pidArg, const wchar_t* baseArg)
     return ok ? 0 : 7;
 }
 
+static int DoUnload(HANDLE dev)
+{
+    ARCTIC_MAP_RESPONSE resp;
+    memset(&resp, 0, sizeof(resp));
+
+    DWORD returned = 0;
+    BOOL ok = DeviceIoControl(dev, IOCTL_ARCTIC_UNLOAD, NULL, 0,
+        &resp, sizeof(resp), &returned, NULL);
+    wprintf(L"unload ntstatus 0x%08X ioctl=%d gle=%lu\n",
+        (unsigned)resp.Status, ok, GetLastError());
+    if (resp.Status) return 7;
+    return 0;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc < 3)
+    if (argc < 2)
     {
         wprintf(L"usage: %s <dll> <exe|pid>\n", argv[0]);
         wprintf(L"       %s --unmap <pid> <base-hex>\n", argv[0]);
+        wprintf(L"       %s --unload\n", argv[0]);
         return 1;
     }
 
@@ -374,9 +390,15 @@ int wmain(int argc, wchar_t** argv)
         return 2;
     }
 
-    int rc = (argc >= 4 && !_wcsicmp(argv[1], L"--unmap"))
-        ? DoUnmap(dev, argv[2], argv[3])
-        : DoMap(dev, argv[1], argv[2]);
+    int rc;
+    if (!_wcsicmp(argv[1], L"--unload"))
+        rc = DoUnload(dev);
+    else if (argc >= 4 && !_wcsicmp(argv[1], L"--unmap"))
+        rc = DoUnmap(dev, argv[2], argv[3]);
+    else if (argc >= 3)
+        rc = DoMap(dev, argv[1], argv[2]);
+    else
+        rc = 1;
 
     CloseHandle(dev);
     return rc;

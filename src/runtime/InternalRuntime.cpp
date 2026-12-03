@@ -324,7 +324,6 @@ void InstallLoadoutUnlock() {
         // Keep the forwarding address valid until already-dispatched calls drain.
         bunny_hop::SetContext(nullptr, false, true);
         camera_runtime::SetOptions(false, 90.f, false);
-        misc_runtime::StopHitSound();
         misc_runtime::Reset();
         glow::shutdown();
         esp_overlay::Shutdown();

@@ -1,4 +1,4 @@
-﻿#include <exception>
+#include <exception>
 #include <string>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -351,6 +351,7 @@ namespace {
     // Erasing the headers removes AddressOfEntryPoint, which ArcticDetach needs to
     // find the entry again. Cache it on the way in.
     ULONG_PTR gEntryPoint = 0;
+    ULONG     gImageSize = 0;
 
     bool RegisterExceptionTable(HMODULE self) {
         if (!self) return false;
@@ -793,12 +794,17 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         LogEarly("shim: validate failed");
         Log("shim: base invalid, aborting\r\n");
         CloseLog();
+        gAttached = false;
         return FALSE;
     }
     LogEarly("shim: validated");
-    gEntryPoint = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
-        reinterpret_cast<const BYTE*>(self) +
-        reinterpret_cast<const IMAGE_DOS_HEADER*>(self)->e_lfanew)->OptionalHeader.AddressOfEntryPoint;
+    {
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(
+            reinterpret_cast<const BYTE*>(self) +
+            reinterpret_cast<const IMAGE_DOS_HEADER*>(self)->e_lfanew);
+        gEntryPoint = nt->OptionalHeader.AddressOfEntryPoint;
+        gImageSize = nt->OptionalHeader.SizeOfImage;
+    }
 
     Log("shim: module=%p reason=%lu\r\n", self, reason);
 
@@ -824,6 +830,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (!IsHostProcess()) {
         Log("shim: foreign host, unloading\r\n");
         CloseLog();
+        gAttached = false;
         return FALSE;
     }
 
@@ -834,7 +841,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     // process heap. The pool sits immediately after the image and is now only the
     // fallback, since the block allocator prefers a free region within rel32 range of
     // each target. Failure is not fatal - MinHook's own allocator still works.
-    if (!ArcticHookPoolReserve(self)) Log("shim: hook pool reserve failed\r\n");
+    if (!ArcticHookPoolReserve(self, gImageSize)) Log("shim: hook pool reserve failed\r\n");
 
     // Both paths get their own thread. The loader path has to return so LoadLibrary
     // does not block, and the manual and kernel paths need the entry thread to exit
@@ -843,7 +850,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
     gThread.store(thread, std::memory_order_release);
     Log("shim: thread=%p\r\n", thread);
-    if (!thread) { CloseLog(); return FALSE; }
+    if (!thread) { CloseLog(); gAttached = false; return FALSE; }
     return TRUE;
 }
 
@@ -869,9 +876,9 @@ static BOOL ArcticEntry(HMODULE module, DWORD reason) {
 }
 
 extern "C" __declspec(dllexport) DWORD WINAPI ArcticInit(HMODULE module) {
-    return ArcticEntry(module, DLL_PROCESS_ATTACH) ? TRUE : FALSE;
+    return ArcticEntry(module, DLL_PROCESS_ATTACH) ? TRUE : 0xC0000001u;
 }
 
 extern "C" __declspec(dllexport) DWORD WINAPI ArcticDetach(HMODULE module) {
-    return ArcticEntry(module, DLL_PROCESS_DETACH) ? TRUE : FALSE;
+    return ArcticEntry(module, DLL_PROCESS_DETACH) ? TRUE : 0xC0000001u;
 }
