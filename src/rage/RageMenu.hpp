@@ -171,7 +171,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         ImGui::Separator();
 #ifdef _WIN32
         ImGui::TextDisabled("%s", Status());
-        ImGui::TextDisabled("%d targets  |  fov %.0f", TargetCount(), CurrentFov());
+        ImGui::TextDisabled("%d targets  |  yaw %.0f", TargetCount(), CurrentYaw());
 #else
         // Standalone preview does not load or execute the Windows runtime.
         ImGui::TextDisabled("UI preview only");

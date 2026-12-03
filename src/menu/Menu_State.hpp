@@ -19,7 +19,7 @@ inline std::string menuSubtitle = "EXTERNAL";
 inline ImFont* gTitleFont = nullptr;
 
 // Tab IDs 0..5 remain stable; Player List is 6, Rage is 7.
-inline const char* tabs[8] = {"Aimbot", "Visuals", "Skin Studio", "Utilities", "Settings", "World", "Player List", "Rage"};
+inline const char* tabs[8] = {"Legit", "Visuals", "Skin Studio", "Utilities", "Settings", "World", "Player List", "Rage"};
 
 inline constexpr ImVec4 DefaultEspAccent{
     arctic_esp_theme::Pink[0], arctic_esp_theme::Pink[1], arctic_esp_theme::Pink[2], arctic_esp_theme::Pink[3]};

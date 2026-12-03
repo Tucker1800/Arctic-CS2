@@ -59,3 +59,8 @@ dis.txt
 /armor.txt
 /physmesh.txt
 /trace.txt
+
+# Generated copies from local runtime repair scripts
+*.cfbak
+*.tickbak
+*.v3bak
