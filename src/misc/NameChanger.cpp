@@ -26,7 +26,7 @@ namespace name_changer {
         std::atomic<std::uint64_t> lastTrigger{ 0 }, lastLog{ 0 };
         std::atomic<CommandSink> commandSink{ nullptr };
 
-        thread_local char composed[128];
+        static char composed[128];
 
         // Failure ladder. Every Install step sets one of these so the log names
         // the stage instead of just reporting "nothing happened".

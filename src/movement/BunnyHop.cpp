@@ -1,4 +1,4 @@
-﻿#include "src/runtime/ModuleNames.h"
+#include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHopTick.hpp"
@@ -55,7 +55,7 @@ namespace bunny_hop {
             bool allowStrafe = false;
             bool report = false;
         };
-        thread_local StrafeFrame* activeStrafeFrame = nullptr;
+        static StrafeFrame* activeStrafeFrame = nullptr;
         strafe::Controller strafeController;
         std::atomic<std::uint32_t> commandCounter{ 0 };
         std::atomic<unsigned long long> calls{ 0 }, presses{ 0 }, releases{ 0 };

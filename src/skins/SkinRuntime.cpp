@@ -976,7 +976,7 @@ namespace {
     // game down. Count occurrences and always chain to the original callback.
     static volatile LONG g_frameFaults = 0;
     void __fastcall Frame(void* instance, int stage) {
-    static thread_local int depth = 0;
+    static int depth = 0;
     if (depth++ > 8) { --depth; return; }
     if (kFramePassthrough) { --depth; if (original) original(instance, stage); return; }
     __try { FrameBody(instance, stage); }
