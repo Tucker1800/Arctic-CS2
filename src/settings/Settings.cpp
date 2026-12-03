@@ -76,7 +76,7 @@ void DrawFeatureLibrary(float scale, float width) {
         {"Triggerbot", "Trigger delay / hit chance", "Controls firing delay and the estimated hit-chance setting."},
         {"Player visuals", "ESP enabled / team check", "Main player overlay switch and team filter."},
         {"Player visuals", "Box / box type / box style / box fill", "Controls the shape, outline and interior of player boxes."},
-        {"Player visuals", "Player name / name accent", "Displays player names and changes label styling."},
+        {"Player visuals", "Player name", "Displays player names and changes label text colour."},
         {"Player visuals", "Health bar / armour bar", "Displays health and armour with selectable styles and optional numbers."},
         {"Player visuals", "Skeleton / joint dots / thickness", "Displays a skeleton outline with adjustable line styling."},
         {"Player visuals", "View direction / view line length", "Draws a line indicating the direction a player faces."},
