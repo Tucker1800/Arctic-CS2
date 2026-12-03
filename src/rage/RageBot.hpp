@@ -1174,6 +1174,7 @@ inline void Tick() {
         const unsigned now = g_ticks.load(std::memory_order_relaxed);
         if (now - lastBeat >= 60 || lastBeat == 0) {
             lastBeat = now;
+            try {
             std::ofstream beat("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\rage-heartbeat.txt", std::ios::trunc);
             if (beat) {
                 beat << "ticks=" << now << "\nstatus=" << g_status.load(std::memory_order_relaxed)
@@ -1183,6 +1184,7 @@ inline void Tick() {
                      << "\nantiAim=" << (settings.antiAim ? 1 : 0) << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
                      << "\nmode=" << settings.mode << "\n";
             }
+            } catch (...) {}
         }
     }
 

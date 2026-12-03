@@ -1,4 +1,4 @@
-﻿#include "src/visuals/esp/SkeletonPose.hpp"
+#include "src/visuals/esp/SkeletonPose.hpp"
 #include "../../game-state/RadarFeed.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/menu/VisualEnhancements.hpp"
@@ -2024,7 +2024,7 @@ namespace esp_overlay {
                     // expiry made identical throws flicker under unrelated CPU load.
                     collision.hull = [mesh](gr::Vec3 a, gr::Vec3 b, float radius)->std::optional<gr::TraceResult> {
                         auto r = mesh->TraceSphere(a, b, radius);
-                        { static int dbg = 0; if ((dbg++ % 500) == 0) { const gr::Vec3 dn{ a.x, a.y, a.z - 300.f }; auto probe = mesh->TraceSphere(a, dn, 2.f); std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/trace.txt", std::ios::app); lg << "hit=" << ((r && r->hit) ? 1 : 0) << " probeHit=" << ((probe && probe->hit) ? 1 : 0) << " probeFrac=" << (probe ? probe->fraction : -1.f) << " z=" << a.z << "\n"; } }
+                        { static int dbg = 0; if ((dbg++ % 500) == 0) { const gr::Vec3 dn{ a.x, a.y, a.z - 300.f }; auto probe = mesh->TraceSphere(a, dn, 2.f); try { std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/trace.txt", std::ios::app); lg << "hit=" << ((r && r->hit) ? 1 : 0) << " probeHit=" << ((probe && probe->hit) ? 1 : 0) << " probeFrac=" << (probe ? probe->fraction : -1.f) << " z=" << a.z << "\n"; } catch (...) {} } }
                         if (r && r->hit) {
                             const gr::Vec3 seg{ b.x - a.x, b.y - a.y, b.z - a.z };
                             if (r->normal.dot(seg) > 0.f) r->normal = r->normal * -1.f;

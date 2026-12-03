@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "src/memory/LocalMemory.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -91,8 +91,10 @@ template <class T> bool Read(uintptr_t address, T& value) {
 }
 
 void LogRaw(const char* text) {
-    std::ofstream o(kProbePath, std::ios::app);
-    o << text;
+    try {
+        std::ofstream o(kProbePath, std::ios::app);
+        o << text;
+    } catch (...) {}
 }
 
 bool AngleNear(float a, float b, float tolerance) {
