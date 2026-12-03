@@ -53,14 +53,15 @@ namespace aim_profiles {
     struct Override {bool enabled=false,initialized=false;Profile settings;};
     struct Store {
         Profile global;
+        bool globalOverride=false;
         std::array<Override,6> categories;
         const Profile& Effective(Category category) const {
             const int i=int(category);
-            return i>=0 && i<6 && categories[i].enabled?categories[i].settings:global;
+            return globalOverride && i>=0 && i<6 && categories[i].enabled?categories[i].settings:global;
         }
         bool AnyEnabled() const {
             if(global.aim.enabled || global.trigger.enabled || global.aim.recoilVisual)return true;
-            for(const auto& entry:categories)if(entry.enabled && (entry.settings.aim.enabled || entry.settings.trigger.enabled || entry.settings.aim.recoilVisual))return true;
+            if(globalOverride) for(const auto& entry:categories)if(entry.enabled && (entry.settings.aim.enabled || entry.settings.trigger.enabled || entry.settings.aim.recoilVisual))return true;
             return false;
         }
         void Enable(int i,bool enabled) {

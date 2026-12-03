@@ -7,7 +7,7 @@ namespace base_ui {
     bool HasAimConfigurations() {return aimProfiles.AnyEnabled();}
     int AimConfigurationSource() {
         const int i=int(activeAimCategory);
-        return i>=0 && i<6 && aimProfiles.categories[i].enabled?i+1:0;
+        return aimProfiles.globalOverride && i>=0 && i<6 && aimProfiles.categories[i].enabled?i+1:0;
     }
 
     LiveAimSettings GetLiveAimSettings() {

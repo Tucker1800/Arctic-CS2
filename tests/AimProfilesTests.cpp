@@ -14,7 +14,7 @@ int main() {
         const auto defaults=arctic_settings::CaptureConfig();
         for(auto it=defaults.at("settings").begin();it!=defaults.at("settings").end();++it)
             if(it.value().is_boolean() && it.key()!="settingsLeft.0")Check(!it.value().get<bool>(),"Default feature toggles must be off");
-        Store store;
+        Store store;store.globalOverride=true;
         store.global.aim.fov=17;store.global.trigger.delay=43;
         Check(store.Effective(Category::Rifles).aim.fov==17,"Initial inheritance");
         store.Enable(2,true);

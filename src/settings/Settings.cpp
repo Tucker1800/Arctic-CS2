@@ -33,6 +33,25 @@ namespace {
 void DrawFeatureLibrary(float scale, float width) {
     struct Entry { const char* category; const char* name; const char* description; };
     static constexpr Entry entries[] = {
+        {"Ragebot", "OVERRIDE SAFTETY-NET", "Unlocks the Rage page controls for the current session. Avoid Official Match Making servers."},
+        {"Ragebot", "Enable Ragebot", "Enables Ragebot. Its controls require both this toggle and the safety-net override."},
+        {"Ragebot", "Aim key / mode", "Choose the activation key and whether it uses hold or toggle."},
+        {"Ragebot", "Hitboxes", "Choose eligible head, neck, chest, stomach and pelvis hitboxes."},
+        {"Ragebot", "FOV / max distance", "Limits eligible targets by angle and distance."},
+        {"Ragebot", "Prefer head", "Gives head aim points a higher targeting score."},
+        {"Ragebot", "Force body aim", "Excludes head and neck. Uses selected body hitboxes, or chest, stomach and pelvis when none are selected."},
+        {"Ragebot", "Multi-point / point spread", "Controls the number and spacing of aim points sampled around hitboxes."},
+        {"Ragebot", "Min damage / min hitchance", "Sets the minimum damage and estimated hit chance for a shot."},
+        {"Ragebot", "Auto fire / auto scope / auto stop", "Controls automatic firing, scoping and stopping."},
+        {"Ragebot", "Shot delay / spread cone", "Sets firing delay and the spread estimate used by targeting."},
+        {"Ragebot", "Wallbang / wall damage", "Enables penetration checks and adjusts the wall-damage estimate."},
+        {"Ragebot", "Enable Anti-Aim", "Unlocks Anti-Aim controls independently when the safety-net override is enabled."},
+        {"Ragebot", "Pitch / yaw / yaw offset", "Chooses the pitch and yaw modes and adjusts their angles."},
+        {"Ragebot", "Jitter / desync limit", "Controls yaw variation and the configured desync limit."},
+        {"Ragebot", "Active while firing", "Allows Anti-Aim to remain active while firing."},
+        {"Ragebot", "Enable Resolver / mode", "Unlocks Resolver controls independently with the safety-net override. Choose Estimate, Brute force or Hybrid."},
+        {"Ragebot", "Backtrack / window", "Enables historical target positions and sets their maximum age."},
+        {"Targeting", "Global Override / weapon categories", "Unlocks separate Legit profiles for Rifles, SMGs, Pistols, Snipers, Shotguns and LMGs. With it off, all weapons inherit Global."},
         {"Targeting", "Enable Aimbot", "Automatically assists with aiming at a selected target."},
         {"Targeting", "Aim key / mode", "Choose the input and whether activation uses hold or toggle."},
         {"Targeting", "Hitboxes / priority", "Choose which body areas are eligible for targeting."},
@@ -169,13 +188,22 @@ void DrawFeatureLibrary(float scale, float width) {
                             {windowAt.x + windowSize.x - 1.f, headerBottom},
                             ImGui::GetColorU32(arctic_theme::Accent()), 1.5f * unit);
         headerDraw->PopClipRect();
-        ImGui::PushFont(ImGui::GetFont(), appearance::Font(23.f) * unit);
-        ImGui::TextUnformatted("ARCTIC");
-        ImGui::PopFont();
-        ImGui::SameLine();
-        ImGui::PushFont(ImGui::GetFont(), appearance::Font(13.f) * unit);
-        ImGui::TextColored(arctic_theme::Accent(), "|  CS2  /  FEATURE LIBRARY");
-        ImGui::PopFont();
+        ImFont* headerFont = ImGui::GetFont();
+        const float brandSize = appearance::Font(23.f) * unit;
+        const float captionSize = appearance::Font(13.f) * unit;
+        const auto brand = headerFont->CalcTextSizeA(brandSize, FLT_MAX, 0, "ARCTIC");
+        const char* caption = "CS2  /  FEATURE LIBRARY";
+        const auto captionText = headerFont->CalcTextSizeA(captionSize, FLT_MAX, 0, caption);
+        const float centerY = header.y + row * .5f;
+        arctic_ui::Text(headerDraw, headerFont, brandSize,
+            {header.x, centerY - brand.y * .5f}, ImGui::GetColorU32(arctic_theme::Text()), "ARCTIC");
+        const float dividerX = header.x + brand.x + gap;
+        headerDraw->AddLine({dividerX, centerY - captionText.y * .5f},
+                            {dividerX, centerY + captionText.y * .5f},
+                            ImGui::GetColorU32(arctic_theme::Accent()), unit);
+        arctic_ui::Text(headerDraw, headerFont, captionSize,
+            {dividerX + gap, centerY - captionText.y * .5f},
+            ImGui::GetColorU32(arctic_theme::Accent()), caption);
         const float closeWidth = 104.f * unit;
         ImGui::SetCursorScreenPos({header.x + contentWidth - closeWidth, header.y});
         if (arctic_ui::Button("Back", {closeWidth, row}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
@@ -185,7 +213,7 @@ void DrawFeatureLibrary(float scale, float width) {
         ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * unit);
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##librarySearch", "Search all features...", query, sizeof(query));
-        static constexpr const char* categories[] = {"All", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
+        static constexpr const char* categories[] = {"All", "Ragebot", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
         auto lower = [](std::string value) {
             for (char& c : value)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -529,6 +557,7 @@ ConfigJson CaptureConfig() {
     VisitConfig([&](const std::string& key, const auto& value) { j["settings"][key] = value; });
     j["menuLayouts"] = CapturePanelLayouts();
     j["aimCategories"] = aim_profiles::CaptureCategories(aimProfiles);
+    j["aimGlobalOverride"] = aimProfiles.globalOverride;
     const auto& skin = skin_changer::Get();
     j["skins"] = {{"weapon", skin.weaponId}, {"group", skin.group}, {"selections", ConfigJson::object()}};
     for (const auto& entry : skin.perWeapon) {
@@ -756,6 +785,10 @@ bool ApplyConfig(const ConfigJson& j) {
         const auto globalAim = aim_profiles::Read(values);
         const auto categories = j.contains("aimCategories") ? aim_profiles::ReadCategories(j.at("aimCategories"))
                                                             : std::array<aim_profiles::Override, 6>{};
+        if (j.contains("aimGlobalOverride") && !j.at("aimGlobalOverride").is_boolean())
+            throw std::runtime_error("Invalid global aim override");
+        const bool globalOverride = j.value("aimGlobalOverride", std::any_of(categories.begin(), categories.end(),
+            [](const auto& entry) { return entry.enabled; }));
         for (const char* key : {"sound.enabled", "sound.enemies", "sound.friendly", "sound.teammatesEnemies"})
             if (!values.contains(key))
                 values[key] = false;
@@ -775,7 +808,7 @@ bool ApplyConfig(const ConfigJson& j) {
             using T = std::decay_t<decltype(current)>;
             if (key == "miscUntrustedMode" && !values.contains(key))
                 return;
-            if (key.rfind("aim.", 0) == 0 || key.rfind("trigger.", 0) == 0 || key.rfind("colour.recoilVisual.", 0) == 0)
+            if (key.rfind("aim.", 0) == 0 || key.rfind("trigger.", 0) == 0 || key.rfind("sound.", 0) == 0 || key.rfind("colour.recoilVisual.", 0) == 0)
                 return;
             const auto& v = values.at(key);
             if constexpr (std::is_same_v<T, bool>) {
@@ -921,6 +954,7 @@ bool ApplyConfig(const ConfigJson& j) {
         panel_layouts::Get() = std::move(nextLayouts);
         aimProfiles.global = globalAim;
         aimProfiles.categories = categories;
+        aimProfiles.globalOverride = globalOverride;
         ResetAimState();
         skin_changer::Get() = std::move(skin);
         capturingAimKey = false;

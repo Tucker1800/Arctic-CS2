@@ -83,5 +83,361 @@
     "VALIDATION.md",
     "ARCTIC-UI-INTEGRATION.md"
   ],
-  "source_and_build_files_unchanged": true
+  "source_and_build_files_unchanged": true,
+  "cleanup_runs": [
+    {
+      "date": "2026-12-03",
+      "removed": [
+        {
+          "path": ".DS_Store",
+          "bytes": 12292
+        },
+        {
+          "path": "Fix-Build.ps1",
+          "bytes": 10131
+        },
+        {
+          "path": "Fix-RageIndex.ps1",
+          "bytes": 9680
+        },
+        {
+          "path": "Fix-RageRuntime.ps1",
+          "bytes": 6236
+        },
+        {
+          "path": "Fix-RageSolve.ps1",
+          "bytes": 6236
+        },
+        {
+          "path": "Fix-RageSolve2.ps1",
+          "bytes": 7874
+        },
+        {
+          "path": "Fix-RageTabs.ps1",
+          "bytes": 5008
+        },
+        {
+          "path": "Install-Rage.ps1",
+          "bytes": 55714
+        },
+        {
+          "path": "Repair-Encoding.ps1",
+          "bytes": 4387
+        },
+        {
+          "path": "Repair-RageBot.ps1",
+          "bytes": 7561
+        },
+        {
+          "path": "ThirdPerson.ps1",
+          "bytes": 18255
+        },
+        {
+          "path": "Verify-Rage.ps1",
+          "bytes": 4876
+        },
+        {
+          "path": "armor.txt",
+          "bytes": 5895
+        },
+        {
+          "path": "assets/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "build/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "build/mac/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "build/mac/Chams-flat-Preview.png",
+          "bytes": 318395
+        },
+        {
+          "path": "build/mac/Chams-glow-Preview.png",
+          "bytes": 343381
+        },
+        {
+          "path": "build/mac/Chams-matte-Preview.png",
+          "bytes": 390825
+        },
+        {
+          "path": "build/mac/Chams-metallic-Preview.png",
+          "bytes": 395575
+        },
+        {
+          "path": "build/mac/Chams-outlines-Preview.png",
+          "bytes": 390468
+        },
+        {
+          "path": "build/mac/Music-Kit-Preview.png",
+          "bytes": 806074
+        },
+        {
+          "path": "build/mac/Panels-aimbot-Preview.png",
+          "bytes": 232385
+        },
+        {
+          "path": "build/mac/Panels-esp-Preview.png",
+          "bytes": 243252
+        },
+        {
+          "path": "build/mac/Panels-misc-Preview.png",
+          "bytes": 214585
+        },
+        {
+          "path": "build/mac/Panels-players-Preview.png",
+          "bytes": 144668
+        },
+        {
+          "path": "build/mac/Panels-settings-Preview.png",
+          "bytes": 196219
+        },
+        {
+          "path": "build/mac/Panels-skins-Preview.png",
+          "bytes": 486035
+        },
+        {
+          "path": "build/mac/Panels-world-Preview.png",
+          "bytes": 241529
+        },
+        {
+          "path": "build/mac/Previews/Black-glass.png",
+          "bytes": 357917
+        },
+        {
+          "path": "build/mac/Previews/Navy-current.png",
+          "bytes": 371911
+        },
+        {
+          "path": "build/mac/Previews/Navy.png",
+          "bytes": 371911
+        },
+        {
+          "path": "build/mac/Rage-body-preview.png",
+          "bytes": 255953
+        },
+        {
+          "path": "build/mac/Rage-enable-preview.png",
+          "bytes": 250747
+        },
+        {
+          "path": "build/mac/Rage-pages-preview.png",
+          "bytes": 233197
+        },
+        {
+          "path": "build/mac/Rage-rows-preview.png",
+          "bytes": 241559
+        },
+        {
+          "path": "build/mac/Rage-safety-preview.png",
+          "bytes": 257707
+        },
+        {
+          "path": "build/mac/Rage-six-preview.png",
+          "bytes": 258120
+        },
+        {
+          "path": "build/mac/Rage-stack-preview.png",
+          "bytes": 262693
+        },
+        {
+          "path": "build/mac/Settings-library-preview.png",
+          "bytes": 242532
+        },
+        {
+          "path": "build/mac/Skin-Changer-Preview.png",
+          "bytes": 499028
+        },
+        {
+          "path": "physmesh.txt",
+          "bytes": 5924
+        },
+        {
+          "path": "preview/mac/Build.sh.bak",
+          "bytes": 1689
+        },
+        {
+          "path": "src/.DS_Store",
+          "bytes": 12292
+        },
+        {
+          "path": "src/aim/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/aim/AimProfiles.hpp.bak",
+          "bytes": 5300
+        },
+        {
+          "path": "src/aim/AimProfilesJson.hpp.bak",
+          "bytes": 6137
+        },
+        {
+          "path": "src/aim/AimSerialization.hpp.bak",
+          "bytes": 6159
+        },
+        {
+          "path": "src/game-state/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/grenades/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/legacy-host/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/memory/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/menu/AimProfileRuntime.cpp.bak",
+          "bytes": 1382
+        },
+        {
+          "path": "src/menu/Base_Menu.cpp.bak",
+          "bytes": 222936
+        },
+        {
+          "path": "src/menu/Base_Menu.cpp.encbak",
+          "bytes": 236490
+        },
+        {
+          "path": "src/menu/Base_Menu.h.bak",
+          "bytes": 5760
+        },
+        {
+          "path": "src/menu/Menu_State.hpp.bak",
+          "bytes": 12511
+        },
+        {
+          "path": "src/rage/RageBot.hpp.rtbak",
+          "bytes": 28815
+        },
+        {
+          "path": "src/rage/RageBot.hpp.solvebak",
+          "bytes": 31491
+        },
+        {
+          "path": "src/rage/RageMenu.hpp.rtbak",
+          "bytes": 8515
+        },
+        {
+          "path": "src/rage/RageSettings.hpp.encbak",
+          "bytes": 5611
+        },
+        {
+          "path": "src/runtime/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/runtime/InternalRuntime.cpp.rtbak",
+          "bytes": 59962
+        },
+        {
+          "path": "src/settings/Settings.cpp.bak",
+          "bytes": 54558
+        },
+        {
+          "path": "src/visuals/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/visuals/esp/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "src/visuals/esp/BspTrace.cpp.bak",
+          "bytes": 8507
+        },
+        {
+          "path": "src/visuals/esp/BspTrace.hpp.bak",
+          "bytes": 535
+        },
+        {
+          "path": "src/visuals/esp/EspOverlay.cpp.bak",
+          "bytes": 147636
+        },
+        {
+          "path": "src/visuals/esp/Occlusion.cpp.bak",
+          "bytes": 5025
+        },
+        {
+          "path": "src/visuals/esp/Occlusion.hpp.bak",
+          "bytes": 447
+        },
+        {
+          "path": "tests/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "third_party/.DS_Store",
+          "bytes": 6148
+        },
+        {
+          "path": "tools/Inject.txt",
+          "bytes": 268
+        },
+        {
+          "path": "tools/add-framediag.ps1",
+          "bytes": 4547
+        },
+        {
+          "path": "tools/fix-braces-and-resolver.ps1",
+          "bytes": 4638
+        },
+        {
+          "path": "tools/fix-scope-and-fopen.ps1",
+          "bytes": 5068
+        },
+        {
+          "path": "tools/glow.ps1",
+          "bytes": 5745
+        },
+        {
+          "path": "tools/install.ps1",
+          "bytes": 2247
+        },
+        {
+          "path": "tools/patch-framehook4.ps1",
+          "bytes": 13804
+        },
+        {
+          "path": "tools/patch-resolver-cache.ps1",
+          "bytes": 6639
+        },
+        {
+          "path": "tools/patch-resolver-v2.ps1",
+          "bytes": 10665
+        },
+        {
+          "path": "tools/uninstall.ps1",
+          "bytes": 3282
+        },
+        {
+          "path": "trace.txt",
+          "bytes": 555091
+        },
+        {
+          "path": "wire_glow.ps1",
+          "bytes": 13348
+        },
+        {
+          "path": "build/menu-checks",
+          "bytes": 34962774
+        },
+        {
+          "path": "out",
+          "bytes": 0
+        }
+      ],
+      "preserved": "Active source, assets, dependencies, build scripts, tests and the Mac preview app."
+    }
+  ]
 }

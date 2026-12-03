@@ -92,6 +92,8 @@ namespace aim_profiles {
                 else if(key=="aim.fov"){low=1;high=180;}
                 else if(key=="aim.reactionDelay" || key=="trigger.delay")high=500;
                 else if(key=="aim.overshoot" || key=="aim.pitchLooseness")high=60;
+                else if(key=="aim.leadScale")high=150;
+                else if(key=="aim.latency")high=200;
                 else if(key=="aim.tremor")high=1.5;
                 else if(key=="aim.maxTurnSpeed"){low=100;high=2000;}
                 else if(key=="aim.deadzone"){low=2;high=100;}

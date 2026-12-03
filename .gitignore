@@ -50,3 +50,12 @@ dis.txt
 /qc
 /query
 /start
+
+# One-off patch backups and local runtime traces
+*.encbak
+*.rtbak
+*.solvebak
+*.rej
+/armor.txt
+/physmesh.txt
+/trace.txt

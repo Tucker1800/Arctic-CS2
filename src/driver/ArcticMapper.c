@@ -2,6 +2,14 @@
 #include <ntimage.h>
 #include "ArcticMapper.h"
 
+#ifndef IOCTL_ARCTIC_UNLOAD
+#define IOCTL_ARCTIC_UNLOAD ARCTIC_IOCTL(0x802)
+#endif
+#ifndef ARCTIC_SERVICE_KEY_NAME
+#define ARCTIC_SERVICE_KEY_NAME \
+    L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\ArcticMapper"
+#endif
+
 /* ntddk.h declares KeStackAttachProcess against PRKAPC_STATE but never defines
    either name. Supply them before the first use. Layout is byte-identical to
    wdm.h; the anonymous bitfield unions are flattened to plain bytes so this
@@ -70,6 +78,10 @@ NTSYSAPI NTSTATUS NTAPI ZwProtectVirtualMemory(HANDLE ProcessHandle, PVOID* Base
 #ifndef SYNCHRONIZE
 #define SYNCHRONIZE                 0x00100000L
 #endif
+#ifndef FILE_ALL_ACCESS
+#define FILE_ALL_ACCESS \
+    (STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0x1FF)
+#endif
 
 // Rights actually needed: read the export table, write the IAT, map the section,
 // create the handshake thread, wait on it, shadow the TEB.
@@ -116,6 +128,7 @@ typedef struct _ARCTIC_VIEW
 } ARCTIC_VIEW;
 
 static PDEVICE_OBJECT gDevice;
+static PFILE_OBJECT   gDeviceFile;   // only set when we took over an existing device
 static ULONG_PTR gDriverPtr;
 static LIST_ENTRY gViews;
 static FAST_MUTEX gViewLock;
@@ -1177,9 +1190,9 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
     HANDLE process = NULL;
     OBJECT_ATTRIBUTES attributes;
     CLIENT_ID clientId;
+    NTSTATUS stopStatus = 0;
 
     if (!processId || !base) return STATUS_INVALID_PARAMETER;
-    NTSTATUS stopStatus = 0;
 
     clientId.UniqueProcess = (HANDLE)(ULONG_PTR)processId;
     clientId.UniqueThread = NULL;
@@ -1244,6 +1257,70 @@ static NTSTATUS UnmapDll(ULONG processId, ULONG64 base)
 }
 
 // ---------------------------------------------------------------------------
+// Shared by DriverUnload and IOCTL_ARCTIC_UNLOAD. Idempotent: every step checks for
+// its own state, because a second unload through a still-open handle is expected
+// under a manual mapper.
+static VOID ArcticTeardown(VOID)
+{
+    UNICODE_STRING name;
+
+    // Popped under the lock, unmapped outside it: UnmapDll blocks for seconds.
+    for (;;)
+    {
+        ARCTIC_VIEW* view;
+
+        ExAcquireFastMutex(&gViewLock);
+        if (IsListEmpty(&gViews))
+        {
+            ExReleaseFastMutex(&gViewLock);
+            break;
+        }
+        view = CONTAINING_RECORD(RemoveHeadList(&gViews), ARCTIC_VIEW, Link);
+        ExReleaseFastMutex(&gViewLock);
+
+        __try { UnmapDll(view->ProcessId, view->Base); }
+        __except (EXCEPTION_EXECUTE_HANDLER) {}
+        ExFreePoolWithTag(view, ARCTIC_TAG);
+    }
+
+    RtlInitUnicodeString(&name, ARCTIC_SYMLINK_NAME);
+    IoDeleteSymbolicLink(&name);
+
+    // Device first, then the file object: the object must still be valid when it is
+    // marked for deletion, and the file object is the reference keeping it alive.
+    if (gDevice)
+    {
+        IoDeleteDevice(gDevice);
+        gDevice = NULL;
+    }
+    if (gDeviceFile)
+    {
+        ObDereferenceObject(gDeviceFile);
+        gDeviceFile = NULL;
+    }
+
+    if (gReportKey)
+    {
+        ZwClose(gReportKey);
+        gReportKey = NULL;
+    }
+
+    if (gServiceKey.Buffer)
+    {
+        ExFreePoolWithTag(gServiceKey.Buffer, ARCTIC_TAG);
+        gServiceKey.Buffer = NULL;
+        gServiceKey.Length = 0;
+        gServiceKey.MaximumLength = 0;
+    }
+}
+
+static VOID DriverUnload(PDRIVER_OBJECT driver)
+{
+    UNREFERENCED_PARAMETER(driver);
+    ArcticTeardown();
+}
+
+// ---------------------------------------------------------------------------
 static NTSTATUS DispatchCreateClose(PDEVICE_OBJECT device, PIRP irp)
 {
     UNREFERENCED_PARAMETER(device);
@@ -1275,6 +1352,13 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
     case IOCTL_ARCTIC_MAP:
     {
         if (!input || inputLength < sizeof(ARCTIC_MAP_REQUEST))
+        {
+            status = STATUS_BUFFER_TOO_SMALL;
+            break;
+        }
+        // The response shares the input buffer, so the request-size check above has
+        // to cover it too. Keep both explicit in case the response grows.
+        if (inputLength < sizeof(ARCTIC_MAP_RESPONSE))
         {
             status = STATUS_BUFFER_TOO_SMALL;
             break;
@@ -1358,6 +1442,12 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
         break;
     }
 
+    case IOCTL_ARCTIC_UNLOAD:
+        Report(&gServiceKey, 70, 0);
+        ArcticTeardown();
+        status = STATUS_SUCCESS;
+        break;
+
     default:
         break;
     }
@@ -1377,52 +1467,6 @@ static NTSTATUS DispatchDeviceControl(PDEVICE_OBJECT device, PIRP irp)
 }
 
 // ---------------------------------------------------------------------------
-static VOID DriverUnload(PDRIVER_OBJECT driver)
-{
-    UNICODE_STRING name;
-    UNREFERENCED_PARAMETER(driver);
-
-    // Popped under the lock, unmapped outside it: UnmapDll blocks for seconds.
-    for (;;)
-    {
-        ARCTIC_VIEW* view;
-
-        ExAcquireFastMutex(&gViewLock);
-        if (IsListEmpty(&gViews))
-        {
-            ExReleaseFastMutex(&gViewLock);
-            break;
-        }
-        view = CONTAINING_RECORD(RemoveHeadList(&gViews), ARCTIC_VIEW, Link);
-        ExReleaseFastMutex(&gViewLock);
-
-        __try { UnmapDll(view->ProcessId, view->Base); }
-        __except (EXCEPTION_EXECUTE_HANDLER) {}
-        ExFreePoolWithTag(view, ARCTIC_TAG);
-    }
-
-    RtlInitUnicodeString(&name, ARCTIC_SYMLINK_NAME);
-    IoDeleteSymbolicLink(&name);
-
-    if (gDevice) IoDeleteDevice(gDevice);
-
-    if (gReportKey)
-    {
-        ZwClose(gReportKey);
-        gReportKey = NULL;
-    }
-
-    // Last, in case anything above beacons.
-    if (gServiceKey.Buffer)
-    {
-        ExFreePoolWithTag(gServiceKey.Buffer, ARCTIC_TAG);
-        gServiceKey.Buffer = NULL;
-        gServiceKey.Length = 0;
-        gServiceKey.MaximumLength = 0;
-    }
-}
-
-// ---------------------------------------------------------------------------
 static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
 {
     HANDLE key;
@@ -1436,10 +1480,14 @@ static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status)
 
     if (!gReportKey && !gReportTried)
     {
+        // Create rather than open: under a manual mapper the service key may not
+        // exist, and this is the only place the fallback key gets made.
+        ULONG disposition = 0;
         gReportTried = TRUE;
         InitializeObjectAttributes(&attributes, (PUNICODE_STRING)keyPath,
             OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE, NULL, NULL);
-        if (!NT_SUCCESS(ZwOpenKey(&gReportKey, KEY_SET_VALUE, &attributes)))
+        if (!NT_SUCCESS(ZwCreateKey(&gReportKey, KEY_SET_VALUE, &attributes, 0, NULL,
+            REG_OPTION_VOLATILE, &disposition)))
             gReportKey = NULL;
     }
 
@@ -1529,52 +1577,83 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath)
 
     gDriverPtr = (ULONG_PTR)driver;
     gName[0] = 0;
-    Report(registryPath, 1, 0);
+
+    // A manual mapper passes either NULL or a path that is not a live key. Take a
+    // private copy when it is usable, otherwise point the diagnostics at a key we
+    // own - Report() creates it on first use.
+    {
+        UNICODE_STRING src;
+        USHORT bytes;
+
+        if (registryPath && registryPath->Buffer && registryPath->Length)
+            src = *registryPath;
+        else
+            RtlInitUnicodeString(&src, ARCTIC_SERVICE_KEY_NAME);
+
+        bytes = (USHORT)(src.Length + sizeof(WCHAR));
+        gServiceKey.Buffer = ExAllocatePoolWithTag(NonPagedPool, bytes, ARCTIC_TAG);
+        if (gServiceKey.Buffer)
+        {
+            RtlCopyMemory(gServiceKey.Buffer, src.Buffer, src.Length);
+            gServiceKey.Buffer[src.Length / sizeof(WCHAR)] = 0;
+            gServiceKey.Length = src.Length;
+            gServiceKey.MaximumLength = bytes;
+        }
+    }
+
+    Report(&gServiceKey, 1, 0);
     DbgPrint("ArcticMapper: DriverEntry driver=%p\n", driver);
 
     RtlInitUnicodeString(&deviceName, ARCTIC_DEVICE_NAME);
     RtlInitUnicodeString(&symlinkName, ARCTIC_SYMLINK_NAME);
 
-    // registryPath->Buffer is freed once DriverEntry returns, so the dispatch path
-    // cannot hold a pointer to it. Take a private copy for the driver's lifetime.
-    if (registryPath && registryPath->Buffer && registryPath->Length)
+    Report(&gServiceKey, 2, 0);
+    status = IoCreateDevice(driver, 0, &deviceName, FILE_DEVICE_UNKNOWN, 0, FALSE, &gDevice);
+    Report(&gServiceKey, 3, status);
+
+    if (status == STATUS_OBJECT_NAME_COLLISION)
     {
-        const USHORT bytes = (USHORT)(registryPath->Length + sizeof(WCHAR));
-        gServiceKey.Buffer = ExAllocatePoolWithTag(NonPagedPool, bytes, ARCTIC_TAG);
-        if (gServiceKey.Buffer)
-        {
-            RtlCopyMemory(gServiceKey.Buffer, registryPath->Buffer, registryPath->Length);
-            gServiceKey.Buffer[registryPath->Length / sizeof(WCHAR)] = 0;
-            gServiceKey.Length = registryPath->Length;
-            gServiceKey.MaximumLength = bytes;
-        }
+        // Nothing unloads us under a manual mapper, so a previous mapping's device
+        // can still be sitting here. Take it over: the dispatch table it currently
+        // points at belongs to the previous build.
+        PDEVICE_OBJECT existing = NULL;
+
+        status = IoGetDeviceObjectPointer(&deviceName, FILE_ALL_ACCESS, &gDeviceFile, &existing);
+        Report(&gServiceKey, 30, status);
+        if (!NT_SUCCESS(status)) return status;
+
+        existing->DriverObject = driver;
+        existing->Flags |= DO_BUFFERED_IO;
+        existing->Flags &= ~DO_DEVICE_INITIALIZING;
+        gDevice = existing;
+
+        // The symlink from the previous mapping is still there and still correct.
+        goto deviceReady;
     }
 
-    Report(registryPath, 2, 0);
-    status = IoCreateDevice(driver, 0, &deviceName, FILE_DEVICE_UNKNOWN, 0, FALSE, &gDevice);
-    Report(registryPath, 3, status);
     if (!NT_SUCCESS(status)) return status;
 
     gDevice->Flags |= DO_BUFFERED_IO;
     gDevice->Flags &= ~DO_DEVICE_INITIALIZING;
 
-    Report(registryPath, 4, 0);
+    Report(&gServiceKey, 4, 0);
     status = IoCreateSymbolicLink(&symlinkName, &deviceName);
-    Report(registryPath, 5, status);
-    if (!NT_SUCCESS(status))
+    Report(&gServiceKey, 5, status);
+    if (!NT_SUCCESS(status) && status != STATUS_OBJECT_NAME_COLLISION)
     {
         IoDeleteDevice(gDevice);
         gDevice = NULL;
         return status;
     }
 
+deviceReady:
     driver->MajorFunction[IRP_MJ_CREATE] = DispatchCreateClose;
     driver->MajorFunction[IRP_MJ_CLEANUP] = DispatchCreateClose;
     driver->MajorFunction[IRP_MJ_CLOSE] = DispatchCreateClose;
     driver->MajorFunction[IRP_MJ_DEVICE_CONTROL] = DispatchDeviceControl;
     driver->DriverUnload = DriverUnload;
 
-    Report(registryPath, 6, STATUS_SUCCESS);
+    Report(&gServiceKey, 6, STATUS_SUCCESS);
     DbgPrint("ArcticMapper: DriverEntry ok\n");
     return STATUS_SUCCESS;
 }

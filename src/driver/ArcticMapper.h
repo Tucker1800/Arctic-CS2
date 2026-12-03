@@ -14,6 +14,8 @@ typedef LONG NTSTATUS;
 
 #define ARCTIC_DEVICE_NAME  L"\\Device\\ArcticMapper"
 #define ARCTIC_SYMLINK_NAME L"\\DosDevices\\ArcticMapper"
+#define ARCTIC_SERVICE_KEY_NAME \
+    L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\ArcticMapper"
 
 #define ARCTIC_IOCTL(index) \
     CTL_CODE(FILE_DEVICE_UNKNOWN, index, METHOD_BUFFERED, FILE_ANY_ACCESS)

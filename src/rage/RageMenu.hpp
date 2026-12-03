@@ -127,6 +127,8 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
     if (page == 0 && api.beginCard("##rageTargeting", "Targeting", 1, 0, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+            arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
         SliderRow("##rageFov", "FOV", settings.fov, 1.f, 360.f, "%.0f deg", scale);
         api.reveal("FOV");
         SliderRow("##rageRange", "Max distance", settings.maxDistance, 5.f, 400.f, "%.0f m", scale);
@@ -140,6 +142,8 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
     if (page == 0 && api.beginCard("##rageAimTuning", "Aim Tuning", 0, 1, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+            arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
         float mp = float(settings.multipoint);
         if (SliderRow("##rageMulti", "Multi-point", mp, 1.f, 5.f, "%.0f", scale))
             settings.multipoint = int(mp + .5f);

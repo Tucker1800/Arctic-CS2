@@ -31,7 +31,7 @@ struct Settings {
 
     // targeting
     std::uint32_t hitboxes    = HitboxHead | HitboxChest | HitboxStomach;
-    bool          preferHead  = true;
+    bool          preferHead  = false;
     bool          forceBodyAim = false;
     int           multipoint  = 3;              // 1..5 samples per hitbox
     float         multipointScale = .55f;
@@ -43,18 +43,18 @@ struct Settings {
     float wallbangScale = .45f;
 
     // shooting
-    bool  autofire      = true;
-    bool  autoscope     = true;
-    bool  autostop      = true;
+    bool  autofire      = false;
+    bool  autoscope     = false;
+    bool  autostop      = false;
     float shotDelayMs   = 0.f;
     float spreadDeg     = .55f;
     int   pressValue    = 65537;
     int   releaseValue  = 256;
 
     // resolver
-    bool  resolver     = true;
+    bool  resolver     = false;
     int   resolverMode = ResolveHybrid;
-    bool  backtrack    = true;
+    bool  backtrack    = false;
     float backtrackMs  = 190.f;
 
     // anti-aim
