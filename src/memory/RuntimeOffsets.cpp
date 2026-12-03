@@ -186,7 +186,8 @@ namespace runtime_offsets {
         // Native skin calls still consume fixed item structures. Check their exposed
         // Skybox fields are optional: an unsupported build must not gate ESP or aiming.
 const std::set<std::string>& SkyFields() {
-    static const std::set<std::string> names{
+    static const std::set<std::string>* p;
+    if (!p) p = new std::set<std::string>{
         "C_EnvSky::m_hSkyMaterial",
         "C_EnvSky::m_hSkyMaterialLightingOnly",
         "C_EnvSky::m_vTintColor",
@@ -197,7 +198,7 @@ const std::set<std::string>& SkyFields() {
         "C_EnvSky::m_bStartDisabled",
         "C_EnvSky::m_bLightingOnly",
     };
-    return names;
+    return *p;
 }
 // fields against the loaded schema before allowing the schema-build backend.
         // Plain pairs, so this one is constant-initialised already.

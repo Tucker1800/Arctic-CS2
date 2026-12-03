@@ -151,8 +151,9 @@ namespace M {
         if (!base || !local_memory::Read(base, &dos, sizeof(dos)) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
             dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !local_memory::Read(base + dos.e_lfanew, &nt, sizeof(nt)) ||
             nt.Signature != IMAGE_NT_SIGNATURE) return nullptr;
-        static pattern_cache::Cache cache;
-        const auto value = cache.Resolve(base, nt.FileHeader.TimeDateStamp, nt.OptionalHeader.SizeOfImage, pattern, [&] {
+        static pattern_cache::Cache* cache;
+        if (!cache) cache = new pattern_cache::Cache();
+        const auto value = cache->Resolve(base, nt.FileHeader.TimeDateStamp, nt.OptionalHeader.SizeOfImage, pattern, [&] {
             return reinterpret_cast<uintptr_t>(ScanPattern(module, pattern));
             });
         return reinterpret_cast<std::uint8_t*>(value);

@@ -67,6 +67,9 @@
     <Filter Include="Loader">
       <UniqueIdentifier>{56da08cb-103c-4a4a-b282-caf765a847f9}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Ragebot">
+      <UniqueIdentifier>{e32fda3f-2188-4d90-b151-8ffe1cb61435}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\misc\AutoAccept.cpp">
@@ -395,6 +398,11 @@
     <ClCompile Include="src\visuals\esp\Glow.cpp">
       <Filter>Visuals\ESP</Filter>
     </ClCompile>
+    <ClCompile Include="src\visuals\esp\Occlusion.cpp" />
+    <ClCompile Include="src\visuals\esp\BspTrace.cpp" />
+    <ClCompile Include="src\grenades\Lineups.cpp" />
+    <ClCompile Include="src\visuals\environment\Sky.cpp" />
+    <ClCompile Include="src\grenades\MapPhysics.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -431,6 +439,17 @@
     <ClInclude Include="src\misc\VelocityHud.hpp" />
     <ClInclude Include="src\visuals\esp\Glow.h">
       <Filter>Visuals\ESP</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\environment\Sky.hpp" />
+    <ClInclude Include="src\grenades\MapPhysics.hpp" />
+    <ClInclude Include="src\rage\RageBot.hpp">
+      <Filter>Ragebot</Filter>
+    </ClInclude>
+    <ClInclude Include="src\rage\RageMenu.hpp">
+      <Filter>Ragebot</Filter>
+    </ClInclude>
+    <ClInclude Include="src\rage\RageSettings.hpp">
+      <Filter>Ragebot</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

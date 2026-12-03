@@ -5,22 +5,32 @@
 #endif
 #include "src/menu/ArcticUiControls.hpp"
 #include "src/menu/PanelLayouts.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <string>
 
 namespace rage {
 
-struct PanelInfo { const char* id; int page, column; float rows; };
+struct PanelInfo {
+    const char* id;
+    int page, column;
+    float rows;
+};
 inline constexpr PanelInfo Panels[] = {{"##rageAimAssist", 0, 0, 4}, {"##rageAimTuning", 0, 0, 4},
                                        {"##rageTargeting", 0, 1, 3}, {"##rageShooting", 0, 1, 7},
-                                       {"##rageAntiAim", 1, 0, 9}, {"##rageResolver", 1, 1, 4}};
+                                       {"##rageAntiAim", 1, 0, 9},   {"##rageResolver", 1, 1, 4}};
 inline panel_layouts::Columns DefaultPanels(int page = 0) {
     panel_layouts::Columns result;
-    for (const auto& panel : Panels) if (panel.page == page) result[panel.column].push_back(panel.id);
+    for (const auto& panel : Panels)
+        if (panel.page == page)
+            result[panel.column].push_back(panel.id);
     return result;
 }
 inline float PreferredHeight(const std::string& id, float rowHeight, float chrome) {
-    for (const auto& panel : Panels) if (id == panel.id) return chrome + panel.rows * rowHeight;
+    for (const auto& panel : Panels)
+        if (id == panel.id)
+            return chrome + panel.rows * rowHeight;
     return chrome + rowHeight;
 }
 
@@ -34,12 +44,11 @@ struct TabApi {
     std::function<const char*(ImGuiKey)> keyName;
 };
 
-inline bool SliderRow(const char* id, const char* label, float& value,
-                      float low, float high, const char* format, float scale) {
+inline bool SliderRow(const char* id, const char* label, float& value, float low, float high, const char* format,
+                      float scale) {
     char text[32];
     std::snprintf(text, sizeof(text), format, value);
-    return arctic_ui::ScalarRow(id, id, label, text, value, low, high, scale,
-                                ImGui::GetColorU32(ImGuiCol_Text));
+    return arctic_ui::ScalarRow(id, id, label, text, value, low, high, scale, ImGui::GetColorU32(ImGuiCol_Text));
 }
 
 inline ImVec2 ControlRow(const char* label) {
@@ -50,7 +59,7 @@ inline ImVec2 ControlRow(const char* label) {
     ImGui::SameLine();
     const float width = std::min(arctic_controls::Grid(ui::CTRL_W), ImGui::GetContentRegionAvail().x);
     ImGui::SetCursorScreenPos({ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - width,
-                              start.y + (row - arctic_ui::DropdownHeight()) * .5f});
+                               start.y + (row - arctic_ui::DropdownHeight()) * .5f});
     return start;
 }
 inline void EndControlRow(ImVec2 start) {
@@ -75,36 +84,48 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         EndControlRow(keyRow);
         if (ImGui::BeginPopup("##rageKey")) {
             for (int key = ImGuiKey_NamedKey_BEGIN; key <= ImGuiKey_MouseX2; ++key) {
-                if (key >= ImGuiKey_GamepadStart && key < ImGuiKey_MouseLeft) continue;
-                if (!ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false)) continue;
+                if (key >= ImGuiKey_GamepadStart && key < ImGuiKey_MouseLeft)
+                    continue;
+                if (!ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false))
+                    continue;
                 settings.key = key;
                 ImGui::CloseCurrentPopup();
                 break;
             }
             ImGui::TextDisabled("Press any key, Esc cancels");
-            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+                ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
 
         const char* modes[] = {"On Hold", "Toggle"};
         api.select("rageMode", "Aim Mode", modes, IM_ARRAYSIZE(modes), settings.mode);
 
-        struct BoxRow { const char* label; std::uint32_t bit; };
-        static constexpr BoxRow boxes[] = {
-            {"Head", HitboxHead}, {"Neck", HitboxNeck}, {"Chest", HitboxChest},
-            {"Stomach", HitboxStomach}, {"Pelvis", HitboxPelvis}};
+        struct BoxRow {
+            const char* label;
+            std::uint32_t bit;
+        };
+        static constexpr BoxRow boxes[] = {{"Head", HitboxHead},
+                                           {"Neck", HitboxNeck},
+                                           {"Chest", HitboxChest},
+                                           {"Stomach", HitboxStomach},
+                                           {"Pelvis", HitboxPelvis}};
         std::string selected;
-        for (const auto& row : boxes) if (settings.hitboxes & row.bit) {
-            if (!selected.empty()) selected += ", ";
-            selected += row.label;
-        }
+        for (const auto& row : boxes)
+            if (settings.hitboxes & row.bit) {
+                if (!selected.empty())
+                    selected += ", ";
+                selected += row.label;
+            }
         const auto hitboxRow = ControlRow("Hitboxes");
         const auto at = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x, height = arctic_ui::DropdownHeight();
-        const auto summary = ImGui::CalcTextSize(selected.c_str()).x > width - arctic_controls::Grid(ui::DOTS_W)
-                                 ? std::to_string(std::count_if(std::begin(boxes), std::end(boxes),
-                                       [](const auto& row) { return (settings.hitboxes & row.bit) != 0; })) + " selected"
-                                 : selected;
+        const auto summary =
+            ImGui::CalcTextSize(selected.c_str()).x > width - arctic_controls::Grid(ui::DOTS_W)
+                ? std::to_string(std::count_if(std::begin(boxes), std::end(boxes),
+                                               [](const auto& row) { return (settings.hitboxes & row.bit) != 0; })) +
+                      " selected"
+                : selected;
         if (arctic_ui::DropdownButton("##rageHitboxes", summary.c_str(), width, scale))
             ImGui::OpenPopup("##rageHitboxOptions");
         if (arctic_ui::BeginDropdownPopup("##rageHitboxOptions", at, width, height, scale)) {
@@ -120,15 +141,15 @@ inline void RenderTab(const TabApi& api, int page = 0) {
             arctic_ui::EndDropdownPopup();
         }
         EndControlRow(hitboxRow);
-        if (settings.hitboxes == 0) settings.hitboxes = HitboxHead;
+        if (settings.hitboxes == 0)
+            settings.hitboxes = HitboxHead;
         ImGui::EndDisabled();
         api.endCard();
     }
 
     if (page == 0 && api.beginCard("##rageTargeting", "Targeting", 1, 0, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
-            arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
         SliderRow("##rageFov", "FOV", settings.fov, 1.f, 360.f, "%.0f deg", scale);
         api.reveal("FOV");
         SliderRow("##rageRange", "Max distance", settings.maxDistance, 5.f, 400.f, "%.0f m", scale);
@@ -142,8 +163,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
     if (page == 0 && api.beginCard("##rageAimTuning", "Aim Tuning", 0, 1, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
-            arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
         float mp = float(settings.multipoint);
         if (SliderRow("##rageMulti", "Multi-point", mp, 1.f, 5.f, "%.0f", scale))
             settings.multipoint = int(mp + .5f);
@@ -152,6 +172,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.reveal("Min damage");
         SliderRow("##rageMinHitchance", "Min hitchance", settings.minHitchance, 0.f, 100.f, "%.0f%%", scale);
         api.reveal("Min hitchance");
+        ImGui::TextDisabled("Falls back to the best score if nothing passes.");
         ImGui::EndDisabled();
         api.endCard();
     }
@@ -168,15 +189,20 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         ImGui::BeginDisabled(!settings.wallbang);
         SliderRow("##rageWallScale", "Wall damage", settings.wallbangScale, .1f, 1.f, "%.2f", scale);
         ImGui::EndDisabled();
+        ImGui::EndDisabled();
+
+        // Status and diagnostics stay live even while the bot is disabled,
+        // so a "nothing works" report can be captured without arming it.
         ImGui::Separator();
 #ifdef _WIN32
         ImGui::TextDisabled("%s", Status());
         ImGui::TextDisabled("%d targets  |  yaw %.0f", TargetCount(), CurrentYaw());
+        if (arctic_ui::Button("Write diagnostic", {-1, arctic_ui::DropdownHeight()}))
+            Diagnose();
+        ImGui::TextDisabled("rage-diag.txt");
 #else
-        // Standalone preview does not load or execute the Windows runtime.
         ImGui::TextDisabled("UI preview only");
 #endif
-        ImGui::EndDisabled();
         api.endCard();
     }
 
@@ -208,8 +234,8 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         SliderRow("##ragePitchValue", "Pitch", settings.pitchValue, -89.f, 89.f, "%.0f deg", scale);
         SliderRow("##rageJitter", "Jitter", settings.jitterRange, 0.f, 180.f, "%.0f deg", scale);
         SliderRow("##rageDesync", "Desync limit", settings.desyncLimit, 0.f, 58.f, "%.0f deg", scale);
-        api.check("rageAaFiring", "Active while firing", settings.aaActiveWhenFiring,
-                  nullptr, true, true, nullptr, false);
+        api.check("rageAaFiring", "Active while firing", settings.aaActiveWhenFiring, nullptr, true, true, nullptr,
+                  false);
         ImGui::EndDisabled();
         api.endCard();
     }
