@@ -2345,9 +2345,10 @@ void Render(bool* visible, bool* stopRequested) {
                 (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel")) {
                 ragePanelId = id;
                 ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
-                // Reserve the scrollbar gutter even when this card does not need to scroll.
-                ImGui::SetNextWindowContentSize(
-                    {std::max(1.f, ImGui::GetContentRegionAvail().x - arctic_controls::LayoutGrid(ui::ROW_GAP)), 0.f});
+                // The card child is created with NoScrollbar, so the body owns
+                // the whole content region. Letting BeginPanelBody size itself
+                // from its own content means no gutter is reserved while a body
+                // is short, and the scrollbar only claims width when it is real.
                 rageBodyVisible = arctic_ui::BeginPanelBody(scale);
                 rageBodyOpen = true;
                 return rageBodyVisible;
@@ -2982,7 +2983,10 @@ void Render(bool* visible, bool* stopRequested) {
                     if (arctic_ui::SliderValue(id, formatted, {arctic_controls::RightEdge(), at.y}, scale, ThemeText(),
                                                &value, low, high))
                         profileSaved = false;
-                    ImGui::SetNextItemWidth(-1);
+                    // Fill the whole body width. GetContentRegionAvail already
+                    // excludes the scrollbar when the body really scrolls, so no
+                    // gutter is double-counted here.
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
                     if (arctic_ui::SliderFloat(id, &value, low, high, scale))
                         profileSaved = false;
                 };
