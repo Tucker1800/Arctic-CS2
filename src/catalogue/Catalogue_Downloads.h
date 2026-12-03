@@ -126,7 +126,7 @@ public:
         CoTaskMemFree(local);
         std::error_code ec; std::filesystem::create_directories(directory,ec);
         if(ec) {directory.clear();return;}
-        stopping=false; worker=std::thread([this]{run();});
+        stopping=false; worker=std::thread([this]{ try { run(); } catch(...) {} });
     }
     std::wstring resolve(const std::string& url) {
         if(directory.empty() || !allowed(url)) return {};

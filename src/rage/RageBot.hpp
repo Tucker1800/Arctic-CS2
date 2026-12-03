@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include "src/rage/RageSettings.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -1128,9 +1129,13 @@ inline void Diagnose() {
     }
     Str(out, "ticks=%u occl=%d", g_ticks.load(), int(g_occlusionReady.load()));
 
-    std::ofstream file(kDiagPath, std::ios::trunc);
-    if (file)
-        file << out;
+    try {
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::path(kDiagPath).parent_path(), ec);
+        std::ofstream file(kDiagPath, std::ios::trunc);
+        if (file)
+            file << out;
+    } catch (...) {}
 }
 
 // ---------------------------------------------------------------------------

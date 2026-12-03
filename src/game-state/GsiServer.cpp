@@ -1,4 +1,4 @@
-﻿#ifndef WIN32_LEAN_AND_MEAN
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
@@ -145,7 +145,7 @@ GsiServer& Gsi() {
 GsiServer::~GsiServer() { Stop(); }
 void GsiServer::Start() {
     if (worker.joinable()) return;
-    try { token = GetToken(); stopping = false; accepted = 0;rejected = 0;receiveFailed = 0;worker = std::thread(&GsiServer::Run, this); }
+    try { token = GetToken(); stopping = false; accepted = 0;rejected = 0;receiveFailed = 0;worker = std::thread([this]{ try { Run(); } catch (...) {} }); }
     catch (const std::exception& e) { std::lock_guard<std::mutex> guard(mutex);state.status = e.what(); }
 }
 void GsiServer::Stop() { stopping = true;if (worker.joinable()) worker.join(); }
@@ -232,6 +232,7 @@ void GsiServer::Run() {
                 Socket client;client.value = accept(listener.value, nullptr, nullptr);if (client.value == INVALID_SOCKET) continue;
                 DWORD ms = 250;setsockopt(client.value, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
                 setsockopt(client.value, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
+                try {
                 std::string body, route;GameState decoded;
                 const bool received = Receive(client.value, body, stopping, route);
                 if (received && route.empty()) { std::ofstream raw("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\gsi-raw.json", std::ios::trunc); raw << body; }
@@ -243,16 +244,18 @@ void GsiServer::Run() {
                     else Reply(client.value, false);
                     continue;
                 }
-                bool ok = received && DecodeGameState(body, token, decoded);
+                bool ok = false;
+                try { ok = received && DecodeGameState(body, token, decoded); } catch (...) { ok = false; }
                 if (ok) {
                     ++accepted;
                     std::string radar;
-                    { std::lock_guard<std::mutex> guard(mutex); state = decoded; radar = BuildRadarJson(state); }
+                    { std::lock_guard<std::mutex> guard(mutex); try { state = decoded; radar = BuildRadarJson(state); } catch (...) { radar.clear(); } }
                     PublishRadar(std::move(radar));
                 }
                 else if (received) ++rejected;
                 else ++receiveFailed;
                 Reply(client.value, ok);
+                } catch (...) { }
             }
         }
     }
