@@ -192,7 +192,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Player visuals", "Box fill", "tint opacity colour color"},
         {1, "Visual effects", "Model tint", "tint model colour experimental"},
         {1, "Player visuals", "Player name", "names"},
-        {1, "Player visuals", "Name accent", "name accent colour color"},
         {1, "Player visuals", "Health bar", "hp health and armour"},
         {1, "Player visuals", "Skeleton", "bones"},
         {1, "Player indicators", "Distance label", "range metres"},
@@ -1985,7 +1984,7 @@ void Render(bool* visible, bool* stopRequested) {
             // the same geometry as the Rage page's safety-net switch.
             const float right = bodyWidth - frameInset;
             const float switchWidth = arctic_controls::Grid(ui::TOGGLE_W);
-            const ImVec2 toggleAt(right - switchWidth, p(0, 105).y);
+            const ImVec2 toggleAt = {p(right, 105).x - switchWidth, p(0, 105).y};
             const float fontSize = appearance::Font(14.f) * scale;
             const auto labelExtent = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, "Global Override");
             arctic_ui::Text(draw, ImGui::GetFont(), fontSize,
@@ -2345,11 +2344,10 @@ void Render(bool* visible, bool* stopRequested) {
                 (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel")) {
                 ragePanelId = id;
                 ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
-                // The card child is created with NoScrollbar, so the body owns
-                // the whole content region. Letting BeginPanelBody size itself
-                // from its own content means no gutter is reserved while a body
-                // is short, and the scrollbar only claims width when it is real.
-                rageBodyVisible = arctic_ui::BeginPanelBody(scale);
+                // The expanded movement card fills the remaining inner height.
+                // Other cards retain their existing row budget.
+                const bool fillBody = std::string_view(id) == "##aimMovementPanel";
+                rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, fillBody);
                 rageBodyOpen = true;
                 return rageBodyVisible;
             }
@@ -3385,12 +3383,7 @@ void Render(bool* visible, bool* stopRequested) {
                          check("boxFill", "Box fill", espBoxFill);
                          ImGui::EndDisabled();
                      });
-                     const bool nameOpen = accordion("##nameAccordion", revealOptions("Name accent"));
-                     check("name", "Player name", espLeft[1], &espPalette.name, false, true, nullptr, true);
-                     arctic_ui::ExpandedOptions("##nameOptions", nameOpen, scale, [&] {
-                         colourRow("nameAccent", "Name accent", espPalette.nameAccent);
-                         reveal("Name accent");
-                     });
+                     check("name", "Player name", espLeft[1], &espPalette.name);
                      const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
                      const bool healthOpen = accordion("##healthAccordion", revealOptions("Health bar style") ||
                                                                                 revealOptions("Health bar values"));
