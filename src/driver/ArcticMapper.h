@@ -45,7 +45,7 @@ typedef struct _ARCTIC_FWD_ENTRY {
 // order, supplied by the loader. A zero entry means "resolve this one yourself".
 typedef struct _ARCTIC_MAP_REQUEST {
     ULONG ProcessId;
-    ULONG PathChars;
+    ULONG PathChars; // bytes, not characters
     ULONG BaseCount;
     ULONG FwdCount;
 } ARCTIC_MAP_REQUEST, *PARCTIC_MAP_REQUEST;
