@@ -2287,7 +2287,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
-            const bool styledCard = !settingsSearch[0] && !preview;
+            const bool styledCard = !settingsSearch[0] && (!preview || std::string_view(id) == "##aimMovementPanel");
             const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
             const bool floatingTitle = title && *title;
             ImGui::SetCursorScreenPos(p(x, y));
@@ -2345,10 +2345,9 @@ void Render(bool* visible, bool* stopRequested) {
                 (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel")) {
                 ragePanelId = id;
                 ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
-                // The expanded movement card fills the remaining inner height.
-                // Other cards retain their existing row budget.
-                const bool fillBody = std::string_view(id) == "##aimMovementPanel";
-                rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, fillBody);
+                // Every nested scroll body uses the same remaining inner height.
+                // The outer card geometry still determines the grid and margins.
+                rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, true);
                 rageBodyOpen = true;
                 return rageBodyVisible;
             }
@@ -2356,7 +2355,7 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto endCard = [&]() {
             if (rageBodyOpen) {
-                arctic_ui::EndPanelBody(scale, ragePanelId == "##aimMovementPanel");
+                arctic_ui::EndPanelBody(scale);
                 rageBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
