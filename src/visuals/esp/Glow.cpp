@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include <algorithm>
 #include <thread>
 #include <chrono>
@@ -778,6 +780,8 @@ int installHook() {
     if (!entry) return 3;
     g_drawGlowAddr = entry;
     const MH_STATUS st = MH_CreateHook(g_drawGlowAddr, reinterpret_cast<void*>(onDrawGlow), reinterpret_cast<void**>(&g_origDrawGlow));
+    ArcticRegisterHook(g_drawGlowAddr, reinterpret_cast<void*>(g_origDrawGlow));
+    ArcticRegisterHook(g_drawGlowAddr, reinterpret_cast<void*>(g_origDrawGlow));
     wsprintfA(buf, "glow: create %d\n", (int)st);
     diag(buf);
     if (st != MH_OK) { g_drawGlowAddr = nullptr; return 4; }

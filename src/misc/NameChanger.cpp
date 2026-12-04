@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/misc/NameChanger.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/minhook/include/MinHook.h"
@@ -327,8 +329,10 @@ namespace name_changer {
 
         stage = stageHookCreate;
         hookAddress = reinterpret_cast<void*>(target);
-        if (MH_CreateHook(hookAddress, reinterpret_cast<void*>(OnSetInfo),
-            reinterpret_cast<void**>(&original)) != MH_OK) {
+        const MH_STATUS ncSt = MH_CreateHook(hookAddress, reinterpret_cast<void*>(OnSetInfo),
+            reinterpret_cast<void**>(&original));
+        ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
+        if (ncSt != MH_OK) {
             LogLine("install: create failed");
             hookAddress = nullptr;
             nameCvar = nullptr;

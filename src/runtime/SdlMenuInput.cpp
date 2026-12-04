@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/runtime/SdlMenuInput.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -83,6 +85,8 @@ bool Install() {
     for(;created<3;++created) {
         if(MH_CreateHook(targets[created],callbacks[created],originals[created])!=MH_OK)break;
     }
+    for(unsigned i=0;i<created;++i) ArcticRegisterHook(targets[i], *originals[i]);
+    for(unsigned i=0;i<created;++i) ArcticRegisterHook(targets[i], *originals[i]);
     unsigned enabled=0;
     if(created==3)for(;enabled<3;++enabled)if(MH_EnableHook(targets[enabled])!=MH_OK)break;
     if(created!=3 || enabled!=3) {

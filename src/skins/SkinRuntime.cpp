@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/visuals/environment/NightMode.hpp"
@@ -1645,11 +1647,13 @@ bool TryInstallFrameHook() {
         return true;
     if (!frameAddress)
         return false;
+    ArcticRegisterHook(frameAddress, reinterpret_cast<void*>(original));
     if (!original &&
         MH_CreateHook(frameAddress, reinterpret_cast<void*>(Frame), reinterpret_cast<void**>(&original)) != MH_OK) {
         SetStatus(Lit(kStHookCreate));
         return false;
     }
+    ArcticRegisterHook(frameAddress, reinterpret_cast<void*>(original));
     if (MH_EnableHook(frameAddress) != MH_OK) {
         SetStatus(Lit(kStHookEnable));
         return false;
@@ -1829,8 +1833,10 @@ void Update() {
     }
     attempted = true;
     equipAddress = GameInv::LoadoutEquipFunction();
+    if (equipAddress) ArcticRegisterHook(equipAddress, reinterpret_cast<void*>(originalEquip));
     if (equipAddress && MH_CreateHook(equipAddress, reinterpret_cast<void*>(Equip),
                                       reinterpret_cast<void**>(&originalEquip)) == MH_OK) {
+        ArcticRegisterHook(equipAddress, reinterpret_cast<void*>(originalEquip));
         if (MH_EnableHook(equipAddress) == MH_OK)
             equipHookInstalled = true;
         else

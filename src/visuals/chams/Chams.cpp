@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/visuals/chams/Chams.hpp"
 #include "src/visuals/environment/Sky.hpp"
@@ -276,12 +278,16 @@ void Update() {
         if(GetTickCount64()<retryAfter) return;
         retryAfter=GetTickCount64()+3000;
         if(!ResolveFunctions()) return;
+        ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
         if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OnGenerate),reinterpret_cast<void**>(&original))!=MH_OK) {
             status="Chams: scene hook setup failed";return;
         }
+        ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
+        ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_CreateHook(sortAddress,reinterpret_cast<void*>(OnSort),reinterpret_cast<void**>(&originalSort))!=MH_OK) {
             MH_RemoveHook(hookAddress);status="Chams: sort hook setup failed";return;
         }
+        ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_EnableHook(sortAddress)!=MH_OK) {
             MH_RemoveHook(sortAddress);MH_RemoveHook(hookAddress);status="Chams: sort hook enable failed";return;
         }

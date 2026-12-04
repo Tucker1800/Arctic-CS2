@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/AutoAcceptCore.hpp"
@@ -97,9 +99,11 @@ void Maintain() {
         bindingStatus="Auto-accept: binding mismatch; disabled";status=bindingStatus.load();return;
     }
     ready=reinterpret_cast<SetReady>(acceptAddress);boundClient=offsets->client;hookAddress=eventAddress;
+    ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
     if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OnSoundEvent),reinterpret_cast<void**>(&original))!=MH_OK) {
         bindingStatus="Auto-accept: hook creation failed";status=bindingStatus.load();return;
     }
+    ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
     if(MH_EnableHook(hookAddress)!=MH_OK) {
         // Leave original/trampoline intact, even on a partially failed enable.
         installed=true;bindingStatus="Auto-accept: hook activation failed";status=bindingStatus.load();return;

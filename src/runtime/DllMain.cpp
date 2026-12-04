@@ -70,6 +70,7 @@ extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
 extern "C" void ArcticShutdownUi();
 bool ArcticRemoveHooks();
+extern "C" int ArcticDetourDepth();
 
 namespace {
 
@@ -821,15 +822,21 @@ DWORD WINAPI OverlayThread(LPVOID module) {
 // free. Lives outside the anonymous namespace because the runtime TU links to it
 // by name.
 extern "C" void WINAPI ArcticRegisterHook(void* target, void* trampoline) {
+    Log("reg: enter`r`n");
     if (!target)
         return;
+    Log("reg: locking`r`n");
     LockHooks();
+    Log("reg: locked`r`n");
+    Log("reg: count=%d`r`n", gHookCount);
     for (int i = 0; i < gHookCount; ++i)
         if (gHookTargets[i] == target) {
             gHookTramps[i] = trampoline; // a late register still captures it
+            Log("reg: dupe at %d`r`n", i);
             UnlockHooks();
             return;
         }
+    Log("reg: scanned`r`n");
     if (gHookCount < kMaxHooks) {
         gHookTargets[gHookCount] = target;
         gHookTramps[gHookCount] = trampoline;
@@ -837,6 +844,7 @@ extern "C" void WINAPI ArcticRegisterHook(void* target, void* trampoline) {
     } else
         Log("hook registry full\r\n");
     UnlockHooks();
+    Log("reg: done`r`n");
 }
 
 extern "C" int WINAPI ArcticHookCount() {
@@ -889,8 +897,20 @@ bool ArcticRemoveHooks() {
             Log("tramp %p unprotect failed %lu\r\n", tramps[i], GetLastError());
     }
 
-    int removed = 0, alreadyGone = 0, failed = 0;
-    for (int pass = 0; pass < kUnhookRetries; ++pass) {
+    // Drain the detours before freeing anything. The slot restores have already
+    // run, so no new frame can enter; this waits for the ones already inside.
+    for (int i = 0; i < 200; ++i) {
+        if (ArcticDetourDepth() == 0)
+            break;
+        Sleep(10);
+    }
+    if (ArcticDetourDepth() != 0) {
+        Log("detour frames still live (%d), leaving image mapped\r\n", ArcticDetourDepth());
+        gHooksRemoved.store(false, std::memory_order_release);
+        return false;
+    }
+
+    int removed = 0, alreadyGone = 0, failed = 0;    for (int pass = 0; pass < kUnhookRetries; ++pass) {
         failed = 0;
         for (int i = 0; i < count; ++i) {
             if (!targets[i])
@@ -1151,6 +1171,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
     gThread.store(thread, std::memory_order_release);
     Log("shim: thread=%p\r\n", thread);
+    Log("mods d3d11=%p dxgi=%p\r\n", GetModuleHandleW(L"d3d11.dll"), GetModuleHandleW(L"dxgi.dll"));
     if (!thread) {
         CloseLog();
         gAttached = false;

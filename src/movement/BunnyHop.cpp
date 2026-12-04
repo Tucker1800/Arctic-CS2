@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -530,6 +532,8 @@ namespace bunny_hop {
             LogLine("hook create gather");
             const auto gatherCreated = MH_CreateHook(strafeGatherAddress,
                 reinterpret_cast<void*>(OnGatherMovement), reinterpret_cast<void**>(&originalGatherMovement));
+            ArcticRegisterHook(strafeGatherAddress, reinterpret_cast<void*>(originalGatherMovement));
+            ArcticRegisterHook(strafeGatherAddress, reinterpret_cast<void*>(originalGatherMovement));
             if (gatherCreated != MH_OK) {
                 UninstallStrafe();
                 return;
@@ -537,6 +541,8 @@ namespace bunny_hop {
             LogLine("hook create move");
             const auto moveCreated = MH_CreateHook(strafeMoveAddress,
                 reinterpret_cast<void*>(OnCurrentMove), reinterpret_cast<void**>(&originalCurrentMove));
+            ArcticRegisterHook(strafeMoveAddress, reinterpret_cast<void*>(originalCurrentMove));
+            ArcticRegisterHook(strafeMoveAddress, reinterpret_cast<void*>(originalCurrentMove));
             if (moveCreated != MH_OK) {
                 UninstallStrafe();
                 return;
@@ -685,9 +691,11 @@ namespace bunny_hop {
             SetStatus("Bhop: CreateMove is not executable"); return;
         }
         hookAddress = address;
+        ArcticRegisterHook(address, reinterpret_cast<void*>(original));
         if (MH_CreateHook(address, reinterpret_cast<void*>(OnCreateMove), reinterpret_cast<void**>(&original)) != MH_OK) {
             hookAddress = nullptr; SetStatus("Bhop: CreateMove hook creation failed"); return;
         }
+        ArcticRegisterHook(address, reinterpret_cast<void*>(original));
         if (MH_EnableHook(address) != MH_OK) {
             MH_RemoveHook(address); hookAddress = nullptr; original = nullptr;
             SetStatus("Bhop: CreateMove hook enable failed"); return;

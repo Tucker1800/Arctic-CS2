@@ -105,6 +105,10 @@ std::atomic<unsigned> workerStage{0};
 std::atomic<unsigned> frames{0};
 std::atomic<unsigned> vertices{0};
 std::atomic<int> requestedMenu{-1};
+// Live detour frames on the two hot d3d11 detours. Removal waits for this to
+// reach zero instead of betting a fixed sleep, so a thread parked inside a
+// detour cannot return into a freed trampoline.
+std::atomic<int> gDetourDepth{0};
 IDXGISwapChain* activeChain = nullptr; // borrowed, no backbuffer lifetime extension
 HWND gameWindow = nullptr;
 WNDPROC oldWindowProc = nullptr;
@@ -128,6 +132,7 @@ bool gTornDown = false;
 std::atomic<bool> gCleanupDone{false};
 void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count, ID3D11RenderTargetView* const* rtvs,
                                       ID3D11DepthStencilView* dsv) {
+    gDetourDepth.fetch_add(1, std::memory_order_acq_rel);
     if (gTornDown || !originalOMSetTargets) {
         // The slot restore runs before removal, so only a thread already inside
         // the detour can get here with the trampoline pointer cleared.
@@ -135,6 +140,7 @@ void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count, ID3D
             originalOMSetTargets(ctx, count, rtvs, dsv);
         else if (realOMSetTargets)
             realOMSetTargets(ctx, count, rtvs, dsv);
+        gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
         return;
     }
     __try {
@@ -142,6 +148,7 @@ void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count, ID3D
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
     originalOMSetTargets(ctx, count, rtvs, dsv);
+    gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
 }
 
 void InstallDepthHook() {
@@ -220,14 +227,19 @@ void InstallLoadoutUnlock() {
     }
     wsprintfA(buf, "loadout: found %X\n", (unsigned)(reinterpret_cast<uint8_t*>(hit) - base));
     glow::engine::diag(buf);
-    if (MH_CreateHook(hit, reinterpret_cast<void*>(OnIsLoadoutEnabled),
-                      reinterpret_cast<void**>(&g_origLoadoutEnabled)) != MH_OK) {
+    const MH_STATUS loSt = MH_CreateHook(hit, reinterpret_cast<void*>(OnIsLoadoutEnabled),
+                                         reinterpret_cast<void**>(&g_origLoadoutEnabled));
+    ArcticLogText("loadout: created");
+    if (loSt != MH_OK) {
         glow::engine::diag("loadout: create failed\n");
         return;
     }
     g_loadoutAddr = hit;
+    ArcticLogText("loadout: registering");
     ArcticRegisterHook(hit, reinterpret_cast<void*>(g_origLoadoutEnabled));
+    ArcticLogText("loadout: registered");
     MH_EnableHook(hit);
+    ArcticLogText("loadout: enabled");
     glow::engine::diag("loadout: hooked\n");
 }
 
@@ -448,25 +460,37 @@ void Cleanup() {
     gCleanupDone.store(true, std::memory_order_release);
 }
 bool Initialize(IDXGISwapChain* chain, HWND window) {
+    ArcticCrashText("iso6: init enter");
+    ArcticCrashText("iso5: Initialize entered");
     if (FAILED(chain->GetDevice(IID_PPV_ARGS(device.GetAddressOf())))) {
         ArcticLogText("init: GetDevice failed");
         return false;
     }
     device->GetImmediateContext(context.GetAddressOf());
+    ArcticCrashText("iso6: got ctx");
+    ArcticCrashText("iso5: got device");
     glow::set_accent(arctic_theme::Accent());
     if (!glow::init(device.Get(), chain))
         ArcticLogText("init: glow unavailable");
+    ArcticCrashText("iso6: pre depth");
     InstallDepthHook();
     {
-        const int hs = glow::engine::installHook();
+        const int hs = 0; // glow::engine::installHook(); // isolation test
         char hb[64];
         wsprintfA(hb, "glow: installHook -> %d\n", hs);
         glow::engine::diag(hb);
     }
-    InstallLoadoutUnlock();
+    ArcticCrashText("iso6: pre loadout");
+    // InstallLoadoutUnlock(); // isolation test
+    ArcticLogText("init: loadout done");
+    ArcticCrashText("iso6: pre imgui");
     gameWindow = window;
+    ArcticLogText("init: window set");
     auto previous = ImGui::GetCurrentContext();
+    ArcticLogText("init: creating ctx");
     menuContext = ImGui::CreateContext();
+    ArcticCrashText("iso6: ctx created");
+    ArcticLogText("init: ctx created");
     ImGui::SetCurrentContext(previous);
     ContextScope current(menuContext);
     ImGuiIO& io = ImGui::GetIO();
@@ -579,7 +603,9 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
         return false;
     }
     activeChain = chain;
+    menuVisible = true;
     runtimeState = 2;
+    ArcticCrashText("iso6: init ok");
     ArcticLogText("init: ok");
     return true;
 }
@@ -808,9 +834,70 @@ bool GuardedDraw(IDXGISwapChain* chain, HWND window, bool focused) {
         return false;
     }
 }
+static thread_local bool gPresentCalled = false;
+static HRESULT STDMETHODCALLTYPE OnPresentInner(IDXGISwapChain* chain, UINT sync, UINT flags);
+
+__declspec(noinline) void PresentFrameBody(IDXGISwapChain* chain, HWND window, bool focused, UINT flags) {
+    std::unique_lock<std::recursive_mutex> lock(renderMutex, std::defer_lock);
+    try {
+        runtime_perf::Measure(runtime_perf::PresentLock, [&] { lock.lock(); });
+        if (gArcticStopRequested.load()) {
+            // Save once, then wait for the SDL input layer to release before
+            // tearing down ImGui and COM state on this thread.
+            if (!stopBegun) {
+                stopBegun = true;
+                SaveConfig();
+                menu_input::Request(gameWindow, false);
+            }
+            if (menu_input::Released()) {
+                if (menuContext)
+                    Cleanup();
+                runtimeState = 3;
+            }
+        } else if (runtime_diagnostics::Bypassed()) {
+            menu_input::Request(gameWindow, false);
+            if (focused)
+                ++runtime_perf::foregroundFrames;
+            else
+                ++runtime_perf::backgroundFrames;
+        } else if (!(flags & DXGI_PRESENT_TEST)) {
+            // The swapchain description is only needed until the chain is
+            // identified; GetDesc is a COM call, so it leaves the steady path.
+            if (activeChain == chain) {
+                GuardedDraw(chain, gameWindow, focused);
+            } else if (!activeChain) {
+                DXGI_SWAP_CHAIN_DESC desc{};
+                if (SUCCEEDED(chain->GetDesc(&desc)) && desc.OutputWindow && desc.OutputWindow == LocateGame()) {
+                    GuardedDraw(chain, desc.OutputWindow, focused);
+                }
+            }
+        }
+    } catch (...) {
+        gArcticStopRequested = true;
+        runtimeState = 4;
+    }
+}
+
+__declspec(noinline) void PresentFrameWork(IDXGISwapChain* chain, HWND window, bool focused, UINT flags) {
+    __try {
+        PresentFrameBody(chain, window, focused, flags);
+    } __except (CaptureException(GetExceptionInformation())) {
+        ArcticCrashText("iso6: frame fault");
+    }
+}
+
 HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags) {
+    gPresentCalled = false;
+    __try {
+        return OnPresentInner(chain, sync, flags);
+    } __except (CaptureException(GetExceptionInformation())) {
+        return gPresentCalled ? S_OK : originalPresent(chain, sync, flags);
+    }
+}
+static HRESULT STDMETHODCALLTYPE OnPresentInner(IDXGISwapChain* chain, UINT sync, UINT flags) {
+    gDetourDepth.fetch_add(1, std::memory_order_acq_rel);
     static bool firstPresent = false;
-    if (gTornDown)
+        gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
         return originalPresent(chain, sync, flags);
     if (!firstPresent) {
         firstPresent = true;
@@ -835,47 +922,9 @@ HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags
             bunny_hop::SetContext(nullptr, false, true);
     } else if (!f10)
         lastF10 = false;
-    {
-        std::unique_lock<std::recursive_mutex> lock(renderMutex, std::defer_lock);
-        try {
-            runtime_perf::Measure(runtime_perf::PresentLock, [&] { lock.lock(); });
-            if (gArcticStopRequested.load()) {
-                // Save once, then wait for the SDL input layer to release before
-                // tearing down ImGui and COM state on this thread.
-                if (!stopBegun) {
-                    stopBegun = true;
-                    SaveConfig();
-                    menu_input::Request(gameWindow, false);
-                }
-                if (menu_input::Released()) {
-                    if (menuContext)
-                        Cleanup();
-                    runtimeState = 3;
-                }
-            } else if (runtime_diagnostics::Bypassed()) {
-                menu_input::Request(gameWindow, false);
-                if (focused)
-                    ++runtime_perf::foregroundFrames;
-                else
-                    ++runtime_perf::backgroundFrames;
-            } else if (!(flags & DXGI_PRESENT_TEST)) {
-                // The swapchain description is only needed until the chain is
-                // identified; GetDesc is a COM call, so it leaves the steady path.
-                if (activeChain == chain) {
-                    GuardedDraw(chain, gameWindow, focused);
-                } else if (!activeChain) {
-                    DXGI_SWAP_CHAIN_DESC desc{};
-                    if (SUCCEEDED(chain->GetDesc(&desc)) && desc.OutputWindow && desc.OutputWindow == LocateGame()) {
-                        GuardedDraw(chain, desc.OutputWindow, focused);
-                    }
-                }
-            }
-        } catch (...) {
-            gArcticStopRequested = true;
-            runtimeState = 4;
-        }
-    }
+    PresentFrameWork(chain, gameWindow, focused, flags);
     // Never hold our UI lock while Present waits on the game's message thread.
+    gPresentCalled = true;
     const HRESULT result =
         runtime_perf::Measure(runtime_perf::GamePresent, [&] { return originalPresent(chain, sync, flags); });
     if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET) {
@@ -888,11 +937,13 @@ HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags
             }
         }
     }
+    gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
     return result;
 }
 HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format,
                                    UINT flags) {
     ArcticLogText("resize: entered");
+    ArcticCrashText("iso5: OnResize entered");
     if (gTornDown)
         return originalResize(chain, count, width, height, format, flags);
     std::lock_guard<std::recursive_mutex> lock(renderMutex);
@@ -1070,7 +1121,7 @@ __declspec(noinline) void WorkerBody(const char* offsets, std::size_t offsetsByt
             rage::Diagnose();
         arctic_menu::miscCameraStatus.store(camera_runtime::Status(), std::memory_order_relaxed);
         workerStage = 5;
-        runtime_perf::Measure(runtime_perf::WorkerSetup, [] { skin_runtime::Update(); });
+        runtime_perf::Measure(runtime_perf::WorkerSetup, [] { /* iso3: skin_runtime::Update() off */ });
     } // !Bypassed()
     workerStage = 6;
     esp_overlay::MaintainTriggerInput(); // Release any pending click while paused too.
@@ -1111,7 +1162,9 @@ extern "C" __declspec(noinline) unsigned ArcticRenderedFrames() {
 extern "C" __declspec(noinline) unsigned ArcticDrawVertices() {
     return vertices.load();
 }
-extern "C" __declspec(noinline) void ArcticSetMenuVisible(BOOL visible) {
+extern "C" int ArcticDetourDepth() {
+    return gDetourDepth.load(std::memory_order_acquire);
+}extern "C" __declspec(noinline) void ArcticSetMenuVisible(BOOL visible) {
     requestedMenu = visible ? 1 : 0;
 }
 
@@ -1123,7 +1176,7 @@ extern "C" __declspec(noinline) void Dx11Refl() {}
 // out; the module is pinned so the still-running worker is never unmapped.
 bool ArcticRemoveHooks();
 bool RunArcticInternal(HMODULE module) {
-    ArcticLogText("rt: enter");
+    ArcticLogText("rt: enter iso1");
     moduleHandle = module;
     SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* ep) -> LONG {
         MEMORY_BASIC_INFORMATION mi{};
