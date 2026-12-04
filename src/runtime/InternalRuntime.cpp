@@ -55,6 +55,12 @@ extern "C" void WINAPI ArcticCrashText(const char* text);
 // Wide variant for paths: the asset root and each font file. Kept separate from
 // ArcticLogText so the runtime does not have to narrow anything itself.
 extern "C" void WINAPI ArcticLogPath(const char* label, const wchar_t* path);
+// Hook registry, owned by the shim. Every MH_CreateHook site registers its
+// target so removal is driven by what we actually created instead of by "is
+// anything hooked right now". Without it a second removal pass answered
+// MH_ERROR_NOT_CREATED and the shim read that as "still in use" and leaked.
+extern "C" void WINAPI ArcticRegisterHook(void* target);
+extern "C" int WINAPI ArcticHookCount();
 bool SaveInternalScreenshot(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*, std::wstring&);
 std::atomic<bool> gArcticStopRequested{false};
 namespace {
@@ -141,6 +147,7 @@ void InstallDepthHook() {
                       reinterpret_cast<void**>(&originalOMSetTargets)) == MH_OK &&
         MH_EnableHook(vt[33]) == MH_OK) {
         omSlot = &vt[33];
+        ArcticRegisterHook(vt[33]);
         ArcticLogText("hook: depth capture installed");
     } else
         ArcticLogText("hook: depth capture failed");
@@ -211,6 +218,7 @@ void InstallLoadoutUnlock() {
         return;
     }
     g_loadoutAddr = hit;
+    ArcticRegisterHook(hit);
     MH_EnableHook(hit);
     glow::engine::diag("loadout: hooked\n");
 }
@@ -221,8 +229,8 @@ void InstallLoadoutUnlock() {
 void RemoveDepthHook() {
     if (!omSlot || !originalOMSetTargets)
         return;
-    // MH hook first, then the slot: the game detours its own vtable, so the
-    // MH removal is the authoritative one.
+    // The vtable slot is restored here; the MinHook record itself is removed by
+    // the registry pass, which also restores the same original bytes.
     if (omSlot) {
         DWORD previous = 0;
         if (VirtualProtect(omSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previous)) {
@@ -344,7 +352,7 @@ __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPA
         char buf[320];
         _snprintf_s(buf, sizeof buf, _TRUNCATE, "wnd: cxx msg=0x%X %s", msg, e.what());
         ArcticLogText(buf);
-    ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
+        ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
     } catch (...) {
         ArcticLogText("wnd: cxx unknown");
     }
@@ -365,8 +373,10 @@ void Cleanup() {
     // Both vtable detours go first, before the ComPtrs drop: the slot would
     // otherwise point at our detour while the object dies.
     if (g_loadoutAddr) {
+        // Disable only. The MinHook record is removed by the registry pass, so a
+        // raw MH_RemoveHook here would leave the registry holding a target that
+        // is already gone and turn the removal result into NOT_CREATED.
         MH_DisableHook(g_loadoutAddr);
-        MH_RemoveHook(g_loadoutAddr);
         g_loadoutAddr = nullptr;
     }
     RemoveDepthHook();
@@ -663,7 +673,9 @@ void Draw(IDXGISwapChain* chain, bool focused) {
         glow::engine::diag(tb);
     }
     runtime_perf::Measure(runtime_perf::Esp, [&] { esp_overlay::Render(gameWindow); });
+
     const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
+    rage::SetInputAllowed(!inputBlocked);
     runtime_perf::Measure(runtime_perf::Trigger, [&] { esp_overlay::UpdateTrigger(gameWindow, inputBlocked); });
     runtime_perf::Measure(runtime_perf::Aim, [&] { esp_overlay::UpdateAim(gameWindow, inputBlocked); });
     if (!inputBlocked)
@@ -753,7 +765,7 @@ __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool foc
         char buf[320];
         _snprintf_s(buf, sizeof buf, _TRUNCATE, "present: cxx %s", e.what());
         ArcticLogText(buf);
-    ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
+        ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
         gArcticStopRequested = true;
     } catch (...) {
         ArcticLogText("present: cxx unknown");
@@ -882,6 +894,7 @@ HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width
             MH_EnableHook(vt[8]) == MH_OK) {
             presentSlot = &vt[8];
             presentFromVtable = true;
+            ArcticRegisterHook(vt[8]);
             MH_DisableHook(presentAddress);
             ArcticLogText("resize: present hooked from vtable");
         } else
@@ -1156,17 +1169,18 @@ bool RunArcticInternal(HMODULE module) {
         runtime_offsets::Refresh(offsets, offsetsBytes);
         ArcticLogText("rt: refreshed");
     }
-        // Diagnostic only: log every exception (including C++ throws) before any
+    // Diagnostic only: log every exception (including C++ throws) before any
     // handler sees it, then let it propagate untouched.
     static bool vehArmed = false;
     if (!vehArmed) {
         vehArmed = true;
-        AddVectoredExceptionHandler(1, +[](PEXCEPTION_POINTERS ep) -> LONG {
-            CaptureException(ep);
-            return EXCEPTION_CONTINUE_SEARCH;
-        });
+        AddVectoredExceptionHandler(
+            1, +[](PEXCEPTION_POINTERS ep) -> LONG {
+                CaptureException(ep);
+                return EXCEPTION_CONTINUE_SEARCH;
+            });
     }
-if (!FindMethods() || MH_Initialize() != MH_OK) {
+    if (!FindMethods() || MH_Initialize() != MH_OK) {
         runtimeState = 4;
         return false;
     }
@@ -1175,8 +1189,9 @@ if (!FindMethods() || MH_Initialize() != MH_OK) {
     const MH_STATUS createResize =
         MH_CreateHook(resizeAddress, reinterpret_cast<void*>(OnResize), reinterpret_cast<void**>(&originalResize));
     {
-        char created[48];
-        _snprintf_s(created, sizeof created, _TRUNCATE, "hook: create=%d/%d", createPresent, createResize);
+        char created[64];
+        _snprintf_s(created, sizeof created, _TRUNCATE, "hook: create=%d/%d reg=%d", createPresent, createResize,
+                    ArcticHookCount());
         ArcticLogText(created);
     }
     if (createPresent != MH_OK || createResize != MH_OK) {
@@ -1184,6 +1199,8 @@ if (!FindMethods() || MH_Initialize() != MH_OK) {
         runtimeState = 4;
         return false;
     }
+    ArcticRegisterHook(presentAddress);
+    ArcticRegisterHook(resizeAddress);
     runtimeState = 1;
     if (MH_EnableHook(resizeAddress) != MH_OK) {
         MH_Uninitialize();
@@ -1284,8 +1301,9 @@ if (!FindMethods() || MH_Initialize() != MH_OK) {
         }
         Sleep(20);
     }
-    // Distinguish an already-disabled hook from an actual failure. The
-    // module still cannot unload until every other callback is quiescent.
+    // Disable is advisory here; the authoritative removal is the registry pass
+    // below. Distinguish an already-disabled hook from an actual failure only so
+    // the report says something true.
     const MH_STATUS presentStatus = MH_DisableHook(presentAddress);
     const MH_STATUS resizeStatus = MH_DisableHook(resizeAddress);
     const bool presentRemoved =
@@ -1304,28 +1322,32 @@ if (!FindMethods() || MH_Initialize() != MH_OK) {
     const bool cleanupReady = presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved &&
                               bhopRemoved && cameraRemoved && autoAcceptRemoved && soundRemoved &&
                               !windowCallbackRetained;
-    // Keep the original safety order: do not try to uninitialize MinHook
-    // while any installed hook or DLL callback may still be executing.
+    // Drain first, remove second. MH_Uninitialize frees every trampoline, so no
+    // thread may still be inside one when it runs - that is what the drain
+    // proves and what the fixed settle window after it covers.
     bool callbacksDrained = false;
     ModuleDrainDiagnostic drainDiagnostic;
-    bool uninitializeAttempted = false;
-    MH_STATUS uninitializeStatus = MH_UNKNOWN;
+    bool hooksRemoved = false;
+    int hooksRegistered = 0;
     if (cleanupReady) {
         callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
         if (callbacksDrained) {
-            uninitializeAttempted = true;
-            Sleep(150);
-            uninitializeStatus = MH_OK; /* MinHook left initialized */
+            // Removal is owned by the shim: it walks the registry, sweeps
+            // anything unregistered, and only then uninitialises. The old code
+            // stopped at "disabled" and reported MH_OK without ever
+            // uninitialising, so the shim's own remove answered NOT_CREATED and
+            // leaked the image on every detach.
+            hooksRegistered = ArcticHookCount();
+            hooksRemoved = ArcticRemoveHooks();
         }
     }
-    if (cleanupReady && callbacksDrained && uninitializeStatus == MH_OK) {
+    if (hooksRemoved) {
         // Prevent a previous failed run's diagnostic from looking current.
         try {
             std::error_code error;
             std::filesystem::remove(ConfigDirectory() / LitW(kStopFile), error);
         } catch (...) {
         }
-        // Pinned instead of released: a stale detour still executed after unmap.
     }
 
     runtimeState = 5;
@@ -1353,14 +1375,17 @@ if (!FindMethods() || MH_Initialize() != MH_OK) {
                << " error=" << drainDiagnostic.error << " depth=" << drainDiagnostic.depth << " RIP=0x" << std::hex
                << drainDiagnostic.instruction << " RSP=0x" << std::hex << drainDiagnostic.stack << std::dec
                << " attempts=" << drainDiagnostic.attempts << "\n"
-               << "MinHook uninitialize: "
-               << (uninitializeAttempted ? (uninitializeStatus == MH_OK ? "success" : "FAILED") : "skipped")
-               << " (MH_STATUS=" << (uninitializeAttempted ? int(uninitializeStatus) : -1) << ")\n";
+               << "Hooks registered: " << hooksRegistered << "\n"
+               << "Hook removal: "
+               << (hooksRemoved ? "success" : (callbacksDrained ? "FAILED - image left mapped" : "skipped")) << "\n"
+               << "MinHook uninitialize: " << (hooksRemoved ? "success" : "skipped (image left mapped)") << "\n";
     } catch (...) {
     }
     // Raise the loader reference so the image cannot be unmapped while this
     // thread is still alive, then block forever. Returning here would let
-    // DllMain's timeout expire and unload us mid-spin.
+    // DllMain's timeout expire and unload us mid-spin. Under a manual map this
+    // is a no-op (the base is not in the PEB), which is why the shim's detach
+    // path, not this pin, decides whether the mapping may go.
     HMODULE pinned = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                        reinterpret_cast<LPCWSTR>(&RunArcticInternal), &pinned);

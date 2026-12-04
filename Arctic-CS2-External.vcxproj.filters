@@ -70,6 +70,9 @@
     <Filter Include="Ragebot">
       <UniqueIdentifier>{e32fda3f-2188-4d90-b151-8ffe1cb61435}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Hooks">
+      <UniqueIdentifier>{1a6a6fb1-162f-46a1-87f6-2284d9bcbc05}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\misc\AutoAccept.cpp">
@@ -403,6 +406,9 @@
     <ClCompile Include="src\grenades\Lineups.cpp" />
     <ClCompile Include="src\visuals\environment\Sky.cpp" />
     <ClCompile Include="src\grenades\MapPhysics.cpp" />
+    <ClCompile Include="src\hooks\HookRegistry.cpp">
+      <Filter>Hooks</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -450,6 +456,9 @@
     </ClInclude>
     <ClInclude Include="src\rage\RageSettings.hpp">
       <Filter>Ragebot</Filter>
+    </ClInclude>
+    <ClInclude Include="src\hooks\HookRegistry.h">
+      <Filter>Hooks</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

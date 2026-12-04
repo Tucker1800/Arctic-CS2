@@ -31,19 +31,19 @@ namespace rage {
 //     share one g_status instead of one copy per translation unit.
 //   * entity list slots 1..64 are CONTROLLERS, not pawns. The pawn is
 //     resolved through CCSPlayerController::m_hPlayerPawn - the same walk the
-//     working ESP uses. Reading health straight off slot 1..64 reads a
-//     controller, whose m_iHealth is 0, which scored every stride 0 and
-//     collected no enemies at all.
+//     working ESP uses.
 //   * the entity-list chunk entry size is detected, not assumed. The working
 //     ESP uses 0x70 (112), so it is tried first; 0x78/0x80 stay as fallbacks.
 //   * firing / scoping / stopping use real input injection (SendInput), not the
 //     dwForce* memory cells: the triggerbot in this same build fires through
 //     SendInput and works, while the force cells never registered a shot.
-//   * the AIM owns dwViewAngles (your camera tracks the target). ANTI-AIM owns
-//     m_angEyeAngles on your own pawn (what your model renders at), so first
-//     person never spins while third person and everyone else sees the fake
-//     angle. Note the server replays whatever dwViewAngles carries, so the aim
-//     angle is the one that reaches other players' hit registration.
+//   * the AIM owns dwViewAngles (your camera tracks the target). ANTI-AIM
+//     writes m_angEyeAngles on your own pawn - but only from the frame hook at
+//     render start, because the game overwrites that field every usercmd and a
+//     worker-thread write loses the race every time.
+//   * the menu pauses rage completely: injected clicks were landing on menu
+//     widgets and toggling them at 50 Hz, which looked like the menu
+//     glitching out.
 //   * occlusion can adjust a shot but never veto one without the wallbang
 //     option, and the relaxed solve pass drops thresholds rather than nothing.
 //   * __try lives in leaf functions only (MSVC C2712).
@@ -98,7 +98,7 @@ inline float Wrap180(float a) {
     while (a > 180.f)
         a -= 360.f;
     while (a < -180.f)
-        a += 360.f;
+        a -= 360.f;
     return a;
 }
 inline void AnglesTo(const Vec3& from, const Vec3& to, float& pitch, float& yaw) {
@@ -140,7 +140,7 @@ inline uintptr_t FieldOf(const runtime_offsets::Snapshot& o, std::initializer_li
 
 struct Fields {
     uintptr_t scene = 0, origin = 0, view = 0, health = 0, team = 0, armor = 0, scoped = 0, flags = 0, eyeAngles = 0,
-              weaponSvc = 0, activeWeapon = 0, itemDef = 0, pawnHandle = 0, velocity = 0;
+              weaponSvc = 0, activeWeapon = 0, itemDef = 0, pawnHandle = 0, velocity = 0, aimPunch = 0, punchCache = 0;
 
     explicit Fields(const runtime_offsets::Snapshot& o) {
         scene = FieldOf(o, {"C_BaseEntity::m_pGameSceneNode"});
@@ -158,6 +158,8 @@ struct Fields {
         itemDef = FieldOf(o, {"C_EconEntity::m_iItemDefinitionIndex", "C_BasePlayerWeapon::m_iItemDefinitionIndex"});
         pawnHandle = FieldOf(o, {"CCSPlayerController::m_hPlayerPawn", "CBasePlayerController::m_hPlayerPawn"});
         velocity = FieldOf(o, {"C_BaseEntity::m_vecAbsVelocity", "C_BaseEntity::m_vecVelocity"});
+        aimPunch = FieldOf(o, {"C_CSPlayerPawn::m_aimPunchAngle", "C_CSPlayerPawnBase::m_aimPunchAngle"});
+        punchCache = FieldOf(o, {"C_CSPlayerPawn::m_aimPunchCache", "C_CSPlayerPawnBase::m_aimPunchCache"});
     }
 };
 
@@ -230,6 +232,18 @@ inline float g_realPitch = 0.f;
 inline float g_realYaw = 0.f;
 inline bool g_haveReal = false;
 
+// Anti-aim fake angle. Computed on the worker tick, applied on the game
+// thread by ApplyVisualFrame() from the frame hook - the game overwrites
+// m_angEyeAngles every usercmd, so a worker-thread write never survives to
+// render. The frame hook runs after the game's update and before render,
+// which is the only window where the write sticks.
+inline std::atomic<float> g_fakePitch{0.f};
+inline std::atomic<float> g_fakeYaw{0.f};
+inline std::atomic<bool> g_fakeValid{false};
+
+// Visual no-recoil, toggled from the Aim tab.
+inline std::atomic<bool> g_noRecoil{false};
+
 // Input pulse state, file-scope so DropInputs() can release everything from
 // any early-return path in Tick().
 inline bool g_attackDown = false;
@@ -238,8 +252,9 @@ inline int g_releaseTicks = 0;
 inline bool g_scopeHeld = false;
 inline int g_scopeWait = 0;
 
-// The menu sets this false while it is open, so injected fire/stop clicks do
-// not land on menu widgets. Defaults to allowed.
+// The runtime sets this false while the menu is open or the game is unfocused,
+// so injected clicks cannot land on menu widgets (that was the "menu glitching")
+// and the camera does not spin behind the menu.
 inline std::atomic<bool> g_inputAllowed{true};
 
 inline PlayerState& StateOf(int index) {
@@ -324,7 +339,11 @@ inline uintptr_t ResolveStride(uintptr_t list, const Fields& f) {
     const uintptr_t cached = g_stride.load(std::memory_order_relaxed);
     if (cached && ScoreStride(list, cached, f) > 0)
         return cached;
-    // 0x70 first: the working ESP hardcodes 112 and renders players.
+    // No live pawns scored at the cached stride. That is normal at the main
+    // menu or between rounds - it does not mean the stride broke. Rescan the
+    // candidates; if one scores higher than the cached value, take it. If
+    // everything scores zero (nobody alive), keep the cached stride: it was
+    // validated while players were alive, and Collect reports 0 targets.
     static const uintptr_t candidates[] = {0x70, 0x78, 0x80};
     uintptr_t best = 0;
     int bestScore = 0;
@@ -335,10 +354,13 @@ inline uintptr_t ResolveStride(uintptr_t list, const Fields& f) {
             best = stride;
         }
     }
-    if (best)
+    if (best) {
         g_stride.store(best, std::memory_order_relaxed);
-    return best;
+        return best;
+    }
+    return cached; // nobody alive: keep the previously validated stride
 }
+
 
 inline uintptr_t EntityFromIndex(uintptr_t list, int index) {
     return PawnAt(list, index, g_stride.load(std::memory_order_relaxed));
@@ -475,7 +497,6 @@ inline bool SendKey(WORD vk, bool down) {
     input.ki.dwFlags = down ? 0u : KEYEVENTF_KEYUP;
     return SendInput(1, &input, sizeof(input)) == 1;
 }
-
 
 // Counter-strafe for autostop: while the user holds a movement key, the
 // opposite key is injected so momentum cancels. Only keys the user is NOT
@@ -1030,19 +1051,20 @@ inline float AntiAimYaw(float baseYaw, const Vec3& eye) {
     return Wrap180(base);
 }
 
-// Writes the fake angle to m_angEyeAngles on the LOCAL pawn - the angle your
-// model renders at. dwViewAngles (your first-person camera) is never touched
-// by anti-aim, so first person never spins while third person and everyone
-// else's view of your model shows the fake angle.
-inline void ApplyAntiAim(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_t local, const Vec3& eye) {
-    if (!settings.antiAim || !f.eyeAngles || !local)
+// Worker-side: computes the fake angle from the live camera and stores it in
+// atomics. Does NOT touch memory - the game overwrites m_angEyeAngles every
+// usercmd, so only the frame hook's render-start write survives.
+inline void ComputeAntiAim(const runtime_offsets::Snapshot& o, const Vec3& eye) {
+    if (!settings.antiAim) {
+        g_fakeValid.store(false, std::memory_order_relaxed);
         return;
+    }
 
     float camPitch = 0.f;
     float camYaw = 0.f;
-    if (!ReadViewAngles(o, camPitch, camYaw) && !g_haveReal)
-        return;
     if (!ReadViewAngles(o, camPitch, camYaw)) {
+        if (!g_haveReal)
+            return;
         camPitch = g_realPitch;
         camYaw = g_realYaw;
     }
@@ -1065,8 +1087,66 @@ inline void ApplyAntiAim(const runtime_offsets::Snapshot& o, const Fields& f, ui
         break;
     }
 
-    const float angles[3] = {pitch, AntiAimYaw(camYaw, eye), 0.f};
-    local_memory::Write(local + f.eyeAngles, angles, sizeof(angles));
+    g_fakePitch.store(pitch, std::memory_order_relaxed);
+    g_fakeYaw.store(AntiAimYaw(camYaw, eye), std::memory_order_relaxed);
+    g_fakeValid.store(true, std::memory_order_relaxed);
+}
+
+// Game-thread, called from the frame hook at render start. This is the only
+// window where m_angEyeAngles survives: after the game's own update, before
+// render. Also applies visual no-recoil in the same window.
+inline void ApplyVisualFrame() {
+    const bool noRecoil = g_noRecoil.load(std::memory_order_relaxed);
+    const bool aa = settings.antiAim && g_fakeValid.load(std::memory_order_relaxed);
+    if (!noRecoil && !aa)
+        return;
+
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client)
+        return;
+    const Fields f(*o);
+    const uintptr_t local = LocalPawn(*o);
+    if (!local)
+        return;
+
+    // Anti-aim: the fake angle your model renders at. dwViewAngles (your
+    // first-person camera) is never touched here.
+    if (aa && f.eyeAngles) {
+        const float angles[3] = {g_fakePitch.load(std::memory_order_relaxed), g_fakeYaw.load(std::memory_order_relaxed),
+                                 0.f};
+        local_memory::Write(local + f.eyeAngles, angles, sizeof(angles));
+    }
+
+    // Visual no-recoil: zero the aim punch and its cache at render start so
+    // the renderer never sees the kick. Server-side spread is untouched - keep
+    // the aimbot's recoil compensation on for shots that land.
+    if (noRecoil) {
+        if (f.aimPunch) {
+            Vec3 punch{};
+            if (local_memory::Read(local + f.aimPunch, &punch, sizeof(punch)) &&
+                (punch.x != 0.f || punch.y != 0.f || punch.z != 0.f)) {
+                const Vec3 zero{};
+                local_memory::Write(local + f.aimPunch, &zero, sizeof(zero));
+            }
+        }
+        if (f.punchCache) {
+            // CUtlVector: element pointer at +0x0, count at +0x8.
+            uintptr_t memory = 0;
+            int count = 0;
+            if (local_memory::Read(local + f.punchCache, &memory, sizeof(memory)) && memory > 0x10000 &&
+                local_memory::Read(local + f.punchCache + 8, &count, sizeof(count)) && count > 0 && count <= 128) {
+                const Vec3 zero{};
+                for (int i = 0; i < count; ++i)
+                    local_memory::Write(memory + std::size_t(i) * sizeof(Vec3), &zero, sizeof(zero));
+            }
+        }
+    }
+}
+
+// True when a feature needs the frame-stage hook to be installed even if no
+// other feature (skins, radar, night mode) asked for it.
+inline bool NeedsFrameHook() {
+    return settings.antiAim || g_noRecoil.load(std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------
@@ -1173,6 +1253,9 @@ inline void Diagnose() {
         Str(out, "fields: armor=%llu scoped=%llu flags=%llu eye=%llu itemdef=%llu velocity=%llu",
             (unsigned long long)f.armor, (unsigned long long)f.scoped, (unsigned long long)f.flags,
             (unsigned long long)f.eyeAngles, (unsigned long long)f.itemDef, (unsigned long long)f.velocity);
+        Str(out, "fields: aimPunch=%llu punchCache=%llu aaValid=%d fakeYaw=%.1f", (unsigned long long)f.aimPunch,
+            (unsigned long long)f.punchCache, int(g_fakeValid.load(std::memory_order_relaxed)),
+            double(g_fakeYaw.load(std::memory_order_relaxed)));
 
         const uintptr_t local = LocalPawn(*o);
         Str(out, "local pawn=0x%llX", (unsigned long long)local);
@@ -1270,10 +1353,18 @@ inline void SetEnabled(bool enabled) {
 inline void SetHolding(bool holding) {
     g_holding.store(holding, std::memory_order_relaxed);
 }
-// Call from the menu with false while it is open and true when it closes, so
-// injected fire/stop input cannot land on menu widgets. Defaults to allowed.
+// The runtime calls this with false while the menu is open / game unfocused.
+// Injected clicks were landing on menu widgets and toggling them at 50 Hz -
+// that was the "menu glitching while rage is on".
 inline void SetInputAllowed(bool allowed) {
     g_inputAllowed.store(allowed, std::memory_order_relaxed);
+}
+// No-recoil toggle, driven from the Aim tab.
+inline void SetNoRecoil(bool enabled) {
+    g_noRecoil.store(enabled, std::memory_order_relaxed);
+}
+inline bool NoRecoilEnabled() {
+    return g_noRecoil.load(std::memory_order_relaxed);
 }
 inline const char* Status() {
     return g_status.load(std::memory_order_relaxed);
@@ -1294,8 +1385,7 @@ inline unsigned Ticks() {
 inline void Tick() {
     g_ticks.fetch_add(1, std::memory_order_relaxed);
 
-    // Heartbeat: if this file exists, Tick() is running. It answers "is the
-    // runtime calling us" without any patching at the call site.
+    // Heartbeat: if this file exists, Tick() is running.
     {
         static unsigned lastBeat = 0;
         const unsigned now = g_ticks.load(std::memory_order_relaxed);
@@ -1308,8 +1398,10 @@ inline void Tick() {
                          << "\ntargets=" << g_targetCount.load(std::memory_order_relaxed) << "\nstride=0x" << std::hex
                          << g_stride.load(std::memory_order_relaxed) << std::dec
                          << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
-                         << "\nantiAim=" << (settings.antiAim ? 1 : 0) << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
-                         << "\nmode=" << settings.mode << "\n";
+                         << "\nantiAim=" << (settings.antiAim ? 1 : 0)
+                         << "\naaValid=" << (g_fakeValid.load(std::memory_order_relaxed) ? 1 : 0)
+                         << "\nnoRecoil=" << (g_noRecoil.load(std::memory_order_relaxed) ? 1 : 0)
+                         << "\nrageEnabled=" << (settings.enabled ? 1 : 0) << "\nmode=" << settings.mode << "\n";
                 }
             } catch (...) {
             }
@@ -1369,6 +1461,11 @@ inline void Tick() {
 
     const int targets = Collect(*o, f, local, int(localTeam), eye, settings.fov, settings.maxDistance);
 
+    // Anti-aim fake angle: computed here every tick from the live camera and
+    // applied by the frame hook at render start. Runs regardless of the
+    // active/idle split - "anti aim on" means always faked.
+    ComputeAntiAim(*o, eye);
+
     const bool held = g_holding.load(std::memory_order_relaxed) || KeyDownNow(settings.key);
     static bool toggleLatched = false;
     static bool keyWasDown = false;
@@ -1377,10 +1474,14 @@ inline void Tick() {
             toggleLatched = !toggleLatched;
         keyWasDown = held;
     }
-    const bool active = settings.enabled && (settings.mode == 1 ? toggleLatched : held);
+    // inputAllowed gates everything: menu open or game unfocused pauses rage
+    // outright, so injected clicks never land on menu widgets and the camera
+    // does not spin behind the menu.
+    const bool inputAllowed = g_inputAllowed.load(std::memory_order_relaxed) && GameFocused();
+    const bool active = settings.enabled && inputAllowed && (settings.mode == 1 ? toggleLatched : held);
 
     if (!active) {
-        g_status = settings.enabled ? "Rage: armed" : "Rage: off";
+        g_status = settings.enabled ? (inputAllowed ? "Rage: armed" : "Rage: paused") : "Rage: off";
         DropInputs();
         float vp = 0.f, vy = 0.f;
         if (ReadViewAngles(*o, vp, vy)) {
@@ -1388,29 +1489,20 @@ inline void Tick() {
             g_realYaw = vy;
             g_haveReal = true;
         }
-        if (settings.antiAim)
-            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
     if (targets == 0) {
         g_status = "Rage: 0 targets";
         DropInputs();
-        if (settings.antiAim && settings.aaActiveWhenFiring)
-            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
     const int weaponDef = WeaponIndex(*o, f, local);
     const float weaponDamage = WeaponDamage(weaponDef);
 
-    // Never inject OS input while unfocused or while the menu blocks it: the
-    // clicks would land on whatever has focus instead of the game.
-    const bool inputAllowed = g_inputAllowed.load(std::memory_order_relaxed) && GameFocused();
-
     // Autoscope: hold right-click until m_bIsScoped flips, then one release
-    // edge. Scoped weapons only - anything else would toggle forever because
-    // the scoped flag never flips.
+    // edge. Scoped weapons only.
     if (settings.autoscope && ScopedWeapon(weaponDef) && !Scoped(f, local) && inputAllowed) {
         if (!g_scopeHeld && g_scopeWait <= 0) {
             g_scopeHeld = true;
@@ -1437,17 +1529,13 @@ inline void Tick() {
         g_status = "Rage: no solution";
         DropAttack();
         StopKeys(false);
-        if (settings.antiAim && settings.aaActiveWhenFiring)
-            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
     // The aim owns the camera while active; anti-aim only touches the pawn's
-    // rendered angle, never dwViewAngles.
+    // rendered angle from the frame hook.
     SetRealAngles(eye, best.point);
     WriteAngles(*o, g_realPitch, g_realYaw);
-    if (settings.antiAim && settings.aaActiveWhenFiring)
-        ApplyAntiAim(*o, f, local, eye);
 
     g_status = best.wallbang ? "Rage: firing (wallbang)" : "Rage: firing";
 
@@ -1477,8 +1565,7 @@ inline void Tick() {
                 g_attackDown = false;
             }
         } else {
-            // Fresh shot: record once so TrackShotResult has a stable stamp
-            // instead of one refreshed every tick.
+            // Fresh shot: record once so TrackShotResult has a stable stamp.
             if (g_pendingShot.pawn != best.enemy->pawn || now - g_pendingShot.firedAt > 250)
                 g_pendingShot = ShotRecord{best.enemy->pawn, best.enemy->index, best.enemy->health, now};
             SendMouse(MOUSEEVENTF_LEFTDOWN);
@@ -1495,6 +1582,7 @@ inline void Release() {
     DropInputs();
     g_pendingShot = {};
     g_haveReal = false;
+    g_fakeValid.store(false, std::memory_order_relaxed);
 }
 
 } // namespace rage

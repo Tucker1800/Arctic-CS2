@@ -19,8 +19,16 @@
 // --- MinHook, declared locally --------------------------------------------
 using MH_STATUS = int;
 constexpr void* MH_ALL_HOOKS = nullptr;
-// RemoveHook returns this while a thread is still executing a trampoline.
-constexpr MH_STATUS kMhNotExecuting = 6;
+// MinHook.h is not included here (the functions are declared by hand), so the
+// status values this file compares against are spelled out. Full enum, for
+// reference: 0 OK, 1 ALREADY_INITIALIZED, 2 NOT_INITIALIZED, 3 ALREADY_CREATED,
+// 4 NOT_CREATED, 5 ENABLED, 6 DISABLED.
+constexpr MH_STATUS MH_OK = 0;
+// RemoveHook returns NOT_CREATED when the record is already gone (someone else
+// removed it) and DISABLED while a disable/remove is racing. The first is
+// benign, the second is worth one more pass.
+constexpr MH_STATUS kMhNotCreated = 4;
+constexpr MH_STATUS kMhDisabled = 6;
 extern "C" {
 MH_STATUS WINAPI MH_DisableHook(void* pTarget);
 MH_STATUS WINAPI MH_RemoveHook(void* pTarget);
@@ -67,6 +75,9 @@ namespace {
 
 std::atomic<HANDLE> gThread{nullptr};
 std::atomic<bool> gHooksRemoved{false};
+// The one unambiguous "the mapping may be released" signal. Only a fully clean
+// removal sets it, and both the self-unmap path and ArcticDetach read it.
+std::atomic<bool> gCanRelease{false};
 
 // Some loaders call the entry more than once per injection. A second _CRT_INIT
 // against an already-initialised CRT, and a second worker thread, both misbehave.
@@ -77,6 +88,25 @@ bool gAttached{false};
 // before the .pdata it points at goes away.
 PRUNTIME_FUNCTION gExcTable = nullptr;
 
+// ---- hook registry --------------------------------------------------------
+// Removal has to be driven by what we actually created, not by "is anything
+// hooked right now". The runtime already removes its own set on the way out; a
+// blind MH_ALL_HOOKS remove then answers NOT_CREATED, which the old code read as
+// "still in use" and answered by leaking the image on every single detach. With
+// a target list, already-gone is benign and the unmap stays valid.
+constexpr int kMaxHooks = 64;
+void* gHookTargets[kMaxHooks]{};
+int gHookCount = 0;
+volatile LONG gHookLock = 0;
+
+void LockHooks() {
+    while (InterlockedCompareExchange(&gHookLock, 1, 0) != 0)
+        YieldProcessor();
+}
+void UnlockHooks() {
+    InterlockedExchange(&gHookLock, 0);
+}
+
 // The worker never starts on the entry thread, so it races the CRT's
 // per-thread-data publish and has to wait before touching it. The delay also
 // covers the window while the entry thread is still unwinding out of _CRT_INIT.
@@ -84,10 +114,11 @@ constexpr DWORD kOverlayStartDelayMs = 300;
 constexpr DWORD kOverlayPollMs = 25;
 constexpr int kOverlayPollCount = 400; // 10 s; detach waits 5 s on top
 
-// Unhook retry budget: MinHook needs the trampolines to drain.
-constexpr int kUnhookRetries = 200;
-constexpr DWORD kUnhookRetryMs = 10; // 2000 ms total
-constexpr DWORD kUnhookSettleMs = 150; // after the last thread leaves a detour
+// Unhook retry budget. NOT_CREATED no longer consumes it, so a real failure gets
+// a short, sharp retry window instead of a two second stall.
+constexpr int kUnhookRetries = 20;
+constexpr DWORD kUnhookRetryMs = 10;   // 200 ms total
+constexpr DWORD kUnhookSettleMs = 250; // after the last thread leaves a detour
 
 DWORD WINAPI OverlayThread(LPVOID module);
 
@@ -749,7 +780,7 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     }
 
     // Unhook while the image is still guaranteed mapped.
-    const bool unhooked = ArcticRemoveHooks();
+    ArcticRemoveHooks();
 
     if (loaderMapped)
         ReleaseLoaderModuleAndExit(self);
@@ -762,7 +793,10 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     CloseLog();
 
 #if ARCTIC_SELF_UNMAP
-    if (unhooked) ReleaseMappingAndExit(self);
+    // gCanRelease, not the local: the removal may have been a no-op because a
+    // previous caller already ran the pass and leaked.
+    if (gCanRelease.load(std::memory_order_acquire))
+        ReleaseMappingAndExit(self);
 #endif
 }
 
@@ -778,33 +812,108 @@ DWORD WINAPI OverlayThread(LPVOID module) {
 
 } // namespace
 
+// Called after every successful MH_CreateHook, and on ALREADY_CREATED: a record
+// exists either way and we own its removal. Idempotent, so a double register is
+// free. Lives outside the anonymous namespace because the runtime TU links to it
+// by name.
+extern "C" void WINAPI ArcticRegisterHook(void* target) {
+    if (!target)
+        return;
+    LockHooks();
+    for (int i = 0; i < gHookCount; ++i)
+        if (gHookTargets[i] == target) {
+            UnlockHooks();
+            return;
+        }
+    if (gHookCount < kMaxHooks)
+        gHookTargets[gHookCount++] = target;
+    else
+        Log("hook registry full\r\n");
+    UnlockHooks();
+}
+
+extern "C" int WINAPI ArcticHookCount() {
+    LockHooks();
+    const int n = gHookCount;
+    UnlockHooks();
+    return n;
+}
+
 // Called by the runtime teardown on the overlay thread, immediately before the
 // thread exits. Also called by the worker on the early-exit path, and by DETACH as
 // a backstop. Exactly one caller performs the teardown; the rest return at once.
+//
+// True means every hook is gone, MinHook is uninitialised and the mapping may be
+// released. False means at least one hook is still installed and the image has to
+// stay mapped - a leak beats a thread returning into a freed trampoline.
 bool ArcticRemoveHooks() {
     if (gHooksRemoved.exchange(true, std::memory_order_acq_rel))
-        return true;
+        return gCanRelease.load(std::memory_order_acquire);
 
-    const MH_STATUS disabled = MH_DisableHook(MH_ALL_HOOKS);
-    Log("MH_DisableHook -> %d\r\n", disabled);
+    // Nothing new can enter a trampoline once every hook is disabled. Disable-all
+    // also covers hooks created before the registry existed.
+    Log("MH_DisableHook -> %d\r\n", MH_DisableHook(MH_ALL_HOOKS));
 
-    // A game thread may still be executing a detour right now, and MinHook refuses
-    // to free a trampoline that is in use. Retry on that specific code instead of
-    // betting a fixed sleep covers it.
-    MH_STATUS removed = kMhNotExecuting;
-    for (int i = 0; i < kUnhookRetries; ++i) {
-        removed = MH_RemoveHook(MH_ALL_HOOKS);
-        if (removed != kMhNotExecuting)
+    // Snapshot and clear up front: a reentrant caller then sees an empty list
+    // instead of re-removing targets this pass is already holding.
+    void* targets[kMaxHooks];
+    int count = 0;
+    LockHooks();
+    count = gHookCount;
+    for (int i = 0; i < count; ++i)
+        targets[i] = gHookTargets[i];
+    gHookCount = 0;
+    UnlockHooks();
+    Log("hooks registered=%d\r\n", count);
+
+    int removed = 0, alreadyGone = 0, failed = 0;
+    for (int pass = 0; pass < kUnhookRetries; ++pass) {
+        failed = 0;
+        for (int i = 0; i < count; ++i) {
+            if (!targets[i])
+                continue;
+            const MH_STATUS status = MH_RemoveHook(targets[i]);
+            if (status == MH_OK) {
+                ++removed;
+                targets[i] = nullptr;
+            } else if (status == kMhNotCreated) {
+                ++alreadyGone; // someone else unhooked it; nothing is patched
+                targets[i] = nullptr;
+            } else {
+                ++failed;
+                if (status != kMhDisabled)
+                    Log("MH_RemoveHook(%p) -> %d\r\n", targets[i], status);
+            }
+        }
+        if (!failed)
             break;
         Sleep(kUnhookRetryMs);
     }
-    Log("MH_RemoveHook -> %d\r\n", removed);
 
-    if (removed != 0) {
-        // A thread is still inside a detour. Freeing the trampolines now leaves it
-        // returning into released memory, so keep everything mapped and let the
-        // process reclaim it. A leak beats a crash, and the next caller retries.
-        Log("hooks still in use (%d), leaving image mapped\r\n", removed);
+    // Sweep for anything created without registering - a create site still calling
+    // MH_CreateHook directly. NOT_CREATED here is the healthy case: the list is
+    // empty.
+    const MH_STATUS sweep = MH_RemoveHook(MH_ALL_HOOKS);
+    if (sweep == MH_OK) {
+        Log("sweep: removed unregistered hooks\r\n");
+        ++removed;
+    } else if (sweep != kMhNotCreated) {
+        ++failed;
+        Log("sweep -> %d\r\n", sweep);
+    }
+
+    if (failed) {
+        // Keep the failures registered so a later pass can retry them.
+        LockHooks();
+        for (int i = 0; i < count; ++i)
+            if (targets[i] && gHookCount < kMaxHooks)
+                gHookTargets[gHookCount++] = targets[i];
+        UnlockHooks();
+        // The trampolines stay live, so the image stays mapped and MinHook stays
+        // initialised. The hooks are disabled, which is why a reinject can patch
+        // the same bytes again.
+        Log("hooks still in use (failed=%d removed=%d gone=%d), leaving image mapped\r\n", failed, removed,
+            alreadyGone);
         gHooksRemoved.store(false, std::memory_order_release);
         return false;
     }
@@ -812,9 +921,11 @@ bool ArcticRemoveHooks() {
     // Let the last thread that was inside a detour finish returning.
     Sleep(kUnhookSettleMs);
 
-    MH_Uninitialize();
+    if (MH_Uninitialize() != MH_OK)
+        Log("MH_Uninitialize failed\r\n");
     ArcticHookPoolRelease();
-    Log("hooks removed\r\n");
+    gCanRelease.store(true, std::memory_order_release);
+    Log("hooks removed (removed=%d gone=%d)\r\n", removed, alreadyGone);
     return true;
 }
 
@@ -902,14 +1013,22 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 
         // Backstop: the teardown may have faulted, or the runtime may never have
         // reached it. Idempotent, so a normal path gets a no-op here.
-        ArcticRemoveHooks();
+        const bool unhooked = ArcticRemoveHooks();
+        glow::engine::diag(unhooked ? "det: unhooked\n" : "det: leaked\n");
 
-        // The registered function table points into our .pdata. The driver unmaps
-        // the view as soon as this returns, so the dispatcher must not still be able
-        // to reach it.
-        if (gExcTable) {
-            RtlDeleteFunctionTable(gExcTable);
-            gExcTable = nullptr;
+        if (unhooked) {
+            // The registered function table points into our .pdata. The driver
+            // unmaps the view as soon as this returns, so the dispatcher must not
+            // still be able to reach it.
+            if (gExcTable) {
+                RtlDeleteFunctionTable(gExcTable);
+                gExcTable = nullptr;
+            }
+        } else {
+            // The image stays mapped, so the table has to stay with it or every
+            // unwind inside the leaked image dies. Cleared on the next attach of a
+            // fresh image, not here.
+            Log("detach: function table left registered for the leaked image\r\n");
         }
         gAttached = false;
 
@@ -990,6 +1109,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
 
     gArcticStopRequested.store(false, std::memory_order_relaxed);
     gHooksRemoved.store(false, std::memory_order_relaxed);
+    gCanRelease.store(false, std::memory_order_relaxed);
 
     // MinHook memory: bookkeeping and every trampoline come from here instead of the
     // process heap. The pool sits immediately after the image and is now only the
@@ -1052,5 +1172,10 @@ extern "C" __declspec(dllexport) DWORD WINAPI ArcticInit(HMODULE module) {
 }
 
 extern "C" __declspec(dllexport) DWORD WINAPI ArcticDetach(HMODULE module) {
-    return ArcticEntry(module, DLL_PROCESS_DETACH) ? TRUE : 0xC0000001u;
+    if (!ArcticEntry(module, DLL_PROCESS_DETACH))
+        return 0xC0000001u;
+    // TRUE = safe to release. 0 = the image was leaked on purpose; the driver has
+    // to skip the unmap or it frees live trampolines. With ARCTIC_SELF_UNMAP the
+    // decision is applied here instead and the return value is informational.
+    return gCanRelease.load(std::memory_order_acquire) ? TRUE : 0u;
 }
