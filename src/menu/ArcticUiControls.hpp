@@ -60,7 +60,6 @@ inline void GradientRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float roundin
 // than from their own content, so sibling cards in a grid row are always the
 // same height and the end shadow terminates every card identically.
 inline constexpr int kPanelBodyRows = 5;
-inline constexpr float kEndShadowIdleStrength = .38f; // 0 = shadow only when scrollable
 
 inline float PanelRowPitch() {
     return arctic_controls::Grid(arctic_controls::FrameHeight) + arctic_controls::LayoutGrid(ui::ROW_GAP);
@@ -70,64 +69,31 @@ inline float PanelBodyHeight(int rows = kPanelBodyRows) {
     return PanelRowPitch() * float(budget) + arctic_controls::Grid(ui::CARD_PAD);
 }
 
-// Draw this immediately before EndChild(). It adds a soft depth cue that every
-// body terminates with, ramping up while more content exists below the visible
-// region. A body with nothing left to reveal keeps the idle floor so a short
-// card and a long one end the same way.
-inline void ScrollEndShadow(float scale, float height = 18.f, ImVec2 windowMin = {}, ImVec2 windowMax = {}) {
+// Draw one translucent fade at the bottom of the actual scroll viewport.
+// The clip rect is shared by nested bodies and directly scrolling cards.
+inline void ScrollEndShadow(float scale, float height = 18.f) {
     if (ImGui::GetWindowSize().y <= 2.f)
         return;
-
     const float remaining = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
-    float strength = kEndShadowIdleStrength;
-    if (remaining > .5f)
-        strength = std::max(strength, std::clamp(remaining / std::max(1.f, 30.f * scale), 0.f, 1.f));
+    if (remaining <= .5f)
+        return;
+
+    const auto* window = ImGui::GetCurrentWindow();
+    const ImRect viewport = window->InnerClipRect;
+    const float left = viewport.Min.x, right = viewport.Max.x;
+    const float bottom = viewport.Max.y;
+    const float fadeHeight = std::min(height * scale, (viewport.Max.y - viewport.Min.y) * .28f);
+    if (right <= left || fadeHeight <= 0.f)
+        return;
+
+    float strength = std::clamp(remaining / std::max(1.f, 30.f * scale), 0.f, 1.f);
     strength = strength * strength * (3.f - 2.f * strength);
-    if (windowMax.y <= windowMin.y) {
-        windowMin = ImGui::GetWindowPos();
-        windowMax = {windowMin.x + ImGui::GetWindowWidth(), windowMin.y + ImGui::GetWindowHeight()};
-    }
-    const float inset = std::max(1.f, ImGui::GetStyle().ChildBorderSize);
-    const float bottom = windowMax.y - inset;
-    const float fadeHeight = std::min(height * scale, ImGui::GetWindowSize().y * .28f);
-    const float top = std::max(windowMin.y + inset, bottom - fadeHeight);
-    const float left = windowMin.x + inset, right = windowMax.x - inset;
-    const float rounding = std::clamp(ImGui::GetStyle().ChildRounding - inset, 0.f, (bottom - top) * .5f);
-
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const auto clip = ImGui::GetCurrentWindow()->ParentWindow
-                          ? ImGui::GetCurrentWindow()->ParentWindow->OuterRectClipped
-                          : ImGui::GetCurrentWindow()->OuterRectClipped;
-    draw->PushClipRect({std::max(windowMin.x, clip.Min.x), std::max(windowMin.y, clip.Min.y)},
-                       {std::min(windowMax.x, clip.Max.x), std::min(windowMax.y, clip.Max.y)}, false);
-    const auto roundedFade = [&](ImVec4 topColour, ImVec4 middleColour, ImVec4 bottomColour) {
-        topColour.w *= strength;
-        middleColour.w *= strength;
-        bottomColour.w *= strength;
-        const int first = draw->VtxBuffer.Size;
-        draw->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), IM_COL32_WHITE, rounding);
-        for (int i = first; i < draw->VtxBuffer.Size; ++i) {
-            auto& vertex = draw->VtxBuffer[i];
-            const float coverage = float((vertex.col >> IM_COL32_A_SHIFT) & 255) / 255.f;
-            const float t = std::clamp((vertex.pos.y - top) / std::max(1.f, bottom - top), 0.f, 1.f);
-            const float split = .56f;
-            const float local = t < split ? t / split : (t - split) / (1.f - split);
-            const ImVec4& from = t < split ? topColour : middleColour;
-            const ImVec4& to = t < split ? middleColour : bottomColour;
-            ImVec4 colour(from.x + (to.x - from.x) * local, from.y + (to.y - from.y) * local,
-                          from.z + (to.z - from.z) * local, (from.w + (to.w - from.w) * local) * coverage);
-            vertex.col = ImGui::GetColorU32(colour);
-        }
-    };
-
-    // Black stays the shadow itself; the panel tint underneath is only there so
-    // it sits on the surface rather than smearing grey over it. The black peak
-    // is what was stacked to .28 on top of a .94 fog before - now it tops out at
-    // .55 with nothing opaque behind it, so clipped rows stay readable.
-    const ImVec4 surface = arctic_theme::Tone(arctic_theme::Panel(), .94f);
-    roundedFade(ImVec4(surface.x, surface.y, surface.z, 0.f), ImVec4(surface.x, surface.y, surface.z, .02f),
-                ImVec4(surface.x, surface.y, surface.z, .10f));
-    roundedFade(ImVec4(0, 0, 0, 0), ImVec4(0, 0, 0, .08f), ImVec4(0, 0, 0, .55f));
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 transparent = IM_COL32(0, 0, 0, 0);
+    const ImU32 shadow = ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, .55f * strength));
+    draw->PushClipRect(viewport.Min, viewport.Max, true);
+    draw->AddRectFilledMultiColor({left, bottom - fadeHeight}, {right, bottom},
+                                  transparent, transparent, shadow, shadow);
     draw->PopClipRect();
 }
 
@@ -217,8 +183,8 @@ inline void SmoothChildScroll(float scale) {
 }
 
 // Keep the card heading in its parent; only this body participates in scrolling.
-// The height comes from the row budget, never from the content, so every card
-// that passes the same budget is exactly the same height.
+// The outer card can supply its remaining height; the row budget remains
+// available for independent callers with fixed-size bodies.
 inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvailableHeight = false) {
     const float height = fillAvailableHeight ? std::max(1.f, ImGui::GetContentRegionAvail().y) : PanelBodyHeight(rows);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
@@ -230,20 +196,14 @@ inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvai
     ImGui::PopStyleVar(2);
     return visible;
 }
-inline float EndPanelBody(float scale, bool fadeIntoBody = false) {
+inline float EndPanelBody(float scale) {
     const float contentPx = ImGui::GetCursorPosY();
     const float contentHeight = contentPx / scale;
-    // The expanded card's padded body clips above the outer bottom edge.
-    // Extend the fade into the actual content viewport, not just its margin.
-    auto* body = ImGui::GetCurrentWindow();
-    auto* card = body->ParentWindow;
-    const float tailPad = (fadeIntoBody ? 26.f : 12.f) * scale;
-    if (contentPx + tailPad > ImGui::GetWindowHeight())
-        ImGui::Dummy({0, tailPad});
-    const float bottom = card->Pos.y + card->Size.y - std::max(1.f, ImGui::GetStyle().ChildBorderSize);
-    const float margin = fadeIntoBody ? std::max(0.f, bottom - body->InnerClipRect.Max.y) : 0.f;
-    const float fadeHeight = 18.f + margin / std::max(.01f, scale);
-    ScrollEndShadow(scale, fadeHeight, card->Pos, {card->Pos.x + card->Size.x, card->Pos.y + card->Size.y});
+    // Give overflowing content a small trailing margin without creating a
+    // scrollbar for a short list. The fade disappears at the scroll limit.
+    if (contentPx > ImGui::GetWindowHeight() + .5f)
+        ImGui::Dummy({0, 8.f * scale});
+    ScrollEndShadow(scale);
     ImGui::EndChild();
     return contentHeight;
 }
