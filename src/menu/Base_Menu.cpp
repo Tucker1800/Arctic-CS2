@@ -2290,8 +2290,13 @@ void Render(bool* visible, bool* stopRequested) {
             const bool styledCard = !settingsSearch[0] && (!preview || std::string_view(id) == "##aimMovementPanel");
             const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
             const bool floatingTitle = title && *title;
+            const bool nestedScroll = (activeTab == 7 || activeTab == 0) &&
+                (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel");
             ImGui::SetCursorScreenPos(p(x, y));
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
+            // Nested cards have a fixed heading and one scroll owner. Keep the
+            // horizontal margins, add the heading's top margin explicitly,
+            // and let the body reach the bottom border instead of clipping early.
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, nestedScroll ? 0.f : padding));
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, arctic_controls::LayoutGrid(ui::CARD_RADIUS));
             const ImVec4 cardFill = styledCard ? ImVec4(.094f, .094f, .102f, .98f * appearance::options.opacity)
                                                : arctic_theme::Translucent(arctic_theme::Panel(), .92f);
@@ -2303,15 +2308,19 @@ void Render(bool* visible, bool* stopRequested) {
             }
             ImGui::PushStyleColor(ImGuiCol_ChildBg, styledCard ? ImVec4(0, 0, 0, 0) : cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+            if (nestedScroll)
+                ImGui::SetNextWindowScroll({0.f, 0.f});
             const bool childVisible = ImGui::BeginChild(
                 id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
                 (activeTab == 4 && !fixedConfig ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
                     ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
-            if (childVisible && !fixedConfig && activeTab != 7)
+            if (childVisible && !nestedScroll && !fixedConfig && activeTab != 7)
                 arctic_ui::SmoothChildScroll(scale);
-            if (activeTab == 7 || (activeTab == 0 && pageChanged))
+            if (!nestedScroll && (activeTab == 7 || (activeTab == 0 && pageChanged)))
                 ImGui::SetScrollY(0.f);
+            if (childVisible && nestedScroll)
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding);
             ImGui::PopStyleColor(2);
             ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
@@ -2341,8 +2350,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::SetCursorScreenPos(
                     {content.x, content.y + 26 * scale + arctic_controls::LayoutGrid(ui::DOT_GAP)});
             }
-            if (childVisible && (activeTab == 7 || activeTab == 0) &&
-                (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel")) {
+            if (childVisible && nestedScroll) {
                 ragePanelId = id;
                 ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
                 // Every nested scroll body uses the same remaining inner height.

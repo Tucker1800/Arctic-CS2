@@ -69,31 +69,47 @@ inline float PanelBodyHeight(int rows = kPanelBodyRows) {
     return PanelRowPitch() * float(budget) + arctic_controls::Grid(ui::CARD_PAD);
 }
 
-// Draw one translucent fade at the bottom of the actual scroll viewport.
-// The clip rect is shared by nested bodies and directly scrolling cards.
-inline void ScrollEndShadow(float scale, float height = 18.f) {
+// Use the scroll body's remaining range, but paint to the owning card edge.
+// Draw on the body's list after its controls and explicitly clip to the card,
+// not the inset content region. This keeps the fade continuous across margins.
+inline void ScrollEndShadow(float scale, float height = 18.f, bool coverParentCard = false) {
     if (ImGui::GetWindowSize().y <= 2.f)
         return;
     const float remaining = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
     if (remaining <= .5f)
         return;
 
-    const auto* window = ImGui::GetCurrentWindow();
-    const ImRect viewport = window->InnerClipRect;
-    const float left = viewport.Min.x, right = viewport.Max.x;
-    const float bottom = viewport.Max.y;
-    const float fadeHeight = std::min(height * scale, (viewport.Max.y - viewport.Min.y) * .28f);
-    if (right <= left || fadeHeight <= 0.f)
+    const auto* body = ImGui::GetCurrentWindow();
+    const auto* card = coverParentCard && body->ParentWindow ? body->ParentWindow : body;
+    const float border = std::max(1.f, card->WindowBorderSize);
+    const float left = card->Pos.x + border, right = card->Pos.x + card->Size.x - border;
+    const float bottom = card->Pos.y + card->Size.y - border;
+    const float bodyBottom = std::min(bottom, body->InnerClipRect.Max.y);
+    const float top = std::max(card->Pos.y + border,
+                               bodyBottom - std::min(height * scale, body->Size.y * .28f));
+    if (right <= left || bottom <= top)
         return;
 
     float strength = std::clamp(remaining / std::max(1.f, 30.f * scale), 0.f, 1.f);
     strength = strength * strength * (3.f - 2.f * strength);
     auto* draw = ImGui::GetWindowDrawList();
-    const ImU32 transparent = IM_COL32(0, 0, 0, 0);
-    const ImU32 shadow = ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, .55f * strength));
-    draw->PushClipRect(viewport.Min, viewport.Max, true);
-    draw->AddRectFilledMultiColor({left, bottom - fadeHeight}, {right, bottom},
-                                  transparent, transparent, shadow, shadow);
+    const ImRect clip = card->OuterRectClipped;
+    const ImVec2 clipMin(std::max(left, clip.Min.x), std::max(top, clip.Min.y));
+    const ImVec2 clipMax(std::min(right, clip.Max.x), std::min(bottom, clip.Max.y));
+    if (clipMax.x <= clipMin.x || clipMax.y <= clipMin.y)
+        return;
+
+    draw->PushClipRect(clipMin, clipMax, false);
+    const int first = draw->VtxBuffer.Size;
+    const float rounding = std::clamp(card->WindowRounding - border, 0.f, (bottom - top) * .5f);
+    draw->AddRectFilled({left, top}, {right, bottom}, IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersBottom);
+    const float opacity = ImGui::GetStyle().Alpha * .55f * strength;
+    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+        auto& vertex = draw->VtxBuffer[i];
+        const float t = std::clamp((vertex.pos.y - top) / (bottom - top), 0.f, 1.f);
+        const float coverage = float((vertex.col >> IM_COL32_A_SHIFT) & 255u) / 255.f;
+        vertex.col = IM_COL32(0, 0, 0, int(255.f * opacity * t * coverage + .5f));
+    }
     draw->PopClipRect();
 }
 
@@ -203,7 +219,7 @@ inline float EndPanelBody(float scale) {
     // scrollbar for a short list. The fade disappears at the scroll limit.
     if (contentPx > ImGui::GetWindowHeight() + .5f)
         ImGui::Dummy({0, 8.f * scale});
-    ScrollEndShadow(scale);
+    ScrollEndShadow(scale, 18.f, true);
     ImGui::EndChild();
     return contentHeight;
 }
