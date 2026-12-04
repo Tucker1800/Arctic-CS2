@@ -1,4 +1,4 @@
-﻿#include "src/visuals/esp/SoundEsp.hpp"
+#include "src/visuals/esp/SoundEsp.hpp"
 
 #include "src/misc/AutoAccept.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
@@ -51,6 +51,7 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
+extern "C" void WINAPI ArcticCrashText(const char* text);
 // Wide variant for paths: the asset root and each font file. Kept separate from
 // ArcticLogText so the runtime does not have to narrow anything itself.
 extern "C" void WINAPI ArcticLogPath(const char* label, const wchar_t* path);
@@ -122,7 +123,10 @@ void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count, ID3D
         originalOMSetTargets(ctx, count, rtvs, dsv);
         return;
     }
-    glow::on_depth_bound(ctx, dsv);
+    __try {
+        glow::on_depth_bound(ctx, dsv);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
     originalOMSetTargets(ctx, count, rtvs, dsv);
 }
 
@@ -271,6 +275,7 @@ int CaptureException(EXCEPTION_POINTERS* ep) {
                     menuVisible ? 1 : 0, arctic_menu::activeTab, workerStage.load());
     }
     ArcticLogText(buf);
+    ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
     if (record.ExceptionCode == 0xE06D7363 && record.NumberParameters >= 2) {
         // MSVC C++ throw: ExceptionInformation[1] is the thrown object, and a
         // std::exception keeps its what() pointer right behind the vtable.
@@ -339,6 +344,7 @@ __declspec(noinline) LRESULT CALLBACK WindowProcInner(HWND window, UINT msg, WPA
         char buf[320];
         _snprintf_s(buf, sizeof buf, _TRUNCATE, "wnd: cxx msg=0x%X %s", msg, e.what());
         ArcticLogText(buf);
+    ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
     } catch (...) {
         ArcticLogText("wnd: cxx unknown");
     }
@@ -747,6 +753,7 @@ __declspec(noinline) void DrawInner(IDXGISwapChain* chain, HWND window, bool foc
         char buf[320];
         _snprintf_s(buf, sizeof buf, _TRUNCATE, "present: cxx %s", e.what());
         ArcticLogText(buf);
+    ArcticCrashText(buf); // always-on copy: survives with ARCTIC_LOG off
         gArcticStopRequested = true;
     } catch (...) {
         ArcticLogText("present: cxx unknown");
@@ -1084,7 +1091,7 @@ extern "C" __declspec(noinline) void Dx11Refl() {}
 // False allows DllMain's worker to release the loader reference and exit.
 // True conservatively retains the DLL if outstanding callbacks cannot be ruled
 // out; the module is pinned so the still-running worker is never unmapped.
-void ArcticRemoveHooks();
+bool ArcticRemoveHooks();
 bool RunArcticInternal(HMODULE module) {
     ArcticLogText("rt: enter");
     moduleHandle = module;
@@ -1149,7 +1156,17 @@ bool RunArcticInternal(HMODULE module) {
         runtime_offsets::Refresh(offsets, offsetsBytes);
         ArcticLogText("rt: refreshed");
     }
-    if (!FindMethods() || MH_Initialize() != MH_OK) {
+        // Diagnostic only: log every exception (including C++ throws) before any
+    // handler sees it, then let it propagate untouched.
+    static bool vehArmed = false;
+    if (!vehArmed) {
+        vehArmed = true;
+        AddVectoredExceptionHandler(1, +[](PEXCEPTION_POINTERS ep) -> LONG {
+            CaptureException(ep);
+            return EXCEPTION_CONTINUE_SEARCH;
+        });
+    }
+if (!FindMethods() || MH_Initialize() != MH_OK) {
         runtimeState = 4;
         return false;
     }

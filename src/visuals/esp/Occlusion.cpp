@@ -38,6 +38,10 @@ float SegmentDistanceSq(Vec3 p1, Vec3 q1, Vec3 p2, Vec3 q2) {
 
 struct Off { uintptr_t scene, origin, view, list, localG; bool ok; };
 
+// Entities that are not pawns still expose something at m_pGameSceneNode; if it
+// is a small non-pointer the deref faults on every tick.
+inline bool Plausible(uintptr_t v) { return v > 0x10000 && v < 0x7FFFFFFFFFFF && (v & 3) == 0; }
+
 Off offsetsOf() {
     Off o{};
     const auto s = runtime_offsets::Current();
@@ -45,8 +49,11 @@ Off offsetsOf() {
     o.scene = s->OptionalField("C_BaseEntity::m_pGameSceneNode");
     o.origin = s->OptionalField("CGameSceneNode::m_vecAbsOrigin");
     o.view = s->OptionalField("C_BaseModelEntity::m_vecViewOffset");
-    o.list = s->Global("dwEntityList");
-    o.localG = s->Global("dwLocalPlayerPawn");
+    // Global() returns an offset from client.dll; resolve it here so no caller can
+    // forget the module base. BlockedByBodies used to read the raw offset as an
+    // address, faulting on 0x27145B0 (the dwEntityList offset) every tick.
+    o.list = s->client ? s->client + s->Global("dwEntityList") : 0;
+    o.localG = s->client ? s->client + s->Global("dwLocalPlayerPawn") : 0;
     o.ok = o.scene && o.origin && o.view && o.list && o.localG;
     return o;
 }
@@ -62,16 +69,17 @@ uintptr_t Resolve(uintptr_t list, std::uint32_t handle) {
 
 bool BlockedByBodies(Vec3 eye, Vec3 point, const Off& o, uintptr_t local, uintptr_t ignore) {
     uintptr_t list = 0;
-    if (!local_memory::Read(o.list + 0, &list, sizeof(list)) || !list) return false;
+    if (!local_memory::Read(o.list, &list, sizeof(list)) || !list) return false;
     for (int i = 1; i < 64; ++i) {
         uintptr_t chunk = 0, entity = 0;
         if (!local_memory::Read(list + 16 + 8 * (i >> 9), &chunk, sizeof(chunk)) || !chunk) continue;
         if (!local_memory::Read(chunk + 112 * (i & 511), &entity, sizeof(entity)) || !entity) continue;
+        if (!Plausible(entity)) continue;
         if (entity == local || entity == ignore) continue;
 
         uintptr_t node = 0;
         Vec3 feet{};
-        if (!local_memory::Read(entity + o.scene, &node, sizeof(node)) || !node) continue;
+        if (!local_memory::Read(entity + o.scene, &node, sizeof(node)) || !Plausible(node)) continue;
         if (!local_memory::Read(node + o.origin, &feet, sizeof(feet)) || !aim_core::Finite(feet)) continue;
 
         const Capsule body{ feet, {feet.x, feet.y, feet.z + 68.f}, 17.f };
@@ -103,7 +111,7 @@ bool Visible(Vec3 eye, Vec3 point, std::uint64_t ignoreHandle) {
     const Off o = offsetsOf();
     if (!o.ok) return true;
     uintptr_t local = 0;
-    if (!local_memory::Read(runtime_offsets::Current()->client + o.localG, &local, sizeof(local))) return true;
+    if (!local_memory::Read(o.localG, &local, sizeof(local)) || !local) return true;
     return !BlockedByBodies(eye, point, o, local, uintptr_t(ignoreHandle));
 }
 
@@ -122,12 +130,12 @@ bool VisibleFromLocal(std::uint64_t targetHandle) {
     aim_core::Vec3 eye{}, point{}, vo{};
 
     if (!snap || !o.ok) goto done;
-    if (!local_memory::Read(snap->client + o.list, &list, sizeof(list)) || !list) goto done;
-    if (!local_memory::Read(snap->client + o.localG, &local, sizeof(local)) || !local) goto done;
+    if (!local_memory::Read(o.list, &list, sizeof(list)) || !list) goto done;
+    if (!local_memory::Read(o.localG, &local, sizeof(local)) || !local) goto done;
     target = Resolve(list, std::uint32_t(targetHandle));
     if (!target) goto done;
-    if (!local_memory::Read(local + o.scene, &ln, sizeof(ln)) || !ln) goto done;
-    if (!local_memory::Read(target + o.scene, &tn, sizeof(tn)) || !tn) goto done;
+    if (!local_memory::Read(local + o.scene, &ln, sizeof(ln)) || !Plausible(ln)) goto done;
+    if (!local_memory::Read(target + o.scene, &tn, sizeof(tn)) || !Plausible(tn)) goto done;
     if (!local_memory::Read(ln + o.origin, &eye, sizeof(eye))) goto done;
     if (!local_memory::Read(tn + o.origin, &point, sizeof(point))) goto done;
     if (!local_memory::Read(local + o.view, &vo, sizeof(vo))) goto done;

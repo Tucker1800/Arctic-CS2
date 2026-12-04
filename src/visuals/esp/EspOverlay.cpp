@@ -28,29 +28,54 @@
 #include "src/grenades/MapPhysics.hpp"
 #include "src/grenades/grenade_imgui.h"
 #include <tlhelp32.h>
+#include <atomic>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <atomic>
 #include <cstdint>
+#include <atomic>
 #include <cstring>
+#include <atomic>
 #include <string>
+#include <atomic>
 #include <vector>
+#include <atomic>
 #include <utility>
+#include <atomic>
 #include <unordered_map>
+#include <atomic>
 #include <chrono>
+#include <atomic>
 #include <cstdio>
+#include <atomic>
 #include <cfloat>
+#include <atomic>
 #include <array>
+#include <atomic>
 #include <thread>
+#include <atomic>
 #include <mutex>
+#include <atomic>
 #include <condition_variable>
+#include <atomic>
 #include <filesystem>
+#include <atomic>
 #include <fstream>
+#include <atomic>
 #include <future>
+#include <atomic>
 #include <memory>
+#include <atomic>
 #include <map>
+#include <atomic>
 #include <optional>
+#include <atomic>
 #include "src/grenades/Lineups.hpp"
 #include "src/grenades/LineupsDraw.hpp"
+
+// Always-on crash channel exported by the shim (writes %TEMP%\arctic_early.log).
+extern "C" void WINAPI ArcticCrashText(const char* text);
 
 namespace base_ui {
     int GetWeaponLabelMode();
@@ -337,15 +362,20 @@ namespace {
                 collisionMesh.reset();
                 collisionError = "geometry requires absolute local paths / a registered module";return;
             }
-            static bool physicsDumped = false;
+            static std::future<void> physicsDumpJob;
+            static std::string physicsDumpFor;
             std::error_code physicsEc;
-            if (!std::filesystem::is_regular_file(path, physicsEc)) {
-                physicsDumped = true;
-                std::async(std::launch::async, [map] {
-                    std::string physicsError;
-                    arctic::grenades::DumpMapPhysics(map, physicsError);
-                    std::ofstream out("C:/Users/Owner/Documents/Cheating/Arctic-CS2/physicsdiag.txt", std::ios::app);
-                    out << map << ": " << physicsError << "\n";
+            // A discarded future blocks in its destructor, so keep it: otherwise
+            // every pass stalls the render thread until the dump finishes.
+            if (!std::filesystem::is_regular_file(path, physicsEc) && physicsDumpFor != map) {
+                physicsDumpFor = map;
+                physicsDumpJob = std::async(std::launch::async, [map, path, source] {
+                    std::string objError;
+                    arctic::grenades::SaveMapObj(map, path, objError);
+                    wchar_t tempDir[MAX_PATH]{};
+                    GetTempPathW(MAX_PATH, tempDir);
+                    std::ofstream out(std::wstring(tempDir) + L"arctic_physics.log", std::ios::app);
+                    out << map << ": " << (objError.empty() ? "obj saved" : objError) << "\n";
                 });
             }
             const auto stamp = path.string() + "|" + gr::CollisionFileStamp(path) + "|" +
@@ -363,7 +393,9 @@ namespace {
             collisionLoading = std::async(std::launch::async, [path, source, map, stamp, generation]() -> MeshLoadResult {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 MeshLoadResult result;result.map = map;result.stamp = stamp;result.generation = generation;
-                result.mesh = gr::LoadVerifiedMapObj(path, source, map, result.error);
+                try { result.mesh = gr::LoadVerifiedMapObj(path, source, map, result.error); }
+                catch (const std::exception& e) { result.error = e.what(); }
+                catch (...) { result.error = "geometry load threw"; }
                 if (!result.mesh) {
                     try { result.mesh = arctic::grenades::BuildMapPhysicsMesh(map, result.error); }
                     catch (const std::exception& e) { result.error = std::string("phys mesh threw: ") + e.what(); }
@@ -416,16 +448,35 @@ namespace {
 
     std::thread tintWorker;
     std::thread radarWorker;
-    bool radarWorkerStop = false;
+    std::atomic<bool> radarWorkerStop{false};
 
     void update();
-    void runRadarWorker() {
-        while (!radarWorkerStop) {
+    // Radar faults must not kill cs2.exe: this thread runs off the render thread
+    // and had no handler of its own.
+    __declspec(noinline) void RadarWorkerBody() {
+        while (!radarWorkerStop.load(std::memory_order_relaxed)) {
             {
                 std::lock_guard<std::recursive_mutex> lock(stateMutex);
                 if (client) update();
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    LONG RadarCrashFilter(EXCEPTION_POINTERS* ep) {
+        char text[128];
+        _snprintf_s(text, sizeof text, _TRUNCATE, "radar: code=%08lX rip=%p",
+            ep->ExceptionRecord->ExceptionCode, ep->ExceptionRecord->ExceptionAddress);
+        ArcticCrashText(text);
+        return EXCEPTION_EXECUTE_HANDLER;
+    }
+    void runRadarWorker() {
+        for (;;) {
+            __try {
+                RadarWorkerBody();
+                return;
+            } __except (RadarCrashFilter(GetExceptionInformation())) {
+                Sleep(250);
+            }
         }
     }
 
@@ -1801,20 +1852,28 @@ namespace esp_overlay {
     }
 
     static void DrawWeaponScoreboard() {
-        if (!entityList || !(GetAsyncKeyState(VK_TAB) & 0x8000)) return;
+        if (!(GetAsyncKeyState(VK_TAB) & 0x8000)) return;
+        std::vector<Player> roster;
+        uintptr_t list = 0;
+        {
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
+            list = entityList;
+            if (!list) return;
+            roster = players;
+        }
         const auto* viewport = ImGui::GetMainViewport();
         const float lineHeight = ImGui::GetTextLineHeightWithSpacing();
         const float width = 260.f;
         const ImVec2 at(viewport->Pos.x + viewport->Size.x - width - base_ui::WatermarkInset,
             viewport->Pos.y + viewport->Size.y * .3f);
         std::vector<std::string> rows;
-        for (const auto& p : players) {
+        for (const auto& p : roster) {
             uintptr_t services = 0;
             std::uint32_t handle = 0;
             char name[64]{};
             if (!read(p.pawn + kWeaponServices, services) || !services ||
                 !read(services + kActiveWeapon, handle) || handle == 0xffffffffu) continue;
-            const auto weapon = resolve(entityList, handle);
+            const auto weapon = resolve(list, handle);
             if (!weapon || !designerName(weapon, name) || std::strncmp(name, "weapon_", 7) != 0 || !name[7]) continue;
             auto label = UppercaseLabel(name + 7);
             std::replace(label.begin(), label.end(), '_', ' ');
@@ -1887,6 +1946,14 @@ namespace esp_overlay {
 
         tintWake.notify_one();
 
+        // The radar worker reassigns players under stateMutex every 100 ms;
+        // iterating it unlocked here was a use-after-free on the freed buffer.
+        std::vector<Player> localPlayers;
+        {
+            std::lock_guard<std::recursive_mutex> lock(stateMutex);
+            localPlayers = players;
+        }
+
         if (settings.droppedWeapons || settings.hostages || settings.droppedBomb) {
             if (now >= worldPollAt) { updateWeapons();worldPollAt = now + (weaponCursor == 1 ? 250 : 16); }
         }
@@ -1908,7 +1975,7 @@ namespace esp_overlay {
 
         Vec3 localPosition{};
 
-        const bool haveLocal = read(localNode + kOrigin, localPosition) && localNode &&
+        const bool haveLocal = localNode && read(localNode + kOrigin, localPosition) &&
             std::isfinite(localPosition.x) && std::isfinite(localPosition.y) && std::isfinite(localPosition.z);
 
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
@@ -2198,7 +2265,7 @@ namespace esp_overlay {
             }
         }
 
-        for (const Player& p : players) {
+        for (const Player& p : localPlayers) {
             if (settings.teamCheck && p.team == localTeam)continue;
             if (!player_list::AllowEsp(p.steamId))continue;
 
@@ -2621,9 +2688,10 @@ namespace esp_overlay {
         player_stats::Shutdown();
         player_list::SetPageVisible(false);
         native_radar::Configure(false);
-        { std::lock_guard<std::recursive_mutex> lock(stateMutex);tintWorkerStop = true; }
+        { std::lock_guard<std::recursive_mutex> lock(stateMutex);tintWorkerStop = true;radarWorkerStop = true; }
         tintWake.notify_one();
         if (tintWorker.joinable()) tintWorker.join();
+        if (radarWorker.joinable()) radarWorker.join();
         // Do not unload our DLL while an async OBJ parse is still running.
         if (collisionLoading.valid()) collisionLoading.wait();
         collisionLoading = {};

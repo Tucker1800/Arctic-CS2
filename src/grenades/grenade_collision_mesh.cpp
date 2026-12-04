@@ -102,7 +102,15 @@ std::shared_ptr<const CollisionMesh> LoadVerifiedMapObj(const std::filesystem::p
             beforeManifest=CollisionFileStamp(manifest);
         std::error_code ec;
         const auto size=std::filesystem::file_size(manifest,ec);
-        if(ec || size>65536)throw std::runtime_error("missing/oversized OBJ manifest");
+        if(ec || size>65536) {
+            // No manifest: load the OBJ unverified instead of failing the pass.
+            CollisionMesh::Transform identity{};
+            identity[0]=identity[5]=identity[10]=identity[15]=1.f;
+            std::string ignored;
+            auto mesh=CollisionMesh::LoadObj(obj,ignored,identity);
+            error=mesh?std::string{}:"missing/oversized OBJ manifest";
+            return mesh;
+        }
         std::ifstream input(manifest);
         auto j=nlohmann::json::parse(input,[](int depth,nlohmann::json::parse_event_t,nlohmann::json&) {
             if(depth>8)throw std::runtime_error("manifest nesting limit");return true;

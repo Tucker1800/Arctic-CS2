@@ -34,10 +34,10 @@ NTSYSAPI NTSTATUS NTAPI ZwQueryInformationThread(HANDLE ThreadHandle, ULONG Thre
                                                  PULONG ReturnLength);
 NTSYSAPI NTSTATUS NTAPI ZwProtectVirtualMemory(HANDLE ProcessHandle, PVOID* BaseAddress, PSIZE_T RegionSize,
                                                ULONG NewProtect, PULONG OldProtect);
-NTSYSAPI NTSTATUS NTAPI ZwWriteVirtualMemory(HANDLE ProcessHandle, PVOID BaseAddress, const VOID* Buffer,
-                                             SIZE_T BufferSize, PSIZE_T NumberOfBytesWritten);
-NTSYSAPI NTSTATUS NTAPI ZwReadVirtualMemory(HANDLE ProcessHandle, PVOID BaseAddress, PVOID Buffer, SIZE_T BufferSize,
-                                            PSIZE_T NumberOfBytesRead);
+/* ZwReadVirtualMemory / ZwWriteVirtualMemory deliberately NOT declared here:
+   ntoskrnl.exe exports both, but ntoskrnl.lib carries no import stub for them,
+   so a static NTSYSAPI reference cannot link. They are resolved by name in
+   ResolveVmRoutines below instead. */
 #endif
 
 // Process access rights live in winnt.h, which ntddk.h does not include.
@@ -543,6 +543,87 @@ static VOID WidenAscii(const char* src, WCHAR* dst, ULONG cchMax) {
 
 static VOID Report(PCUNICODE_STRING keyPath, ULONG step, NTSTATUS status);
 
+// ---------------------------------------------------------------------------
+// ZwReadVirtualMemory / ZwWriteVirtualMemory: exported by ntoskrnl.exe but with
+// no stub in ntoskrnl.lib, so they cannot be linked statically. Resolved by name
+// here, which keeps the handle-based semantics LoadInTarget was written against.
+// MmCopyVirtualMemory is the fallback for a build where even the Zw exports are
+// absent. Kernel-side buffers are address-space invariant, so the copy's other
+// process being "current" is safe either way. All call sites run at PASSIVE_LEVEL.
+typedef NTSTATUS(NTAPI* PFN_ZW_READ_VM)(HANDLE, PVOID, PVOID, SIZE_T, PSIZE_T);
+typedef NTSTATUS(NTAPI* PFN_ZW_WRITE_VM)(HANDLE, PVOID, const VOID*, SIZE_T, PSIZE_T);
+typedef NTSTATUS(NTAPI* PFN_MM_COPY_VM)(PEPROCESS, PVOID, PEPROCESS, PVOID, SIZE_T, KPROCESSOR_MODE, PSIZE_T);
+
+static PFN_ZW_READ_VM g_pfnZwReadVm;
+static PFN_ZW_WRITE_VM g_pfnZwWriteVm;
+static PFN_MM_COPY_VM g_pfnMmCopyVm;
+static BOOLEAN gVmResolved;
+
+static VOID ResolveVmRoutines(VOID) {
+    UNICODE_STRING name;
+
+    if (gVmResolved)
+        return;
+    gVmResolved = TRUE;
+
+    RtlInitUnicodeString(&name, L"ZwReadVirtualMemory");
+    g_pfnZwReadVm = (PFN_ZW_READ_VM)MmGetSystemRoutineAddress(&name);
+    RtlInitUnicodeString(&name, L"ZwWriteVirtualMemory");
+    g_pfnZwWriteVm = (PFN_ZW_WRITE_VM)MmGetSystemRoutineAddress(&name);
+    RtlInitUnicodeString(&name, L"MmCopyVirtualMemory");
+    g_pfnMmCopyVm = (PFN_MM_COPY_VM)MmGetSystemRoutineAddress(&name);
+
+    if (!g_pfnZwReadVm || !g_pfnZwWriteVm)
+        DbgPrint("ArcticMapper: vm routines ZwRead=%p ZwWrite=%p MmCopy=%p\n", g_pfnZwReadVm, g_pfnZwWriteVm,
+                 g_pfnMmCopyVm);
+}
+
+static NTSTATUS ReferenceProcessByHandle(HANDLE process, PEPROCESS* out) {
+    return ObReferenceObjectByHandle(process, 0, *PsProcessType, KernelMode, (PVOID*)out, NULL);
+}
+
+static NTSTATUS ArcticWriteVm(HANDLE process, PVOID address, const VOID* buffer, SIZE_T size) {
+    NTSTATUS status;
+    PEPROCESS target = NULL;
+    SIZE_T copied = 0;
+
+    ResolveVmRoutines();
+    if (g_pfnZwWriteVm)
+        return g_pfnZwWriteVm(process, address, buffer, size, NULL);
+    if (!g_pfnMmCopyVm)
+        return STATUS_NOT_IMPLEMENTED;
+
+    status = ReferenceProcessByHandle(process, &target);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = g_pfnMmCopyVm(PsGetCurrentProcess(), (PVOID)buffer, target, address, size, KernelMode, &copied);
+    ObDereferenceObject(target);
+    if (NT_SUCCESS(status) && copied != size)
+        return STATUS_PARTIAL_COPY;
+    return status;
+}
+
+static NTSTATUS ArcticReadVm(HANDLE process, PVOID address, PVOID buffer, SIZE_T size) {
+    NTSTATUS status;
+    PEPROCESS target = NULL;
+    SIZE_T copied = 0;
+
+    ResolveVmRoutines();
+    if (g_pfnZwReadVm)
+        return g_pfnZwReadVm(process, address, buffer, size, NULL);
+    if (!g_pfnMmCopyVm)
+        return STATUS_NOT_IMPLEMENTED;
+
+    status = ReferenceProcessByHandle(process, &target);
+    if (!NT_SUCCESS(status))
+        return status;
+    status = g_pfnMmCopyVm(target, address, PsGetCurrentProcess(), buffer, size, KernelMode, &copied);
+    ObDereferenceObject(target);
+    if (NT_SUCCESS(status) && copied != size)
+        return STATUS_PARTIAL_COPY;
+    return status;
+}
+
 /* Parameter page written into the target:
      0x000  stub code
      0x080  UNICODE_STRING   (Buffer -> 0x0A0, absolute)
@@ -648,15 +729,15 @@ static NTSTATUS LoadInTarget(HANDLE process, PVOID peb, const char* name, PVOID*
     us.MaximumLength = (USHORT)((wlen + 1) * sizeof(WCHAR));
     us.Buffer = (PWSTR)((ULONG_PTR)page + STUB_NAME);
 
-    status = ZwWriteVirtualMemory(process, (PUCHAR)page + STUB_CODE, code, n, NULL);
+    status = ArcticWriteVm(process, (PUCHAR)page + STUB_CODE, code, n);
     if (NT_SUCCESS(status))
-        status = ZwWriteVirtualMemory(process, (PUCHAR)page + STUB_US, &us, sizeof(us), NULL);
+        status = ArcticWriteVm(process, (PUCHAR)page + STUB_US, &us, sizeof(us));
     if (NT_SUCCESS(status))
-        status = ZwWriteVirtualMemory(process, (PUCHAR)page + STUB_NAME, wide, (wlen + 1) * sizeof(WCHAR), NULL);
+        status = ArcticWriteVm(process, (PUCHAR)page + STUB_NAME, wide, (wlen + 1) * sizeof(WCHAR));
     if (NT_SUCCESS(status))
-        status = ZwWriteVirtualMemory(process, (PUCHAR)page + STUB_FLAGS, &flags, sizeof(flags), NULL);
+        status = ArcticWriteVm(process, (PUCHAR)page + STUB_FLAGS, &flags, sizeof(flags));
     if (NT_SUCCESS(status))
-        status = ZwWriteVirtualMemory(process, (PUCHAR)page + STUB_DONE, &done, sizeof(done), NULL);
+        status = ArcticWriteVm(process, (PUCHAR)page + STUB_DONE, &done, sizeof(done));
     if (!NT_SUCCESS(status)) {
         SIZE_T freeSize = 0;
         ZwFreeVirtualMemory(process, &page, &freeSize, MEM_RELEASE);
@@ -675,9 +756,9 @@ static NTSTATUS LoadInTarget(HANDLE process, PVOID peb, const char* name, PVOID*
     timeout.QuadPart = -50000000LL;
     status = ZwWaitForSingleObject(thread, TRUE, &timeout);
     if (NT_SUCCESS(status)) {
-        ZwReadVirtualMemory(process, (PUCHAR)page + STUB_DONE, &done, sizeof(done), NULL);
+        ArcticReadVm(process, (PUCHAR)page + STUB_DONE, &done, sizeof(done));
         if (done)
-            ZwReadVirtualMemory(process, (PUCHAR)page + STUB_BASE, &base, sizeof(base), NULL);
+            ArcticReadVm(process, (PUCHAR)page + STUB_BASE, &base, sizeof(base));
     }
     ZwClose(thread);
 
@@ -1678,6 +1759,10 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registryPath) {
     InitializeListHead(&gViews);
     ExInitializeFastMutex(&gViewLock);
     KeInitializeMutex(&gIoctlLock, 0);
+
+    /* Resolve the by-name virtual-memory routines once, at PASSIVE_LEVEL, before
+       any IOCTL can reach them. */
+    ResolveVmRoutines();
 
     gDriverPtr = (ULONG_PTR)driver;
     gName[0] = 0;

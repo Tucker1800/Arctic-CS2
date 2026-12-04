@@ -40,6 +40,7 @@ template<class Work> decltype(auto) Measure(Stage stage,Work&& work) {
 }
 // Called only by the DLL worker, at five-second intervals. No render-thread I/O.
 inline void Report(const std::filesystem::path& path) {
+    try {
     constexpr const char* names[]={"Menu","Misc","ESP","Trigger","Aim","Chams","Skin sync","Overlay draw",
         "Radar callback","Skin apply","Inventory tick","Present lock wait","Game Present wait",
         "Present hook total","Frame interval","Window messages","Worker setup",
@@ -62,5 +63,6 @@ inline void Report(const std::filesystem::path& path) {
         auto& c=counters[i];const auto n=c.samples.exchange(0),total=c.total.exchange(0),max=c.maximum.exchange(0);
         out<<names[i]<<": samples="<<n<<" avg="<<(n?double(total)/n/1000000.:0.)<<" max="<<double(max)/1000000.<<"\n";
     }
+    } catch (...) {}
 }
 }

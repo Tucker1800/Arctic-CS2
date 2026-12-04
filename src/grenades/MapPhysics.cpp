@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <vector>
 
@@ -299,7 +300,7 @@ void MeshLog(const std::string& map, const std::string& text) {
     out << map << ": " << text << "\n";
 }
 }
-std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map, std::string& error) {
+std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map, std::string& error, std::vector<Vec3>* soupOut) {
     std::string blob;
     if (!ReadMapPhysics(map, blob, error)) return {};
     if (blob.size() < 0x900) { error = "phys too small"; return {}; }
@@ -354,6 +355,7 @@ std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map,
     }
     flush();
     if (soup.size() < 9) { MeshLog(map, "v6 none soup=" + std::to_string(soup.size())); error = "no triangles in phys"; return {}; }
+    if (soupOut) *soupOut = soup;
     auto mesh = CollisionMesh::FromTriangles(soup);
     if (!mesh) { MeshLog(map, "v6 build failed"); error = "phys mesh build failed"; return {}; }
     const auto bb = mesh->Bounds();
@@ -361,6 +363,31 @@ std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map,
     error.clear();
     return mesh;
 }
+
+// Persist the parsed physics soup as OBJ so the next load skips the rebuild.
+// The loader accepts a manifest-less OBJ, so no hashes or JSON are needed here.
+bool SaveMapObj(const std::string& map, const std::filesystem::path& objPath, std::string& error) {
+    std::vector<Vec3> soup;
+    auto mesh = BuildMapPhysicsMesh(map, error, &soup);
+    if (!mesh) return false;
+    if (soup.size() < 9) { error = "no triangles to export"; return false; }
+    std::error_code ec;
+    if (!objPath.parent_path().empty()) std::filesystem::create_directories(objPath.parent_path(), ec);
+    const std::wstring pending = objPath.wstring() + L".pending";
+    std::ofstream out(pending, std::ios::binary);
+    if (!out) { error = "obj write failed"; return false; }
+    for (const auto& v : soup) out << "v " << v.x << " " << v.y << " " << v.z << "\n";
+    for (std::size_t i = 0; i + 2 < soup.size(); i += 3)
+        out << "f " << (i + 1) << " " << (i + 2) << " " << (i + 3) << "\n";
+    out.flush();
+    if (!out) { error = "obj write failed"; return false; }
+    out.close();
+    std::filesystem::rename(pending, objPath, ec);
+    if (ec) { std::error_code rm; std::filesystem::remove(pending, rm); error = "obj rename failed"; return false; }
+    error.clear();
+    return true;
+}
+
 bool DumpMapPhysics(const std::string& map, std::string& error) {
     std::string phys;
     if (!ReadMapPhysics(map, phys, error))

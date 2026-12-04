@@ -1,6 +1,8 @@
 #pragma once
 
 #include "src/memory/LocalMemory.hpp"
+#include <filesystem>
+#include "src/paths/ArcticPaths.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/lootline/ArcticLootlineAdapter.hpp"
@@ -39,7 +41,7 @@ struct Vec3 {
     float x, y, z;
 };
 
-constexpr const char* kProbePath = "C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\override-probe.txt";
+inline const std::filesystem::path kProbePath = arctic::paths::DataFile(L"override-probe.txt");
 
 constexpr uintptr_t kSetupFov = 0x498;
 constexpr uintptr_t kSetupOrigin = 0x4A0;

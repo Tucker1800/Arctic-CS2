@@ -1940,24 +1940,31 @@ void Render(bool* visible, bool* stopRequested) {
                                                                     : descriptions[activeTab];
         arctic_controls::PageTitle(draw, ImGui::GetFont(), p(frameInset, 97), heading, subtitle,
                                    ImGui::GetColorU32(arctic_theme::Accent()), ThemeText());
+        const ImVec2 headerRight = p(bodyWidth - frameInset, 97);
+        auto headerToggle = [&](const char* id, const char* label, bool* value) {
+            const float centreY = headerRight.y + 19.f * arctic_controls::titleScale;
+            const float pad = 8.f * scale;
+            const float fontSize = appearance::Font(14.f) * scale;
+            const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, label);
+            const float height = arctic_controls::Grid(ui::TOGGLE_H);
+            const ImVec2 toggleAt(headerRight.x - pad - arctic_controls::Grid(ui::TOGGLE_W), centreY - height * .5f);
+            const float labelX = toggleAt.x - arctic_controls::Grid(ui::DOT_GAP) - extent.x;
+            const float halfHeight = std::max(extent.y, height) * .5f + 4.f * scale;
+            const ImVec2 min(labelX - pad, centreY - halfHeight), max(headerRight.x, centreY + halfHeight);
+            const float radius = appearance::Round(7.f) * scale;
+            draw->AddRectFilled(min, max, ImGui::GetColorU32(arctic_theme::Surface()), radius);
+            draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Border()), radius);
+            arctic_ui::Text(draw, ImGui::GetFont(), fontSize, {labelX, centreY - extent.y * .5f}, ThemeText(), label);
+            return arctic_ui::Toggle(id, toggleAt, value, scale);
+        };
         if (activeTab == 7 && !settingsSearch[0]) {
-            const float right = bodyWidth - frameInset;
-            const float switchWidth = arctic_controls::Grid(ui::TOGGLE_W);
-            const ImVec2 toggleAt = p(right, 105);
             bool allowed = rage::SessionOverride();
-            const char* overrideLabel = "OVERRIDE SAFTETY-NET";
-            const float labelSize = appearance::Font(14.f) * scale;
-            const auto labelExtent = ImGui::GetFont()->CalcTextSizeA(labelSize, FLT_MAX, 0, overrideLabel);
-            arctic_ui::Text(draw, ImGui::GetFont(), labelSize,
-                            {toggleAt.x - switchWidth - arctic_controls::Grid(ui::DOT_GAP) - labelExtent.x,
-                             toggleAt.y + (arctic_controls::Grid(ui::TOGGLE_H) - labelExtent.y) * .5f},
-                            ThemeText(), overrideLabel);
-            if (arctic_ui::Toggle("##rageOverride", {toggleAt.x - switchWidth, toggleAt.y}, &allowed, scale))
+            if (headerToggle("##rageOverride", "Override Safety Net", &allowed))
                 rage::SetSessionOverride(allowed);
             const char* warning = "AVOID OFFICIAL MATCH MAKING SERVERS.";
             const float warningSize = appearance::Font(12.f) * scale;
             const auto warningWidth = ImGui::GetFont()->CalcTextSizeA(warningSize, FLT_MAX, 0, warning).x;
-            arctic_ui::Text(draw, ImGui::GetFont(), warningSize, {toggleAt.x - warningWidth, p(0, 137).y},
+            arctic_ui::Text(draw, ImGui::GetFont(), warningSize, {headerRight.x - warningWidth, p(0, 137).y},
                             ImGui::GetColorU32(ImVec4(1.f, .65f, .25f, 1.f)), warning);
         }
         if ((activeTab == 1 || activeTab == 5) && !settingsSearch[0]) {

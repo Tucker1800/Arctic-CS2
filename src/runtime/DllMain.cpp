@@ -61,7 +61,7 @@ MH_STATUS WINAPI MH_Uninitialize(void);
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
 extern "C" void ArcticShutdownUi();
-void ArcticRemoveHooks();
+bool ArcticRemoveHooks();
 
 namespace {
 
@@ -85,8 +85,9 @@ constexpr DWORD kOverlayPollMs = 25;
 constexpr int kOverlayPollCount = 400; // 10 s; detach waits 5 s on top
 
 // Unhook retry budget: MinHook needs the trampolines to drain.
-constexpr int kUnhookRetries = 50;
-constexpr DWORD kUnhookRetryMs = 10; // 500 ms total
+constexpr int kUnhookRetries = 200;
+constexpr DWORD kUnhookRetryMs = 10; // 2000 ms total
+constexpr DWORD kUnhookSettleMs = 150; // after the last thread leaves a detour
 
 DWORD WINAPI OverlayThread(LPVOID module);
 
@@ -702,6 +703,11 @@ bool IsHostProcess() {
 
 // Shared by both modes. Returns on the manual path; on the loader path it does
 // not return.
+// Always-on crash channel: not gated by ARCTIC_LOG, so a fault that kills the
+// process still lands in %TEMP%\arctic_early.log.
+extern "C" __declspec(dllexport) void WINAPI ArcticCrashText(const char* text) {
+    LogEarly(text);
+}
 void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     if (!crtReady)
         Sleep(kOverlayStartDelayMs);
@@ -714,6 +720,9 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
         retainModule = RunArcticInternal(self);
         Log("overlay returned\r\n");
     } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        char crash[96];
+        _snprintf_s(crash, sizeof crash, _TRUNCATE, "overlay crashed code=0x%08lX", code);
+        LogEarly(crash);
         Log("overlay crashed code=0x%08lX\r\n", code);
     }
 
@@ -740,7 +749,7 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     }
 
     // Unhook while the image is still guaranteed mapped.
-    ArcticRemoveHooks();
+    const bool unhooked = ArcticRemoveHooks();
 
     if (loaderMapped)
         ReleaseLoaderModuleAndExit(self);
@@ -753,7 +762,7 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     CloseLog();
 
 #if ARCTIC_SELF_UNMAP
-    ReleaseMappingAndExit(self);
+    if (unhooked) ReleaseMappingAndExit(self);
 #endif
 }
 
@@ -772,9 +781,9 @@ DWORD WINAPI OverlayThread(LPVOID module) {
 // Called by the runtime teardown on the overlay thread, immediately before the
 // thread exits. Also called by the worker on the early-exit path, and by DETACH as
 // a backstop. Exactly one caller performs the teardown; the rest return at once.
-void ArcticRemoveHooks() {
+bool ArcticRemoveHooks() {
     if (gHooksRemoved.exchange(true, std::memory_order_acq_rel))
-        return;
+        return true;
 
     const MH_STATUS disabled = MH_DisableHook(MH_ALL_HOOKS);
     Log("MH_DisableHook -> %d\r\n", disabled);
@@ -791,11 +800,22 @@ void ArcticRemoveHooks() {
     }
     Log("MH_RemoveHook -> %d\r\n", removed);
 
+    if (removed != 0) {
+        // A thread is still inside a detour. Freeing the trampolines now leaves it
+        // returning into released memory, so keep everything mapped and let the
+        // process reclaim it. A leak beats a crash, and the next caller retries.
+        Log("hooks still in use (%d), leaving image mapped\r\n", removed);
+        gHooksRemoved.store(false, std::memory_order_release);
+        return false;
+    }
+
+    // Let the last thread that was inside a detour finish returning.
+    Sleep(kUnhookSettleMs);
+
     MH_Uninitialize();
-    // Every trampoline went with the hooks, so the pool can go. Idempotent, and a
-    // no-op when nothing was ever reserved.
     ArcticHookPoolRelease();
     Log("hooks removed\r\n");
+    return true;
 }
 
 // Sets the stop flag from a thread the mapper controls. Used instead of DETACH,

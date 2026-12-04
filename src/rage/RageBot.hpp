@@ -1,5 +1,6 @@
 #pragma once
 #include <filesystem>
+#include "src/paths/ArcticPaths.hpp"
 #include "src/rage/RageSettings.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -28,14 +29,23 @@ namespace rage {
 // Rules this file follows, each one earned the hard way:
 //   * no anonymous namespace: state is inline globals, so the menu and the tick
 //     share one g_status instead of one copy per translation unit.
-//   * the entity-list chunk entry size is detected, not assumed. 0x70 was
-//     wrong; 0x78 is right on current builds. Both are scored at runtime.
-//   * occlusion can adjust a shot but never veto one: without BSP every ray
-//     reads blocked, which previously rejected every candidate.
-//   * the aim owns the view angle. Anti-aim writes a separate fake angle from
-//     its own latched base and never runs on a tick that produced an aim.
-//   * button state is read-modify-written, never stamped with a constant, so
-//     whatever extra bits the build carries survive.
+//   * entity list slots 1..64 are CONTROLLERS, not pawns. The pawn is
+//     resolved through CCSPlayerController::m_hPlayerPawn - the same walk the
+//     working ESP uses. Reading health straight off slot 1..64 reads a
+//     controller, whose m_iHealth is 0, which scored every stride 0 and
+//     collected no enemies at all.
+//   * the entity-list chunk entry size is detected, not assumed. The working
+//     ESP uses 0x70 (112), so it is tried first; 0x78/0x80 stay as fallbacks.
+//   * firing / scoping / stopping use real input injection (SendInput), not the
+//     dwForce* memory cells: the triggerbot in this same build fires through
+//     SendInput and works, while the force cells never registered a shot.
+//   * the AIM owns dwViewAngles (your camera tracks the target). ANTI-AIM owns
+//     m_angEyeAngles on your own pawn (what your model renders at), so first
+//     person never spins while third person and everyone else sees the fake
+//     angle. Note the server replays whatever dwViewAngles carries, so the aim
+//     angle is the one that reaches other players' hit registration.
+//   * occlusion can adjust a shot but never veto one without the wallbang
+//     option, and the relaxed solve pass drops thresholds rather than nothing.
 //   * __try lives in leaf functions only (MSVC C2712).
 // ---------------------------------------------------------------------------
 
@@ -43,7 +53,11 @@ constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDeg = kPi / 180.f;
 constexpr float kRad = 180.f / kPi;
 
-constexpr const char* kDiagPath = "C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\rage-diag.txt";
+// Below this horizontal speed (units/s; run speed is ~250) a rifle shot is
+// accurate, so autostop holds fire until the counter-strafe gets under it.
+constexpr float kStopSpeed = 60.f;
+
+inline const std::filesystem::path kDiagPath = arctic::paths::DataFile(L"rage-diag.txt");
 
 struct Vec3 {
     float x, y, z;
@@ -78,7 +92,7 @@ inline bool Fin(const Vec3& v) {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 inline bool Ptr(uintptr_t p) {
-    return p > 0x10000 && p < 0x7FFFFFFFFFFFULL;
+    return p >= 0x100000000ULL && p < 0x7FFFFFFFFFFFULL;
 }
 inline float Wrap180(float a) {
     while (a > 180.f)
@@ -99,16 +113,17 @@ inline Vec3 ForwardOf(float pitch, float yaw) {
     return {cp * cy, cp * sy, -sp};
 }
 
+// Verified against the same rig the aimbot and trigger use (their boneIndices
+// table: head=6, neck_0=5, spine_2=4, spine_0=2, pelvis=0).
 enum Bone : int {
-    BonePelvis = 1,
+    BonePelvis = 0,
     BoneSpine0 = 2,
     BoneSpine1 = 3,
     BoneSpine2 = 4,
-    BoneNeck = 6,
-    BoneHead = 7,
+    BoneNeck = 5,
+    BoneHead = 6,
     BoneClavicleL = 8,
     BoneClavicleR = 12,
-    BoneChest = 23,
 };
 
 // ---------------------------------------------------------------------------
@@ -125,7 +140,7 @@ inline uintptr_t FieldOf(const runtime_offsets::Snapshot& o, std::initializer_li
 
 struct Fields {
     uintptr_t scene = 0, origin = 0, view = 0, health = 0, team = 0, armor = 0, scoped = 0, flags = 0, eyeAngles = 0,
-              weaponSvc = 0, activeWeapon = 0, itemDef = 0;
+              weaponSvc = 0, activeWeapon = 0, itemDef = 0, pawnHandle = 0, velocity = 0;
 
     explicit Fields(const runtime_offsets::Snapshot& o) {
         scene = FieldOf(o, {"C_BaseEntity::m_pGameSceneNode"});
@@ -141,6 +156,8 @@ struct Fields {
         weaponSvc = FieldOf(o, {"C_BasePlayerPawn::m_pWeaponServices", "C_CSPlayerPawnBase::m_pWeaponServices"});
         activeWeapon = FieldOf(o, {"CPlayer_WeaponServices::m_hActiveWeapon"});
         itemDef = FieldOf(o, {"C_EconEntity::m_iItemDefinitionIndex", "C_BasePlayerWeapon::m_iItemDefinitionIndex"});
+        pawnHandle = FieldOf(o, {"CCSPlayerController::m_hPlayerPawn", "CBasePlayerController::m_hPlayerPawn"});
+        velocity = FieldOf(o, {"C_BaseEntity::m_vecAbsVelocity", "C_BaseEntity::m_vecVelocity"});
     }
 };
 
@@ -207,17 +224,23 @@ inline std::atomic<std::uintptr_t> g_stride{0};
 inline std::atomic<unsigned> g_ticks{0};
 
 // The real angle the aim produced, kept apart from whatever is written to
-// memory. Anti-aim derives its fake angle from this instead of from
-// dwViewAngles, which stops the base from flipping 180 degrees every tick.
+// memory. Collect's FOV filter uses it so an anti-aimed view does not
+// silently drop targets behind the fake angle.
 inline float g_realPitch = 0.f;
 inline float g_realYaw = 0.f;
 inline bool g_haveReal = false;
 
-// Anti-aim's own base, latched once when nothing has been aimed yet. Without
-// it, an idle bot with no solution re-reads the fake angle it just wrote and
-// walks the base around in circles.
-inline float g_aaBase = 0.f;
-inline bool g_haveAaBase = false;
+// Input pulse state, file-scope so DropInputs() can release everything from
+// any early-return path in Tick().
+inline bool g_attackDown = false;
+inline int g_pressTicks = 0;
+inline int g_releaseTicks = 0;
+inline bool g_scopeHeld = false;
+inline int g_scopeWait = 0;
+
+// The menu sets this false while it is open, so injected fire/stop clicks do
+// not land on menu widgets. Defaults to allowed.
+inline std::atomic<bool> g_inputAllowed{true};
 
 inline PlayerState& StateOf(int index) {
     if (index < 0 || index >= int(g_states.size()))
@@ -234,7 +257,12 @@ inline uintptr_t ChunkOf(uintptr_t list, int index) {
     uintptr_t chunk = 0;
     if (!local_memory::Read(list + 0x10 + sizeof(uintptr_t) * std::size_t(index >> 9), &chunk, sizeof(chunk)))
         return 0;
-    return Ptr(chunk) ? chunk : 0;
+    if (!Ptr(chunk))
+        return 0;
+    std::uint8_t probe = 0;
+    if (!local_memory::Read(chunk, &probe, 1))
+        return 0;
+    return chunk;
 }
 
 inline uintptr_t PawnAt(uintptr_t list, int index, uintptr_t stride) {
@@ -244,26 +272,46 @@ inline uintptr_t PawnAt(uintptr_t list, int index, uintptr_t stride) {
     if (!chunk)
         return 0;
     uintptr_t entity = 0;
-    if (!local_memory::Read(chunk + stride * std::size_t(index & 0x1FF), &entity, sizeof(entity)))
+    const uintptr_t offset = stride * std::size_t(index & 0x1FF);
+    if (offset > 0x40000 || chunk > 0x7FFFFFFFFFFFULL - offset)
+        return 0;
+    if (!local_memory::Read(chunk + offset, &entity, sizeof(entity)))
         return 0;
     return Ptr(entity) ? entity : 0;
 }
 
-inline int ScoreStride(uintptr_t list, uintptr_t stride, uintptr_t health, uintptr_t team) {
-    if (!list || !stride || !health || !team)
+// Resolves the pawn for a controller slot using the stride under test. Scoring
+// the stride against controllers directly read m_iHealth = 0 on every one of
+// them, which scored every candidate 0 and cached no stride at all.
+inline uintptr_t PawnOfController(uintptr_t list, int index, uintptr_t stride, const Fields& f) {
+    if (!list || !stride || !f.pawnHandle)
+        return 0;
+    const uintptr_t controller = PawnAt(list, index, stride);
+    if (!controller)
+        return 0;
+    std::uint32_t handle = 0;
+    if (!local_memory::Read(controller + f.pawnHandle, &handle, sizeof(handle)))
+        return 0;
+    if (!handle || handle == 0xFFFFFFFFu)
+        return 0;
+    return PawnAt(list, int(handle & 0x7FFF), stride);
+}
+
+inline int ScoreStride(uintptr_t list, uintptr_t stride, const Fields& f) {
+    if (!list || !stride || !f.health || !f.team || !f.pawnHandle)
         return 0;
     int score = 0;
     for (int index = 1; index <= 64; ++index) {
-        const uintptr_t pawn = PawnAt(list, index, stride);
+        const uintptr_t pawn = PawnOfController(list, index, stride, f);
         if (!pawn)
             continue;
         int hp = 0;
-        if (!local_memory::Read(pawn + health, &hp, sizeof(hp)))
+        if (!local_memory::Read(pawn + f.health, &hp, sizeof(hp)))
             continue;
         if (hp <= 0 || hp > 100)
             continue;
         std::uint8_t tm = 0;
-        if (!local_memory::Read(pawn + team, &tm, sizeof(tm)))
+        if (!local_memory::Read(pawn + f.team, &tm, sizeof(tm)))
             continue;
         if (tm < 2 || tm > 3)
             continue;
@@ -272,15 +320,16 @@ inline int ScoreStride(uintptr_t list, uintptr_t stride, uintptr_t health, uintp
     return score;
 }
 
-inline uintptr_t ResolveStride(uintptr_t list, uintptr_t health, uintptr_t team) {
+inline uintptr_t ResolveStride(uintptr_t list, const Fields& f) {
     const uintptr_t cached = g_stride.load(std::memory_order_relaxed);
-    if (cached && ScoreStride(list, cached, health, team) > 0)
+    if (cached && ScoreStride(list, cached, f) > 0)
         return cached;
-    static const uintptr_t candidates[] = {0x78, 0x70, 0x80};
+    // 0x70 first: the working ESP hardcodes 112 and renders players.
+    static const uintptr_t candidates[] = {0x70, 0x78, 0x80};
     uintptr_t best = 0;
     int bestScore = 0;
     for (uintptr_t stride : candidates) {
-        const int score = ScoreStride(list, stride, health, team);
+        const int score = ScoreStride(list, stride, f);
         if (score > bestScore) {
             bestScore = score;
             best = stride;
@@ -325,21 +374,15 @@ inline bool ReadBones(const runtime_offsets::Snapshot& o, uintptr_t pawn, uintpt
     uintptr_t node = 0;
     if (!local_memory::Read(pawn + scene, &node, sizeof(node)) || !Ptr(node))
         return false;
-    // 0x160 is m_modelState on current builds; 0x140 was the pre-rework offset
-    // and produced a bone array pointer that read as garbage.
     const uintptr_t modelState = FieldOf(o, {"CSkeletonInstance::m_modelState"});
     const uintptr_t base = modelState ? modelState : 0x160;
     if (!local_memory::Read(node + base + 0x80, &bones, sizeof(bones)) || !Ptr(bones))
         return false;
 
-    // Validate the array by reading the first transform before trusting it, so
-    // a stale m_modelState cannot hand back a plausible-looking bad pointer.
     Vec3 probe{};
     if (!local_memory::Read(bones, &probe, sizeof(probe)) || !Fin(probe))
         return false;
 
-    // The count moved between builds and a garbage value silently truncates the
-    // bone list. Take the first plausible candidate; 128 is a safe ceiling.
     static constexpr uintptr_t countOffsets[] = {0x94, 0x98, 0x1A0, 0x90};
     int found = 0;
     for (uintptr_t offset : countOffsets) {
@@ -365,15 +408,25 @@ inline bool EyeOf(const Fields& f, uintptr_t pawn, Vec3& eye) {
     if (!f.scene || !f.origin)
         return false;
     uintptr_t node = 0;
-    Vec3 base{}, offset{};
+    Vec3 base{};
     if (!local_memory::Read(pawn + f.scene, &node, sizeof(node)) || !Ptr(node))
         return false;
     if (!local_memory::Read(node + f.origin, &base, sizeof(base)) || !Fin(base))
         return false;
-    if (f.view && local_memory::Read(pawn + f.view, &offset, sizeof(offset)) && Fin(offset))
-        base = Add(base, offset);
-    else
-        base.z += 64.f;
+    // m_vecViewOffset is a CNetworkViewOffsetVector: the three floats sit
+    // behind a 16-byte header, same access pattern as the working aimbot.
+    if (f.view) {
+        float ox = 0.f, oy = 0.f, oz = 0.f;
+        if (local_memory::Read(pawn + f.view + 0x10, &ox, sizeof(ox)) &&
+            local_memory::Read(pawn + f.view + 0x18, &oy, sizeof(oy)) &&
+            local_memory::Read(pawn + f.view + 0x20, &oz, sizeof(oz)) && std::isfinite(ox) && std::isfinite(oy) &&
+            std::isfinite(oz) && std::hypot(ox, oy) <= 32.f && oz >= 16.f && oz <= 80.f) {
+            base = Add(base, Vec3{ox, oy, oz});
+            eye = base;
+            return true;
+        }
+    }
+    base.z += 64.f; // standing eye height, the aimbot's own fallback
     eye = base;
     return true;
 }
@@ -395,6 +448,92 @@ inline bool OcclusionBlocked(const Vec3& from, const Vec3& to, uintptr_t pawn) {
     } __except (local_memory::Filter(GetExceptionCode())) {
         return false;
     }
+}
+
+// ---------------------------------------------------------------------------
+// input injection. The dwForce* memory cells never produced a shot on this
+// build, while the triggerbot's SendInput path fires reliably - so rage uses the
+// same mechanism.
+// ---------------------------------------------------------------------------
+inline bool GameFocused() {
+    const HWND foreground = GetForegroundWindow();
+    DWORD pid = 0;
+    return foreground && GetWindowThreadProcessId(foreground, &pid) && pid == GetCurrentProcessId();
+}
+
+inline bool SendMouse(DWORD flags) {
+    INPUT input{};
+    input.type = INPUT_MOUSE;
+    input.mi.dwFlags = flags;
+    return SendInput(1, &input, sizeof(input)) == 1;
+}
+
+inline bool SendKey(WORD vk, bool down) {
+    INPUT input{};
+    input.type = INPUT_KEYBOARD;
+    input.ki.wVk = vk;
+    input.ki.dwFlags = down ? 0u : KEYEVENTF_KEYUP;
+    return SendInput(1, &input, sizeof(input)) == 1;
+}
+
+
+// Counter-strafe for autostop: while the user holds a movement key, the
+// opposite key is injected so momentum cancels. Only keys the user is NOT
+// already holding are injected, so a later release can never cut a key the
+// user pressed themselves, and a key we injected is never mistaken for the
+// user holding it (which would ping-pong W<->S forever).
+inline void StopKeys(bool engage) {
+    static const WORD inject[4] = {(WORD)'W', (WORD)'A', (WORD)'S', (WORD)'D'}; // key we press
+    static const WORD oppose[4] = {(WORD)'S', (WORD)'D', (WORD)'W',
+                                   (WORD)'A'}; // key whose hold means "press inject[i]"
+    static bool ours[4] = {false, false, false, false};
+
+    if (!engage) {
+        for (int i = 0; i < 4; ++i)
+            if (ours[i]) {
+                SendKey(inject[i], false);
+                ours[i] = false;
+            }
+        return;
+    }
+    for (int i = 0; i < 4; ++i) {
+        // Is the "oppose" key's held state one we created ourselves?
+        bool opposeIsOurs = false;
+        for (int j = 0; j < 4; ++j)
+            if (ours[j] && inject[j] == oppose[i]) {
+                opposeIsOurs = true;
+                break;
+            }
+        const bool userHoldsOppose = !opposeIsOurs && (GetAsyncKeyState(oppose[i]) & 0x8000) != 0;
+        if (!ours[i]) {
+            if (userHoldsOppose && (GetAsyncKeyState(inject[i]) & 0x8000) == 0) {
+                if (SendKey(inject[i], true))
+                    ours[i] = true;
+            }
+        } else if (!userHoldsOppose) {
+            SendKey(inject[i], false);
+            ours[i] = false;
+        }
+    }
+}
+
+inline void DropAttack() {
+    if (g_attackDown) {
+        SendMouse(MOUSEEVENTF_LEFTUP);
+        g_attackDown = false;
+    }
+    g_pressTicks = 0;
+    g_releaseTicks = 0;
+}
+
+inline void DropInputs() {
+    DropAttack();
+    if (g_scopeHeld) {
+        SendMouse(MOUSEEVENTF_RIGHTUP);
+        g_scopeHeld = false;
+    }
+    g_scopeWait = 0;
+    StopKeys(false);
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +578,12 @@ inline float WeaponDamage(int index) {
     default:
         return 30.f;
     }
+}
+
+// Only these have a scope to toggle; autoscope right-clicks nothing else, or an
+// AK would toggle forever because m_bIsScoped never flips.
+inline bool ScopedWeapon(int index) {
+    return index == 8 || index == 9 || index == 11 || index == 38 || index == 39 || index == 40;
 }
 
 inline float HitboxMultiplier(std::uint32_t box) {
@@ -548,8 +693,6 @@ inline void RecordHistory(Enemy& enemy, PlayerState& state, unsigned long long n
     ++state.writeIndex;
 }
 
-// Oldest sample still inside the window: the furthest point back the enemy is
-// known to have occupied. Returning the newest sample made backtrack a no-op.
 inline bool BacktrackPoint(const PlayerState& state, unsigned long long now, float windowMs, Vec3& out) {
     if (!settings.backtrack || windowMs <= 0.f)
         return false;
@@ -576,7 +719,6 @@ inline bool BacktrackPoint(const PlayerState& state, unsigned long long now, flo
 // ---------------------------------------------------------------------------
 inline void CollectAimPoints(const Enemy& enemy, std::vector<AimPoint>& out) {
     out.clear();
-    // forceBodyAim has to actually filter here, otherwise the toggle does nothing.
     const std::uint32_t mask = EffectiveHitboxes(settings);
     auto add = [&](int bone, float radius, std::uint32_t box) {
         if (!(mask & box))
@@ -587,7 +729,6 @@ inline void CollectAimPoints(const Enemy& enemy, std::vector<AimPoint>& out) {
     };
     add(BoneHead, 5.5f, HitboxHead);
     add(BoneNeck, 4.0f, HitboxNeck);
-    add(BoneChest, 9.0f, HitboxChest);
     add(BoneSpine2, 9.0f, HitboxChest);
     add(BoneSpine1, 8.5f, HitboxStomach);
     add(BonePelvis, 8.0f, HitboxPelvis);
@@ -612,7 +753,7 @@ inline void MultiPoints(const Vec3& eye, const Vec3& centre, float radius, int c
 }
 
 // ---------------------------------------------------------------------------
-// weapon / buttons
+// weapon / movement state
 // ---------------------------------------------------------------------------
 inline int ActiveWeaponEntity(const Fields& f, uintptr_t pawn) {
     if (!f.weaponSvc || !f.activeWeapon)
@@ -623,7 +764,9 @@ inline int ActiveWeaponEntity(const Fields& f, uintptr_t pawn) {
     std::uint32_t handle = 0;
     if (!local_memory::Read(svc + f.activeWeapon, &handle, sizeof(handle)))
         return 0;
-    return int(handle & 0x3FFF); // CBaseHandle: 14-bit index
+    if (handle == 0xFFFFFFFFu)
+        return 0;
+    return int(handle & 0x7FFF); // 15-bit CBaseHandle index, same as the ESP resolver
 }
 
 inline int WeaponIndex(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_t pawn) {
@@ -640,37 +783,11 @@ inline int WeaponIndex(const runtime_offsets::Snapshot& o, const Fields& f, uint
     return local_memory::Read(weapon + f.itemDef, &def, sizeof(def)) ? def : 0;
 }
 
-// Button state is a usercmd bitfield. Pressing stamps bit 0 plus the 0x10000
-// marker current builds carry; releasing clears bit 0 and leaves the marker.
-// Everything else already in the field is preserved, so a build that packs
-// extra state there keeps working instead of being overwritten with 65537.
-inline void SetAttack(const runtime_offsets::Snapshot& o, bool down) {
-    const auto slot = o.globals.find("dwForceAttack");
-    if (slot == o.globals.end())
-        return;
-    int value = 0;
-    if (!local_memory::Read(o.client + slot->second, &value, sizeof(value)))
-        value = 0;
-    value = down ? ((value & ~0x100) | 0x10001) : ((value & ~0x1) | 0x100);
-    local_memory::Write(o.client + slot->second, &value, sizeof(value));
-}
-
 inline bool Scoped(const Fields& f, uintptr_t pawn) {
     if (!f.scoped)
         return false;
     std::uint8_t value = 0;
     return local_memory::Read(pawn + f.scoped, &value, sizeof(value)) && value != 0;
-}
-
-inline void SetScoped(const runtime_offsets::Snapshot& o, bool down) {
-    const auto slot = o.globals.find("dwForceAttack2");
-    if (slot == o.globals.end())
-        return;
-    int value = 0;
-    if (!local_memory::Read(o.client + slot->second, &value, sizeof(value)))
-        value = 0;
-    value = down ? ((value & ~0x200) | 0x10001) : ((value & ~0x1) | 0x200);
-    local_memory::Write(o.client + slot->second, &value, sizeof(value));
 }
 
 inline bool OnGround(const Fields& f, uintptr_t pawn) {
@@ -680,6 +797,17 @@ inline bool OnGround(const Fields& f, uintptr_t pawn) {
     if (!local_memory::Read(pawn + f.flags, &flags, sizeof(flags)))
         return true;
     return (flags & 1u) != 0;
+}
+
+inline float HorizontalSpeed(const Fields& f, uintptr_t pawn) {
+    if (!f.velocity || !pawn)
+        return 0.f;
+    Vec3 v{};
+    if (!local_memory::Read(pawn + f.velocity, &v, sizeof(v)) || !Fin(v))
+        return 0.f;
+    if (std::fabs(v.x) > 4000.f || std::fabs(v.y) > 4000.f)
+        return 0.f;
+    return std::sqrt(v.x * v.x + v.y * v.y);
 }
 
 // ---------------------------------------------------------------------------
@@ -718,19 +846,17 @@ inline int Collect(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_
                    float fov, float maxDistanceMetres) {
     g_enemies.clear();
     const uintptr_t list = EntityList(o);
-    if (!list || !f.health || !f.team) {
+    if (!list || !f.health || !f.team || !f.pawnHandle) {
         g_targetCount.store(0, std::memory_order_relaxed);
         return 0;
     }
-    if (!ResolveStride(list, f.health, f.team)) {
+    if (!ResolveStride(list, f)) {
         g_targetCount.store(0, std::memory_order_relaxed);
         return 0;
     }
 
     const unsigned long long now = GetTickCount64();
     const float maxDistance = maxDistanceMetres * 39.37f;
-    // Filter around the real aim yaw when there is one, so an anti-aimed view
-    // does not silently drop every target behind the fake angle.
     float currentYaw = 0.f;
     float viewPitch = 0.f;
     if (!ReadViewAngles(o, viewPitch, currentYaw) && g_haveReal)
@@ -739,7 +865,9 @@ inline int Collect(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_
         currentYaw = g_realYaw;
 
     for (int index = 1; index <= 64; ++index) {
-        const uintptr_t pawn = EntityFromIndex(list, index);
+        // Slot 1..64 is a controller; the pawn comes from its handle. This is
+        // the same walk the working ESP uses.
+        const uintptr_t pawn = PawnOfController(list, index, g_stride.load(std::memory_order_relaxed), f);
         if (!pawn || pawn == local)
             continue;
         int hp = 0;
@@ -790,10 +918,6 @@ inline int Collect(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_
 // ---------------------------------------------------------------------------
 // solve
 // ---------------------------------------------------------------------------
-// Two passes. The first honours min damage and min hitchance; if it produces
-// nothing, the second keeps the best-scoring candidate regardless of the
-// thresholds. Without that, the shipped defaults (30 damage / 55% hitchance)
-// rejected every body shot and the whole thing reported "solver rejected".
 inline bool SolvePass(const Vec3& eye, float weaponDamage, bool relaxed, Solution& best) {
     const unsigned long long now = GetTickCount64();
     std::vector<AimPoint> points;
@@ -906,25 +1030,24 @@ inline float AntiAimYaw(float baseYaw, const Vec3& eye) {
     return Wrap180(base);
 }
 
-// Writes a fake angle derived from the last real aim angle. The base never
-// comes from dwViewAngles once an aim has run, so it cannot accumulate or flip
-// between ticks. Before the first aim it latches a base once and holds it.
-inline void ApplyAntiAim(const runtime_offsets::Snapshot& o, const Vec3& eye) {
-    if (!settings.antiAim)
+// Writes the fake angle to m_angEyeAngles on the LOCAL pawn - the angle your
+// model renders at. dwViewAngles (your first-person camera) is never touched
+// by anti-aim, so first person never spins while third person and everyone
+// else's view of your model shows the fake angle.
+inline void ApplyAntiAim(const runtime_offsets::Snapshot& o, const Fields& f, uintptr_t local, const Vec3& eye) {
+    if (!settings.antiAim || !f.eyeAngles || !local)
         return;
 
-    float basePitch = g_realPitch;
-    float baseYaw = g_realYaw;
-    if (!g_haveReal) {
-        if (!g_haveAaBase) {
-            if (!ReadViewAngles(o, basePitch, g_aaBase))
-                return;
-            g_haveAaBase = true;
-        }
-        baseYaw = g_aaBase;
+    float camPitch = 0.f;
+    float camYaw = 0.f;
+    if (!ReadViewAngles(o, camPitch, camYaw) && !g_haveReal)
+        return;
+    if (!ReadViewAngles(o, camPitch, camYaw)) {
+        camPitch = g_realPitch;
+        camYaw = g_realYaw;
     }
 
-    float pitch = basePitch;
+    float pitch = camPitch;
     switch (settings.pitchMode) {
     case PitchDown:
         pitch = settings.pitchValue;
@@ -942,7 +1065,8 @@ inline void ApplyAntiAim(const runtime_offsets::Snapshot& o, const Vec3& eye) {
         break;
     }
 
-    WriteAngles(o, pitch, AntiAimYaw(baseYaw, eye));
+    const float angles[3] = {pitch, AntiAimYaw(camYaw, eye), 0.f};
+    local_memory::Write(local + f.eyeAngles, angles, sizeof(angles));
 }
 
 // ---------------------------------------------------------------------------
@@ -1043,22 +1167,12 @@ inline void Diagnose() {
             int(o->client == module));
 
         const Fields f(*o);
-        Str(out, "fields: scene=%llu origin=%llu view=%llu hp=%llu team=%llu", (unsigned long long)f.scene,
-            (unsigned long long)f.origin, (unsigned long long)f.view, (unsigned long long)f.health,
-            (unsigned long long)f.team);
-        Str(out, "fields: armor=%llu scoped=%llu flags=%llu eye=%llu itemdef=%llu", (unsigned long long)f.armor,
-            (unsigned long long)f.scoped, (unsigned long long)f.flags, (unsigned long long)f.eyeAngles,
-            (unsigned long long)f.itemDef);
-
-        const auto lp = o->globals.find("dwLocalPlayerPawn");
-        const auto le = o->globals.find("dwEntityList");
-        const auto va = o->globals.find("dwViewAngles");
-        const auto fa = o->globals.find("dwForceAttack");
-        Str(out, "globals: pawn=%llu list=%llu angles=%llu attack=%llu",
-            (unsigned long long)(lp != o->globals.end() ? lp->second : 0),
-            (unsigned long long)(le != o->globals.end() ? le->second : 0),
-            (unsigned long long)(va != o->globals.end() ? va->second : 0),
-            (unsigned long long)(fa != o->globals.end() ? fa->second : 0));
+        Str(out, "fields: scene=%llu origin=%llu view=%llu hp=%llu team=%llu pawnHandle=%llu",
+            (unsigned long long)f.scene, (unsigned long long)f.origin, (unsigned long long)f.view,
+            (unsigned long long)f.health, (unsigned long long)f.team, (unsigned long long)f.pawnHandle);
+        Str(out, "fields: armor=%llu scoped=%llu flags=%llu eye=%llu itemdef=%llu velocity=%llu",
+            (unsigned long long)f.armor, (unsigned long long)f.scoped, (unsigned long long)f.flags,
+            (unsigned long long)f.eyeAngles, (unsigned long long)f.itemDef, (unsigned long long)f.velocity);
 
         const uintptr_t local = LocalPawn(*o);
         Str(out, "local pawn=0x%llX", (unsigned long long)local);
@@ -1066,19 +1180,24 @@ inline void Diagnose() {
         Vec3 eye{};
         const bool haveEye = local && EyeOf(f, local, eye);
         Str(out, "eye ok=%d (%.1f, %.1f, %.1f)", int(haveEye), double(eye.x), double(eye.y), double(eye.z));
+        Str(out, "speed=%.0f onGround=%d scoped=%d", double(HorizontalSpeed(f, local)), int(OnGround(f, local)),
+            int(Scoped(f, local)));
 
         const uintptr_t list = EntityList(*o);
         Str(out, "entity list=0x%llX", (unsigned long long)list);
         if (list) {
-            Str(out, "stride 0x78 -> %d", ScoreStride(list, 0x78, f.health, f.team));
-            Str(out, "stride 0x70 -> %d", ScoreStride(list, 0x70, f.health, f.team));
-            Str(out, "stride 0x80 -> %d", ScoreStride(list, 0x80, f.health, f.team));
-            const uintptr_t stride = ResolveStride(list, f.health, f.team);
+            Str(out, "stride 0x70 -> %d", ScoreStride(list, 0x70, f));
+            Str(out, "stride 0x78 -> %d", ScoreStride(list, 0x78, f));
+            Str(out, "stride 0x80 -> %d", ScoreStride(list, 0x80, f));
+            const uintptr_t stride = ResolveStride(list, f);
             Str(out, "chosen stride=0x%llX", (unsigned long long)stride);
             if (stride) {
                 for (int index = 1; index <= 40; ++index) {
-                    const uintptr_t chunk = ChunkOf(list, index);
-                    const uintptr_t pawn = PawnAt(list, index, stride);
+                    const uintptr_t controller = PawnAt(list, index, stride);
+                    std::uint32_t handle = 0;
+                    if (controller && f.pawnHandle)
+                        local_memory::Read(controller + f.pawnHandle, &handle, sizeof(handle));
+                    const uintptr_t pawn = handle ? PawnAt(list, int(handle & 0x7FFF), stride) : 0;
                     int hp = 0;
                     std::uint8_t tm = 0;
                     if (pawn && f.health)
@@ -1090,9 +1209,11 @@ inline void Diagnose() {
                     const bool haveBones = pawn && ReadBones(*o, pawn, bones, count);
                     Vec3 head{};
                     const bool haveHead = haveBones && BonePos(bones, count, BoneHead, head);
-                    Str(out, "idx %2d chunk=0x%llX pawn=0x%llX hp=%d team=%d bones=%d count=%d head=%.1f,%.1f,%.1f",
-                        index, (unsigned long long)chunk, (unsigned long long)pawn, hp, int(tm), int(haveBones), count,
-                        double(head.x), double(head.y), double(head.z));
+                    Str(out,
+                        "idx %2d ctl=0x%llX hndl=0x%08X pawn=0x%llX hp=%d team=%d bones=%d count=%d "
+                        "head=%.1f,%.1f,%.1f",
+                        index, (unsigned long long)controller, handle, (unsigned long long)pawn, hp, int(tm),
+                        int(haveBones), count, double(head.x), double(head.y), double(head.z));
                 }
             }
         }
@@ -1105,7 +1226,8 @@ inline void Diagnose() {
             Str(out, "collected targets=%d", targets);
 
             const int weapon = WeaponIndex(*o, f, local);
-            Str(out, "weapon def=%d damage=%.0f", weapon, double(WeaponDamage(weapon)));
+            Str(out, "weapon def=%d damage=%.0f scopedWeapon=%d", weapon, double(WeaponDamage(weapon)),
+                int(ScopedWeapon(weapon)));
 
             if (targets > 0) {
                 const float hc = settings.minHitchance;
@@ -1131,11 +1253,12 @@ inline void Diagnose() {
 
     try {
         std::error_code ec;
-        std::filesystem::create_directories(std::filesystem::path(kDiagPath).parent_path(), ec);
+        std::filesystem::create_directories(kDiagPath.parent_path(), ec);
         std::ofstream file(kDiagPath, std::ios::trunc);
         if (file)
             file << out;
-    } catch (...) {}
+    } catch (...) {
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,6 +1269,11 @@ inline void SetEnabled(bool enabled) {
 }
 inline void SetHolding(bool holding) {
     g_holding.store(holding, std::memory_order_relaxed);
+}
+// Call from the menu with false while it is open and true when it closes, so
+// injected fire/stop input cannot land on menu widgets. Defaults to allowed.
+inline void SetInputAllowed(bool allowed) {
+    g_inputAllowed.store(allowed, std::memory_order_relaxed);
 }
 inline const char* Status() {
     return g_status.load(std::memory_order_relaxed);
@@ -1166,43 +1294,30 @@ inline unsigned Ticks() {
 inline void Tick() {
     g_ticks.fetch_add(1, std::memory_order_relaxed);
 
-    // Heartbeat written from inside Tick(): if this file exists, Tick() is
-    // running. It answers "is the runtime calling us" without any patching at
-    // the call site, and records the stage we stopped at.
+    // Heartbeat: if this file exists, Tick() is running. It answers "is the
+    // runtime calling us" without any patching at the call site.
     {
         static unsigned lastBeat = 0;
         const unsigned now = g_ticks.load(std::memory_order_relaxed);
         if (now - lastBeat >= 60 || lastBeat == 0) {
             lastBeat = now;
             try {
-            std::ofstream beat("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\rage-heartbeat.txt", std::ios::trunc);
-            if (beat) {
-                beat << "ticks=" << now << "\nstatus=" << g_status.load(std::memory_order_relaxed)
-                     << "\ntargets=" << g_targetCount.load(std::memory_order_relaxed) << "\nstride=0x" << std::hex
-                     << g_stride.load(std::memory_order_relaxed) << std::dec
-                     << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
-                     << "\nantiAim=" << (settings.antiAim ? 1 : 0) << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
-                     << "\nmode=" << settings.mode << "\n";
+                std::ofstream beat(arctic::paths::DataFile(L"rage-heartbeat.txt"), std::ios::trunc);
+                if (beat) {
+                    beat << "ticks=" << now << "\nstatus=" << g_status.load(std::memory_order_relaxed)
+                         << "\ntargets=" << g_targetCount.load(std::memory_order_relaxed) << "\nstride=0x" << std::hex
+                         << g_stride.load(std::memory_order_relaxed) << std::dec
+                         << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
+                         << "\nantiAim=" << (settings.antiAim ? 1 : 0) << "\nrageEnabled=" << (settings.enabled ? 1 : 0)
+                         << "\nmode=" << settings.mode << "\n";
+                }
+            } catch (...) {
             }
-            } catch (...) {}
         }
     }
 
-    // Attack pulse and scope pulse. Both need a release tick between presses or
-    // the game sees one continuous +attack / +attack2 and semi-autos fire once.
-    static bool attackDown = false;
-    static int pressTicks = 0;
-    static int releaseTicks = 0;
-    static int scopeTicks = 0;
-
-    auto dropAttack = [&](const runtime_offsets::Snapshot* snap) {
-        if ((attackDown || pressTicks || releaseTicks) && snap)
-            SetAttack(*snap, false);
-        attackDown = false;
-        pressTicks = releaseTicks = 0;
-    };
-
     if (runtime_diagnostics::Bypassed()) {
+        DropInputs();
         g_status = "Rage: bypass";
         return;
     }
@@ -1220,7 +1335,7 @@ inline void Tick() {
         g_enemies.clear();
         g_targetCount.store(0);
         g_haveReal = false;
-        g_haveAaBase = false;
+        DropInputs();
         return;
     }
 
@@ -1233,6 +1348,7 @@ inline void Tick() {
     Vec3 eye{};
     if (!EyeOf(f, local, eye)) {
         g_status = "Rage: eye unresolved";
+        DropInputs();
         return;
     }
 
@@ -1241,13 +1357,13 @@ inline void Tick() {
     const uintptr_t list = EntityList(*o);
     if (!list) {
         g_status = "Rage: entity list null";
-        dropAttack(&*o);
+        DropInputs();
         return;
     }
-    if (!ResolveStride(list, f.health, f.team)) {
+    if (!ResolveStride(list, f)) {
         g_status = "Rage: entity decode failed";
         g_targetCount.store(0);
-        dropAttack(&*o);
+        DropInputs();
         return;
     }
 
@@ -1265,91 +1381,120 @@ inline void Tick() {
 
     if (!active) {
         g_status = settings.enabled ? "Rage: armed" : "Rage: off";
-        dropAttack(&*o);
-        if (settings.antiAim)
-            ApplyAntiAim(*o, eye);
-        else {
-            float vp = 0.f, vy = 0.f;
-            if (ReadViewAngles(*o, vp, vy)) {
-                g_realPitch = vp;
-                g_realYaw = vy;
-                g_haveReal = true;
-            }
+        DropInputs();
+        float vp = 0.f, vy = 0.f;
+        if (ReadViewAngles(*o, vp, vy)) {
+            g_realPitch = vp;
+            g_realYaw = vy;
+            g_haveReal = true;
         }
+        if (settings.antiAim)
+            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
     if (targets == 0) {
         g_status = "Rage: 0 targets";
-        dropAttack(&*o);
+        DropInputs();
         if (settings.antiAim && settings.aaActiveWhenFiring)
-            ApplyAntiAim(*o, eye);
+            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
-    if (settings.autoscope && !Scoped(f, local)) {
-        if (scopeTicks <= 0)
-            scopeTicks = 2;
-        SetScoped(*o, true);
-        --scopeTicks;
-    } else if (scopeTicks > 0) {
-        SetScoped(*o, false);
-        --scopeTicks;
+    const int weaponDef = WeaponIndex(*o, f, local);
+    const float weaponDamage = WeaponDamage(weaponDef);
+
+    // Never inject OS input while unfocused or while the menu blocks it: the
+    // clicks would land on whatever has focus instead of the game.
+    const bool inputAllowed = g_inputAllowed.load(std::memory_order_relaxed) && GameFocused();
+
+    // Autoscope: hold right-click until m_bIsScoped flips, then one release
+    // edge. Scoped weapons only - anything else would toggle forever because
+    // the scoped flag never flips.
+    if (settings.autoscope && ScopedWeapon(weaponDef) && !Scoped(f, local) && inputAllowed) {
+        if (!g_scopeHeld && g_scopeWait <= 0) {
+            g_scopeHeld = true;
+            g_scopeWait = 25; // ~500 ms hold budget at 20 ms ticks
+            SendMouse(MOUSEEVENTF_RIGHTDOWN);
+        } else if (g_scopeHeld) {
+            if (--g_scopeWait <= 0) { // held the budget, flag never flipped
+                SendMouse(MOUSEEVENTF_RIGHTUP);
+                g_scopeHeld = false;
+                g_scopeWait = 50; // ~1 s before retrying
+            }
+        } else {
+            --g_scopeWait; // cooling down before the retry
+        }
+    } else if (g_scopeHeld) {
+        if (inputAllowed)
+            SendMouse(MOUSEEVENTF_RIGHTUP);
+        g_scopeHeld = false;
+        g_scopeWait = 0;
     }
 
     Solution best{};
-    if (!Solve(eye, WeaponDamage(WeaponIndex(*o, f, local)), best)) {
+    if (!Solve(eye, weaponDamage, best)) {
         g_status = "Rage: no solution";
-        dropAttack(&*o);
+        DropAttack();
+        StopKeys(false);
         if (settings.antiAim && settings.aaActiveWhenFiring)
-            ApplyAntiAim(*o, eye);
+            ApplyAntiAim(*o, f, local, eye);
         return;
     }
 
-    // The aim always owns the angle while active. Anti-aim only writes when
-    // firing is off, or when the option explicitly asks for it while firing.
+    // The aim owns the camera while active; anti-aim only touches the pawn's
+    // rendered angle, never dwViewAngles.
     SetRealAngles(eye, best.point);
+    WriteAngles(*o, g_realPitch, g_realYaw);
     if (settings.antiAim && settings.aaActiveWhenFiring)
-        ApplyAntiAim(*o, eye);
-    else
-        WriteAngles(*o, g_realPitch, g_realYaw);
+        ApplyAntiAim(*o, f, local, eye);
 
     g_status = best.wallbang ? "Rage: firing (wallbang)" : "Rage: firing";
 
-    if (settings.autofire && (!settings.autostop || OnGround(f, local))) {
+    // Autostop: counter-strafe the movement the user is holding and hold fire
+    // until horizontal speed is under the accuracy threshold.
+    bool holdingForStop = false;
+    if (settings.autostop && inputAllowed && OnGround(f, local) && HorizontalSpeed(f, local) > kStopSpeed) {
+        StopKeys(true);
+        holdingForStop = true;
+        g_status = "Rage: stopping";
+    } else {
+        StopKeys(false);
+    }
+
+    if (settings.autofire && inputAllowed && !holdingForStop) {
         const unsigned long long now = GetTickCount64();
-        if (pressTicks > 0) {
-            --pressTicks;
-            attackDown = true;
-            SetAttack(*o, true);
-        } else if (releaseTicks > 0) {
-            --releaseTicks;
-            attackDown = false;
-            SetAttack(*o, false);
+        if (g_pressTicks > 0) {
+            --g_pressTicks; // still inside the press pulse
+            if (!g_attackDown) {
+                SendMouse(MOUSEEVENTF_LEFTDOWN);
+                g_attackDown = true;
+            }
+        } else if (g_releaseTicks > 0) {
+            --g_releaseTicks;
+            if (g_attackDown) {
+                SendMouse(MOUSEEVENTF_LEFTUP);
+                g_attackDown = false;
+            }
         } else {
-            // Fresh shot: record once, so TrackShotResult has a stable stamp
+            // Fresh shot: record once so TrackShotResult has a stable stamp
             // instead of one refreshed every tick.
             if (g_pendingShot.pawn != best.enemy->pawn || now - g_pendingShot.firedAt > 250)
                 g_pendingShot = ShotRecord{best.enemy->pawn, best.enemy->index, best.enemy->health, now};
-            pressTicks = 2;
-            attackDown = true;
-            SetAttack(*o, true);
-            releaseTicks = settings.shotDelayMs > 0.f ? std::max(1, int(settings.shotDelayMs / 15.f)) : 5;
+            SendMouse(MOUSEEVENTF_LEFTDOWN);
+            g_attackDown = true;
+            g_pressTicks = 2;
+            g_releaseTicks = settings.shotDelayMs > 0.f ? std::max(1, int(settings.shotDelayMs / 15.f)) : 5;
         }
     } else {
-        dropAttack(&*o);
+        DropAttack();
     }
 }
 
 inline void Release() {
-    const auto o = runtime_offsets::Current();
-    if (o && o->client) {
-        SetAttack(*o, false);
-        SetScoped(*o, false);
-    }
+    DropInputs();
     g_pendingShot = {};
     g_haveReal = false;
-    g_haveAaBase = false;
 }
 
 } // namespace rage

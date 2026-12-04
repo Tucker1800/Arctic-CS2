@@ -64,3 +64,9 @@ dis.txt
 *.cfbak
 *.tickbak
 *.v3bak
+
+/combined_source.txt
+*.bak_*
+
+/combined_source.txt
+*.bak_*

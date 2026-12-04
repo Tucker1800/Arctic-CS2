@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <winsock2.h>
+#include <filesystem>
+#include "src/paths/ArcticPaths.hpp"
 #include "RadarFeed.hpp"
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -235,7 +237,7 @@ void GsiServer::Run() {
                 try {
                 std::string body, route;GameState decoded;
                 const bool received = Receive(client.value, body, stopping, route);
-                if (received && route.empty()) { std::ofstream raw("C:\\Users\\Owner\\AppData\\Local\\ArcticCS2\\gsi-raw.json", std::ios::trunc); raw << body; }
+                if (received && route.empty()) { std::ofstream raw(arctic::paths::DataFile(L"gsi-raw.json"), std::ios::trunc); raw << body; }
                 if (received && !route.empty()) {
                     if (radarEnabled && route == "/radar?key=" + token)
                         ReplyData(client.value, browser_radar::Page, "text/html; charset=utf-8");
