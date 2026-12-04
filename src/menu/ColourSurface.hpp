@@ -13,6 +13,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x,
         arctic_ui::ControlFramePaddingY()});
     const auto choice = [&](const char* id, const char* label, int& value, const char* const* labels, int count) {
+        bool selected = false;
         ImGui::PushID(id);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
@@ -27,12 +28,14 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
             for (int i = 0; i < count; ++i)
                 if (ImGui::Selectable(labels[i], value == i)) {
                     value = i;
+                    selected = true;
                     modified = true;
                 }
             arctic_ui::EndDropdownPopup();
         }
         reveal(label);
         ImGui::PopID();
+        return selected;
     };
     const auto slider = [&](const char* id, const char* label, float& value, float low, float high,
                             bool percent = false) {
@@ -71,10 +74,12 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
             preset = i;
     }
     const int oldPreset = preset;
-    choice("accentPreset", "Accent preset", preset, accents, 7);
+    const bool presetSelected = choice("accentPreset", "Accent preset", preset, accents, 7);
     if (preset != oldPreset && preset)
         accent = arctic_theme::Rgb(colours[preset]);
-    colourRow("##accentColour", "Accent colour", "menuColourPicker", accent);
+    if (presetSelected && preset == 0)
+        ImGui::OpenPopup("##menuColourPicker");
+    colourRow("##accentColour", "Accent colour", "##menuColourPicker", accent);
     reveal("Accent colour");
     reveal("Modify menu colour");
     {
@@ -93,7 +98,7 @@ template <class Options, class Reveal> bool Draw(Options& look, ImVec4& accent, 
     const char* backgrounds[] = {"Plain", "Gradient", "Grid", "Hex", "Diagonal", "Dots", "Diamonds", "Crosshatch"};
     choice("background", "Background style", look.background, backgrounds, 8);
     slider("backgroundTransparency", "Background transparency", look.backgroundTransparency, 0.f, 1.f, true);
-    colourRow("##backgroundColour", "Background colour", "backgroundColourPicker", ImVec4(look.backgroundR, look.backgroundG, look.backgroundB, 1.f));
+    colourRow("##backgroundColour", "Background colour", "##backgroundColourPicker", ImVec4(look.backgroundR, look.backgroundG, look.backgroundB, 1.f));
     reveal("Background colour");
     {
         arctic_colour::PopupStyle pickerStyle(scale);
