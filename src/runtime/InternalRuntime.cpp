@@ -59,7 +59,7 @@ extern "C" void WINAPI ArcticLogPath(const char* label, const wchar_t* path);
 // target so removal is driven by what we actually created instead of by "is
 // anything hooked right now". Without it a second removal pass answered
 // MH_ERROR_NOT_CREATED and the shim read that as "still in use" and leaked.
-extern "C" void WINAPI ArcticRegisterHook(void* target);
+extern "C" void WINAPI ArcticRegisterHook(void* target, void* trampoline);
 extern "C" int WINAPI ArcticHookCount();
 bool SaveInternalScreenshot(IDXGISwapChain*, ID3D11Device*, ID3D11DeviceContext*, std::wstring&);
 std::atomic<bool> gArcticStopRequested{false};
@@ -155,7 +155,7 @@ void InstallDepthHook() {
                       reinterpret_cast<void**>(&originalOMSetTargets)) == MH_OK &&
         MH_EnableHook(vt[33]) == MH_OK) {
         omSlot = &vt[33];
-        ArcticRegisterHook(vt[33]);
+        ArcticRegisterHook(vt[33], reinterpret_cast<void*>(originalOMSetTargets));
         ArcticLogText("hook: depth capture installed");
     } else
         ArcticLogText("hook: depth capture failed");
@@ -226,7 +226,7 @@ void InstallLoadoutUnlock() {
         return;
     }
     g_loadoutAddr = hit;
-    ArcticRegisterHook(hit);
+    ArcticRegisterHook(hit, reinterpret_cast<void*>(g_origLoadoutEnabled));
     MH_EnableHook(hit);
     glow::engine::diag("loadout: hooked\n");
 }
@@ -911,7 +911,7 @@ HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width
             MH_EnableHook(vt[8]) == MH_OK) {
             presentSlot = &vt[8];
             presentFromVtable = true;
-            ArcticRegisterHook(vt[8]);
+            ArcticRegisterHook(vt[8], reinterpret_cast<void*>(originalPresent));
             MH_DisableHook(presentAddress);
             ArcticLogText("resize: present hooked from vtable");
         } else
@@ -1216,8 +1216,8 @@ bool RunArcticInternal(HMODULE module) {
         runtimeState = 4;
         return false;
     }
-    ArcticRegisterHook(presentAddress);
-    ArcticRegisterHook(resizeAddress);
+    ArcticRegisterHook(presentAddress, reinterpret_cast<void*>(originalPresent));
+    ArcticRegisterHook(resizeAddress, reinterpret_cast<void*>(originalResize));
     runtimeState = 1;
     if (MH_EnableHook(resizeAddress) != MH_OK) {
         MH_Uninitialize();
@@ -1261,19 +1261,24 @@ bool RunArcticInternal(HMODULE module) {
     // inPool flags say whether the trampolines are actually in the hardened region;
     // without them a 2 or 3 is indistinguishable from a pool that is never used.
     {
-        char stats[176];
+        char stats[224];
         // The pool is a fallback only. MinHook prefers a free region within rel32 of
         // each target, so poolUsed stays 0 while reachable space exists; both inPool
         // flags are 0 in that normal case and are not a fault.
         const int hardened = ArcticHookPoolMakeExecutable();
         const int presentTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalPresent));
         const int resizeTramp = ArcticHookHardenAllocation(reinterpret_cast<void*>(originalResize));
+    {
+        char tb[96];
+        wsprintfA(tb, "hook: tramps present=%p resize=%p\n", originalPresent, originalResize);
+        ArcticLogText(tb);
+    }
         size_t poolUsed = 0, poolComm = 0;
         ArcticHookPoolStats(&poolUsed, &poolComm);
         _snprintf_s(stats, sizeof stats, _TRUNCATE,
-                    "hook: protect=%d tramp=%d/%d poolUsed=%zu poolComm=%zu inPool=%d/%d", hardened, presentTramp,
+                    "hook: protect=%d tramp=%d/%d poolUsed=%zu poolComm=%zu inPool=%d/%d presentTramp=%p resizeTramp=%p", hardened, presentTramp,
                     resizeTramp, poolUsed, poolComm, ArcticHookPoolOwns(originalPresent),
-                    ArcticHookPoolOwns(originalResize));
+                    ArcticHookPoolOwns(originalResize), originalPresent, originalResize);
         ArcticLogText(stats);
     }
     // Trim the PE headers. The DOS and NT headers plus the data directories stay:

@@ -96,6 +96,10 @@ PRUNTIME_FUNCTION gExcTable = nullptr;
 // a target list, already-gone is benign and the unmap stays valid.
 constexpr int kMaxHooks = 64;
 void* gHookTargets[kMaxHooks]{};
+// Trampoline per target. Harden drops trampoline pages to execute-only and
+// MinHook writes into the buffer it frees, so removal has to make them
+// writable again first.
+void* gHookTramps[kMaxHooks]{};
 int gHookCount = 0;
 volatile LONG gHookLock = 0;
 
@@ -816,18 +820,21 @@ DWORD WINAPI OverlayThread(LPVOID module) {
 // exists either way and we own its removal. Idempotent, so a double register is
 // free. Lives outside the anonymous namespace because the runtime TU links to it
 // by name.
-extern "C" void WINAPI ArcticRegisterHook(void* target) {
+extern "C" void WINAPI ArcticRegisterHook(void* target, void* trampoline) {
     if (!target)
         return;
     LockHooks();
     for (int i = 0; i < gHookCount; ++i)
         if (gHookTargets[i] == target) {
+            gHookTramps[i] = trampoline; // a late register still captures it
             UnlockHooks();
             return;
         }
-    if (gHookCount < kMaxHooks)
-        gHookTargets[gHookCount++] = target;
-    else
+    if (gHookCount < kMaxHooks) {
+        gHookTargets[gHookCount] = target;
+        gHookTramps[gHookCount] = trampoline;
+        ++gHookCount;
+    } else
         Log("hook registry full\r\n");
     UnlockHooks();
 }
@@ -857,14 +864,30 @@ bool ArcticRemoveHooks() {
     // Snapshot and clear up front: a reentrant caller then sees an empty list
     // instead of re-removing targets this pass is already holding.
     void* targets[kMaxHooks];
+    void* tramps[kMaxHooks];
     int count = 0;
     LockHooks();
     count = gHookCount;
-    for (int i = 0; i < count; ++i)
+    for (int i = 0; i < count; ++i) {
         targets[i] = gHookTargets[i];
+        tramps[i] = gHookTramps[i];
+    }
     gHookCount = 0;
     UnlockHooks();
     Log("hooks registered=%d\r\n", count);
+
+    // The trampoline pages are execute-only after hardening and MinHook writes
+    // into the buffer it frees, so the first removal faults inside FreeBuffer.
+    // Make them writable first; they are freed afterwards so this is not undone.
+    for (int i = 0; i < count; ++i) {
+        if (!tramps[i])
+            continue;
+        DWORD oldProtect = 0;
+        if (VirtualProtect(tramps[i], 1, PAGE_EXECUTE_READWRITE, &oldProtect))
+            Log("tramp %p unprotected\r\n", tramps[i]);
+        else
+            Log("tramp %p unprotect failed %lu\r\n", tramps[i], GetLastError());
+    }
 
     int removed = 0, alreadyGone = 0, failed = 0;
     for (int pass = 0; pass < kUnhookRetries; ++pass) {
@@ -906,8 +929,11 @@ bool ArcticRemoveHooks() {
         // Keep the failures registered so a later pass can retry them.
         LockHooks();
         for (int i = 0; i < count; ++i)
-            if (targets[i] && gHookCount < kMaxHooks)
-                gHookTargets[gHookCount++] = targets[i];
+            if (targets[i] && gHookCount < kMaxHooks) {
+                gHookTargets[gHookCount] = targets[i];
+                gHookTramps[gHookCount] = tramps[i];
+                ++gHookCount;
+            }
         UnlockHooks();
         // The trampolines stay live, so the image stays mapped and MinHook stays
         // initialised. The hooks are disabled, which is why a reinject can patch
