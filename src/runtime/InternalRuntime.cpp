@@ -123,10 +123,18 @@ OMSetTargets realOMSetTargets = nullptr;
 void** omSlot = nullptr;
 
 bool gTornDown = false;
+// Set when the single teardown pass has finished. A second caller waits for it
+// instead of re-running a half-destroyed path.
+std::atomic<bool> gCleanupDone{false};
 void STDMETHODCALLTYPE OnOMSetTargets(ID3D11DeviceContext* ctx, UINT count, ID3D11RenderTargetView* const* rtvs,
                                       ID3D11DepthStencilView* dsv) {
-    if (gTornDown) {
-        originalOMSetTargets(ctx, count, rtvs, dsv);
+    if (gTornDown || !originalOMSetTargets) {
+        // The slot restore runs before removal, so only a thread already inside
+        // the detour can get here with the trampoline pointer cleared.
+        if (originalOMSetTargets)
+            originalOMSetTargets(ctx, count, rtvs, dsv);
+        else if (realOMSetTargets)
+            realOMSetTargets(ctx, count, rtvs, dsv);
         return;
     }
     __try {
@@ -239,9 +247,9 @@ void RemoveDepthHook() {
             VirtualProtect(omSlot, sizeof(void*), previous, &previous);
         }
     }
+    // omSlot only: a thread already inside the detour still needs the trampoline,
+    // which stays valid until the registry removes the hook.
     omSlot = nullptr;
-    originalOMSetTargets = nullptr;
-    realOMSetTargets = nullptr;
 }
 bool win32Ready = false, dxReady = false, texturesReady = false;
 bool windowCallbackRetained = false;
@@ -369,6 +377,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(window, msg, wp, lp);
 }
 void Cleanup() {
+    if (gTornDown) {
+        // Another thread owns the teardown (the render thread owns it on the stop
+        // path). Wait for it rather than repeating glow/chams/overlay shutdown on
+        // state that is already gone, and so the caller does not race its tail.
+        for (int i = 0; i < 250 && !gCleanupDone.load(std::memory_order_acquire); ++i)
+            Sleep(20);
+        return;
+    }
     gTornDown = true;
     // Both vtable detours go first, before the ComPtrs drop: the slot would
     // otherwise point at our detour while the object dies.
@@ -381,7 +397,7 @@ void Cleanup() {
     }
     RemoveDepthHook();
     glow::engine::stopTicker();
-    if (false && presentSlot && realPresent) {
+    if (presentSlot && realPresent) {
         DWORD previousProtect = 0;
         if (VirtualProtect(presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &previousProtect)) {
             *presentSlot = reinterpret_cast<void*>(realPresent);
@@ -392,7 +408,7 @@ void Cleanup() {
         presentFromVtable = false;
         ArcticLogText("cleanup: present restored");
     }
-    if (false && gameWindow && oldWindowProc && IsWindow(gameWindow)) {
+    if (gameWindow && oldWindowProc && IsWindow(gameWindow)) {
         const auto current = GetWindowLongPtrW(gameWindow, GWLP_WNDPROC);
         if (current == reinterpret_cast<LONG_PTR>(WindowProc)) {
             if (!SetWindowLongPtrW(gameWindow, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(oldWindowProc)))
@@ -429,6 +445,7 @@ void Cleanup() {
     device.Reset();
     activeChain = nullptr;
     menuVisible = false;
+    gCleanupDone.store(true, std::memory_order_release);
 }
 bool Initialize(IDXGISwapChain* chain, HWND window) {
     if (FAILED(chain->GetDevice(IID_PPV_ARGS(device.GetAddressOf())))) {
