@@ -1943,17 +1943,11 @@ void Render(bool* visible, bool* stopRequested) {
         const ImVec2 headerRight = p(bodyWidth - frameInset, 97);
         auto headerToggle = [&](const char* id, const char* label, bool* value) {
             const float centreY = headerRight.y + 19.f * arctic_controls::titleScale;
-            const float pad = 8.f * scale;
             const float fontSize = appearance::Font(14.f) * scale;
             const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, label);
             const float height = arctic_controls::Grid(ui::TOGGLE_H);
-            const ImVec2 toggleAt(headerRight.x - pad - arctic_controls::Grid(ui::TOGGLE_W), centreY - height * .5f);
+            const ImVec2 toggleAt(headerRight.x - arctic_controls::Grid(ui::TOGGLE_W), centreY - height * .5f);
             const float labelX = toggleAt.x - arctic_controls::Grid(ui::DOT_GAP) - extent.x;
-            const float halfHeight = std::max(extent.y, height) * .5f + 4.f * scale;
-            const ImVec2 min(labelX - pad, centreY - halfHeight), max(headerRight.x, centreY + halfHeight);
-            const float radius = appearance::Round(7.f) * scale;
-            draw->AddRectFilled(min, max, ImGui::GetColorU32(arctic_theme::Surface()), radius);
-            draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Border()), radius);
             arctic_ui::Text(draw, ImGui::GetFont(), fontSize, {labelX, centreY - extent.y * .5f}, ThemeText(), label);
             return arctic_ui::Toggle(id, toggleAt, value, scale);
         };
@@ -2362,7 +2356,7 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto endCard = [&]() {
             if (rageBodyOpen) {
-                arctic_ui::EndPanelBody(scale);
+                arctic_ui::EndPanelBody(scale, ragePanelId == "##aimMovementPanel");
                 rageBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
