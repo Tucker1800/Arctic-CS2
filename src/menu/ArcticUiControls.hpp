@@ -230,16 +230,20 @@ inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvai
     ImGui::PopStyleVar(2);
     return visible;
 }
-inline float EndPanelBody(float scale) {
+inline float EndPanelBody(float scale, bool fadeIntoBody = false) {
     const float contentPx = ImGui::GetCursorPosY();
     const float contentHeight = contentPx / scale;
-    // Pad only when the body actually scrolls, so a short list does not gain a
-    // scrollbar - and therefore a deeper shadow - purely from the padding.
-    // Measured before the Dummy so the returned height is unaffected.
-    if (contentPx + 12.f * scale > ImGui::GetWindowHeight())
-        ImGui::Dummy({0, 12.f * scale});
-    auto* card = ImGui::GetCurrentWindow()->ParentWindow;
-    ScrollEndShadow(scale, 18.f, card->Pos, {card->Pos.x + card->Size.x, card->Pos.y + card->Size.y});
+    // The expanded card's padded body clips above the outer bottom edge.
+    // Extend the fade into the actual content viewport, not just its margin.
+    auto* body = ImGui::GetCurrentWindow();
+    auto* card = body->ParentWindow;
+    const float tailPad = (fadeIntoBody ? 26.f : 12.f) * scale;
+    if (contentPx + tailPad > ImGui::GetWindowHeight())
+        ImGui::Dummy({0, tailPad});
+    const float bottom = card->Pos.y + card->Size.y - std::max(1.f, ImGui::GetStyle().ChildBorderSize);
+    const float margin = fadeIntoBody ? std::max(0.f, bottom - body->InnerClipRect.Max.y) : 0.f;
+    const float fadeHeight = 18.f + margin / std::max(.01f, scale);
+    ScrollEndShadow(scale, fadeHeight, card->Pos, {card->Pos.x + card->Size.x, card->Pos.y + card->Size.y});
     ImGui::EndChild();
     return contentHeight;
 }
