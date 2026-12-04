@@ -202,7 +202,14 @@ inline void SmoothChildScroll(float scale) {
 // The outer card can supply its remaining height; the row budget remains
 // available for independent callers with fixed-size bodies.
 inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvailableHeight = false) {
-    const float height = fillAvailableHeight ? std::max(1.f, ImGui::GetContentRegionAvail().y) : PanelBodyHeight(rows);
+    // Use the card's physical interior edge rather than its content extent,
+    // which can retain a previous frame's scrollable height.
+    const auto* card = ImGui::GetCurrentWindow();
+    const float bottom = std::min(card->InnerRect.Max.y,
+                                  card->Pos.y + card->Size.y - std::max(1.f, card->WindowBorderSize));
+    const float height = fillAvailableHeight
+        ? std::max(1.f, std::floor(bottom - ImGui::GetCursorScreenPos().y))
+        : PanelBodyHeight(rows);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
     const bool visible = ImGui::BeginChild("##panelBody", {0, height}, 0,
@@ -215,10 +222,8 @@ inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvai
 inline float EndPanelBody(float scale) {
     const float contentPx = ImGui::GetCursorPosY();
     const float contentHeight = contentPx / scale;
-    // Give overflowing content a small trailing margin without creating a
-    // scrollbar for a short list. The fade disappears at the scroll limit.
-    if (contentPx > ImGui::GetWindowHeight() + .5f)
-        ImGui::Dummy({0, 8.f * scale});
+    // No artificial bottom spacer: the last item defines the scroll limit.
+    // The edge fade disappears when the body reaches that limit.
     ScrollEndShadow(scale, 18.f, true);
     ImGui::EndChild();
     return contentHeight;
