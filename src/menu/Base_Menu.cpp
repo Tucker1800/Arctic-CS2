@@ -1981,18 +1981,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
         }
         if (activeTab == 0 && !settingsSearch[0]) {
-            // The override switch sits on the title line, right-aligned, using
-            // the same geometry as the Rage page's safety-net switch.
-            const float right = bodyWidth - frameInset;
-            const float switchWidth = arctic_controls::Grid(ui::TOGGLE_W);
-            const ImVec2 toggleAt = {p(right, 105).x - switchWidth, p(0, 105).y};
-            const float fontSize = appearance::Font(14.f) * scale;
-            const auto labelExtent = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, "Global Override");
-            arctic_ui::Text(draw, ImGui::GetFont(), fontSize,
-                            {toggleAt.x - arctic_controls::Grid(ui::DOT_GAP) - labelExtent.x,
-                             toggleAt.y + (arctic_controls::Grid(ui::TOGGLE_H) - labelExtent.y) * .5f},
-                            ThemeText(), "Global Override");
-            if (arctic_ui::Toggle("##legitGlobalOverride", toggleAt, &aimProfiles.globalOverride, scale)) {
+            if (headerToggle("##legitGlobalOverride", "Global Override", &aimProfiles.globalOverride)) {
                 profileSaved = false;
                 if (!aimProfiles.globalOverride)
                     aimConfigScope = 0;
