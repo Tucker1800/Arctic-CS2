@@ -1,3 +1,4 @@
+#include <dxgi1_2.h>
 #include "src/visuals/esp/SoundEsp.hpp"
 
 #include "src/misc/AutoAccept.hpp"
@@ -886,6 +887,20 @@ __declspec(noinline) void PresentFrameWork(IDXGISwapChain* chain, HWND window, b
     }
 }
 
+static bool gUsingPresent1 = false;
+using Present1Fn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+static Present1Fn originalPresent1 = nullptr;
+
+HRESULT STDMETHODCALLTYPE OnPresent1(IDXGISwapChain* chain, UINT sync, UINT flags,
+                                     const DXGI_PRESENT_PARAMETERS* params) {
+    if (!originalPresent1)
+        return E_FAIL;
+    __try {
+        PresentFrameWork(chain, gameWindow, GetForegroundWindow() == gameWindow, flags);
+    } __except (CaptureException(GetExceptionInformation())) {
+    }
+    return originalPresent1(chain, sync, flags, params);
+}
 HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags) {
     gPresentCalled = false;
     __try {
@@ -897,8 +912,10 @@ HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags
 static HRESULT STDMETHODCALLTYPE OnPresentInner(IDXGISwapChain* chain, UINT sync, UINT flags) {
     gDetourDepth.fetch_add(1, std::memory_order_acq_rel);
     static bool firstPresent = false;
+    if (gTornDown || gUsingPresent1) {
         gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
         return originalPresent(chain, sync, flags);
+    }
     if (!firstPresent) {
         firstPresent = true;
         ArcticLogText("present: first frame");
@@ -1006,7 +1023,7 @@ static bool InstallFromDummyChain() {
         return false;
 
     DXGI_SWAP_CHAIN_DESC desc{};
-    desc.BufferCount = 1;
+    desc.BufferCount = 2;
     desc.BufferDesc.Width = 64;
     desc.BufferDesc.Height = 64;
     desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -1014,6 +1031,7 @@ static bool InstallFromDummyChain() {
     desc.OutputWindow = w;
     desc.SampleDesc.Count = 1;
     desc.Windowed = TRUE;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
     ComPtr<ID3D11Device> dummyDevice;
     ComPtr<ID3D11DeviceContext> dummyContext;
@@ -1038,6 +1056,13 @@ static bool InstallFromDummyChain() {
                                     reinterpret_cast<void**>(&originalResize)) == MH_OK &&
                 MH_EnableHook(vt[13]) == MH_OK) {
                 ArcticRegisterHook(vt[13], reinterpret_cast<void*>(originalResize));
+            }
+            if (ok && vt[22] && MH_CreateHook(vt[22], reinterpret_cast<void*>(OnPresent1),
+                                              reinterpret_cast<void**>(&originalPresent1)) == MH_OK &&
+                MH_EnableHook(vt[22]) == MH_OK) {
+                ArcticRegisterHook(vt[22], reinterpret_cast<void*>(originalPresent1));
+                gUsingPresent1 = true;
+                ArcticCrashText("iso7: present1 hooked");
             }
         }
     }
@@ -1117,9 +1142,10 @@ bool FindMethods() {
     desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = 1;
+    desc.BufferCount = 2;
     desc.OutputWindow = window;
     desc.Windowed = TRUE;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     ComPtr<IDXGISwapChain> chain;
     ComPtr<ID3D11Device> probeDevice;
     ComPtr<ID3D11DeviceContext> probeContext;
@@ -1336,8 +1362,8 @@ bool RunArcticInternal(HMODULE module) {
         return false;
     }
     const bool vtableHooked = InstallFromDummyChain();
-    ArcticLogText(vtableHooked ? "hook: vtable ok b2" : "hook: vtable failed b2");
-    ArcticCrashText(vtableHooked ? "iso7: vtable ok b2" : "iso7: vtable failed b2");
+    ArcticLogText(vtableHooked ? "hook: vtable ok" : "hook: vtable failed");
+    ArcticCrashText(vtableHooked ? "iso7: vtable ok b4" : "iso7: vtable failed b4");
     if (!vtableHooked) {
         const MH_STATUS createPresent = MH_CreateHook(
             presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));
