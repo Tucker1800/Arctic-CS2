@@ -1566,7 +1566,7 @@ void Render(bool* visible, bool* stopRequested) {
                                    (display.y - menuSize.y) * .5f),
                             ImGuiCond_Appearing);
     // Retain scroll ranges for mouse wheel, keyboard navigation and list scrolling.
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, activeTab == 4 ? 5.f * scale : 0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
@@ -2062,6 +2062,7 @@ void Render(bool* visible, bool* stopRequested) {
                                                                                         : 174.f;
         constexpr float contentBottom = 743.f;
         const float panelGap = cardGap;
+        const float stackGap = arctic_presentation::StackGap;
         const float contentWidth = contentRight - contentLeft;
         if (activeTab == 1 && !settingsSearch[0]) {
             const ImVec2 at = p(frameWidth - 165.f - frameInset, 97), size(165 * scale, 48 * scale);
@@ -2239,8 +2240,8 @@ void Render(bool* visible, bool* stopRequested) {
             float w = preview     ? previewWidth
                       : fullWidth ? settingsWidth
                                   : (column == 0 ? leftColumnWidth : rightColumnWidth);
-            float h = (contentBottom - panelTop - panelGap * (rows - 1)) / rows;
-            float y = panelTop + row * (h + panelGap);
+            float h = (contentBottom - panelTop - stackGap * (rows - 1)) / rows;
+            float y = panelTop + row * (h + stackGap);
             const float slide =
                 settingsLeft[0] && appearance::options.tabSlides
                     ? 9.f * std::pow(1.f - std::clamp(elapsed / appearance::Duration(.18f), 0.f, 1.f), 3.f)
@@ -2278,7 +2279,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::SetNextWindowScroll({0.f, 0.f});
             const bool childVisible = ImGui::BeginChild(
                 id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
-                (activeTab == 4 && !fixedConfig ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoScrollbar) |
+                ImGuiWindowFlags_NoScrollbar |
                     ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
             if (childVisible && !nestedScroll && !fixedConfig && activeTab != 7)
@@ -2940,7 +2941,7 @@ void Render(bool* visible, bool* stopRequested) {
             const float pageHeight = contentBottom - panelTop;
             ImGui::SetCursorScreenPos(p(contentLeft, panelTop));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
+            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
             legitRevealPending = false;
             ImGui::SetNextWindowScroll({0.f, 0.f});
             ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
