@@ -1336,8 +1336,8 @@ bool RunArcticInternal(HMODULE module) {
         return false;
     }
     const bool vtableHooked = InstallFromDummyChain();
-    ArcticLogText(vtableHooked ? "hook: vtable ok" : "hook: vtable failed");
-    ArcticCrashText(vtableHooked ? "iso7: vtable ok" : "iso7: vtable failed");
+    ArcticLogText(vtableHooked ? "hook: vtable ok b2" : "hook: vtable failed b2");
+    ArcticCrashText(vtableHooked ? "iso7: vtable ok b2" : "iso7: vtable failed b2");
     if (!vtableHooked) {
         const MH_STATUS createPresent = MH_CreateHook(
             presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));
