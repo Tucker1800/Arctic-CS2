@@ -215,12 +215,12 @@ inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvai
         ? std::max(1.f, std::floor(bottom - ImGui::GetCursorScreenPos().y))
         : PanelBodyHeight(rows);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, arctic_controls::LayoutGrid(ui::ROW_GAP));
     const bool visible = ImGui::BeginChild("##panelBody", {0, height}, 0,
-                                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
+                                           ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
+                                               ImGuiWindowFlags_NoScrollWithMouse);
     if (visible)
         SmoothChildScroll(scale);
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar();
     return visible;
 }
 inline float EndPanelBody(float scale) {
