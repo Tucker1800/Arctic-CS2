@@ -22,7 +22,7 @@ inline float layoutScale = ReferenceScale;
 inline float scale = ReferenceScale;
 inline float contentFactor = 1.f;
 inline bool compactRows = false;
-inline float RowUnits() { return compactRows ? 20.f : RowPitch; }
+inline float RowUnits() { return compactRows ? 23.f : RowPitch; }
 inline float FrameUnits() { return compactRows ? 18.f : FrameHeight; }
 inline float ContentFactor() { return contentFactor; }
 inline float Grid(float units) { return units * scale / ui::MENU_SCALE; }
