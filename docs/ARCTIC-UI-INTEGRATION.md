@@ -26,6 +26,7 @@ The host must already create the window, D3D11 device, ImGui context and Win32/D
 
 ```cpp
 #include "Base_Menu.h"
+#include "src/menu/MenuFonts.hpp"
 #include "src/catalogue/Catalogue_Images.h"
 #include "src/catalogue/Catalogue_Images_Dx11.h"
 
@@ -37,10 +38,8 @@ if (!catalogue_images::InitializeDX11(g_pd3dDevice, uiRoot.c_str())) {
 base_ui::Configure(); // Sets global ImGui style; apply your own style overrides after it.
 base_ui::SetTitle("CS2", "EXTERNAL");
 ImGuiIO& io = ImGui::GetIO();
-ImFont* regular = io.Fonts->AddFontFromFileTTF(
-    (uiRoot + "/Fonts/Ubuntu-Regular.ttf").c_str(), 18.f);
-ImFont* bold = io.Fonts->AddFontFromFileTTF(
-    (uiRoot + "/Fonts/Ubuntu-Bold.ttf").c_str(), 20.f);
+ImFont* regular = arctic_presentation::LoadMenuFont(18.f);
+ImFont* bold = arctic_presentation::LoadMenuFont(20.f);
 if (regular) io.FontDefault = regular;
 if (bold) base_ui::SetTitleFont(bold);
 
@@ -83,5 +82,5 @@ Your callback returns an ImTextureID plus image dimensions. It must preserve the
 - The DX11/WIC adapter is source for your Windows build. It has **not been compiled or run on Windows here**.
 - No GLFW, Metal, Cocoa, macOS launcher or Mac binary is required by this package.
 
-The third-party ImGui licence and Ubuntu font notices are included. Ubuntu font licence: https://ubuntu.com/legal/font-licence
+The menu uses locally installed Microsoft Sans Serif, with the built-in ImGui font as a fallback. Microsoft font files are not redistributed. The third-party ImGui licence and historical Ubuntu font notices are retained.
 Catalogue source: https://github.com/ByMykel/CSGO-API
