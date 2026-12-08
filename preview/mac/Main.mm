@@ -5,6 +5,7 @@
 #include "imgui_impl_metal.h"
 #include "imgui_impl_osx.h"
 #include "src/menu/CArcticMenu.hpp"
+#include "src/menu/MenuFonts.hpp"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/runtime/AppActions.hpp"
 #include "src/catalogue/Catalogue_Images.h"
@@ -128,13 +129,8 @@ bool SaveScreenshot(id<MTLTexture> texture) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    auto font = [&](NSString* name, float size) {
-        NSString* path = [[root stringByAppendingPathComponent:@"Fonts"] stringByAppendingPathComponent:name];
-        return [[NSFileManager defaultManager] fileExistsAtPath:path]
-            ? io.Fonts->AddFontFromFileTTF(path.UTF8String, size) : nullptr;
-    };
-    ImFont* regular = font(@"Ubuntu-Regular.ttf", 18.f);
-    ImFont* bold = font(@"Ubuntu-Bold.ttf", 20.f);
+    ImFont* regular = arctic_presentation::LoadMenuFont(18.f);
+    ImFont* bold = arctic_presentation::LoadMenuFont(20.f);
     ConfigureArcticMenuFonts(regular ? regular : io.Fonts->AddFontDefault(), bold);
     static const ImWchar ranges[] = { 0x41, 0x5A, 0x61, 0x7A, 0 };
     NSString* icons = [root stringByAppendingPathComponent:@"Fonts/csgo_icon_font.ttf"];
