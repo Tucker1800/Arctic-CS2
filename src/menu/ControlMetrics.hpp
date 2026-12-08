@@ -5,7 +5,7 @@
 // Identical physical control dimensions in each menu, independent of its canvas units.
 namespace arctic_controls {
 inline constexpr float ReferenceScale = ui::MENU_SCALE;
-inline constexpr float LabelSize = 13.f;
+inline constexpr float LabelSize = arctic_presentation::LabelSize;
 inline constexpr float SwitchWidth = ui::TOGGLE_W;
 inline constexpr float SwitchHeight = ui::TOGGLE_H;
 inline constexpr float FrameHeight = ui::ROW_H - ui::ROW_GAP;
@@ -21,17 +21,20 @@ inline constexpr float ToggleInset = 2.f;
 inline float layoutScale = ReferenceScale;
 inline float scale = ReferenceScale;
 inline float contentFactor = 1.f;
+inline bool compactRows = false;
+inline float RowUnits() { return compactRows ? 20.f : RowPitch; }
+inline float FrameUnits() { return compactRows ? 18.f : FrameHeight; }
 inline float ContentFactor() { return contentFactor; }
 inline float Grid(float units) { return units * scale / ui::MENU_SCALE; }
 inline float LayoutGrid(float units) { return units * layoutScale / ui::MENU_SCALE; }
-inline float SwitchTop(float rowTop) { return rowTop + Grid((RowPitch - SwitchHeight) * .5f); }
+inline float SwitchTop(float rowTop) { return rowTop + Grid((RowUnits() - SwitchHeight) * .5f); }
 inline float titleScale = .75f;
 
 inline void SetScale(float menuScale, float menuReference, float featureSize = 1.f) {
     layoutScale = ReferenceScale * menuScale / menuReference;
     contentFactor = std::clamp(featureSize, .75f, 1.f);
     scale = layoutScale * contentFactor;
-    titleScale = .75f * menuScale / menuReference;
+    titleScale = menuScale;
 }
 inline void PageTitle(ImDrawList* draw, ImFont* font, ImVec2 marker, const char* title,
                       const char* subtitle, ImU32 accent, ImU32 text) {

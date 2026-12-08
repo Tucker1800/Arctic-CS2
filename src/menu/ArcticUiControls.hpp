@@ -15,6 +15,17 @@
 
 namespace arctic_ui {
 inline bool animationsEnabled = false;
+inline void PanelHeading(ImDrawList* draw, ImVec2 at, float width, const char* title, float scale) {
+    const float height=arctic_presentation::HeadingSize*scale;
+    draw->AddRectFilled(at,{at.x+arctic_presentation::AccentWidth*scale,at.y+19.f*scale},
+                        ImGui::GetColorU32(arctic_theme::Accent()));
+    draw->PushClipRect(at,{at.x+width,at.y+27.f*scale},true);
+    Text(draw,headingFont?headingFont:ImGui::GetFont(),height,{at.x+11.f*scale,at.y},
+         ImGui::GetColorU32(arctic_theme::Text()),title);
+    draw->PopClipRect();
+    draw->AddLine({at.x,at.y+26.f*scale},{at.x+width,at.y+26.f*scale},
+                  ImGui::GetColorU32(arctic_theme::Rgb(arctic_presentation::Divider)),scale);
+}
 inline void GlassRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float radius, ImVec4 top, ImVec4 bottom) {
     const int start = draw->VtxBuffer.Size;
     draw->AddRectFilled(min, max, IM_COL32_WHITE, radius);
@@ -26,6 +37,7 @@ inline void GlassRect(ImDrawList* draw, ImVec2 min, ImVec2 max, float radius, Im
     }
 }
 inline void SelectionGlow(ImDrawList* draw, ImVec2 min, ImVec2 max, float scale, float intensity = 1.f) {
+    intensity *= .15f;
     const ImU32 colour = ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, .045f * intensity));
     const int first = draw->VtxBuffer.Size;
     for (int ring = 5; ring > 0; --ring) {
@@ -72,44 +84,36 @@ inline float PanelBodyHeight(int rows = kPanelBodyRows) {
 // Use the scroll body's remaining range, but paint to the owning card edge.
 // Draw on the body's list after its controls and explicitly clip to the card,
 // not the inset content region. This keeps the fade continuous across margins.
-inline void ScrollEndShadow(float scale, float height = 18.f, bool coverParentCard = false) {
-    if (ImGui::GetWindowSize().y <= 2.f)
-        return;
-    const float remaining = ImGui::GetScrollMaxY() - ImGui::GetScrollY();
-    if (remaining <= .5f)
-        return;
-
+inline void ScrollEndShadow(float scale, float height = arctic_presentation::FadeHeight, bool coverParentCard = false) {
     const auto* body = ImGui::GetCurrentWindow();
     const auto* card = coverParentCard && body->ParentWindow ? body->ParentWindow : body;
-    const float border = std::max(1.f, card->WindowBorderSize);
-    const float left = card->Pos.x + border, right = card->Pos.x + card->Size.x - border;
-    const float bottom = card->Pos.y + card->Size.y - border;
-    const float bodyBottom = std::min(bottom, body->InnerClipRect.Max.y);
-    const float top = std::max(card->Pos.y + border,
-                               bodyBottom - std::min(height * scale, body->Size.y * .28f));
-    if (right <= left || bottom <= top)
-        return;
-
-    float strength = std::clamp(remaining / std::max(1.f, 30.f * scale), 0.f, 1.f);
-    strength = strength * strength * (3.f - 2.f * strength);
+    if (body->ScrollMax.y <= .5f || body->Size.y <= 2.f) return;
+    const float inset = std::max(1.f, card->WindowBorderSize);
+    const float left = card->Pos.x + inset, right = card->Pos.x + card->Size.x - inset;
+    const float top = std::max(body->InnerClipRect.Min.y, card->Pos.y + inset);
+    const float bottom = std::min(body->InnerClipRect.Max.y, card->Pos.y + card->Size.y - inset);
+    const float fade = std::min(height * scale, (bottom - top) * .28f);
+    if (fade <= 0 || right <= left) return;
     auto* draw = ImGui::GetWindowDrawList();
-    const ImRect clip = card->OuterRectClipped;
-    const ImVec2 clipMin(std::max(left, clip.Min.x), std::max(top, clip.Min.y));
-    const ImVec2 clipMax(std::min(right, clip.Max.x), std::min(bottom, clip.Max.y));
-    if (clipMax.x <= clipMin.x || clipMax.y <= clipMin.y)
-        return;
-
-    draw->PushClipRect(clipMin, clipMax, false);
-    const int first = draw->VtxBuffer.Size;
-    const float rounding = std::clamp(card->WindowRounding - border, 0.f, (bottom - top) * .5f);
-    draw->AddRectFilled({left, top}, {right, bottom}, IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersBottom);
-    const float opacity = ImGui::GetStyle().Alpha * .55f * strength;
-    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
-        auto& vertex = draw->VtxBuffer[i];
-        const float t = std::clamp((vertex.pos.y - top) / (bottom - top), 0.f, 1.f);
-        const float coverage = float((vertex.col >> IM_COL32_A_SHIFT) & 255u) / 255.f;
-        vertex.col = IM_COL32(0, 0, 0, int(255.f * opacity * t * coverage + .5f));
-    }
+    draw->PushClipRect(card->OuterRectClipped.Min, card->OuterRectClipped.Max, false);
+    auto edge = [&](bool upper, float distance) {
+        float strength = std::clamp(distance / std::max(1.f, 30.f * scale), 0.f, 1.f);
+        strength = strength * strength * (3.f - 2.f * strength);
+        if (strength <= 0.f) return;
+        const float a = upper ? top : bottom - fade, b = upper ? top + fade : bottom;
+        const int first = draw->VtxBuffer.Size;
+        const float rounding = upper ? 0.f : std::max(0.f, card->WindowRounding - inset);
+        draw->AddRectFilled({left,a}, {right,b}, IM_COL32_WHITE, rounding,
+                            upper ? ImDrawFlags_None : ImDrawFlags_RoundCornersBottom);
+        for (int i=first;i<draw->VtxBuffer.Size;++i) {
+            auto& v=draw->VtxBuffer[i];
+            const float t=std::clamp((v.pos.y-a)/fade,0.f,1.f);
+            const float coverage=float((v.col>>IM_COL32_A_SHIFT)&255)/255.f;
+            v.col=IM_COL32(0,0,0,int(255.f*.48f*ImGui::GetStyle().Alpha*strength*(upper?1.f-t:t)*coverage));
+        }
+    };
+    edge(true,body->Scroll.y);
+    edge(false,body->ScrollMax.y-body->Scroll.y);
     draw->PopClipRect();
 }
 
@@ -220,10 +224,10 @@ inline bool BeginPanelBody(float scale, int rows = kPanelBodyRows, bool fillAvai
     return visible;
 }
 inline float EndPanelBody(float scale) {
+    ImGui::Dummy({0, arctic_controls::LayoutGrid(arctic_controls::compactRows ? 6.f : arctic_presentation::Padding)});
     const float contentPx = ImGui::GetCursorPosY();
     const float contentHeight = contentPx / scale;
-    // No artificial bottom spacer: the last item defines the scroll limit.
-    // The edge fade disappears when the body reaches that limit.
+    // The final control retains bottom padding after the edge fade disappears.
     ScrollEndShadow(scale, 18.f, true);
     ImGui::EndChild();
     return contentHeight;
@@ -231,41 +235,28 @@ inline float EndPanelBody(float scale) {
 
 // Native button behaviour preserves pointer, keyboard and disabled-state handling.
 inline void DrawSwitch(ImVec2 min, ImVec2 max, bool value, float scale) {
-    const bool hovered = ImGui::IsItemHovered();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec4 left = value ? arctic_theme::Tone(arctic_theme::Toggle(), .75f) : arctic_theme::Surface(2.f);
-    ImVec4 right = value ? arctic_theme::Toggle() : arctic_theme::Surface(3.f);
-    if (hovered) {
-        left.x += .035f;
-        left.y += .035f;
-        left.z += .035f;
-        right.x += .035f;
-        right.y += .035f;
-        right.z += .035f;
-    }
-    const int trackStart = draw->VtxBuffer.Size;
-    GradientRect(draw, min, max, (max.y - min.y) * .5f, ImGui::GetColorU32(left), ImGui::GetColorU32(right));
-    if (value && arctic_theme::rgbEnabled)
-        arctic_theme::ShadeAccent(draw, trackStart);
-    draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Border()), 9 * scale, 0, scale);
+    auto* draw = ImGui::GetWindowDrawList();
     auto* storage = ImGui::GetStateStorage();
-    const ImGuiID animationId = ImGui::GetItemID() ^ 0x7139u;
+    const ImGuiID key = ImGui::GetItemID() ^ 0x7139u;
     const float target = value ? 1.f : 0.f;
-    float progress = storage->GetFloat(animationId, target);
-    progress = animationsEnabled
-                   ? progress + (target - progress) *
-                                    std::min(1.f, ImGui::GetIO().DeltaTime * 18.f * appearance::options.animationSpeed)
-                   : target;
-    storage->SetFloat(animationId, progress);
-    const float radius = arctic_controls::Grid(ui::TOGGLE_KNOB * .5f);
-    const float inset = arctic_controls::Grid(arctic_controls::ToggleInset);
-    const ImVec2 knob(min.x + inset + radius + (max.x - min.x - 2 * (inset + radius)) * progress,
-                      (min.y + max.y) * .5f);
-    draw->AddCircleFilled(ImVec2(knob.x, knob.y + scale), radius, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
-    draw->AddCircleFilled(knob, radius, ImGui::GetColorU32(value ? arctic_theme::Text() : arctic_theme::Muted()), 24);
-    if (ImGui::IsItemFocused())
-        draw->AddRect(ImVec2(min.x - 2 * scale, min.y - 2 * scale), ImVec2(max.x + 2 * scale, max.y + 2 * scale),
-                      ImGui::GetColorU32(arctic_theme::HoverAccent()), 11 * scale, 0, scale);
+    const float previous = storage->GetFloat(key, target);
+    const float progress = animationsEnabled
+        ? target + (previous-target)*std::exp(-18.f*appearance::options.animationSpeed*ImGui::GetIO().DeltaTime)
+        : target;
+    storage->SetFloat(key, progress);
+    const ImVec4 off = arctic_theme::Rgb(0x303034), on = arctic_theme::Toggle();
+    ImVec4 colour{off.x+(on.x-off.x)*progress,off.y+(on.y-off.y)*progress,off.z+(on.z-off.z)*progress,1.f};
+    if (ImGui::IsItemHovered()) { colour.x+=.035f; colour.y+=.035f; colour.z+=.035f; }
+    const int first=draw->VtxBuffer.Size;
+    draw->AddRectFilled(min,max,ImGui::GetColorU32(colour),(max.y-min.y)*.5f);
+    if(value && arctic_theme::rgbEnabled) arctic_theme::ShadeAccent(draw,first);
+    const float radius=arctic_controls::Grid(ui::TOGGLE_KNOB*.5f);
+    const float inset=arctic_controls::Grid(arctic_controls::ToggleInset);
+    const ImVec2 knob{min.x+inset+radius+(max.x-min.x-2*(inset+radius))*progress,(min.y+max.y)*.5f};
+    draw->AddCircleFilled(knob,radius,ImGui::GetColorU32(value?arctic_theme::Text():arctic_theme::Muted()),24);
+    if(ImGui::IsItemFocused())
+        draw->AddRect({min.x-2*scale,min.y-2*scale},{max.x+2*scale,max.y+2*scale},
+                       ImGui::GetColorU32(arctic_theme::HoverAccent()),11*scale,0,scale);
 }
 inline bool Toggle(const char* id, ImVec2 position, bool* value, float scale) {
     scale = arctic_controls::scale;
@@ -319,27 +310,10 @@ inline bool ColourControls(const char* id, ImVec2 right, ImVec4 colour, float sc
     return more || picked;
 }
 inline bool Button(const char* label, ImVec2 size = {}) {
-    auto* draw = ImGui::GetWindowDrawList();
-    const int first = draw->VtxBuffer.Size;
-    const bool pressed = ImGui::Button(label, size);
-    const auto min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
-    const ImGuiCol states[] = {ImGuiCol_Button, ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive};
-    const ImU32 fills[] = {ImGui::GetColorU32(states[0]), ImGui::GetColorU32(states[1]), ImGui::GetColorU32(states[2])};
-    // Preserve the native button's text, border and keyboard focus rendering.
-    for (int i = first; i < draw->VtxBuffer.Size; ++i) {
-        auto& vertex = draw->VtxBuffer[i];
-        const ImU32 rgb = vertex.col & ~IM_COL32_A_MASK;
-        if (rgb != (fills[0] & ~IM_COL32_A_MASK) && rgb != (fills[1] & ~IM_COL32_A_MASK) &&
-            rgb != (fills[2] & ~IM_COL32_A_MASK))
-            continue;
-        auto colour = ImGui::ColorConvertU32ToFloat4(vertex.col);
-        const float t = std::clamp((vertex.pos.y - min.y) / std::max(1.f, max.y - min.y), 0.f, 1.f);
-        vertex.col = ImGui::ColorConvertFloat4ToU32(arctic_theme::Tone(colour, 1.13f - .17f * t, colour.w));
-    }
-    return pressed;
+    return ImGui::Button(label, size);
 }
 inline float DropdownHeight() {
-    return arctic_controls::Grid(arctic_controls::FrameHeight);
+    return arctic_controls::Grid(arctic_controls::FrameUnits());
 }
 
 inline float AccordionIndent() {
@@ -370,20 +344,30 @@ inline bool UnhookAction() {
     return pressed;
 }
 
-inline bool DropdownButton(const char* id, const char* label, float width, float scale) {
+inline bool DropdownButton(const char* id, const char* label, float width, float scale, bool folder = false) {
     scale = arctic_controls::scale;
+    const float height=folder ? arctic_controls::Grid(arctic_controls::FrameHeight) : DropdownHeight();
     ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7) * scale);
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(.5f, .5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(arctic_presentation::ControlRadius) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(folder ? .23f : .5f, .5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                        ImVec2(8.f*scale,std::max(0.f,(height-ImGui::GetFontSize())*.5f)));
     ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
     const std::string text = std::string(label) + "###" + id;
-    const bool pressed = Button(text.c_str(), ImVec2(width, DropdownHeight()));
+    const bool pressed = Button(text.c_str(), ImVec2(width, height));
     const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    if(folder) {
+        const ImVec2 at{min.x+14.f*scale,(min.y+max.y)*.5f-7.f*scale};
+        const ImVec2 points[]={{at.x,at.y},{at.x+6*scale,at.y},{at.x+9*scale,at.y+3*scale},
+            {at.x+19*scale,at.y+3*scale},{at.x+19*scale,at.y+14*scale},{at.x,at.y+14*scale}};
+        ImGui::GetWindowDrawList()->AddPolyline(points,6,ImGui::GetColorU32(arctic_theme::Text()),
+                                               ImDrawFlags_Closed,1.5f*scale);
+    }
     DrawChevron({max.x - 12.f * scale, (min.y + max.y) * .5f}, true, ImGui::GetColorU32(arctic_theme::Muted()));
     ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar(3);
     ImGui::PopFont();
     return pressed;
 }
@@ -566,7 +550,6 @@ inline void EndSliderStyle(float progress, float scale) {
 
     if (arctic_theme::rgbEnabled)
         arctic_theme::ShadeAccent(draw, fillStart, 2.f);
-    draw->AddCircleFilled(ImVec2(x, y + scale), 6.f * scale, ImGui::GetColorU32(IM_COL32(0, 0, 0, 80)));
     draw->AddCircleFilled(ImVec2(x, y), arctic_controls::Grid(ui::THUMB_D * .5f),
                           (arctic_theme::rgbEnabled ? ImGui::GetColorU32(arctic_theme::Spectrum({x, y}))
                                                     : ImGui::GetColorU32(IM_COL32(242, 246, 255, 255))));

@@ -1,0 +1,51 @@
+#pragma once
+#include "PresentationTheme.hpp"
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace arctic_presentation {
+struct PanelRequest {
+    std::string id;
+    float natural = 180.f;
+    bool fill = false;
+};
+struct PanelFrame { std::string id; float x, y, width, height; };
+using Column = std::vector<PanelRequest>;
+
+// One to three columns; natural heights are honoured while space permits.
+// When constrained, each panel keeps a heading and usable scrolling viewport.
+// A fill panel takes spare height instead of stretching every small section.
+inline std::vector<PanelFrame> Arrange(const std::vector<Column>& columns,
+                                      float x, float y, float width, float height,
+                                      float scale = 1.f) {
+    std::vector<PanelFrame> result;
+    if (columns.empty() || columns.size()>3 || width<=0 || height<=0) return result;
+    const float gap=ColumnGap*scale, vertical=StackGap*scale;
+    const float cw=std::max(1.f,(width-gap*(columns.size()-1))/columns.size());
+    for (std::size_t c=0;c<columns.size();++c) {
+        const auto& column=columns[c];
+        if (column.empty() || column.size()>3) continue;
+        const float available=std::max(1.f,height-vertical*(column.size()-1));
+        const float minimum=std::min(90.f*scale,available/column.size());
+        std::vector<float> sizes;float total=0;int fills=0;
+        for(const auto& panel:column) {
+            const float h=std::isfinite(panel.natural)?std::max(minimum,panel.natural):minimum;
+            sizes.push_back(h);total+=h;fills+=panel.fill;
+        }
+        if(total>available) {
+            const float flexible=total-minimum*column.size();
+            const float space=std::max(0.f,available-minimum*column.size());
+            for(auto& h:sizes) h=minimum+(flexible>0?(h-minimum)*space/flexible:0.f);
+        } else if(fills) {
+            for(std::size_t i=0;i<sizes.size();++i) if(column[i].fill) sizes[i]+=(available-total)/fills;
+        }
+        float top=y;
+        for(std::size_t i=0;i<sizes.size();++i) {
+            result.push_back({column[i].id,x+c*(cw+gap),top,cw,sizes[i]});top+=sizes[i]+vertical;
+        }
+    }
+    return result;
+}
+}

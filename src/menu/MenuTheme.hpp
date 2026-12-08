@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "MenuRgb.hpp"
 #include "Appearance.hpp"
+#include "PresentationTheme.hpp"
 #include <algorithm>
 
 namespace arctic_theme {
@@ -52,7 +53,7 @@ inline ImVec4 Header() {
     return Rgb(0x171719);
 }
 inline ImVec4 Panel() {
-    return Rgb(0x18181B);
+    return Rgb(arctic_presentation::Panel);
 }
 inline ImVec4 Toggle() {
     return Accent();
@@ -62,16 +63,16 @@ inline ImVec4 Tone(ImVec4 c, float factor, float alpha = 1.f) {
             alpha};
 }
 inline ImVec4 Border() {
-    return Rgb(0x343438);
+    return Rgb(arctic_presentation::Border);
 }
 inline ImVec4 Text() {
-    return Rgb(0xFFFFFF);
+    return Rgb(arctic_presentation::Text);
 }
 inline ImVec4 Muted() {
-    return Rgb(0x99999F);
+    return Rgb(arctic_presentation::Secondary);
 }
 inline ImVec4 Surface(float factor = 1.f) {
-    return Tone(Rgb(0x101012), factor);
+    return Tone(Rgb(arctic_presentation::Background), factor);
 }
 inline ImVec4 TabSurface() {
     return Tone(Accent(), .20f);
@@ -131,14 +132,14 @@ struct Scope {
     float oldFontScale;
     Scope() : oldFontScale(ImGui::GetStyle().FontScaleMain) {
         ImGui::GetStyle().FontScaleMain *= appearance::options.fontScale;
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(arctic_presentation::ControlRadius));
         const auto spacing = ImGui::GetStyle().ItemSpacing;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, spacing.y * appearance::Density()));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
         ImGui::PushStyleColor(ImGuiCol_Text, Text());
         ImGui::PushStyleColor(ImGuiCol_TextDisabled, Muted());
         ImGui::PushStyleColor(ImGuiCol_Border, Border());
-        ImGui::PushStyleColor(ImGuiCol_Separator, Border());
+        ImGui::PushStyleColor(ImGuiCol_Separator, Rgb(arctic_presentation::Divider));
         ImGui::PushStyleColor(ImGuiCol_Button, Button());
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Tone(Button(), 1.2f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, Tone(Button(), 1.4f));

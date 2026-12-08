@@ -54,7 +54,7 @@ inline bool SliderRow(const char* id, const char* label, float& value, float low
 
 inline ImVec2 ControlRow(const char* label) {
     const auto start = ImGui::GetCursorScreenPos();
-    const float row = arctic_controls::Grid(ui::ROW_H);
+    const float row = arctic_controls::Grid(arctic_controls::RowUnits());
     ImGui::SetCursorScreenPos({start.x, start.y + (row - ImGui::GetFontSize()) * .5f});
     ImGui::TextUnformatted(label);
     ImGui::SameLine();
@@ -65,7 +65,7 @@ inline ImVec2 ControlRow(const char* label) {
 }
 inline void EndControlRow(ImVec2 start) {
     ImGui::SetCursorScreenPos(start);
-    ImGui::Dummy({0, std::max(0.f, arctic_controls::Grid(ui::ROW_H) - ImGui::GetStyle().ItemSpacing.y)});
+    ImGui::Dummy({0, std::max(0.f, arctic_controls::Grid(arctic_controls::RowUnits()) - ImGui::GetStyle().ItemSpacing.y)});
 }
 
 inline void RenderTab(const TabApi& api, int page = 0) {
@@ -150,7 +150,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
     if (page == 0 && api.beginCard("##rageTargeting", "Targeting", 1, 0, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((arctic_controls::RowUnits() - ui::TOGGLE_H) * .5f));
         SliderRow("##rageFov", "FOV", settings.fov, 1.f, 360.f, "%.0f deg", scale);
         api.reveal("FOV");
         SliderRow("##rageRange", "Max distance", settings.maxDistance, 5.f, 400.f, "%.0f m", scale);
@@ -164,7 +164,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
     if (page == 0 && api.beginCard("##rageAimTuning", "Aim Tuning", 0, 1, 2)) {
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((ui::ROW_H - ui::TOGGLE_H) * .5f));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((arctic_controls::RowUnits() - ui::TOGGLE_H) * .5f));
         float mp = float(settings.multipoint);
         if (SliderRow("##rageMulti", "Multi-point", mp, 1.f, 5.f, "%.0f", scale))
             settings.multipoint = int(mp + .5f);

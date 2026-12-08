@@ -22,7 +22,7 @@ inline bool Tab(const char* label, ImVec2 min, ImVec2 max, bool selected, bool a
         if (appearance::options.tabStyle == 0)
             arctic_ui::GlassRect(draw, min, max, appearance::Round(9) * scale,
                                  arctic_theme::Tone(arctic_theme::Accent(), .95f, blend),
-                                 arctic_theme::Tone(arctic_theme::Accent(), .48f, blend));
+                                 arctic_theme::Tone(arctic_theme::Accent(), .76f, blend));
         const int first = draw->VtxBuffer.Size;
         draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, blend)),
                       appearance::Round(9) * scale);
@@ -44,7 +44,7 @@ inline bool Tab(const char* label, ImVec2 min, ImVec2 max, bool selected, bool a
 }
 
 inline panel_layouts::Columns DefaultPanels() {
-    return {{{"##aimGeneral", "##legitFov"}, {"##legitSmoothing", "##legitRecoil"}}};
+    return {{{"##aimGeneral", "##triggerbot"}, {"##legitSmoothing", "##legitRecoil"}}};
 }
 inline bool IsPanel(std::string_view id) {
     return id=="##aimGeneral" || id=="##legitSmoothing" || id=="##legitFov" ||

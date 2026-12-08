@@ -1,7 +1,4 @@
 #pragma once
-} // namespace rage
-
-#pragma once
 #include <filesystem>
 #include "src/paths/ArcticPaths.hpp"
 #include "src/rage/RageSettings.hpp"
@@ -25,6 +22,7 @@
 #include <initializer_list>
 #include <string>
 #include <vector>
+#include "RageFeatures.hpp"
 
 namespace rage {
 
@@ -1110,6 +1108,44 @@ inline void ApplyVisualFrame() {
     const uintptr_t local = LocalPawn(*o);
     if (!local)
         return;
+    if (noRecoil) {
+        static float vapp[2]{};
+        const auto vso = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
+        uintptr_t vsv = 0;
+        if (vso) local_memory::Read(local + vso, &vsv, sizeof(vsv));
+        float vpf[2]{};
+        const auto vva = o->globals.find("dwViewAngles");
+        if (vsv && vva != o->globals.end() && vva->second && local_memory::Read(vsv + 0x70, vpf, sizeof(vpf))) {
+            const float w0 = vpf[0] - vapp[0], w1 = vpf[1] - vapp[1];
+            vapp[0] = vpf[0]; vapp[1] = vpf[1];
+            float va[3]{};
+            if (local_memory::Read(o->client + vva->second, va, sizeof(va))) {
+                va[0] -= w0; va[1] -= w1;
+                if (va[0] > 89.f) va[0] = 89.f;
+                if (va[0] < -89.f) va[0] = -89.f;
+                local_memory::Write(o->client + vva->second, va, sizeof(va));
+            }
+        }
+    }
+    if (noRecoil) {
+        static float vapp[2]{};
+        const auto vso = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
+        uintptr_t vsv = 0;
+        if (vso) local_memory::Read(local + vso, &vsv, sizeof(vsv));
+        float vpf[2]{};
+        const auto vva = o->globals.find("dwViewAngles");
+        if (vsv && vva != o->globals.end() && vva->second && local_memory::Read(vsv + 0x70, vpf, sizeof(vpf))) {
+            const float w0 = vpf[0] - vapp[0], w1 = vpf[1] - vapp[1];
+            vapp[0] = vpf[0]; vapp[1] = vpf[1];
+            float va[3]{};
+            if (local_memory::Read(o->client + vva->second, va, sizeof(va))) {
+                va[0] -= w0; va[1] -= w1;
+                if (va[0] > 89.f) va[0] = 89.f;
+                if (va[0] < -89.f) va[0] = -89.f;
+                local_memory::Write(o->client + vva->second, va, sizeof(va));
+            }
+        }
+    }
 
     // Anti-aim: the fake angle your model renders at. dwViewAngles (your
     // first-person camera) is never touched here.
@@ -1122,7 +1158,7 @@ inline void ApplyVisualFrame() {
     // Visual no-recoil: zero the aim punch and its cache at render start so
     // the renderer never sees the kick. Server-side spread is untouched - keep
     // the aimbot's recoil compensation on for shots that land.
-    if (noRecoil) {
+    if (false) {
         if (f.aimPunch) {
             Vec3 punch{};
             if (local_memory::Read(local + f.aimPunch, &punch, sizeof(punch)) &&
@@ -1172,33 +1208,31 @@ inline void ApplyCommandAngles(uintptr_t command) {
     if (!(angles[0] > -91.f && angles[0] < 91.f && angles[1] > -361.f && angles[1] < 361.f))
         return;
     static float lastPunch[2]{};
+    { static bool dump = false; if (!dump) { dump = true; FILE* df2 = nullptr; fopen_s(&df2, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a"); if (df2) { for (int off = 0; off < 0x120; off += 4) { float v = 0.f; local_memory::Read(command + off, &v, sizeof(v)); fprintf(df2, "%03x=%.3f ", off, v); if (off % 32 == 28) fprintf(df2, "\n"); } fclose(df2); } } }
+    { static int sc = 0; if (++sc == 400) { FILE* sf = nullptr; fopen_s(&sf, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a");
+      if (sf) { for (int off = 0; off < 0x800; off += 4) { float v = 0.f; if (local_memory::Read(command + off, &v, sizeof(v)) && v > -361.f && v < 361.f && (v - angles[0] < 0.02f && v - angles[0] > -0.02f || v - angles[1] < 0.02f && v - angles[1] > -0.02f)) fprintf(sf, "SCAN off=0x%x v=%.4f a=%.4f/%.4f\n", off, v, angles[0], angles[1]); } fclose(sf); } } }
     g_nrNr = noRecoil ? 1 : 0;
-    if (noRecoil) {
-        const uintptr_t local = LocalPawn(*o);
-        const auto svcOff = local ? o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
-        uintptr_t svc = 0;
-        if (local && svcOff) local_memory::Read(local + svcOff, &svc, sizeof(svc));
-        float pf[2]{};
-        if (svc && local_memory::Read(svc + 0x70, pf, sizeof(pf))) {
-            static float baseP = 0.f, baseY = 0.f, apP = 0.f, apY = 0.f;
-            if (pf[0] == 0.f && pf[1] == 0.f) {
-                // Recoil settled: resync the base and hand the angles back untouched.
-                baseP = angles[0];
-                baseY = angles[1];
-                apP = apY = 0.f;
-            } else {
-                // The angle we observe already contains the compensation applied last
-                // tick, so add it back to recover the true base. Then write an absolute
-                // result from that base: nothing compounds, nothing is skipped.
-                baseP = angles[0] + apP;
-                baseY = angles[1] + apY;
-                apP = pf[0] * kRecoilScale;
-                apY = pf[1] * kRecoilScale;
-                angles[0] = Wrap180(baseP - apP);
-                angles[1] = Wrap180(baseY - apY);
-            }
+    if (false) {
+        static float applied[2]{};
+        const uintptr_t nlocal = LocalPawn(*o);
+        const auto nso = nlocal ? o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
+        uintptr_t nsv = 0;
+        if (nlocal && nso) local_memory::Read(nlocal + nso, &nsv, sizeof(nsv));
+        float npf[2]{};
+        const bool nok = nsv && local_memory::Read(nsv + 0x70, npf, sizeof(npf));
+        if (nok) {
+            const float a0 = npf[0] * kRecoilScale, a1 = npf[1] * kRecoilScale;
+            const float d0 = a0 - applied[0], d1 = a1 - applied[1];
+            angles[0] -= d0;
+            angles[1] -= d1;
+            applied[0] = a0; applied[1] = a1;
+            if (angles[0] > 89.f) angles[0] = 89.f;
+            if (angles[0] < -89.f) angles[0] = -89.f;
+            { static int nDbg = 0; if ((nDbg++ % 60) == 0) { FILE* mf2 = nullptr; fopen_s(&mf2, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a"); if (mf2) { fprintf(mf2, "MARK d=%.3f,%.3f pf=%.3f,%.3f ang=%.2f,%.2f\n", d0, d1, npf[0], npf[1], angles[0], angles[1]); fclose(mf2); } } }
         }
     }
+    static rf::Samples rfSamples;
+    if (rf::cfg.resolver) angles[1] = rf::Resolve(angles[1], rfSamples);
     if (aa) {
         const bool justFired = g_pendingShot.pawn && (GetTickCount64() - g_pendingShot.firedAt) < 60;
         if (!justFired) {
@@ -1208,6 +1242,7 @@ inline void ApplyCommandAngles(uintptr_t command) {
     }
     g_nrA[0] = angles[0]; g_nrA[1] = angles[1];
     local_memory::Write(addr, angles, sizeof(angles));
+    local_memory::Write(command + 0x688, angles, sizeof(float) * 2);
     } catch (...) { }
 }
 inline bool NeedsFrameHook() {
@@ -1651,4 +1686,5 @@ inline void Release() {
 }
 
 } // namespace rage
+
 

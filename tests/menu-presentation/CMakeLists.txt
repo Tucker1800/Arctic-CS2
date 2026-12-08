@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(MenuPresentationChecks LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(IMGUI "${ROOT}/third_party/imgui")
+add_executable(MenuPresentationTests ${ROOT}/tests/MenuPresentationTests.cpp
+  ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp)
+target_include_directories(MenuPresentationTests PRIVATE ${ROOT} ${IMGUI})
+if(MSVC)
+  target_compile_options(MenuPresentationTests PRIVATE /utf-8)
+endif()
+enable_testing()
+add_test(NAME MenuPresentation COMMAND MenuPresentationTests)

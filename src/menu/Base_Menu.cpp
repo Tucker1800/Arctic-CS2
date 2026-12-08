@@ -10,6 +10,8 @@
 #include "ChamsPreview.hpp"
 #include "src/menu/Typography.hpp"
 #include "PanelLayouts.hpp"
+#include "PresentationLayout.hpp"
+#include <map>
 #include "src/menu/Typography.hpp"
 #include "src/settings/Environment.hpp"
 #include "src/menu/Typography.hpp"
@@ -1245,6 +1247,7 @@ void SetTitle(const char* title, const char* subtitle) {
 
 void SetTitleFont(ImFont* font) {
     gTitleFont = font;
+    arctic_ui::headingFont = font;
 }
 
 void SetCharacterRotationFrames(const ImTextureID* frames, int count) {
@@ -1264,25 +1267,26 @@ void SetCharacterRotationFrames(const ImTextureID* frames, int count) {
 void Configure() {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 15.f;
-    style.ChildRounding = 9.f;
-    style.FrameRounding = 8.f;
+    style.WindowRounding = arctic_presentation::WindowRadius;
+    style.ChildRounding = arctic_presentation::PanelRadius;
+    style.FrameRounding = arctic_presentation::ControlRadius;
+    style.ChildBorderSize = arctic_presentation::BorderWidth;
     style.WindowBorderSize = 0.f;
     style.FrameBorderSize = 0.f;
     style.WindowPadding = ImVec2(0.f, 0.f);
-    style.Colors[ImGuiCol_Text] = Color(242, 246, 255);
-    style.Colors[ImGuiCol_TextDisabled] = Color(150, 179, 204);
-    style.Colors[ImGuiCol_WindowBg] = Color(8, 15, 29);
-    style.Colors[ImGuiCol_Button] = Color(25, 44, 84);
-    style.Colors[ImGuiCol_ButtonHovered] = Color(38, 67, 130);
-    style.Colors[ImGuiCol_ButtonActive] = Color(55, 92, 176);
-    style.Colors[ImGuiCol_FrameBg] = Color(14, 25, 46);
-    style.Colors[ImGuiCol_FrameBgHovered] = Color(30, 50, 81);
-    style.Colors[ImGuiCol_FrameBgActive] = Color(40, 67, 104);
-    style.Colors[ImGuiCol_PopupBg] = Color(8, 15, 29);
-    style.Colors[ImGuiCol_Separator] = Color(38, 62, 98);
-    style.Colors[ImGuiCol_CheckMark] = Color(255, 255, 255);
-    style.Colors[ImGuiCol_SliderGrab] = Color(94, 125, 255);
+    style.Colors[ImGuiCol_Text] = arctic_theme::Text();
+    style.Colors[ImGuiCol_TextDisabled] = arctic_theme::Muted();
+    style.Colors[ImGuiCol_WindowBg] = arctic_theme::Surface();
+    style.Colors[ImGuiCol_Button] = arctic_theme::Button();
+    style.Colors[ImGuiCol_ButtonHovered] = arctic_theme::Tone(arctic_theme::Button(),1.2f);
+    style.Colors[ImGuiCol_ButtonActive] = arctic_theme::Tone(arctic_theme::Button(),1.4f);
+    style.Colors[ImGuiCol_FrameBg] = arctic_theme::Input();
+    style.Colors[ImGuiCol_FrameBgHovered] = arctic_theme::Tone(arctic_theme::Input(),1.2f);
+    style.Colors[ImGuiCol_FrameBgActive] = arctic_theme::Tone(arctic_theme::Input(),1.4f);
+    style.Colors[ImGuiCol_PopupBg] = arctic_theme::Panel();
+    style.Colors[ImGuiCol_Separator] = arctic_theme::Rgb(arctic_presentation::Divider);
+    style.Colors[ImGuiCol_CheckMark] = arctic_theme::Accent();
+    style.Colors[ImGuiCol_SliderGrab] = arctic_theme::Accent();
 }
 
 int GetWeaponLabelMode() {
@@ -1472,8 +1476,10 @@ void Render(bool* visible, bool* stopRequested) {
     }
     player_list::SetPageVisible(activeTab == 6);
     SyncLegacyWorldLabels();
+    const int accentEffect = appearance::options.accentEffect;
     appearance::options = appearance::SurfaceOnly(appearance::options);
-    arctic_theme::rgbEnabled = false;
+    appearance::options.accentEffect = accentEffect;
+    arctic_theme::rgbEnabled = accentEffect == 2;
     arctic_ui::animationsEnabled = settingsLeft[0];
     arctic_theme::Scope themeScope;
     static bool selectedInitialPage = false;
@@ -1550,7 +1556,8 @@ void Render(bool* visible, bool* stopRequested) {
     const float referenceScale = .75f * appearance::UiScale();
     const float scale = std::max(.1f, std::min({referenceScale, (display.x - 20.f) / (frameWidth + dockOffset),
                                                 (display.y - 20.f) / bodyHeight}));
-    arctic_controls::SetScale(scale, .75f, appearance::options.fontScale);
+    arctic_controls::SetScale(scale, 1.f, appearance::options.fontScale);
+    arctic_controls::compactRows = activeTab == 7 && rageSubtab == 0;
     const float cardGap = arctic_controls::LayoutGrid(ui::CARD_GUTTER) / scale;
     const ImVec2 menuSize(frameWidth * scale, bodyHeight * scale);
     ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
@@ -1586,10 +1593,10 @@ void Render(bool* visible, bool* stopRequested) {
         // Pixel-aligned, opaque rounded canvas eliminates blurred seams at
         // 75% menu scale. Header and frame share the same corner radius.
         const auto pixelSnap = [](float value) { return std::floor(value + 0.5f); };
-        const ImVec2 rawMin = p(0, 0), rawMax = p(frameWidth, bodyHeight);
+        const ImVec2 rawMin = p(-dockOffset, 0), rawMax = p(frameWidth, bodyHeight);
         const ImVec2 frameMin(pixelSnap(rawMin.x), pixelSnap(rawMin.y));
         const ImVec2 frameMax(pixelSnap(rawMax.x), pixelSnap(rawMax.y));
-        const float frameRadius = appearance::Round(std::max(13.f, std::round(25.f * scale)));
+        const float frameRadius = appearance::Round(arctic_presentation::WindowRadius) * scale;
         // Keep the canvas opaque at full opacity; the appearance slider controls transparency.
         draw->AddRectFilled(
             frameMin, frameMax,
@@ -1602,7 +1609,7 @@ void Render(bool* visible, bool* stopRequested) {
         draw->AddRect({frameMin.x + .5f, frameMin.y + .5f}, {frameMax.x - .5f, frameMax.y - .5f}, border,
                       std::max(0.f, frameRadius - .5f), 0, 1.f);
         arctic_theme::Background(draw, p(1, 77), p(frameWidth - 1, 773), scale);
-        arctic_theme::AccentLine(draw, p(1, 76), p(frameWidth - 1, 76), ImGui::GetColorU32(arctic_theme::Accent()),
+        arctic_theme::AccentLine(draw, p(1 - dockOffset, 76), p(frameWidth - 1, 76), ImGui::GetColorU32(arctic_theme::Accent()),
                                  scale, arctic_theme::rgbEnabled);
         draw->AddLine(p(1, 774), p(frameWidth - 1, 774), border, scale);
         const char* pageStatus = espEnabled ? "ESP Enabled" : "ESP Disabled";
@@ -1612,11 +1619,11 @@ void Render(bool* visible, bool* stopRequested) {
         draw->AddCircleFilled({statusAt.x - 16 * scale, statusAt.y + 7 * scale}, 3 * scale, statusColour);
         arctic_ui::Text(draw, ImGui::GetFont(), 12 * scale, statusAt, statusColour, pageStatus);
         ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
-        const float brandFontSize = 20.f * arctic_controls::scale;
+        const float brandFontSize = 28.f * scale;
         const ImVec2 brandExtent = titleFont->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
-        const float internalFontSize = 10.f * arctic_controls::scale;
+        const float internalFontSize = 16.f * scale;
         const auto internalExtent = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL");
-        const float groupLeft = p(32, 0).x;
+        const float groupLeft = p(32 - dockOffset, 0).x;
         const float brandMidY = p(0, 38).y;
         arctic_ui::Text(draw, titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(),
                         "ARCTIC");
@@ -1626,7 +1633,7 @@ void Render(bool* visible, bool* stopRequested) {
         arctic_ui::Text(draw, ImGui::GetFont(), internalFontSize,
                         {dividerX + 12.f * scale, brandMidY - internalExtent.y * .5f},
                         ImGui::GetColorU32(arctic_theme::Accent()), "INTERNAL");
-        button("##dragHeader", 4, 4, 566, 62);
+        button("##dragHeader", 4 - dockOffset, 4, 566 + dockOffset, 62);
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             const ImVec2 delta = ImGui::GetIO().MouseDelta;
             ImGui::SetWindowPos(ImVec2(host.x + delta.x, host.y + delta.y));
@@ -1736,6 +1743,9 @@ void Render(bool* visible, bool* stopRequested) {
                     const ImVec2 extent = csgo_icons::font->CalcTextSizeA(size, 10000.f, 0.f, knife);
                     arctic_ui::Text(draw, csgo_icons::font, size,
                                     ImVec2(centre.x - extent.x * .5f, centre.y - extent.y * .5f), colour, knife);
+                } else {
+                    draw->AddBezierCubic(q(-10,-10),q(-4,-5),q(-8,1),q(8,3),colour,1.7f*scale);
+                    line(-10,-10,1,-3); line(1,-3,8,3); line(-2,1,3,10);
                 }
             } else if (index == 3) {
                 for (int n = 0; n < 4; ++n) {
@@ -1759,10 +1769,6 @@ void Render(bool* visible, bool* stopRequested) {
             } else if (index == 6) {
                 draw->AddCircle(q(0, -5), 4 * scale, colour, 24, 1.7f * scale);
                 draw->AddBezierCubic(q(-9, 9), q(-9, 0), q(9, 0), q(9, 9), colour, 1.7f * scale);
-            } else if (index == 8) {
-                // Rage: bolt
-                draw->AddTriangleFilled(q(2, -11), q(9, -1), q(-2, -1), colour);
-                draw->AddTriangleFilled(q(-2, 11), q(-9, 1), q(2, 1), colour);
             } else {
                 line(-10, -7, 10, -7);
                 line(-10, 0, 10, 0);
@@ -1772,35 +1778,19 @@ void Render(bool* visible, bool* stopRequested) {
                 draw->AddCircleFilled(q(-4, 7), 2.6f * scale, colour);
             }
         };
-        // Seven-icon floating dock, as in the supplied target preview.
+        // Navigation is part of the menu canvas, below the full-width header.
         {
-            // Leave room for the selected tile's glow at both ends of the dock.
-            constexpr float dockCentreY = 425.f, tile = 52.f, pitch = 56.f;
+            constexpr float tile = 52.f, pitch = 62.f, firstTileY = 100.f;
             constexpr int dockCount = 7;
-            constexpr float dockHalfHeight = ((dockCount - 1) * pitch + tile) * .5f + 10.f;
-            const ImVec2 da = p(-90, dockCentreY - dockHalfHeight), db = p(-14, dockCentreY + dockHalfHeight);
-            const ImVec2 dockMin(pixelSnap(da.x), pixelSnap(da.y));
-            const ImVec2 dockMax(pixelSnap(db.x), pixelSnap(db.y));
-            const float dockRadius = appearance::Round(std::max(10.f, std::round(20.f * scale)));
-            const int firstDockVertex = draw->VtxBuffer.Size;
-            draw->AddRectFilled(dockMin, dockMax, IM_COL32_WHITE, dockRadius);
-            for (int i = firstDockVertex; i < draw->VtxBuffer.Size; ++i) {
-                auto& vertex = draw->VtxBuffer[i];
-                const float t = std::clamp((vertex.pos.y - dockMin.y) / std::max(1.f, dockMax.y - dockMin.y), 0.f, 1.f);
-                const float coverage = float(vertex.col >> IM_COL32_A_SHIFT) / 255.f;
-                vertex.col = ImGui::GetColorU32(
-                    ImVec4((23.f - 7.f * t) / 255.f, (23.f - 7.f * t) / 255.f, (25.f - 7.f * t) / 255.f, coverage));
-            }
-            draw->AddRect({dockMin.x + .5f, dockMin.y + .5f}, {dockMax.x - .5f, dockMax.y - .5f}, border,
-                          std::max(0.f, dockRadius - .5f), 0, 1.f);
+            draw->AddLine(p(0,77),p(0,bodyHeight-1),border,scale);
             // World is a Visuals subtab, not a redundant main navigation page.
             constexpr int pages[] = {7, 0, 1, 2, 3, 6, 4};
             constexpr int glyphs[] = {8, 0, 1, 2, 3, 6, 4};
             constexpr const char* names[] = {"Rage", "Legit", "Visuals", "Skins", "Misc", "Player List", "Settings"};
             for (int i = 0; i < dockCount; ++i) {
                 ImGui::PushID(i);
-                const float y = dockCentreY - ((dockCount - 1) * pitch + tile) * .5f + i * pitch;
-                const ImVec2 a = p(-52.f - tile * .5f, y), b = p(-52.f + tile * .5f, y + tile);
+                const float y = firstTileY + i * pitch;
+                const ImVec2 a = p(-dockOffset*.5f - tile*.5f, y), b = p(-dockOffset*.5f + tile*.5f, y + tile);
                 ImGui::SetCursorScreenPos(a);
                 const bool clicked =
                     ImGui::InvisibleButton("##dock", {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_EnableNav);
@@ -1849,7 +1839,7 @@ void Render(bool* visible, bool* stopRequested) {
         static bool resetConfirmRequested = false;
         if (arctic_ui::DropdownButton("##sidebarConfig",
                                       selectedConfig.empty() ? "Select config" : selectedConfig.c_str(),
-                                      200.f * arctic_controls::scale, scale)) {
+                                      280.f * arctic_controls::scale, scale, true)) {
             // Opening the list is not a config operation. Do not replay
             // a previous operation's error as an error opening the selector.
             quickConfigFailed = false;
@@ -2044,7 +2034,7 @@ void Render(bool* visible, bool* stopRequested) {
         }
         if (activeTab == 7 && !settingsSearch[0]) {
             const char* labels[] = {"Aim settings", "Anti-aim"};
-            const arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Global, arctic_tabs::Icon::Effects};
+            const arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Target, arctic_tabs::Icon::Effects};
             const float gap = cardGap, width = (bodyWidth - 2 * frameInset - gap) * .5f;
             for (int page = 0; page < 2; ++page) {
                 ImGui::PushID(700 + page);
@@ -2210,7 +2200,24 @@ void Render(bool* visible, bool* stopRequested) {
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
-        const float legitCardHeight = (contentBottom - panelTop - panelGap) * .5f;
+        static std::map<std::string, float> naturalPanelHeights;
+        std::vector<arctic_presentation::Column> columns;
+        for (const auto& ids : layout) {
+            if (ids.empty()) continue;
+            arctic_presentation::Column panels;
+            for (const auto& name : ids) {
+                const auto measured = naturalPanelHeights.find(name);
+                const float desired = activeTab==7 && child==0
+                    ? (name=="##rageAimAssist" || name=="##rageTargeting" ? 123.f
+                       : name=="##rageAimTuning" || name=="##rageShooting" ? 183.f : 173.f)
+                    : measured != naturalPanelHeights.end() ? measured->second
+                    : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
+                panels.push_back({name, desired, name == ids.back()});
+            }
+            columns.push_back(std::move(panels));
+        }
+        const auto naturalFrames = arctic_presentation::Arrange(columns, contentLeft, panelTop,
+                                                                 settingsWidth, contentBottom-panelTop);
 
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
@@ -2239,35 +2246,14 @@ void Render(bool* visible, bool* stopRequested) {
                     ? 9.f * std::pow(1.f - std::clamp(elapsed / appearance::Duration(.18f), 0.f, 1.f), 3.f)
                     : 0.f;
             y += slide;
-            if (movable && activeTab == 4) {
-                const auto weight = [](const std::string& name) {
-                    return name == "##configCard" ? 4.f : name == "##appearanceSurface" ? 2.f : 1.f;
-                };
-                float total = 0.f, before = 0.f;
-                for (int i = 0; i < rows; ++i) {
-                    const float amount = weight(layout[column][i]);
-                    total += amount;
-                    if (i < row)
-                        before += amount;
-                }
-                const float space = contentBottom - panelTop - panelGap * (rows - 1);
-                h = space * weight(id) / total;
-                y = panelTop + space * before / total + panelGap * row + slide;
-            }
-            if (activeTab == 0 && !settingsSearch[0] && legit_layout::IsPanel(id)) {
-                // Fixed 2 x 2: Aimbot | Smoothing & FOV, then Triggerbot | Recoil
-                // Control. Slots key on the card ID so layout reordering cannot
-                // break the grid.
-                const int slot = std::string_view(id) == "##legitSmoothing" ? 1
-                                 : std::string_view(id) == "##triggerbot"   ? 2
-                                 : std::string_view(id) == "##legitRecoil"  ? 3
-                                                                            : 0;
-                w = (settingsWidth - panelGap) * .5f;
-                h = legitCardHeight;
-                x = contentLeft + (slot % 2) * (w + panelGap);
-                y = panelTop + (slot / 2) * (h + panelGap) + slide;
-            }
             const bool fixedConfig = activeTab == 4 && std::string_view(id) == "##configCard";
+            if (movable) {
+                const auto frame=std::find_if(naturalFrames.begin(),naturalFrames.end(),
+                    [&](const auto& value) { return value.id==id; });
+                if (frame!=naturalFrames.end()) {
+                    x=frame->x; y=frame->y+slide; w=frame->width; h=frame->height;
+                }
+            }
             if (fixedConfig) {
                 const float buttonHeight = arctic_controls::LayoutGrid(ui::ROW_H) / scale;
                 h = std::max(1.f, h - buttonHeight - panelGap * .5f);
@@ -2276,26 +2262,17 @@ void Render(bool* visible, bool* stopRequested) {
             }
             if (movable)
                 panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
-            const bool styledCard = !settingsSearch[0] && (!preview || std::string_view(id) == "##aimMovementPanel");
-            const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
+            const float padding = arctic_controls::LayoutGrid(arctic_controls::compactRows ? 10.f : ui::CARD_PAD);
             const bool floatingTitle = title && *title;
-            const bool nestedScroll = (activeTab == 7 || activeTab == 0) &&
-                (movable || legit_layout::IsPanel(id) || std::string_view(id) == "##aimMovementPanel");
+            const bool nestedScroll = !fixedConfig && (!preview || std::string_view(id) == "##aimMovementPanel");
             ImGui::SetCursorScreenPos(p(x, y));
             // Nested cards have a fixed heading and one scroll owner. Keep the
             // horizontal margins, add the heading's top margin explicitly,
             // and let the body reach the bottom border instead of clipping early.
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, nestedScroll ? 0.f : padding));
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, arctic_controls::LayoutGrid(ui::CARD_RADIUS));
-            const ImVec4 cardFill = styledCard ? ImVec4(.094f, .094f, .102f, .98f * appearance::options.opacity)
-                                               : arctic_theme::Translucent(arctic_theme::Panel(), .92f);
-            if (styledCard) {
-                arctic_ui::GlassRect(activeTab == 0 ? ImGui::GetWindowDrawList() : draw, p(x, y), p(x + w, y + h),
-                                     arctic_controls::LayoutGrid(ui::CARD_RADIUS),
-                                     ImVec4(.112f, .112f, .121f, .97f * appearance::options.opacity),
-                                     ImVec4(.084f, .084f, .091f, .97f * appearance::options.opacity));
-            }
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, styledCard ? ImVec4(0, 0, 0, 0) : cardFill);
+            const ImVec4 cardFill = arctic_theme::Translucent(arctic_theme::Panel(), appearance::options.opacity);
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             if (nestedScroll)
                 ImGui::SetNextWindowScroll({0.f, 0.f});
@@ -2314,10 +2291,10 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             if (childVisible && floatingTitle) {
-                ImGui::PushFont(titleFont, (styledCard ? 19.f : 16.f) * scale);
+                ImGui::PushFont(titleFont, arctic_presentation::HeadingSize * scale);
                 const auto content = ImGui::GetCursorScreenPos();
                 const ImVec2 cardMin = p(x, y);
-                const ImVec2 label(content.x, content.y);
+                const ImVec2 label(content.x + 11.f * scale, content.y);
                 ImU32 ink = ThemeText();
                 if (movable) {
                     ImGui::InvisibleButton("##panelHeading", {w * scale - 2 * padding, 19 * scale});
@@ -2331,17 +2308,29 @@ void Render(bool* visible, bool* stopRequested) {
                 } else
                     ImGui::Dummy({0, 19 * scale});
                 auto* cardDraw = ImGui::GetWindowDrawList();
+                cardDraw->AddRectFilled(content, {content.x+arctic_presentation::AccentWidth*scale,content.y+19.f*scale},
+                                        ImGui::GetColorU32(arctic_theme::Accent()));
                 arctic_ui::Text(cardDraw, label, ink, title);
-                cardDraw->AddLine({cardMin.x + padding, content.y + 26 * scale},
-                                  {cardMin.x + w * scale - padding, content.y + 26 * scale},
+                if (activeTab == 7 && (std::string_view(id)=="##rageWeaponProfile" || std::string_view(id)=="##rageAdvanced")) {
+                    const float badgeFont=11.f*scale;
+                    const ImVec2 at{label.x+ImGui::CalcTextSize(title).x+12.f*scale,label.y};
+                    const float badgeWidth=ImGui::GetFont()->CalcTextSizeA(badgeFont,FLT_MAX,0,"Preview only").x+12.f*scale;
+                    cardDraw->AddRectFilled(at,{at.x+badgeWidth,at.y+17.f*scale},
+                        ImGui::GetColorU32(arctic_theme::Button()),4.f*scale);
+                    cardDraw->AddRect(at,{at.x+badgeWidth,at.y+17.f*scale},border,4.f*scale);
+                    arctic_ui::Text(cardDraw,ImGui::GetFont(),badgeFont,{at.x+6.f*scale,at.y+2.f*scale},
+                        ThemeText(),"Preview only");
+                }
+                cardDraw->AddLine({cardMin.x + padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
+                                  {cardMin.x + w * scale - padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
                                   ImGui::GetColorU32(arctic_theme::Border()), scale);
                 ImGui::PopFont();
                 ImGui::SetCursorScreenPos(
-                    {content.x, content.y + 26 * scale + arctic_controls::LayoutGrid(ui::DOT_GAP)});
+                    {content.x, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale + arctic_controls::LayoutGrid(arctic_controls::compactRows ? 4.f : ui::DOT_GAP)});
             }
             if (childVisible && nestedScroll) {
                 ragePanelId = id;
-                ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y + padding) / scale;
+                ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y) / scale;
                 // Every nested scroll body uses the same remaining inner height.
                 // The outer card geometry still determines the grid and margins.
                 rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, true);
@@ -2352,7 +2341,8 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto endCard = [&]() {
             if (rageBodyOpen) {
-                arctic_ui::EndPanelBody(scale);
+                const float natural=arctic_ui::EndPanelBody(scale)+ragePanelChrome;
+                if (!ragePanelId.empty()) naturalPanelHeights[ragePanelId]=natural;
                 rageBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
@@ -2364,7 +2354,14 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto section = [&](const char* title) {
             ImGui::Spacing();
-            ImGui::TextColored(arctic_theme::Accent(), "%s", title);
+            const auto at = ImGui::GetCursorScreenPos();
+            ImGui::PushFont(titleFont, arctic_presentation::HeadingSize * scale);
+            ImGui::SetCursorScreenPos({at.x+11.f*scale,at.y});
+            ImGui::TextUnformatted(title);
+            ImGui::GetWindowDrawList()->AddRectFilled(at,
+                {at.x+arctic_presentation::AccentWidth*scale,at.y+19.f*scale},
+                ImGui::GetColorU32(arctic_theme::Accent()));
+            ImGui::PopFont();
             ImGui::Separator();
         };
         bool colourPickerDrawn = false;
@@ -2467,7 +2464,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
             arctic_ui::Text(ImGui::GetWindowDrawList(), ImGui::GetFont(),
-                            appearance::Font(13) * arctic_controls::layoutScale, ImVec2(at.x, at.y + 2 * scale),
+                            appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale, ImVec2(at.x, at.y + 2 * scale),
                             ImGui::GetColorU32(ImGuiCol_Text), title);
             const ImVec2 more(arctic_controls::RightEdge() - 18.f * arctic_controls::scale, at.y);
             if (arctic_ui::MoreButton("##colour", more, scale)) {
@@ -2487,8 +2484,8 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            const float labelFontSize = appearance::Font(13) * arctic_controls::layoutScale;
-            const float labelY = at.y + (arctic_controls::Grid(ui::ROW_H) - labelFontSize) * .5f;
+            const float labelFontSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale;
+            const float labelY = at.y + (arctic_controls::Grid(arctic_controls::RowUnits()) - labelFontSize) * .5f;
             const float rowRight = at.x + ImGui::GetContentRegionAvail().x;
             // Reserve the trailing control block before drawing the label, so a
             // long name clips instead of running under the hex, dots or switch.
@@ -2521,7 +2518,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (changed && markProfileDirty)
                 profileSaved = false;
             ImGui::SetCursorScreenPos(at);
-            ImGui::Dummy({0, std::max(0.f, arctic_controls::Grid(ui::ROW_H) - ImGui::GetStyle().ItemSpacing.y)});
+            ImGui::Dummy({0, std::max(0.f, arctic_controls::Grid(arctic_controls::RowUnits()) - ImGui::GetStyle().ItemSpacing.y)});
             ImGui::EndGroup();
             reveal(title);
             ImGui::PopID();
@@ -2535,7 +2532,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-            const float rowHeight = arctic_controls::Grid(ui::ROW_H);
+            const float rowHeight = arctic_controls::Grid(arctic_controls::RowUnits());
             const float labelSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale;
             ImGui::PushFont(ImGui::GetFont(), labelSize);
             ImGui::SetCursorScreenPos({rowStart.x + (expandable ? arctic_ui::AccordionIndent() : 0.f),
@@ -3252,7 +3249,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
                 const bool wallbangOpen = arctic_ui::AccordionTrigger(
                     "##wallbangAccordion", ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x * .45f,
-                    arctic_controls::Grid(ui::ROW_H), scale);
+                    arctic_controls::Grid(arctic_controls::RowUnits()), scale);
                 check("triggerSettings.wallbang", "Wallbang check", triggerSettings.wallbang, nullptr, false, true,
                       nullptr, true);
                 arctic_ui::ExpandedOptions("##wallbangOptions", wallbangOpen, scale, [&] {
@@ -3277,8 +3274,10 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginChild("##skinsBody", skinSize, 0,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                                   ImGuiWindowFlags_NoBackground);
+            ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
             skin_changer::Render(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
                                  ImGui::GetContentRegionAvail(), scale, &profileSaved);
+            ImGui::PopFont();
             ImGui::EndChild();
         } else if (activeTab == 1) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 8 * scale * appearance::Density()));
@@ -3352,7 +3351,7 @@ void Render(bool* visible, bool* stopRequested) {
                      const auto accordion = [&](const char* id, bool reveal = false) {
                          return arctic_ui::AccordionTrigger(id, ImGui::GetCursorScreenPos(),
                                                             ImGui::GetContentRegionAvail().x * .45f,
-                                                            arctic_controls::Grid(ui::ROW_H), scale, reveal);
+                                                            arctic_controls::Grid(arctic_controls::RowUnits()), scale, reveal);
                      };
                      bool boxEnabled = espLeft[0] || espLeft[3];
                      const bool boxOpen =
@@ -3448,7 +3447,7 @@ void Render(bool* visible, bool* stopRequested) {
                      ImGui::BeginDisabled(!espEnabled);
                      const bool glowOpen = arctic_ui::AccordionTrigger("##glowAccordion", ImGui::GetCursorScreenPos(),
                                                                        ImGui::GetContentRegionAvail().x * .45f,
-                                                                       arctic_controls::Grid(ui::ROW_H), scale);
+                                                                       arctic_controls::Grid(arctic_controls::RowUnits()), scale);
                      check("studioGlowEnabled", "Player glow", studioGlow.enabled, &studioGlow.visible, true, false,
                            nullptr, true);
                      arctic_ui::ExpandedOptions("##glowOptions", glowOpen, scale, [&] {
@@ -3559,7 +3558,7 @@ void Render(bool* visible, bool* stopRequested) {
                 const char* crosshairStyles[] = {"Off", "Dot", "Cross", "Ring"};
                 const bool crosshairOpen = arctic_ui::AccordionTrigger(
                     "##crosshairAccordion", ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x * .45f,
-                    arctic_controls::Grid(ui::ROW_H), scale,
+                    arctic_controls::Grid(arctic_controls::RowUnits()), scale,
                     searchRevealTab == activeTab && ImGui::GetTime() <= searchHighlightUntil &&
                         (searchRevealLabel == "Crosshair size" || searchRevealLabel == "Crosshair thickness"));
                 select("customCrosshair", "Custom crosshair", crosshairStyles, IM_ARRAYSIZE(crosshairStyles),
@@ -3845,7 +3844,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
                 const bool skyboxOpen = arctic_ui::AccordionTrigger("##skyboxAccordion", ImGui::GetCursorScreenPos(),
                                                                     ImGui::GetContentRegionAvail().x * .45f,
-                                                                    arctic_controls::Grid(ui::ROW_H), scale);
+                                                                    arctic_controls::Grid(arctic_controls::RowUnits()), scale);
                 check("skybox", "Skybox", skyboxEnabled, nullptr, false, true, nullptr, true);
                 arctic_ui::ExpandedOptions("##skyboxOptions", skyboxOpen, scale, [&] {
                     ImGui::BeginDisabled(!skyboxEnabled);
@@ -4070,7 +4069,7 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
         } else if (activeTab == 7) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                                ImVec2(arctic_controls::Grid(ui::DOT_GAP), arctic_controls::Grid(ui::ROW_GAP)));
+                                ImVec2(arctic_controls::Grid(ui::DOT_GAP), arctic_controls::Grid(arctic_controls::compactRows ? 2.f : ui::ROW_GAP)));
             ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
             rage::RenderTab({scale,
                              [&](const char* id, const char* title, int column, int row, int rows) {

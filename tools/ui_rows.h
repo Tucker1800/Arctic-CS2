@@ -1,5 +1,6 @@
 #pragma once
 #include "ui_metrics.h"
+#include "src/menu/MenuTheme.hpp"
 #include <cstdio>
 #include <cstdarg>
 #include <cmath>
@@ -76,7 +77,7 @@ inline bool SliderFloat(const char* label, float* v, float lo, float hi, const c
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float cy = p.y + ROW_H * 0.5f, half = TRACK_H * 0.5f;
     dl->AddRectFilled({ p.x, cy - half }, { p.x + w, cy + half }, COL_TRACK, half);
-    dl->AddRectFilled({ p.x, cy - half }, { p.x + w * t, cy + half }, COL_ACCENT, half);
+    dl->AddRectFilled({ p.x, cy - half }, { p.x + w * t, cy + half }, ImGui::GetColorU32(arctic_theme::Accent()), half);
     dl->AddCircleFilled({ p.x + w * t, cy }, THUMB_D * 0.5f, COL_KNOB);
     ImGui::PopID();
     return changed;
@@ -102,7 +103,7 @@ inline bool Toggle(const char* label, bool* v) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float rad = TOGGLE_H * 0.5f;
     dl->AddRectFilled(p, { p.x + TOGGLE_W, p.y + TOGGLE_H },
-                      LerpCol(COL_TRACK, COL_ACCENT, *a), rad);
+                      LerpCol(COL_TRACK, ImGui::GetColorU32(arctic_theme::Accent()), *a), rad);
     float kx = p.x + 2.f + TOGGLE_KNOB * 0.5f + *a * (TOGGLE_W - TOGGLE_KNOB - 4.f);
     dl->AddCircleFilled({ kx, p.y + rad }, TOGGLE_KNOB * 0.5f, COL_KNOB);
     ImGui::PopID();

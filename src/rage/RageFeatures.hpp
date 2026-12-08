@@ -18,7 +18,7 @@
     }
 
     struct Cfg {
-        bool resolver = true, backtrack = true, multipoint = true, autowall = true, autostop = true, dt = true;
+        bool  resolver = false, backtrack = true, multipoint = true, autowall = true, autostop = true, dt = true;
         int resMode = 2, btTicks = 12, minDamage = 1, hitchance = 80, dtCharge = 2;
         float mpScale = 0.6f, stopSpeed = 34.f;
     };
@@ -131,6 +131,7 @@
     }
 
 } // namespace rf
+
 
 
 

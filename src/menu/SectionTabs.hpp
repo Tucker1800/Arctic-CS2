@@ -3,7 +3,7 @@
 #include "NestedSidebar.hpp"
 
 namespace arctic_tabs {
-enum class Icon { Player, World, View, Effects, Profiles, Appearance, Global };
+enum class Icon { Player, World, View, Effects, Profiles, Appearance, Global, Target };
 
 inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, ImU32 colour) {
     const auto p = [&](float x, float y) { return ImVec2(centre.x + x * scale, centre.y + y * scale); };
@@ -11,6 +11,11 @@ inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, Im
         draw->AddLine(p(x, y), p(u, v), colour, 1.6f * scale);
     };
     switch (icon) {
+    case Icon::Target:
+        draw->AddCircle(centre,8*scale,colour,28,1.6f*scale);
+        draw->AddCircleFilled(centre,1.5f*scale,colour);
+        line(-12,0,-5,0); line(5,0,12,0); line(0,-12,0,-5); line(0,5,0,12);
+        break;
     case Icon::Global:
         draw->AddCircle(centre, 10 * scale, colour, 28, 1.6f * scale);
         draw->AddEllipse(centre, {4.5f * scale, 10 * scale}, colour, 0, 28, 1.6f * scale);
@@ -78,7 +83,7 @@ inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool se
         if (appearance::options.tabStyle == 0)
             arctic_ui::GlassRect(draw, min, max, appearance::Round(9) * scale,
                                  arctic_theme::Tone(arctic_theme::Accent(), .95f, blend),
-                                 arctic_theme::Tone(arctic_theme::Accent(), .48f, blend));
+                                 arctic_theme::Tone(arctic_theme::Accent(), .76f, blend));
         const int first = draw->VtxBuffer.Size;
         draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, blend)),
                       appearance::Round(9) * scale);

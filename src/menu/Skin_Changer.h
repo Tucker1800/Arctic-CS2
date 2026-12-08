@@ -558,7 +558,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         }
     }
     const float width = available.x / scale, height = available.y / scale;
-    const float gap = 14, pad = 14;
+    const float gap = arctic_presentation::ColumnGap, pad = arctic_presentation::Padding;
     const float fieldHeight = arctic_ui::DropdownHeight();
     const float frame = fieldHeight / scale;
     const float row = arctic_controls::Grid(ui::ROW_H) / scale;
@@ -567,7 +567,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     const float filterTop = toolbarHeight + gap;
     const float panelTop = filterTop + toolbarHeight + gap;
     const float filterY = filterTop + inset;
-    const float labelInset = (frame - 13.f) * .5f;
+    const float labelInset = (frame - arctic_controls::LabelSize) * .5f;
     static arctic_panels::Pair* panelsPtr;
     if (!panelsPtr) panelsPtr = new arctic_panels::Pair();
     auto& panels = *panelsPtr;
@@ -580,7 +580,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     const float detailLeft = detailBounds.position.x, detailWidth = detailBounds.size.x;
     const float controlLeft = detailLeft + pad, controlRight = detailLeft + detailWidth - pad;
     const float controlWidth = controlRight - controlLeft;
-    const float radius = appearance::Round(9) * scale;
+    const float radius = appearance::Round(arctic_presentation::PanelRadius) * scale;
     const ImU32 white = ImGui::GetColorU32(arctic_theme::Text());
     const ImU32 muted = ImGui::GetColorU32(arctic_theme::Muted());
     const ImU32 panel = ImGui::GetColorU32(arctic_theme::Panel());
@@ -592,7 +592,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         ImGui::SetNextItemWidth(w * scale);
     };
     auto text = [&](float x, float y, const std::string& label, ImU32 colour) {
-        draw->AddText(ImGui::GetFont(), 13.f * scale, P(x, y), colour, label.c_str());
+        draw->AddText(ImGui::GetFont(), arctic_controls::LabelSize * scale, P(x, y), colour, label.c_str());
     };
     auto image = [&](const std::string& url, ImVec2 center, float w, float h, ImDrawList* target) {
         if (url.empty())
@@ -614,7 +614,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         if (profileSaved)
             *profileSaved = false;
     };
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(6) * scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(arctic_presentation::ControlRadius) * scale);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, arctic_ui::ControlFramePaddingY()));
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(5) * scale);
     const char* groups[] = {"Weapons", "Knives", "Gloves", "Other", "Music Kits"};
@@ -793,7 +793,8 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     const BaseArtwork base = weapon ? FindBaseArtwork(db, *weapon) : BaseArtwork{};
     const bool vanilla = weapon && !st.skinSearch[0];
     panels.Handle(0, P(galleryLeft + pad, panelTop + 8), {(galleryWidth - 2 * pad) * scale, 22 * scale});
-    text(galleryLeft + pad, panelTop + 10, music ? "Music kits" : "Finishes", white);
+    arctic_ui::PanelHeading(draw,P(galleryLeft+pad,panelTop+10),(galleryWidth-2*pad)*scale,
+                            music ? "Music kits" : "Finishes",scale);
     const float gridTop = panelTop + 38, gridHeight = height - gridTop - pad;
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 4 * scale);
     ImGui::SetCursorScreenPos(P(galleryLeft + pad, gridTop));
@@ -925,9 +926,9 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
                               : base.paintedReference ? "Select a glove finish"
                                                       : "Vanilla";
     panels.Handle(1, P(controlLeft, panelTop + 10), {(controlWidth - 26) * scale, 42 * scale});
-    draw->PushClipRect(P(controlLeft, panelTop + 13), P(controlRight - 26, panelTop + 52), true);
-    text(controlLeft, panelTop + 14, title, white);
-    text(controlLeft, panelTop + 36, music ? "Music kit" : weapon ? weapon->name : "Select a weapon", muted);
+    draw->PushClipRect(P(controlLeft, panelTop + 13), P(controlRight - 26, panelTop + 62), true);
+    arctic_ui::PanelHeading(draw,P(controlLeft,panelTop+14),(controlWidth-26)*scale,title.c_str(),scale);
+    text(controlLeft, panelTop + 43, music ? "Music kit" : weapon ? weapon->name : "Select a weapon", muted);
     draw->PopClipRect();
     const std::string favouriteId = music  ? "music-" + std::to_string(st.selectedMusicKit)
                                     : skin ? skin->id
