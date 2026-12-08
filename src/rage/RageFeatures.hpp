@@ -26,7 +26,7 @@
 
     struct Samples {
         float yaw[8]{};
-        int n = 0;
+        int n = 0;      
     };
     inline void PushSample(Samples & s, float y) {
         if (s.n < 8) {
