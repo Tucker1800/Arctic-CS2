@@ -2,6 +2,7 @@
 #include "imgui.h"
 #include <cstdlib>
 #include <filesystem>
+#include <memory>
 #include <system_error>
 #include <vector>
 
@@ -11,8 +12,16 @@ inline ImFont* LoadMenuFont(float size) {
     namespace fs = std::filesystem;
     std::vector<fs::path> candidates;
 #if defined(_WIN32)
+#if defined(_MSC_VER)
+    char* windowsRaw = nullptr;
+    const auto envStatus = _dupenv_s(&windowsRaw, nullptr, "WINDIR");
+    const std::unique_ptr<char, decltype(&std::free)> windows(windowsRaw, &std::free);
+    if (envStatus == 0 && windows && *windows.get())
+        candidates.emplace_back(fs::path(windows.get()) / "Fonts" / "micross.ttf");
+#else
     if (const char* windows = std::getenv("WINDIR"))
         candidates.emplace_back(fs::path(windows) / "Fonts" / "micross.ttf");
+#endif
     candidates.emplace_back("C:/Windows/Fonts/micross.ttf");
 #elif defined(__APPLE__)
     candidates.emplace_back("/System/Library/Fonts/Supplemental/Microsoft Sans Serif.ttf");
