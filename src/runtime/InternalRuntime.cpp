@@ -940,18 +940,7 @@ static HRESULT STDMETHODCALLTYPE OnPresentInner(IDXGISwapChain* chain, UINT sync
     gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
     return result;
 }
-HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format,
-                                   UINT flags) {
-    ArcticLogText("resize: entered");
-    ArcticCrashText("iso5: OnResize entered");
-    if (gTornDown)
-        return originalResize(chain, count, width, height, format, flags);
-    std::lock_guard<std::recursive_mutex> lock(renderMutex);
-    if (chain == activeChain)
-        target.Reset();
-    // The game detours its own vtable, so a hook on d3d11!Present is never
-    // reached: vtable[8] holds the game detour, not the export. Take Present
-    // from the live chain and drop the export hook so a frame is drawn once.
+static void InstallPresentFromChain(IDXGISwapChain* chain) {
     if (!presentFromVtable && chain) {
         auto* vt = *reinterpret_cast<void***>(chain);
         if (vt && vt[8])
@@ -968,7 +957,99 @@ HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width
         } else
             ArcticLogText("resize: vtable present hook failed");
     }
+}
+
+static HRESULT STDMETHODCALLTYPE OnResizeInner(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags);
+
+HRESULT STDMETHODCALLTYPE OnResize(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags) {
+    __try {
+        return OnResizeInner(chain, count, width, height, format, flags);
+    } __except (CaptureException(GetExceptionInformation())) {
+        ArcticCrashText("iso6: resize fault");
+        return originalResize(chain, count, width, height, format, flags);
+    }
+}
+static HRESULT STDMETHODCALLTYPE OnResizeInner(IDXGISwapChain* chain, UINT count, UINT width, UINT height, DXGI_FORMAT format,
+                                          UINT flags) {
+    ArcticCrashText("iso6: resize enter");
+    ArcticLogText("resize: entered");
+    ArcticCrashText("iso5: OnResize entered");
+    if (gTornDown)
+        return originalResize(chain, count, width, height, format, flags);
+    std::lock_guard<std::recursive_mutex> lock(renderMutex);
+    if (chain == activeChain)
+        target.Reset();
+    // The game detours its own vtable, so a hook on d3d11!Present is never
+    // reached: vtable[8] holds the game detour, not the export. Take Present
+    // from the live chain and drop the export hook so a frame is drawn once.
+    InstallPresentFromChain(chain);
+    ArcticCrashText("iso6: resize hooked");
     return originalResize(chain, count, width, height, format, flags);
+}
+// The game calls Present/ResizeBuffers through the swapchain vtable, which does
+// not point at the DXGI exports, so hooks on the exports never fire. Build a
+// throwaway chain once, take the real vtable, hook it, then tear the chain down.
+// The vtable slots are DXGI code shared by every chain in the process.
+static bool InstallFromDummyChain() {
+    if (presentFromVtable)
+        return true;
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof wc;
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"ArcticDummyChain";
+    RegisterClassExW(&wc);
+    const HWND w = CreateWindowExW(0, wc.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, nullptr, nullptr,
+                                   wc.hInstance, nullptr);
+    if (!w)
+        return false;
+
+    DXGI_SWAP_CHAIN_DESC desc{};
+    desc.BufferCount = 1;
+    desc.BufferDesc.Width = 64;
+    desc.BufferDesc.Height = 64;
+    desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.OutputWindow = w;
+    desc.SampleDesc.Count = 1;
+    desc.Windowed = TRUE;
+
+    ComPtr<ID3D11Device> dummyDevice;
+    ComPtr<ID3D11DeviceContext> dummyContext;
+    ComPtr<IDXGISwapChain> dummyChain;
+    D3D_FEATURE_LEVEL level{};
+    const HRESULT hr = D3D11CreateDeviceAndSwapChain(
+        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &desc,
+        dummyChain.GetAddressOf(), dummyDevice.GetAddressOf(), &level, dummyContext.GetAddressOf());
+
+    bool ok = false;
+    if (SUCCEEDED(hr) && dummyChain) {
+        auto* vt = *reinterpret_cast<void***>(dummyChain.Get());
+        if (vt && vt[8] && vt[13]) {
+            realPresent = reinterpret_cast<Present>(vt[8]);
+            if (MH_CreateHook(vt[8], reinterpret_cast<void*>(OnPresent),
+                              reinterpret_cast<void**>(&originalPresent)) == MH_OK &&
+                MH_EnableHook(vt[8]) == MH_OK) {
+                ArcticRegisterHook(vt[8], reinterpret_cast<void*>(originalPresent));
+                ok = true;
+            }
+            if (ok && MH_CreateHook(vt[13], reinterpret_cast<void*>(OnResize),
+                                    reinterpret_cast<void**>(&originalResize)) == MH_OK &&
+                MH_EnableHook(vt[13]) == MH_OK) {
+                ArcticRegisterHook(vt[13], reinterpret_cast<void*>(originalResize));
+            }
+        }
+    }
+
+    dummyChain.Reset();
+    dummyContext.Reset();
+    dummyDevice.Reset();
+    DestroyWindow(w);
+    UnregisterClassW(wc.lpszClassName, wc.hInstance);
+    if (ok)
+        presentFromVtable = true;
+    return ok;
 }
 HWND FindGameWindow() {
     struct Ctx {
@@ -1254,34 +1335,38 @@ bool RunArcticInternal(HMODULE module) {
         runtimeState = 4;
         return false;
     }
-    const MH_STATUS createPresent =
-        MH_CreateHook(presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));
-    const MH_STATUS createResize =
-        MH_CreateHook(resizeAddress, reinterpret_cast<void*>(OnResize), reinterpret_cast<void**>(&originalResize));
-    {
-        char created[64];
-        _snprintf_s(created, sizeof created, _TRUNCATE, "hook: create=%d/%d reg=%d", createPresent, createResize,
-                    ArcticHookCount());
-        ArcticLogText(created);
+    const bool vtableHooked = InstallFromDummyChain();
+    ArcticLogText(vtableHooked ? "hook: vtable ok" : "hook: vtable failed");
+    ArcticCrashText(vtableHooked ? "iso7: vtable ok" : "iso7: vtable failed");
+    if (!vtableHooked) {
+        const MH_STATUS createPresent = MH_CreateHook(
+            presentAddress, reinterpret_cast<void*>(OnPresent), reinterpret_cast<void**>(&originalPresent));
+        const MH_STATUS createResize = MH_CreateHook(
+            resizeAddress, reinterpret_cast<void*>(OnResize), reinterpret_cast<void**>(&originalResize));
+        {
+            char created[64];
+            _snprintf_s(created, sizeof created, _TRUNCATE, "hook: create=%d/%d", createPresent, createResize);
+            ArcticLogText(created);
+        }
+        if (createPresent != MH_OK || createResize != MH_OK) {
+            MH_Uninitialize();
+            runtimeState = 4;
+            return false;
+        }
+        ArcticRegisterHook(presentAddress, reinterpret_cast<void*>(originalPresent));
+        ArcticRegisterHook(resizeAddress, reinterpret_cast<void*>(originalResize));
+        if (MH_EnableHook(resizeAddress) != MH_OK) {
+            MH_Uninitialize();
+            runtimeState = 4;
+            return false;
+        }
+        if (MH_EnableHook(presentAddress) != MH_OK) {
+            MH_DisableHook(resizeAddress);
+            runtimeState = 4;
+            return true;
+        }
     }
-    if (createPresent != MH_OK || createResize != MH_OK) {
-        MH_Uninitialize();
-        runtimeState = 4;
-        return false;
-    }
-    ArcticRegisterHook(presentAddress, reinterpret_cast<void*>(originalPresent));
-    ArcticRegisterHook(resizeAddress, reinterpret_cast<void*>(originalResize));
     runtimeState = 1;
-    if (MH_EnableHook(resizeAddress) != MH_OK) {
-        MH_Uninitialize();
-        runtimeState = 4;
-        return false;
-    }
-    if (MH_EnableHook(presentAddress) != MH_OK) {
-        MH_DisableHook(resizeAddress);
-        runtimeState = 4;
-        return true;
-    }
     // Nothing calls ResizeBuffers at the main menu, so the vtable hook never
     // installs and the overlay never starts. Nudge the window one pixel in the
     // background to force a resize, then put it back.
