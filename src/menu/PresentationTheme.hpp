@@ -6,9 +6,9 @@ namespace arctic_presentation {
 inline constexpr unsigned Background = 0x111113, Panel = 0x171719,
     Border = 0x27272A, Text = 0xF5F5F5, Secondary = 0xA0A0A5, Divider = 0x29292D;
 inline constexpr float WindowRadius = 22.f, PanelRadius = 9.f, ControlRadius = 5.f;
-inline constexpr float Padding = 14.f, ColumnGap = 14.f, StackGap = 10.f,
-    ControlGap = 7.f, AccentWidth = 3.f, BorderWidth = 1.f;
-inline constexpr float TrackHeight = 2.f, ThumbDiameter = 8.f,
+inline constexpr float Padding = 14.f, ColumnGap = 18.f, StackGap = 16.f,
+    ControlGap = 8.f, AccentWidth = 3.f, BorderWidth = 1.f;
+inline constexpr float TrackHeight = 3.f, ThumbDiameter = 10.f,
     SwitchWidth = 34.f, SwitchHeight = 18.f, SwitchKnob = 14.f;
 inline constexpr float LabelSize = 16.f, HeadingSize = 18.f, FadeHeight = 18.f;
 inline constexpr ImU32 Packed(unsigned hex, unsigned alpha = 255) {
