@@ -614,14 +614,17 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
 // cost two more foreground-window syscalls every frame.
 void Draw(IDXGISwapChain* chain, bool focused) {
     runtime_perf::Scope frameTimer(runtime_perf::Draw);
+    static int drawTrace = 0;
+    const bool trace = ++drawTrace <= 4;
+    if (trace) ArcticCrashText("iso6: draw in");
     if (!menuContext || !dxReady || !win32Ready || !device || !context) {
-        ArcticLogText("draw: incomplete ImGui initialization; requesting normal shutdown");
+        ArcticCrashText("iso6: draw incomplete");
         gArcticStopRequested = true;
         return;
     }
     ContextScope current(menuContext);
     if (!ImGui::GetIO().BackendRendererUserData || !ImGui::GetIO().BackendPlatformUserData) {
-        ArcticLogText("draw: ImGui backend user data missing; requesting normal shutdown");
+        ArcticCrashText("iso6: draw no backend");
         gArcticStopRequested = true;
         return;
     }
@@ -790,6 +793,7 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     ++frames;
     if (ExitRequested())
         gArcticStopRequested = true;
+    if (trace) ArcticCrashText("iso6: draw out");
 }
 // The render thread has no handler of its own: try/catch only catches C++
 // exceptions, so an access violation in the menu takes the whole process
