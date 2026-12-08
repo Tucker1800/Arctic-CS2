@@ -1,4 +1,7 @@
 #pragma once
+} // namespace rage
+
+#pragma once
 #include <filesystem>
 #include "src/paths/ArcticPaths.hpp"
 #include "src/rage/RageSettings.hpp"
@@ -137,7 +140,8 @@ inline uintptr_t FieldOf(const runtime_offsets::Snapshot& o, std::initializer_li
     }
     return 0;
 }
-
+inline float g_nrB[3]{}, g_nrA[3]{};
+inline int g_nrNr = 0, g_nrSvc = 0;
 struct Fields {
     uintptr_t scene = 0, origin = 0, view = 0, health = 0, team = 0, armor = 0, scoped = 0, flags = 0, eyeAngles = 0,
               weaponSvc = 0, activeWeapon = 0, itemDef = 0, pawnHandle = 0, velocity = 0, aimPunch = 0, punchCache = 0;
@@ -1146,7 +1150,6 @@ inline void ApplyVisualFrame() {
 // Applies no-recoil and antiaim to the usercmd view angles. Called from the
 // CreateMove detour after the movement work, so these reach the server rather
 // than only the local camera.
-inline float g_nrB[3]{}, g_nrA[3]{};
 inline void ApplyCommandAngles(uintptr_t command) {
     try {
     (void)command;
@@ -1161,7 +1164,7 @@ inline void ApplyCommandAngles(uintptr_t command) {
     if (va == o->globals.end() || !va->second)
         return;
     const uintptr_t addr = o->client + va->second;
-    constexpr float kRecoilScale = 3.0f;
+    constexpr float kRecoilScale = 1.0f;
     float angles[3]{};
     if (!local_memory::Read(addr, angles, sizeof(angles)))
         return;
@@ -1169,6 +1172,7 @@ inline void ApplyCommandAngles(uintptr_t command) {
     if (!(angles[0] > -91.f && angles[0] < 91.f && angles[1] > -361.f && angles[1] < 361.f))
         return;
     static float lastPunch[2]{};
+    g_nrNr = noRecoil ? 1 : 0;
     if (noRecoil) {
         const uintptr_t local = LocalPawn(*o);
         const auto svcOff = local ? o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
@@ -1176,19 +1180,22 @@ inline void ApplyCommandAngles(uintptr_t command) {
         if (local && svcOff) local_memory::Read(local + svcOff, &svc, sizeof(svc));
         float pf[2]{};
         if (svc && local_memory::Read(svc + 0x70, pf, sizeof(pf))) {
-            static unsigned long long zeroAt = 0;
-            const auto tnow = GetTickCount64();
+            static float baseP = 0.f, baseY = 0.f, apP = 0.f, apY = 0.f;
             if (pf[0] == 0.f && pf[1] == 0.f) {
-                if (!zeroAt) zeroAt = tnow;
-                if (tnow - zeroAt > 150) { lastPunch[0] = lastPunch[1] = 0.f; zeroAt = 0; }
+                // Recoil settled: resync the base and hand the angles back untouched.
+                baseP = angles[0];
+                baseY = angles[1];
+                apP = apY = 0.f;
             } else {
-                zeroAt = 0;
-                // The global keeps our write, so compensate only the change in punch,
-                // or the pull compounds every tick until the view is on the floor.
-                angles[0] = Wrap180(angles[0] - (pf[0] - lastPunch[0]) * kRecoilScale);
-                angles[1] = Wrap180(angles[1] - (pf[1] - lastPunch[1]) * kRecoilScale);
-                lastPunch[0] = pf[0];
-                lastPunch[1] = pf[1];
+                // The angle we observe already contains the compensation applied last
+                // tick, so add it back to recover the true base. Then write an absolute
+                // result from that base: nothing compounds, nothing is skipped.
+                baseP = angles[0] + apP;
+                baseY = angles[1] + apY;
+                apP = pf[0] * kRecoilScale;
+                apY = pf[1] * kRecoilScale;
+                angles[0] = Wrap180(baseP - apP);
+                angles[1] = Wrap180(baseY - apY);
             }
         }
     }
@@ -1644,3 +1651,4 @@ inline void Release() {
 }
 
 } // namespace rage
+

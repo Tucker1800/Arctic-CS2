@@ -480,7 +480,7 @@ namespace bunny_hop {
                     if (o2) { const auto v2 = o2->globals.find("dwViewAngles"); if (v2 != o2->globals.end() && v2->second) local_memory::Read(o2->client + v2->second, av, sizeof(av)); }                    if (sv2) Read(sv2 + 0x70, pf2);
                     std::string c2;
                     for (int k = 0; k < 24; k++) { c2 += std::to_string(w[k]); c2 += (k % 4 == 3) ? " | " : " "; }
-                    LogLine("CM pf=" + std::to_string(pf2[0]) + "/" + std::to_string(pf2[1]) + " BV=" + std::to_string(rage::g_nrB[0]) + "/" + std::to_string(rage::g_nrB[1]) + " AV=" + std::to_string(rage::g_nrA[0]) + "/" + std::to_string(rage::g_nrA[1]) + " W=" + c2);
+                    LogLine("CM pf=" + std::to_string(pf2[0]) + "/" + std::to_string(pf2[1]) + " NS=" + std::to_string(rage::g_nrNr) + " SV=" + std::to_string(rage::g_nrSvc) + " BV=" + std::to_string(rage::g_nrB[0]) + "/" + std::to_string(rage::g_nrB[1]) + " AV=" + std::to_string(rage::g_nrA[0]) + "/" + std::to_string(rage::g_nrA[1]) + " W=" + c2);
                 }
             }
             { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }

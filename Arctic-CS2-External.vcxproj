@@ -195,6 +195,7 @@
     <ClInclude Include="src\aim\TriggerCore.hpp" />
     <ClInclude Include="src\memory\PatternCache.hpp" />
     <ClInclude Include="src\rage\RageBot.hpp" />
+    <ClInclude Include="src\rage\RageFeatures.hpp" />
     <ClInclude Include="src\rage\RageMenu.hpp" />
     <ClInclude Include="src\rage\RageSettings.hpp" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />

@@ -19,6 +19,7 @@ struct PanelInfo {
 };
 inline constexpr PanelInfo Panels[] = {{"##rageAimAssist", 0, 0, 4}, {"##rageAimTuning", 0, 0, 4},
                                        {"##rageTargeting", 0, 1, 3}, {"##rageShooting", 0, 1, 7},
+                                       {"##rageWeaponProfile", 0, 0, 5}, {"##rageAdvanced", 0, 1, 6},
                                        {"##rageAntiAim", 1, 0, 10},   {"##rageResolver", 1, 1, 4}};
 inline panel_layouts::Columns DefaultPanels(int page = 0) {
     panel_layouts::Columns result;
@@ -203,6 +204,51 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 #else
         ImGui::TextDisabled("UI preview only");
 #endif
+        api.endCard();
+    }
+
+    // These controls are deliberately UI-only. They provide a layout preview
+    // for additional rage settings without changing the runtime settings or
+    // being serialized into user configs.
+    if (page == 0 && api.beginCard("##rageWeaponProfile", "Weapon Profile", 0, 2, 2)) {
+        static int previewWeaponGroup = 0;
+        static bool previewPerWeapon = false;
+        static float previewDamage = 30.f;
+        static float previewHitchance = 55.f;
+        static float previewPointScale = .55f;
+        const char* weaponGroups[] = {"Global", "Rifles", "AWP / Scout", "Pistols", "Heavy"};
+        api.select("ragePreviewWeaponGroup", "Weapon group", weaponGroups, IM_ARRAYSIZE(weaponGroups),
+                   previewWeaponGroup);
+        api.check("ragePreviewPerWeapon", "Override global settings", previewPerWeapon, nullptr, true, true,
+                  nullptr, false);
+        ImGui::BeginDisabled(!previewPerWeapon);
+        SliderRow("##ragePreviewDamage", "Min damage", previewDamage, 1.f, 150.f, "%.0f", scale);
+        SliderRow("##ragePreviewHitchance", "Hitchance", previewHitchance, 0.f, 100.f, "%.0f%%", scale);
+        SliderRow("##ragePreviewPointScale", "Point scale", previewPointScale, .1f, 1.f, "%.2f", scale);
+        ImGui::EndDisabled();
+        ImGui::TextDisabled("Preview only — not connected to gameplay.");
+        api.endCard();
+    }
+
+    if (page == 0 && api.beginCard("##rageAdvanced", "Advanced", 1, 2, 2)) {
+        static bool previewSafePoint = false;
+        static bool previewDoubleTap = false;
+        static bool previewDamageOverride = false;
+        static bool previewAutoPeek = false;
+        static float previewOverrideDamage = 50.f;
+        static int previewStopMode = 1;
+        api.check("ragePreviewSafePoint", "Safe point", previewSafePoint, nullptr, true, true, nullptr, false);
+        api.check("ragePreviewDoubleTap", "Double tap", previewDoubleTap, nullptr, true, true, nullptr, false);
+        api.check("ragePreviewDamageOverride", "Damage override", previewDamageOverride, nullptr, true, true,
+                  nullptr, false);
+        ImGui::BeginDisabled(!previewDamageOverride);
+        SliderRow("##ragePreviewOverrideDamage", "Override damage", previewOverrideDamage, 1.f, 150.f, "%.0f",
+                  scale);
+        ImGui::EndDisabled();
+        api.check("ragePreviewAutoPeek", "Auto peek", previewAutoPeek, nullptr, true, true, nullptr, false);
+        const char* stopModes[] = {"Early", "Ideal", "Full"};
+        api.select("ragePreviewStopMode", "Auto-stop mode", stopModes, IM_ARRAYSIZE(stopModes), previewStopMode);
+        ImGui::TextDisabled("Preview only — not connected to gameplay.");
         api.endCard();
     }
 

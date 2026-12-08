@@ -406,9 +406,6 @@
     <ClCompile Include="src\grenades\Lineups.cpp" />
     <ClCompile Include="src\visuals\environment\Sky.cpp" />
     <ClCompile Include="src\grenades\MapPhysics.cpp" />
-    <ClCompile Include="src\hooks\HookRegistry.cpp">
-      <Filter>Hooks</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -457,8 +454,8 @@
     <ClInclude Include="src\rage\RageSettings.hpp">
       <Filter>Ragebot</Filter>
     </ClInclude>
-    <ClInclude Include="src\hooks\HookRegistry.h">
-      <Filter>Hooks</Filter>
+    <ClInclude Include="src\rage\RageFeatures.hpp">
+      <Filter>Ragebot</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
