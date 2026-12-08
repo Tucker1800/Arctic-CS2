@@ -241,8 +241,6 @@ inline std::atomic<float> g_fakePitch{0.f};
 inline std::atomic<float> g_fakeYaw{0.f};
 inline std::atomic<bool> g_fakeValid{false};
 
-// Visual no-recoil, toggled from the Aim tab.
-inline std::atomic<bool> g_noRecoil{false};
 
 // Input pulse state, file-scope so DropInputs() can release everything from
 // any early-return path in Tick().
@@ -1096,7 +1094,7 @@ inline void ComputeAntiAim(const runtime_offsets::Snapshot& o, const Vec3& eye) 
 // window where m_angEyeAngles survives: after the game's own update, before
 // render. Also applies visual no-recoil in the same window.
 inline void ApplyVisualFrame() {
-    const bool noRecoil = g_noRecoil.load(std::memory_order_relaxed);
+    const bool noRecoil = settings.noRecoil;
     const bool aa = settings.antiAim && g_fakeValid.load(std::memory_order_relaxed);
     if (!noRecoil && !aa)
         return;
@@ -1145,8 +1143,68 @@ inline void ApplyVisualFrame() {
 
 // True when a feature needs the frame-stage hook to be installed even if no
 // other feature (skins, radar, night mode) asked for it.
+// Applies no-recoil and antiaim to the usercmd view angles. Called from the
+// CreateMove detour after the movement work, so these reach the server rather
+// than only the local camera.
+inline float g_nrB[3]{}, g_nrA[3]{};
+inline void ApplyCommandAngles(uintptr_t command) {
+    try {
+    (void)command;
+    const bool noRecoil = settings.noRecoil;
+    const bool aa = settings.antiAim && g_fakeValid.load(std::memory_order_relaxed);
+    if (!noRecoil && !aa)
+        return;
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client)
+        return;
+    const auto va = o->globals.find("dwViewAngles");
+    if (va == o->globals.end() || !va->second)
+        return;
+    const uintptr_t addr = o->client + va->second;
+    constexpr float kRecoilScale = 3.0f;
+    float angles[3]{};
+    if (!local_memory::Read(addr, angles, sizeof(angles)))
+        return;
+    g_nrB[0] = angles[0]; g_nrB[1] = angles[1];
+    if (!(angles[0] > -91.f && angles[0] < 91.f && angles[1] > -361.f && angles[1] < 361.f))
+        return;
+    static float lastPunch[2]{};
+    if (noRecoil) {
+        const uintptr_t local = LocalPawn(*o);
+        const auto svcOff = local ? o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
+        uintptr_t svc = 0;
+        if (local && svcOff) local_memory::Read(local + svcOff, &svc, sizeof(svc));
+        float pf[2]{};
+        if (svc && local_memory::Read(svc + 0x70, pf, sizeof(pf))) {
+            static unsigned long long zeroAt = 0;
+            const auto tnow = GetTickCount64();
+            if (pf[0] == 0.f && pf[1] == 0.f) {
+                if (!zeroAt) zeroAt = tnow;
+                if (tnow - zeroAt > 150) { lastPunch[0] = lastPunch[1] = 0.f; zeroAt = 0; }
+            } else {
+                zeroAt = 0;
+                // The global keeps our write, so compensate only the change in punch,
+                // or the pull compounds every tick until the view is on the floor.
+                angles[0] = Wrap180(angles[0] - (pf[0] - lastPunch[0]) * kRecoilScale);
+                angles[1] = Wrap180(angles[1] - (pf[1] - lastPunch[1]) * kRecoilScale);
+                lastPunch[0] = pf[0];
+                lastPunch[1] = pf[1];
+            }
+        }
+    }
+    if (aa) {
+        const bool justFired = g_pendingShot.pawn && (GetTickCount64() - g_pendingShot.firedAt) < 60;
+        if (!justFired) {
+            angles[0] = g_fakePitch.load(std::memory_order_relaxed);
+            angles[1] = g_fakeYaw.load(std::memory_order_relaxed);
+        }
+    }
+    g_nrA[0] = angles[0]; g_nrA[1] = angles[1];
+    local_memory::Write(addr, angles, sizeof(angles));
+    } catch (...) { }
+}
 inline bool NeedsFrameHook() {
-    return settings.antiAim || g_noRecoil.load(std::memory_order_relaxed);
+    return settings.antiAim || settings.noRecoil;
 }
 
 // ---------------------------------------------------------------------------
@@ -1361,10 +1419,10 @@ inline void SetInputAllowed(bool allowed) {
 }
 // No-recoil toggle, driven from the Aim tab.
 inline void SetNoRecoil(bool enabled) {
-    g_noRecoil.store(enabled, std::memory_order_relaxed);
+    settings.noRecoil = enabled;
 }
 inline bool NoRecoilEnabled() {
-    return g_noRecoil.load(std::memory_order_relaxed);
+    return settings.noRecoil;
 }
 inline const char* Status() {
     return g_status.load(std::memory_order_relaxed);
@@ -1400,7 +1458,7 @@ inline void Tick() {
                          << "\nocclusion=" << (g_occlusionReady.load(std::memory_order_relaxed) ? 1 : 0)
                          << "\nantiAim=" << (settings.antiAim ? 1 : 0)
                          << "\naaValid=" << (g_fakeValid.load(std::memory_order_relaxed) ? 1 : 0)
-                         << "\nnoRecoil=" << (g_noRecoil.load(std::memory_order_relaxed) ? 1 : 0)
+                         << "\nnoRecoil=" << (settings.noRecoil ? 1 : 0)
                          << "\nrageEnabled=" << (settings.enabled ? 1 : 0) << "\nmode=" << settings.mode << "\n";
                 }
             } catch (...) {

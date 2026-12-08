@@ -424,6 +424,10 @@ const std::set<std::string>& SkyFields() {
             wanted.insert("C_CSPlayerPawn::m_iShotsFired");
             wanted.insert("C_BaseCSGrenade::m_bPinPulled");
             wanted.insert("C_CSPlayerPawn::m_pAimPunchServices");
+            wanted.insert("C_CSPlayerPawn::m_aimPunchCache");
+            wanted.insert("C_CSPlayerPawn::m_aimPunchAngle");
+            wanted.insert("C_CSPlayerPawnBase::m_aimPunchCache");
+            wanted.insert("C_CSPlayerPawnBase::m_aimPunchAngle");
             wanted.insert("CCSPlayer_AimPunchServices::m_predictableBaseAngle");
             wanted.insert("C_CSPlayerPawn::m_bGunGameImmunity");
             // Optional native HUD radar bindings; they do not gate other ESP.

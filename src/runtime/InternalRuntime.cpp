@@ -614,9 +614,6 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
 // cost two more foreground-window syscalls every frame.
 void Draw(IDXGISwapChain* chain, bool focused) {
     runtime_perf::Scope frameTimer(runtime_perf::Draw);
-    static int drawTrace = 0;
-    const bool trace = ++drawTrace <= 4;
-    if (trace) ArcticCrashText("iso6: draw in");
     if (!menuContext || !dxReady || !win32Ready || !device || !context) {
         ArcticCrashText("iso6: draw incomplete");
         gArcticStopRequested = true;
@@ -628,7 +625,10 @@ void Draw(IDXGISwapChain* chain, bool focused) {
         gArcticStopRequested = true;
         return;
     }
-    if (!target) {
+    // Flip-model swapchains rotate the back buffer every frame, so the view has
+    // to be rebuilt against the current one instead of cached once.
+    target.Reset();
+    {
         ComPtr<ID3D11Texture2D> buffer;
         if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(buffer.GetAddressOf()))) ||
             FAILED(device->CreateRenderTargetView(buffer.Get(), nullptr, target.GetAddressOf())))
@@ -651,6 +651,7 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+
     if (arctic_menu::nightModeEnabled && !gArcticStopRequested.load()) {
         const auto* viewport = ImGui::GetMainViewport();
         const float exposure = std::clamp(arctic_menu::nightExposure, .05f, .8f);
@@ -761,6 +762,9 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     auto output = target.Get();
     context->OMSetRenderTargets(1, &output, nullptr);
     glow::draw(context.Get(), chain);
+    // glow draws its own pass and does not restore the output merge stage.
+    context->OMSetRenderTargets(1, &output, nullptr);
+
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     context->HSSetShader(hs.Get(), hsInstances, hsCount);
     context->DSSetShader(ds.Get(), dsInstances, dsCount);
@@ -793,7 +797,6 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     ++frames;
     if (ExitRequested())
         gArcticStopRequested = true;
-    if (trace) ArcticCrashText("iso6: draw out");
 }
 // The render thread has no handler of its own: try/catch only catches C++
 // exceptions, so an access violation in the menu takes the whole process
@@ -916,7 +919,7 @@ HRESULT STDMETHODCALLTYPE OnPresent(IDXGISwapChain* chain, UINT sync, UINT flags
 static HRESULT STDMETHODCALLTYPE OnPresentInner(IDXGISwapChain* chain, UINT sync, UINT flags) {
     gDetourDepth.fetch_add(1, std::memory_order_acq_rel);
     static bool firstPresent = false;
-    if (gTornDown || gUsingPresent1) {
+    if (gTornDown) {
         gDetourDepth.fetch_sub(1, std::memory_order_acq_rel);
         return originalPresent(chain, sync, flags);
     }
@@ -1048,7 +1051,7 @@ static bool InstallFromDummyChain() {
     bool ok = false;
     if (SUCCEEDED(hr) && dummyChain) {
         auto* vt = *reinterpret_cast<void***>(dummyChain.Get());
-        if (vt && vt[8] && vt[13]) {
+        if (vt && vt[8] && vt[13] && vt[22]) {
             realPresent = reinterpret_cast<Present>(vt[8]);
             if (MH_CreateHook(vt[8], reinterpret_cast<void*>(OnPresent),
                               reinterpret_cast<void**>(&originalPresent)) == MH_OK &&
@@ -1056,17 +1059,17 @@ static bool InstallFromDummyChain() {
                 ArcticRegisterHook(vt[8], reinterpret_cast<void*>(originalPresent));
                 ok = true;
             }
-            if (ok && MH_CreateHook(vt[13], reinterpret_cast<void*>(OnResize),
-                                    reinterpret_cast<void**>(&originalResize)) == MH_OK &&
-                MH_EnableHook(vt[13]) == MH_OK) {
-                ArcticRegisterHook(vt[13], reinterpret_cast<void*>(originalResize));
-            }
-            if (ok && vt[22] && MH_CreateHook(vt[22], reinterpret_cast<void*>(OnPresent1),
-                                              reinterpret_cast<void**>(&originalPresent1)) == MH_OK &&
+            if (ok && MH_CreateHook(vt[22], reinterpret_cast<void*>(OnPresent1),
+                                    reinterpret_cast<void**>(&originalPresent1)) == MH_OK &&
                 MH_EnableHook(vt[22]) == MH_OK) {
                 ArcticRegisterHook(vt[22], reinterpret_cast<void*>(originalPresent1));
                 gUsingPresent1 = true;
                 ArcticCrashText("iso7: present1 hooked");
+            }
+            if (ok && MH_CreateHook(vt[13], reinterpret_cast<void*>(OnResize),
+                                    reinterpret_cast<void**>(&originalResize)) == MH_OK &&
+                MH_EnableHook(vt[13]) == MH_OK) {
+                ArcticRegisterHook(vt[13], reinterpret_cast<void*>(originalResize));
             }
         }
     }

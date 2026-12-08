@@ -66,6 +66,7 @@ struct Settings {
     float pitchValue  = 89.f;
     float desyncLimit = 58.f;
     bool  aaActiveWhenFiring = false;
+    bool  noRecoil = false;
 };
 
 inline Settings settings;
@@ -146,7 +147,7 @@ template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.resolverMode",        s.resolverMode);
     visit("rage.backtrack",           s.backtrack);
     visit("rage.backtrackMs",         s.backtrackMs);
-    visit("rage.antiAim",             s.antiAim);
+        visit("rage.antiAim",             s.antiAim);
     visit("rage.yawBase",             s.yawBase);
     visit("rage.yawOffset",           s.yawOffset);
     visit("rage.jitterRange",         s.jitterRange);
@@ -154,6 +155,7 @@ template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.pitchValue",          s.pitchValue);
     visit("rage.desyncLimit",         s.desyncLimit);
     visit("rage.aaActiveWhenFiring",  s.aaActiveWhenFiring);
+    visit("rage.noRecoil",           s.noRecoil);
 }
 
 } // namespace rage

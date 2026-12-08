@@ -19,7 +19,7 @@ struct PanelInfo {
 };
 inline constexpr PanelInfo Panels[] = {{"##rageAimAssist", 0, 0, 4}, {"##rageAimTuning", 0, 0, 4},
                                        {"##rageTargeting", 0, 1, 3}, {"##rageShooting", 0, 1, 7},
-                                       {"##rageAntiAim", 1, 0, 9},   {"##rageResolver", 1, 1, 4}};
+                                       {"##rageAntiAim", 1, 0, 10},   {"##rageResolver", 1, 1, 4}};
 inline panel_layouts::Columns DefaultPanels(int page = 0) {
     panel_layouts::Columns result;
     for (const auto& panel : Panels)
@@ -237,6 +237,8 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.check("rageAaFiring", "Active while firing", settings.aaActiveWhenFiring, nullptr, true, true, nullptr,
                   false);
         ImGui::EndDisabled();
+        api.check("rageNoRecoil", "No recoil", settings.noRecoil, nullptr, true, true, nullptr,
+                  false);
         api.endCard();
     }
 }

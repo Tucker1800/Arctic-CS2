@@ -1,20 +1,36 @@
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+#include "../rage/RageBot.hpp"
 #include "src/runtime/ModuleNames.h"
+#include "../rage/RageBot.hpp"
 #include "src/movement/BunnyHop.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/movement/BunnyHopTick.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/movement/Movement_Policy.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/movement/Strafe.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/memory/LocalMemory.hpp"
+#include "../rage/RageBot.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
+#include "../rage/RageBot.hpp"
 #include "third_party/minhook/include/MinHook.h"
+#include "../rage/RageBot.hpp"
 #include <intrin.h>
+#include "../rage/RageBot.hpp"
 #include <atomic>
+#include "../rage/RageBot.hpp"
 #include <cmath>
+#include "../rage/RageBot.hpp"
 #include <memory>
+#include "../rage/RageBot.hpp"
 #include <mutex>
+#include "../rage/RageBot.hpp"
 #include <string>
+#include "../rage/RageBot.hpp"
 #include <windows.h>
 
 namespace bunny_hop {
@@ -247,8 +263,8 @@ namespace bunny_hop {
             std::uint32_t flags = 0;
             std::uint8_t moveType = 0;
             if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
+                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_fFlags"), flags) ||
                 !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
                 Reset();
                 return;
@@ -418,25 +434,20 @@ namespace bunny_hop {
 
         void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             if (!originalGatherMovement) return;
+            const uintptr_t ret = reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, unsigned)>(originalGatherMovement)(input, slot);
+            const auto offsets = runtime_offsets::Current();
             auto* frame = activeStrafeFrame;
-            if (!frame || frame->written || frame->input != input || slot != 0) {
-                if (!frame) ++noFrame;
-                originalGatherMovement(input, slot);
+            if (!frame) ++noFrame;
+            const bool frameOk = frame && !frame->written && frame->input == input && slot == 0;
+            const bool raOk = offsets && CurrentModules(*offsets) &&
+                reinterpret_cast<uintptr_t>(_ReturnAddress()) == offsets->client +
+                    (offsets->build >= build_compatibility::movementGatherBuild ? 0xb6086c :
+                     offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c);
+            if (!frameOk || !raOk) {
+                ++wrongReturn;
                 return;
             }
             ++gatherCalls;
-
-            const auto offsets = runtime_offsets::Current();
-            if (!offsets || !CurrentModules(*offsets) ||
-                reinterpret_cast<uintptr_t>(_ReturnAddress()) != offsets->client +
-                    (offsets->build >= build_compatibility::movementGatherBuild ? 0xb6086c :
-                     offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c)) {
-                ++wrongReturn;
-                originalGatherMovement(input, slot);
-                return;
-            }
-
-            originalGatherMovement(input, slot);
             ApplyInputJump(input);
             // CurrentMove copies these axes into the command after this callback.
             if (frame->allowStrafe) ApplyAirStrafe(input, frame, offsets);
@@ -451,6 +462,27 @@ namespace bunny_hop {
 
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
             if (!originalCurrentMove) return;
+            if (input && slot == 0) {
+                rage::ApplyCommandAngles(input);
+                static std::atomic<unsigned long long> cmLog{ 0 };
+                const auto cmNow = GetTickCount64();
+                if (cmNow - cmLog.load() >= 500) {
+                    cmLog = cmNow;
+                    float w[24]{};
+                    local_memory::Read(input + 0x240, w, sizeof(w));
+                    const auto o2 = runtime_offsets::Current();
+                    const auto p2 = o2 ? rage::LocalPawn(*o2) : 0;
+                    const auto s2 = o2 ? o2->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
+                    uintptr_t sv2 = 0;
+                    if (p2 && s2) Read(p2 + s2, sv2);
+                    float pf2[2]{};
+                    float av[3]{};
+                    if (o2) { const auto v2 = o2->globals.find("dwViewAngles"); if (v2 != o2->globals.end() && v2->second) local_memory::Read(o2->client + v2->second, av, sizeof(av)); }                    if (sv2) Read(sv2 + 0x70, pf2);
+                    std::string c2;
+                    for (int k = 0; k < 24; k++) { c2 += std::to_string(w[k]); c2 += (k % 4 == 3) ? " | " : " "; }
+                    LogLine("CM pf=" + std::to_string(pf2[0]) + "/" + std::to_string(pf2[1]) + " BV=" + std::to_string(rage::g_nrB[0]) + "/" + std::to_string(rage::g_nrB[1]) + " AV=" + std::to_string(rage::g_nrA[0]) + "/" + std::to_string(rage::g_nrA[1]) + " W=" + c2);
+                }
+            }
             { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }
             const auto window = gameWindow.load();
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
@@ -488,7 +520,7 @@ namespace bunny_hop {
             const auto offsets = runtime_offsets::Current();
             const bool inputBhop = requested.load() && offsets &&
                 build_compatibility::UsesGatherMovement(offsets->build);
-            if ((!airStrafeRequested.load() && !inputBhop) || stopping.load()) {
+            if ((!airStrafeRequested.load() && !inputBhop && !rage::NeedsFrameHook()) || stopping.load()) {
                 UninstallStrafe();
                 return;
             }
@@ -498,23 +530,41 @@ namespace bunny_hop {
             }
             uintptr_t currentMoveRva = 0, gatherMovementRva = 0;
             std::uint32_t expectedStamp = 0, expectedImage = 0;
-            if (offsets->build == build_compatibility::novemberUpdateBuild) {
-                currentMoveRva = 0xb5ba30; gatherMovementRva = 0xb56340;
-                expectedStamp = 0x6afd14c1u; expectedImage = 0x298d000u;
-            } else if (offsets->build >= build_compatibility::movementGatherBuild) {
-                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
-                expectedStamp = 0x6b04b843u; expectedImage = 0x2996000u;
-            } else {
-                currentMoveRva = 0xb5af90; gatherMovementRva = 0xb558a0;
-                expectedStamp = 0x6af4a59cu; expectedImage = 0x298a000u;
-            }
             const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
             IMAGE_DOS_HEADER dos{};
             IMAGE_NT_HEADERS64 nt{};
             if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
                 dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
-                nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.TimeDateStamp != expectedStamp ||
-                nt.OptionalHeader.SizeOfImage != expectedImage) {
+                nt.Signature != IMAGE_NT_SIGNATURE) {
+                UninstallStrafe();
+                return;
+            }
+            // Selected by module stamp, not build number: a relink keeps the layout
+            // and the image size while changing the stamp, and the resolver's build
+            // can lag the module actually loaded. The prefix reads below are the
+            // real gate.
+            switch (nt.FileHeader.TimeDateStamp) {
+            case 0x6b171503u: // relink of the 14201 layout, identical image size
+                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
+                expectedStamp = 0x6b171503u; expectedImage = 0x2996000u;
+                break;
+            case 0x6b04b843u:
+                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
+                expectedStamp = 0x6b04b843u; expectedImage = 0x2996000u;
+                break;
+            case 0x6afd14c1u:
+                currentMoveRva = 0xb5ba30; gatherMovementRva = 0xb56340;
+                expectedStamp = 0x6afd14c1u; expectedImage = 0x298d000u;
+                break;
+            case 0x6af4a59cu:
+                currentMoveRva = 0xb5af90; gatherMovementRva = 0xb558a0;
+                expectedStamp = 0x6af4a59cu; expectedImage = 0x298a000u;
+                break;
+            default:
+                UninstallStrafe();
+                return;
+            }
+            if (nt.FileHeader.TimeDateStamp != expectedStamp || nt.OptionalHeader.SizeOfImage != expectedImage) {
                 UninstallStrafe();
                 return;
             }
@@ -587,8 +637,8 @@ namespace bunny_hop {
             std::uint32_t flags = 0;
             std::uint8_t moveType = 0;
             if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
-                !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
+                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_fFlags"), flags) ||
                 !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2 ||
                 !Read(offsets->engine + offsets->Global("dwNetworkGameClient"), clock) || !clock ||
                 !Read(clock + offsets->Global("dwNetworkGameClient_clientTickCount"), tick) || tick < 0) {
@@ -604,6 +654,8 @@ namespace bunny_hop {
                 if (action != Action::None) WriteJump(sampledOffsets, action);
             }
             original(self, slot, command);
+            if (slot == 0)
+                rage::ApplyCommandAngles(command);
         }
     }
 
@@ -634,8 +686,8 @@ namespace bunny_hop {
         std::uint32_t flags = 0;
         std::uint8_t moveType = 0;
         if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
-            !Read(pawn + offsets->Field("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
-            !Read(pawn + offsets->Field("C_BaseEntity::m_fFlags"), flags) ||
+            !Read(pawn + offsets->OptionalField("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+            !Read(pawn + offsets->OptionalField("C_BaseEntity::m_fFlags"), flags) ||
             !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
             Reset(); return;
         }
