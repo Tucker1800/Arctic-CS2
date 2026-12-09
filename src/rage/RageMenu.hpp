@@ -70,6 +70,8 @@ inline void EndControlRow(ImVec2 start) {
 
 inline void RenderTab(const TabApi& api, int page = 0) {
     const float scale = api.scale;
+    const bool gateTab = page == 0;
+    if (gateTab) ImGui::BeginDisabled(!settings.enabled);
 
     if (page == 0 && api.beginCard("##rageAimAssist", "Aim Assist", 0, 0, 2)) {
         ImGui::BeginDisabled(!SessionOverride());
@@ -77,7 +79,6 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         ImGui::EndDisabled();
         api.reveal("Enable Ragebot");
         ImGui::BeginDisabled(!settings.enabled);
-        ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
 
         const auto keyRow = ControlRow("Aim Key");
         if (arctic_ui::Button(api.keyName(static_cast<ImGuiKey>(settings.key)),
@@ -150,7 +151,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
     }
 
     if (page == 0 && api.beginCard("##rageTargeting", "Targeting", 1, 0, 2)) {
-        ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
+        ImGui::BeginDisabled(!settings.enabled);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((arctic_controls::RowUnits() - ui::TOGGLE_H) * .5f));
         SliderRow("##rageFov", "FOV", settings.fov, 1.f, 360.f, "%.0f deg", scale);
         api.reveal("FOV");
@@ -164,7 +165,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
     }
 
     if (page == 0 && api.beginCard("##rageAimTuning", "Aim Tuning", 0, 1, 2)) {
-        ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
+        ImGui::BeginDisabled(!settings.enabled);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + arctic_controls::Grid((arctic_controls::RowUnits() - ui::TOGGLE_H) * .5f));
         float mp = float(settings.multipoint);
         if (SliderRow("##rageMulti", "Multi-point", mp, 1.f, 5.f, "%.0f", scale))
@@ -180,7 +181,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
     }
 
     if (page == 0 && api.beginCard("##rageShooting", "Automation", 1, 1, 2)) {
-        ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
+        ImGui::BeginDisabled(!settings.enabled);
         api.check("rageAutofire", "Auto fire", settings.autofire, nullptr, true, true, nullptr, false);
         api.check("rageAutoscope", "Auto scope", settings.autoscope, nullptr, true, true, nullptr, false);
         api.check("rageAutostop", "Auto stop", settings.autostop, nullptr, true, true, nullptr, false);
@@ -229,7 +230,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         SliderRow("##ragePreviewHitchance", "Hitchance", previewHitchance, 0.f, 100.f, "%.0f%%", scale);
         SliderRow("##ragePreviewPointScale", "Point scale", previewPointScale, .1f, 1.f, "%.2f", scale);
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Preview only — not connected to gameplay.");
+        ImGui::TextDisabled("Preview only Ã¢â‚¬â€ not connected to gameplay.");
         api.endCard();
     }
 
@@ -251,15 +252,15 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.check("ragePreviewAutoPeek", "Auto peek", previewAutoPeek, nullptr, true, true, nullptr, false);
         const char* stopModes[] = {"Early", "Ideal", "Full"};
         api.select("ragePreviewStopMode", "Auto-stop mode", stopModes, IM_ARRAYSIZE(stopModes), previewStopMode);
-        ImGui::TextDisabled("Preview only — not connected to gameplay.");
+        ImGui::TextDisabled("Preview only Ã¢â‚¬â€ not connected to gameplay.");
         api.endCard();
     }
 
     if (page == 1 && api.beginCard("##rageResolver", "Resolver", 1, 0, 1)) {
-        ImGui::BeginDisabled(!SessionOverride());
+        ImGui::BeginDisabled(!settings.enabled);
         api.check("rageResolver", "Enable Resolver", settings.resolver, nullptr, true, true, nullptr, false);
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(!settings.resolver || !SessionOverride());
+        ImGui::BeginDisabled(!settings.resolver);
         const char* resolverModes[] = {"Estimate", "Brute force", "Hybrid"};
         api.select("rageResolverMode", "Mode", resolverModes, IM_ARRAYSIZE(resolverModes), settings.resolverMode);
         api.check("rageBacktrack", "Backtrack", settings.backtrack, nullptr, true, true, nullptr, false);
@@ -271,10 +272,10 @@ inline void RenderTab(const TabApi& api, int page = 0) {
     }
 
     if (page == 1 && api.beginCard("##rageAntiAim", "Anti-Aim", 0, 0, 1)) {
-        ImGui::BeginDisabled(!SessionOverride());
+        ImGui::BeginDisabled(!settings.enabled);
         api.check("rageAntiAim", "Enable Anti-Aim", settings.antiAim, nullptr, true, true, nullptr, false);
         ImGui::EndDisabled();
-        ImGui::BeginDisabled(!settings.antiAim || !SessionOverride());
+        ImGui::BeginDisabled(!settings.antiAim);
         const char* pitches[] = {"None", "Down", "Up", "Zero", "Fake"};
         api.select("ragePitch", "Pitch", pitches, IM_ARRAYSIZE(pitches), settings.pitchMode);
         const char* bases[] = {"Local view", "Back", "At targets", "Left", "Right", "Jitter"};
@@ -289,8 +290,8 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.check("rageNoRecoil", "No recoil", settings.noRecoil, nullptr, true, true, nullptr,
                   false);
         api.endCard();
-        ImGui::EndDisabled();
     }
+    if (gateTab) ImGui::EndDisabled();
 }
 
 } // namespace rage
