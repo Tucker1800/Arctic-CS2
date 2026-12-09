@@ -132,7 +132,7 @@ void DrawFeatureLibrary(float scale, float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(8.f)*unit);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f)*unit);
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f)*unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap,7.f*unit});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, arctic_theme::Translucent(arctic_theme::Panel(),appearance::options.opacity));
     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
     ImGui::PushStyleColor(ImGuiCol_FrameBg, arctic_theme::Button());
@@ -143,7 +143,7 @@ void DrawFeatureLibrary(float scale, float width, float height) {
                           ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse)) {
         ImGui::PushID("featureLibrary");
         const float contentWidth = ImGui::GetContentRegionAvail().x;
-        ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * unit);
+        ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##librarySearch", "Search all features...", query, sizeof(query));
         static constexpr const char* categories[] = {"All", "Ragebot", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
@@ -185,7 +185,7 @@ void DrawFeatureLibrary(float scale, float width, float height) {
                     ImGui::TextColored(arctic_theme::Accent(), "%s", entry.category);
                     previous = entry.category;
                 }
-                ImGui::PushFont(ImGui::GetFont(), appearance::Font(14.f) * unit);
+                ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
                 ImGui::TextUnformatted(entry.name);
                 ImGui::PopFont();
                 ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Muted());

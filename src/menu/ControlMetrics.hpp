@@ -25,6 +25,12 @@ inline bool compactRows = false;
 inline float RowUnits() { return compactRows ? 23.f : RowPitch; }
 inline float FrameUnits() { return compactRows ? 18.f : FrameHeight; }
 inline float ContentFactor() { return contentFactor; }
+// Visuals reference: one shared control font and eight-unit item spacing.
+inline float BodyFontSize() { return LabelSize * scale; }
+inline ImVec2 BodySpacing(float density = 1.f) {
+    return {arctic_presentation::ControlGap * layoutScale,
+            arctic_presentation::ControlGap * layoutScale * density};
+}
 inline float Grid(float units) { return units * scale / ui::MENU_SCALE; }
 inline float LayoutGrid(float units) { return units * layoutScale / ui::MENU_SCALE; }
 inline float SwitchTop(float rowTop) { return rowTop + Grid((RowUnits() - SwitchHeight) * .5f); }

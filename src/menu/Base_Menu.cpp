@@ -1559,7 +1559,7 @@ void Render(bool* visible, bool* stopRequested) {
     const float scale = std::max(.1f, std::min({referenceScale, (display.x - 20.f) / (frameWidth + dockOffset),
                                                 (display.y - 20.f) / bodyHeight}));
     arctic_controls::SetScale(scale, 1.f, appearance::options.fontScale);
-    arctic_controls::compactRows = activeTab == 7 && rageSubtab == 0;
+    arctic_controls::compactRows = false; // Use Visuals row pitch and padding on every page.
     const float cardGap = arctic_controls::LayoutGrid(ui::CARD_GUTTER) / scale;
     const ImVec2 menuSize(frameWidth * scale, bodyHeight * scale);
     ImGui::SetNextWindowSize(ImVec2(menuSize.x + dockOffset * scale, menuSize.y), ImGuiCond_Always);
@@ -1647,14 +1647,14 @@ void Render(bool* visible, bool* stopRequested) {
             const ImVec2 delta = ImGui::GetIO().MouseDelta;
             ImGui::SetWindowPos(ImVec2(host.x + delta.x, host.y + delta.y));
         }
-        ImGui::PushFont(ImGui::GetFont(), 13.f * arctic_controls::scale);
+        ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(5.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, appearance::Round(4.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, appearance::Round(4.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * arctic_controls::scale, 6 * arctic_controls::scale));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                            ImVec2(8 * arctic_controls::scale, 7 * arctic_controls::scale * appearance::Density()));
+                            arctic_controls::BodySpacing(appearance::Density()));
         auto& settingsSearch = menuSearchQuery;
         ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(8.f) * scale);
@@ -1897,7 +1897,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::SetNextWindowSizeConstraints({profilePopupWidth, 0.f}, {profilePopupWidth, profilePopupMaxHeight});
             ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(9.f)*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f*scale, 12.f*scale});
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.f*scale, 7.f*scale});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
             ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Header());
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
@@ -2682,7 +2682,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
             arctic_ui::Text(ImGui::GetWindowDrawList(), ImGui::GetFont(),
-                            appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale, ImVec2(at.x, at.y + 2 * scale),
+                            arctic_controls::BodyFontSize(), ImVec2(at.x, at.y + 2 * scale),
                             ImGui::GetColorU32(ImGuiCol_Text), title);
             const ImVec2 more(arctic_controls::RightEdge() - 18.f * arctic_controls::scale, at.y);
             if (arctic_ui::MoreButton("##colour", more, scale)) {
@@ -2702,7 +2702,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(id);
             ImGui::BeginGroup();
             const ImVec2 at = ImGui::GetCursorScreenPos();
-            const float labelFontSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale;
+            const float labelFontSize = arctic_controls::BodyFontSize();
             const float labelY = at.y + (arctic_controls::Grid(arctic_controls::RowUnits()) - labelFontSize) * .5f;
             const float rowRight = at.x + ImGui::GetContentRegionAvail().x;
             // Reserve the trailing control block before drawing the label, so a
@@ -2751,7 +2751,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginGroup();
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
             const float rowHeight = arctic_controls::Grid(arctic_controls::RowUnits());
-            const float labelSize = appearance::Font(arctic_controls::LabelSize) * arctic_controls::layoutScale;
+            const float labelSize = arctic_controls::BodyFontSize();
             ImGui::PushFont(ImGui::GetFont(), labelSize);
             ImGui::SetCursorScreenPos({rowStart.x + (expandable ? arctic_ui::AccordionIndent() : 0.f),
                                        rowStart.y + (rowHeight - ImGui::GetFontSize()) * .5f});
@@ -3151,8 +3151,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
             endCard();
         } else if (activeTab == 0) {
-            const float aimRowGap = arctic_controls::Grid(ui::ROW_GAP);
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(arctic_controls::Grid(ui::DOT_GAP), aimRowGap));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             if (!aimProfiles.globalOverride)
                 aimConfigScope = 0;
             const float pageHeight = contentBottom - panelTop;
@@ -3492,14 +3491,14 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::BeginChild("##skinsBody", skinSize, 0,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                                   ImGuiWindowFlags_NoBackground);
-            ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
+            ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             skin_changer::Render(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
                                  ImGui::GetContentRegionAvail(), scale, &profileSaved);
             ImGui::PopFont();
             ImGui::EndChild();
         } else if (activeTab == 1) {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 8 * scale * appearance::Density()));
-            ImGui::PushFont(ImGui::GetFont(), appearance::Font(15.f) * scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
+            ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             auto drawVisualEffects = [&] {
                 ImGui::BeginDisabled(!(espLeft[0] || espLeft[3]));
                 check("healthBoxColour", "Health-based box colour", espHealthBoxColour, nullptr, true);
@@ -3671,8 +3670,7 @@ void Render(bool* visible, bool* stopRequested) {
                      arctic_ui::ExpandedOptions("##glowOptions", glowOpen, scale, [&] {
                          auto previewSlider = [&](const char* id, const char* title, float& value, float min, float max,
                                                   const char* format) {
-                             ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) *
-                                                                   arctic_controls::layoutScale);
+                             ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
                              const ImVec2 rowStart = ImGui::GetCursorScreenPos();
                              const float right = rowStart.x + ImGui::GetContentRegionAvail().x;
                              ImGui::TextUnformatted(title);
@@ -4101,7 +4099,7 @@ void Render(bool* visible, bool* stopRequested) {
         } else if (activeTab == 5) {
             // World includes dropped items, eliminating the redundant Loot tab.
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                                ImVec2(8 * arctic_controls::scale, 7 * arctic_controls::scale * appearance::Density()));
+                                arctic_controls::BodySpacing(appearance::Density()));
             beginCard("##worldObjects", "World entities", 0, 0, 2);
             check("worldMaster", "ESP enabled", espEnabled, nullptr, true);
             ImGui::BeginDisabled(!espEnabled);
@@ -4287,8 +4285,8 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
         } else if (activeTab == 7) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                                ImVec2(arctic_controls::Grid(ui::DOT_GAP), arctic_controls::Grid(arctic_controls::compactRows ? 2.f : ui::ROW_GAP)));
-            ImGui::PushFont(ImGui::GetFont(), arctic_controls::LabelSize * arctic_controls::scale);
+                                arctic_controls::BodySpacing(appearance::Density()));
+            ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             rage::RenderTab({scale,
                              [&](const char* id, const char* title, int column, int row, int rows) {
                                  const bool visible = beginCard(id, title, column, row, rows);
