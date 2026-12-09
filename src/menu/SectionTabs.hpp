@@ -3,7 +3,7 @@
 #include "NestedSidebar.hpp"
 
 namespace arctic_tabs {
-enum class Icon { Player, World, View, Effects, Profiles, Appearance, Global, Target };
+enum class Icon { Player, World, View, Effects, Profiles, Appearance, Global, Target, None };
 
 inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, ImU32 colour) {
     const auto p = [&](float x, float y) { return ImVec2(centre.x + x * scale, centre.y + y * scale); };
@@ -11,6 +11,8 @@ inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, Im
         draw->AddLine(p(x, y), p(u, v), colour, 1.6f * scale);
     };
     switch (icon) {
+    case Icon::None:
+        break;
     case Icon::Target:
         draw->AddCircle(centre,8*scale,colour,28,1.6f*scale);
         draw->AddCircleFilled(centre,1.5f*scale,colour);
@@ -93,11 +95,15 @@ inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool se
     const float fontSize = appearance::Font(14.f) * scale;
     const auto displayLabel = arctic_ui::UppercaseTitle(label);
     const auto textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, displayLabel.c_str());
-    const float left = (min.x + max.x - textSize.x - 32 * scale) * .5f;
+    const float iconWidth = icon == Icon::None ? 0.f : 32.f * scale;
+    const float left = (min.x + max.x - textSize.x - iconWidth) * .5f;
     const float middle = (min.y + max.y) * .5f;
     const ImU32 ink = ImGui::GetColorU32(arctic_theme::Text());
-    DrawIcon(draw, icon, {left + 11 * scale, middle}, scale, ink);
-    arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + 32 * scale, middle - textSize.y * .5f}, ink, displayLabel.c_str());
+    if (icon != Icon::None)
+        DrawIcon(draw, icon, {left + 11 * scale, middle}, scale, ink);
+    draw->PushClipRect(min, max, true);
+    arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + iconWidth, middle - textSize.y * .5f}, ink, displayLabel.c_str());
+    draw->PopClipRect();
     if (selected && appearance::options.tabStyle == 0) {
         const float x = (min.x + max.x) * .5f;
         draw->AddTriangleFilled({x - 7 * scale, max.y}, {x + 7 * scale, max.y}, {x, max.y + 7 * scale},

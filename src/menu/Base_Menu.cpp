@@ -2245,15 +2245,14 @@ void Render(bool* visible, bool* stopRequested) {
                 editedColour = nullptr;
             }
 
-            // Weapon groups: flat, evenly distributed, 30 units tall. Selection is
-            // a tint and a hairline border; the glow and triangle are gone.
+            // Use the same highlighted tab component as the Rage and Visuals pages.
+            // Weapon groups remain text-only and keep their existing selection logic.
             const char* labels[] = {"Global", "Rifles", "SMGs", "Pistols", "Snipers", "Shotguns", "LMGs"};
             const int categories[] = {-1, 2, 1, 0, 3, 4, 5};
             constexpr int groupCount = 7;
             const float gap = cardGap;
             const float width = (bodyWidth - 2 * frameInset - (groupCount - 1) * gap) / groupCount;
-            constexpr float tabTop = 174.f, tabHeight = 30.f;
-            const ImU32 tabBorder = ImGui::GetColorU32(arctic_theme::Border());
+            constexpr float tabTop = 174.f, tabHeight = 45.f;
             for (int tab = 0; tab < groupCount; ++tab) {
                 ImGui::PushID(800 + tab);
                 ImGui::BeginDisabled(tab != 0 && !aimProfiles.globalOverride);
@@ -2261,29 +2260,8 @@ void Render(bool* visible, bool* stopRequested) {
                     tab == 0 ? aimConfigScope == 0 : aimConfigScope == 1 && aimConfigCategory == categories[tab];
                 const float x = frameInset + tab * (width + gap);
                 const ImVec2 tabMin = p(x, tabTop), tabMax = p(x + width, tabTop + tabHeight);
-                ImGui::SetCursorScreenPos(tabMin);
-                const bool clicked = ImGui::InvisibleButton(
-                    "##weaponGroup", ImVec2(tabMax.x - tabMin.x, tabMax.y - tabMin.y), ImGuiButtonFlags_EnableNav);
-                const bool hovered = ImGui::IsItemHovered();
-                const float rounding = appearance::Round(6.f) * scale;
-                if (selected) {
-                    draw->AddRectFilled(tabMin, tabMax,
-                                        ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Accent(), .16f)),
-                                        rounding);
-                    draw->AddRect(tabMin, tabMax, ImGui::GetColorU32(arctic_theme::Accent()), rounding, 0, scale);
-                } else if (hovered) {
-                    draw->AddRectFilled(tabMin, tabMax,
-                                        ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Border(), .55f)),
-                                        rounding);
-                    draw->AddRect(tabMin, tabMax, tabBorder, rounding, 0, scale);
-                }
-                const float labelFont = appearance::Font(12.f) * scale;
-                const auto displayLabel = arctic_ui::UppercaseTitle(labels[tab]);
-                const auto extent = ImGui::GetFont()->CalcTextSizeA(labelFont, FLT_MAX, 0, displayLabel.c_str());
-                arctic_ui::Text(draw, ImGui::GetFont(), labelFont,
-                                {(tabMin.x + tabMax.x - extent.x) * .5f, (tabMin.y + tabMax.y - extent.y) * .5f},
-                                ImGui::GetColorU32(selected ? arctic_theme::Text() : arctic_theme::Muted()),
-                                displayLabel.c_str());
+                const bool clicked = arctic_tabs::Button(labels[tab], arctic_tabs::Icon::None,
+                                                         tabMin, tabMax, selected, settingsLeft[0], scale);
                 if (clicked) {
                     aimConfigScope = tab ? 1 : 0;
                     if (tab) {
@@ -2323,7 +2301,7 @@ void Render(bool* visible, bool* stopRequested) {
         }
         constexpr float contentLeft = frameInset, contentRight = bodyWidth - frameInset;
         const float contentTop = settingsSearch[0]                                      ? 174.f
-                                 : activeTab == 0                                       ? 216.f
+                                 : activeTab == 0                                       ? 244.f
                                  : (activeTab == 1 || activeTab == 5 || activeTab == 7) ? 244.f
                                                                                         : 174.f;
         constexpr float contentBottom = 743.f;
