@@ -1602,17 +1602,17 @@ void Render(bool* visible, bool* stopRequested) {
             frameMin, frameMax,
             ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Surface(), appearance::options.opacity)),
             frameRadius);
-        // Subtle vertical charcoal gradient, retaining the rounded top corners
+        // Subtle horizontal charcoal gradient, retaining the rounded top corners
         // and the existing opacity and accent-line behaviour.
         const ImVec2 headerMax(frameMax.x, pixelSnap(p(0, 76).y));
-        const ImU32 headerTop = ImGui::GetColorU32(arctic_theme::Tone(
+        const ImU32 headerLeft = ImGui::GetColorU32(arctic_theme::Tone(
             arctic_theme::Header(), 1.35f, appearance::options.opacity));
-        const ImU32 headerBottom = ImGui::GetColorU32(arctic_theme::Tone(
+        const ImU32 headerRight = ImGui::GetColorU32(arctic_theme::Tone(
             arctic_theme::Header(), .85f, appearance::options.opacity));
         const int headerVertexStart = draw->VtxBuffer.Size;
-        draw->AddRectFilled(frameMin, headerMax, headerTop, frameRadius, ImDrawFlags_RoundCornersTop);
+        draw->AddRectFilled(frameMin, headerMax, headerLeft, frameRadius, ImDrawFlags_RoundCornersTop);
         ImGui::ShadeVertsLinearColorGradientKeepAlpha(draw, headerVertexStart, draw->VtxBuffer.Size,
-            frameMin, ImVec2(frameMin.x, headerMax.y), headerTop, headerBottom);
+            frameMin, ImVec2(headerMax.x, frameMin.y), headerLeft, headerRight);
         draw->AddRect({frameMin.x + .5f, frameMin.y + .5f}, {frameMax.x - .5f, frameMax.y - .5f}, border,
                       std::max(0.f, frameRadius - .5f), 0, 1.f);
         arctic_theme::Background(draw, p(1, 77), p(frameWidth - 1, 773), scale);
