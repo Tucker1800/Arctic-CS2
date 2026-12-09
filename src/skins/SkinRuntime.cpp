@@ -948,6 +948,7 @@ void ApplyOwnedWeapons(int stage = 0) {
     // there is no model swap here.
     {
         static std::uint64_t gloveApplied = 0;
+        static ULONGLONG gloveAppliedAt = 0;
         const GameInv::NewItem* glove = nullptr;
         std::uint16_t gloveDef = 0;
         ArcticCrashText((std::string("skin: sel=") + std::to_string(liveSelections.size()) + " applied=" + std::to_string(gloveApplied) + " team=" + std::to_string(int(team))).c_str());
@@ -962,7 +963,8 @@ void ApplyOwnedWeapons(int stage = 0) {
             gloveDef = def;
             break;
         }
-        if (glove && gloveApplied != glove->id) {
+        ArcticCrashText((std::string("skin: postloop glove=") + std::to_string(glove != nullptr) + " id=" + std::to_string(glove ? glove->id : 0) + " applied=" + std::to_string(gloveApplied)).c_str());
+        if (glove && (gloveApplied != glove->id || GetTickCount64() - gloveAppliedAt > 1500)) {
             ArcticCrashText("skin: glove start");
             const auto snap = runtime_offsets::Current();
             ArcticCrashText("skin: glove snap");
@@ -972,7 +974,9 @@ void ApplyOwnedWeapons(int stage = 0) {
             if (gloveOffset && EnsureTier0()) {
                 ArcticCrashText("skin: glove tier0");
                 const auto view = pawn + gloveOffset;
-                const auto memory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
+                static uintptr_t gloveMemory = 0;
+                if (!gloveMemory) gloveMemory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
+                const auto memory = gloveMemory;
                 ArcticCrashText((std::string("skin: glove alloc=") + std::to_string(memory != 0)).c_str());
                 if (memory) {
                     Attribute attributes[16]{};
@@ -1010,6 +1014,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                         if (ok) {
                             ArcticCrashText("skin: glove ok");
                             CallSubclass(pawn);
+                            gloveAppliedAt = GetTickCount64();
                             gloveApplied = glove->id;
                             SetStatus(Lit(kStApplied));
                         }
