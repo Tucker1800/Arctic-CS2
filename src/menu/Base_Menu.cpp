@@ -244,7 +244,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
         {7, "Aim Assist", "Enable Ragebot", "rage ragebot automatic shooting"},
         {7, "Targeting", "Force body aim", "rage body chest stomach pelvis head override"},
-        {7, "Navigation", "OVERRIDE SAFTETY-NET", "rage session unlock official matchmaking"},
         {7, "Aim Tuning", "Min damage", "rage damage threshold"},
         {7, "Aim Tuning", "Min hitchance", "rage accuracy percentage"},
         {7, "Automation", "Wallbang", "penetration through walls"},
@@ -2209,9 +2208,6 @@ void Render(bool* visible, bool* stopRequested) {
             return arctic_ui::Toggle(id, toggleAt, value, scale);
         };
         if (activeTab == 7 && !settingsSearch[0]) {
-            bool allowed = rage::SessionOverride();
-            if (headerToggle("##rageOverride", "Override Safety Net", &allowed))
-                rage::SetSessionOverride(allowed);
             const char* warning = "AVOID OFFICIAL MATCH MAKING SERVERS.";
             const float warningSize = appearance::Font(12.f) * scale;
             const auto warningWidth = ImGui::GetFont()->CalcTextSizeA(warningSize, FLT_MAX, 0, warning).x;

@@ -1,4 +1,4 @@
-﻿#include "src/settings/Environment.hpp"
+#include "src/settings/Environment.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -32,7 +32,6 @@ namespace {
 void DrawFeatureLibrary(float scale, float width, float height) {
     struct Entry { const char* category; const char* name; const char* description; };
     static constexpr Entry entries[] = {
-        {"Ragebot", "OVERRIDE SAFTETY-NET", "Unlocks the Rage page controls for the current session. Avoid Official Match Making servers."},
         {"Ragebot", "Enable Ragebot", "Enables Ragebot. Its controls require both this toggle and the safety-net override."},
         {"Ragebot", "Aim key / mode", "Choose the activation key and whether it uses hold or toggle."},
         {"Ragebot", "Hitboxes", "Choose eligible head, neck, chest, stomach and pelvis hitboxes."},
