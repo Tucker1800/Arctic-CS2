@@ -1235,7 +1235,7 @@ __declspec(noinline) void WorkerBody(const char* offsets, std::size_t offsetsByt
             rage::Diagnose();
         arctic_menu::miscCameraStatus.store(camera_runtime::Status(), std::memory_order_relaxed);
         workerStage = 5;
-        runtime_perf::Measure(runtime_perf::WorkerSetup, [] { /* iso3: skin_runtime::Update() off */ });
+        runtime_perf::Measure(runtime_perf::WorkerSetup, [] { skin_runtime::Update(); });
     } // !Bypassed()
     workerStage = 6;
     esp_overlay::MaintainTriggerInput(); // Release any pending click while paused too.

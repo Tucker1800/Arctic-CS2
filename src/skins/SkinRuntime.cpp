@@ -1,5 +1,6 @@
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticCrashText(const char* text);
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
 #include "src/visuals/environment/NightMode.hpp"
@@ -889,15 +890,21 @@ struct ApplyTarget {
 };
 void ApplyOwnedWeapons(int stage = 0) {
     SkinBindings bindings;
-    if ((!buildSkin && !updateCompositeOwner) || !ResolveBindings(bindings))
+    if ((!buildSkin && !updateCompositeOwner) || !ResolveBindings(bindings)) {
+        ArcticCrashText("skin: bail bindings");
         return;
+    }
     uintptr_t pawn = 0, list = 0, services = 0;
     std::uint8_t team = 0;
     if (!Read(bindings.client + bindings.pawn, pawn) || !pawn || !Read(pawn + 999, team) || (team != 2 && team != 3) ||
-        !Read(bindings.client + bindings.list, list) || !list || !Read(pawn + 4848, services) || !services)
+        !Read(bindings.client + bindings.list, list) || !list || !Read(pawn + 4848, services) || !services) {
+        ArcticCrashText("skin: bail pointers");
         return;
+    }
+    ArcticCrashText((std::string("skin: enter pawn=") + std::to_string(pawn) + " list=" + std::to_string(list) + " svc=" + std::to_string(services) + " team=" + std::to_string(int(team))).c_str());
     applyExamined.store(0, std::memory_order_relaxed);
     applyChosen.store(0, std::memory_order_relaxed);
+    ArcticCrashText("skin: counters reset");
     // [PERF] Build the equipped-item lookup once instead of rescanning the whole
     // local inventory for every owned weapon. Later ids win, matching the
     // previous in-order overwrite.
@@ -905,6 +912,7 @@ void ApplyOwnedWeapons(int stage = 0) {
     for (const auto& entry : localItems)
         if (entry.second.equip && entry.second.team == team)
             equippedByKey[SkinSelectionKey(entry.second.data.definition)] = &entry.second.data;
+    ArcticCrashText((std::string("skin: equipped=") + std::to_string(equippedByKey.size())).c_str());
     std::vector<ApplyTarget> targets;
     targets.reserve(66);
     std::uint32_t handles[65]{};
@@ -921,6 +929,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                 handles[handleCount++] = handle;
         }
     }
+    ArcticCrashText((std::string("skin: handles=") + std::to_string(handleCount) + " owned=" + std::to_string(ownedCount) + " active=" + std::to_string(active)).c_str());
     for (int i = 0; i < handleCount; ++i) {
         const uintptr_t weapon = Resolve(list, handles[i]);
         if (!weapon)
@@ -933,6 +942,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         target.knife = skin_core::IsKnife(target.definition);
         targets.push_back(target);
     }
+    ArcticCrashText((std::string("skin: targets=") + std::to_string(targets.size())).c_str());
     // Gloves live on the pawn's econ glove view, not on a weapon entity. Fill
     // the view and refresh the pawn subclass; the arms model is pawn-owned so
     // there is no model swap here.
@@ -940,8 +950,10 @@ void ApplyOwnedWeapons(int stage = 0) {
         static std::uint64_t gloveApplied = 0;
         const GameInv::NewItem* glove = nullptr;
         std::uint16_t gloveDef = 0;
+        ArcticCrashText((std::string("skin: sel=") + std::to_string(liveSelections.size()) + " applied=" + std::to_string(gloveApplied) + " team=" + std::to_string(int(team))).c_str());
         for (const auto& entry : liveSelections) {
             const auto def = static_cast<std::uint16_t>(entry.first.second);
+            ArcticCrashText((std::string("skin: entry def=") + std::to_string(def) + " team=" + std::to_string(entry.first.first)).c_str());
             if (!skin_core::IsGlove(def))
                 continue;
             if (entry.first.first != team && entry.first.first != 0)
@@ -951,11 +963,17 @@ void ApplyOwnedWeapons(int stage = 0) {
             break;
         }
         if (glove && gloveApplied != glove->id) {
+            ArcticCrashText("skin: glove start");
             const auto snap = runtime_offsets::Current();
-            const auto gloveOffset = snap ? snap->Global("C_CSPlayerPawn::m_EconGloves") : 0;
+            ArcticCrashText("skin: glove snap");
+            uintptr_t gloveOffset = 0;
+            if (snap) { const auto it = snap->fields.find("C_CSPlayerPawn::m_EconGloves"); if (it != snap->fields.end()) gloveOffset = it->second; else ArcticCrashText("skin: glove offset MISSING"); }
+            ArcticCrashText((std::string("skin: glove off=") + std::to_string(gloveOffset)).c_str());
             if (gloveOffset && EnsureTier0()) {
+                ArcticCrashText("skin: glove tier0");
                 const auto view = pawn + gloveOffset;
                 const auto memory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
+                ArcticCrashText((std::string("skin: glove alloc=") + std::to_string(memory != 0)).c_str());
                 if (memory) {
                     Attribute attributes[16]{};
                     int count = 0;
@@ -970,6 +988,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                         attribute(8, glove->wear);
                     }
                     if (local_memory::Write(memory, attributes, sizeof(attributes))) {
+                        ArcticCrashText("skin: glove attrs");
                         AttributeVector vector{count, 0, memory, 16, 0x40000000};
                         skin_core::Finish finish;
                         finish.id = glove->id;
@@ -983,11 +1002,13 @@ void ApplyOwnedWeapons(int stage = 0) {
                         finish.attributes = vector;
                         std::memcpy(finish.name, glove->customName.data(),
                                     std::min(glove->customName.size(), sizeof(finish.name) - 1));
+                        ArcticCrashText("skin: glove write");
                         const bool ok =
                             skin_core::WriteFinish(pawn, view, finish, [](uintptr_t address, const auto& value) {
                                 return local_memory::Write(address, &value, sizeof(value));
                             });
                         if (ok) {
+                            ArcticCrashText("skin: glove ok");
                             CallSubclass(pawn);
                             gloveApplied = glove->id;
                             SetStatus(Lit(kStApplied));
@@ -997,12 +1018,14 @@ void ApplyOwnedWeapons(int stage = 0) {
             }
         }
     }
+    ArcticCrashText("skin: glove block done");
     for (const auto& target : targets) {
         const auto weapon = target.entity;
         const auto item = target.item;
         auto definition = target.definition;
         const bool knife = target.knife;
         applyExamined.fetch_add(1, std::memory_order_relaxed);
+        ArcticCrashText((std::string("skin: t def=") + std::to_string(definition) + " knife=" + std::to_string(int(knife))).c_str());
         if (!skin_core::StageMatches(stage, knife))
             continue;
         const auto selectKey = knife ? std::uint16_t(42) : definition;
@@ -1015,6 +1038,7 @@ void ApplyOwnedWeapons(int stage = 0) {
             chosen = equipped->second;
         if (chosen)
             applyChosen.fetch_add(1, std::memory_order_relaxed);
+        ArcticCrashText((std::string("skin: chosen kit=") + std::to_string(chosen ? chosen->paintKit : -1)).c_str());
         if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) {
             SetStatus(Lit(kStKnifePath));
             continue;
@@ -1061,6 +1085,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                 Read(weapon + 6320, wear) && wear == chosen->wear && Read(weapon + 6324, stat) &&
                 stat == (chosen->statTrak ? chosen->statTrakKills : -1)) {
                 const auto hud = HudWeapon(pawn, weapon, list);
+        ArcticCrashText("skin: finish ok");
                 if (knife && !EnsureKnifeSubclass(weapon, chosen->definition, prior->second))
                     continue;
                 if (!ApplyMesh(weapon, prior->second.appliedMesh, prior->second) ||
@@ -1083,6 +1108,7 @@ void ApplyOwnedWeapons(int stage = 0) {
             }
         }
         WeaponBackup saved;
+        ArcticCrashText("skin: fresh path");
         saved.item = item;
         saved.definition = definition;
         saved.id = id;
@@ -1148,6 +1174,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         finish.attributes = vector;
         std::memcpy(finish.name, chosen->customName.data(),
                     std::min(chosen->customName.size(), sizeof(finish.name) - 1));
+        ArcticCrashText("skin: writing finish");
         const bool wrote =
             finish.account && skin_core::WriteFinish(weapon, item, finish, [](uintptr_t address, const auto& value) {
                 return local_memory::Write(address, &value, sizeof(value));
@@ -1161,6 +1188,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         const auto hud = HudWeapon(pawn, weapon, list);
         auto& tracked = backups[weapon];
         tracked.lastHud = hud;
+        ArcticCrashText("skin: refresh start");
         tracked.materialReady = RefreshAppearance(item, weapon, hud, *chosen, tracked);
         tracked.nextMaterialAttempt = tracked.materialReady ? 0 : GetTickCount64() + 1000;
         if (!tracked.materialReady) {
@@ -1719,6 +1747,7 @@ void Queue(ItemRequest request) {
     SetStatusLocked(Lit(kStQueued));
 }
 void Update() {
+    { static unsigned dbg = 0; if ((++dbg % 50) == 0) ArcticCrashText("skin: update reached"); }
     if (stopping)
         return;
     const auto now = GetTickCount64();
@@ -1740,6 +1769,7 @@ void Update() {
 
 
     // Radar, Night Mode and sound ESP need the callback without any skin selection.
+    ArcticCrashText((std::string("skin: upd inst=") + std::to_string(int(installed)) + " att=" + std::to_string(skinSetupAttempts) + " attd=" + std::to_string(int(attempted)) + " bind=" + std::to_string(int(skinBindingsReady.load())) + " extra=" + std::to_string(int(frameExtras)) + " inv=" + std::to_string(int(inventoryInitialized.load()))).c_str());
     if ((frameExtras || sound_esp::NeedsTick()) && !installed && !stopping && ResolveFrameAddress())
         TryInstallFrameHook();
 
@@ -1784,8 +1814,10 @@ void Update() {
             attempted = true; // verified mismatch, stop trying
         return;
     }
-    if (!TryInstallFrameHook())
+    if (!TryInstallFrameHook()) {
+        ArcticCrashText("skin: hook install failed");
         return;
+    }
 
     using Factory = void*(__cdecl*)(const char*, int*);
     char clientName[11], procName[16], ifaceName[17];
