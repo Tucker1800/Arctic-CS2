@@ -144,8 +144,20 @@ void DrawFeatureLibrary(float scale, float width, float height) {
         ImGui::PushID("featureLibrary");
         const float contentWidth = ImGui::GetContentRegionAvail().x;
         ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
+        // Match the header search field: rounded frame, leading magnifier and text inset.
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(8.f)*unit);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {40.f*unit,14.f*unit});
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##librarySearch", "Search all features...", query, sizeof(query));
+        const ImVec2 searchMin = ImGui::GetItemRectMin();
+        const ImVec2 searchMax = ImGui::GetItemRectMax();
+        const ImVec2 glass(searchMin.x+20.f*unit,(searchMin.y+searchMax.y)*.5f-2.f*unit);
+        auto* searchDraw = ImGui::GetWindowDrawList();
+        const ImU32 searchInk = ImGui::GetColorU32(arctic_theme::Muted());
+        searchDraw->AddCircle(glass,6.f*unit,searchInk,32,1.6f*unit);
+        searchDraw->AddLine({glass.x+4.5f*unit,glass.y+4.5f*unit},
+                            {glass.x+9.f*unit,glass.y+9.f*unit},searchInk,1.6f*unit);
+        ImGui::PopStyleVar(2);
         static constexpr const char* categories[] = {"All", "Ragebot", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
         auto lower = [](std::string value) {
             for (char& c : value)
@@ -157,12 +169,25 @@ void DrawFeatureLibrary(float scale, float width, float height) {
         const float navWidth = std::max(1.f, std::min(165.f * unit, contentWidth * .32f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f * unit, 12.f * unit});
         if (ImGui::BeginChild("##libraryNavigation", {navWidth, bodyHeight}, ImGuiChildFlags_Borders)) {
+            const float labelInset = 8.f*unit;
+            const float categoryHeight = row;
+            ImGui::Indent(labelInset);
             ImGui::TextDisabled("CATEGORIES");
+            ImGui::Unindent(labelInset);
             ImGui::Spacing();
             for (int i = 0; i < IM_ARRAYSIZE(categories); ++i) {
                 ImGui::PushID(i);
-                if (ImGui::Selectable(categories[i], category == i, 0, {0.f, row * .88f}))
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const float categoryWidth = std::max(1.f,ImGui::GetContentRegionAvail().x);
+                if (ImGui::Selectable("##category",category == i,0,{categoryWidth,categoryHeight}))
                     category = i;
+                auto* categoryDraw = ImGui::GetWindowDrawList();
+                const ImVec2 textSize = ImGui::CalcTextSize(categories[i]);
+                categoryDraw->PushClipRect(at,{at.x+categoryWidth,at.y+categoryHeight},true);
+                arctic_ui::Text(categoryDraw,ImGui::GetFont(),ImGui::GetFontSize(),
+                    {at.x+labelInset,at.y+(categoryHeight-textSize.y)*.5f},
+                    ImGui::GetColorU32(arctic_theme::Text()),categories[i]);
+                categoryDraw->PopClipRect();
                 ImGui::PopID();
             }
         }
