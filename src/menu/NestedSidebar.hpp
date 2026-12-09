@@ -87,7 +87,8 @@ bool Draw(Navigation& nav, int& tab, ImVec2 at, float width, float scale, bool a
         const ImU32 ink = ImGui::GetColorU32(selected || hovered ? arctic_theme::Text() : arctic_theme::Muted());
         icon(glyph, {a.x + (child ? 20.f : 26.f) * scale, y + h * .5f}, ink, child ? .72f : 1.f);
         const float font = (child ? 13.f : 15.f) * scale;
-        arctic_ui::Text(draw,ImGui::GetFont(), font, {a.x + (child ? 41.f : 59.f) * scale, y + (h - font) * .5f}, ink, label);
+        const auto displayLabel = arctic_ui::UppercaseTitle(label);
+        arctic_ui::Text(draw,ImGui::GetFont(), font, {a.x + (child ? 41.f : 59.f) * scale, y + (h - font) * .5f}, ink, displayLabel.c_str());
         return clicked && interactive;
     };
     for (const auto& item : categories) {

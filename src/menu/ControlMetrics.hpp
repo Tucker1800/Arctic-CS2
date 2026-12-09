@@ -42,9 +42,10 @@ inline void PageTitle(ImDrawList* draw, ImFont* font, ImVec2 marker, const char*
     const float textLeft = marker.x + 17.f * titleScale;
     draw->AddRectFilled(marker, {marker.x + 3.f * titleScale, marker.y + 26.f * titleScale}, accent);
     const float fontSize = PageTitleSize * titleScale;
-    const float textHeight = font->CalcTextSizeA(fontSize, 10000.f, 0.f, title).y;
+    const auto displayTitle = arctic_ui::UppercaseTitle(title);
+    const float textHeight = font->CalcTextSizeA(fontSize, 10000.f, 0.f, displayTitle.c_str()).y;
     const float titleY = marker.y + (26.f * titleScale - textHeight) * .5f;
-    arctic_ui::Text(draw,font, fontSize, {textLeft, titleY}, text, title);
+    arctic_ui::Text(draw,font, fontSize, {textLeft, titleY}, text, displayTitle.c_str());
     arctic_ui::Text(draw,font, 12.f * titleScale, {textLeft, marker.y + 28.f * titleScale},
                   ImGui::GetColorU32(ImGuiCol_TextDisabled), subtitle);
 }

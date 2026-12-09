@@ -2013,11 +2013,12 @@ void Render(bool* visible, bool* stopRequested) {
                     draw->AddRect(tabMin, tabMax, tabBorder, rounding, 0, scale);
                 }
                 const float labelFont = appearance::Font(12.f) * scale;
-                const auto extent = ImGui::GetFont()->CalcTextSizeA(labelFont, FLT_MAX, 0, labels[tab]);
+                const auto displayLabel = arctic_ui::UppercaseTitle(labels[tab]);
+                const auto extent = ImGui::GetFont()->CalcTextSizeA(labelFont, FLT_MAX, 0, displayLabel.c_str());
                 arctic_ui::Text(draw, ImGui::GetFont(), labelFont,
                                 {(tabMin.x + tabMax.x - extent.x) * .5f, (tabMin.y + tabMax.y - extent.y) * .5f},
                                 ImGui::GetColorU32(selected ? arctic_theme::Text() : arctic_theme::Muted()),
-                                labels[tab]);
+                                displayLabel.c_str());
                 if (clicked) {
                     aimConfigScope = tab ? 1 : 0;
                     if (tab) {

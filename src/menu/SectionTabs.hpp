@@ -91,12 +91,13 @@ inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool se
             arctic_theme::ShadeAccent(draw, first, 2.f);
     }
     const float fontSize = appearance::Font(14.f) * scale;
-    const auto textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, label);
+    const auto displayLabel = arctic_ui::UppercaseTitle(label);
+    const auto textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0, displayLabel.c_str());
     const float left = (min.x + max.x - textSize.x - 32 * scale) * .5f;
     const float middle = (min.y + max.y) * .5f;
     const ImU32 ink = ImGui::GetColorU32(arctic_theme::Text());
     DrawIcon(draw, icon, {left + 11 * scale, middle}, scale, ink);
-    arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + 32 * scale, middle - textSize.y * .5f}, ink, label);
+    arctic_ui::Text(draw,ImGui::GetFont(), fontSize, {left + 32 * scale, middle - textSize.y * .5f}, ink, displayLabel.c_str());
     if (selected && appearance::options.tabStyle == 0) {
         const float x = (min.x + max.x) * .5f;
         draw->AddTriangleFilled({x - 7 * scale, max.y}, {x + 7 * scale, max.y}, {x, max.y + 7 * scale},
