@@ -1445,7 +1445,6 @@ void RenderProfileConfigMenu(float scale) {
                         QueueConfigAction(ConfigAction::Load,name.c_str());
                     }
                 } else {
-                    ImGui::Dummy({w,rowH});
                     hovered = ImGui::IsMouseHoveringRect(a,b);
                 }
                 const bool selected = selectedConfig == name;
@@ -1464,12 +1463,14 @@ void RenderProfileConfigMenu(float scale) {
                     arctic_ui::Text(rd,ImGui::GetFont(),ImGui::GetFontSize(),{a.x+29.f*scale,cy-ImGui::GetFontSize()*.5f},ink,name.c_str());
                     rd->PopClipRect();
                 } else {
-                    const auto afterRow = ImGui::GetCursorScreenPos();
-                    const float inputHeight = std::min(rowH,std::max(ImGui::GetFontSize(),rowH-4.f*scale));
-                    ImGui::SetCursorScreenPos({a.x+26.f*scale,cy-inputHeight*.5f});
+                    // Submit the icon spacer and rename field as one normal ImGui row.
+                    // Do not rewind and restore the cursor after a full-row Dummy:
+                    // that can leave an unsubmitted cursor position at EndChild.
+                    ImGui::Dummy({26.f*scale,rowH});
+                    ImGui::SameLine(0.f,0.f);
                     ImGui::SetNextItemWidth(std::max(1.f,w-58.f*scale));
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{3.f*scale,
-                        std::max(0.f,(inputHeight-ImGui::GetFontSize())*.5f)});
+                        std::max(0.f,(rowH-ImGui::GetFontSize())*.5f)});
                     if (focusRename) { ImGui::SetKeyboardFocusHere(); focusRename = false; }
                     const bool enter = ImGui::InputText("##renameConfig",renameText,sizeof(renameText),
                         ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_AutoSelectAll);
@@ -1479,7 +1480,6 @@ void RenderProfileConfigMenu(float scale) {
                         renameFrom.clear();
                     } else if (cancel) renameFrom.clear();
                     ImGui::PopStyleVar();
-                    ImGui::SetCursorScreenPos(afterRow);
                 }
                 ImVec2 star[10];
                 const float cx = b.x-17.f*scale;
