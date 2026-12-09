@@ -2211,13 +2211,6 @@ void Render(bool* visible, bool* stopRequested) {
             arctic_ui::Text(draw, ImGui::GetFont(), fontSize, {labelX, centreY - extent.y * .5f}, ThemeText(), label);
             return arctic_ui::Toggle(id, toggleAt, value, scale);
         };
-        if (activeTab == 7 && !settingsSearch[0]) {
-            const char* warning = "AVOID OFFICIAL MATCH MAKING SERVERS.";
-            const float warningSize = appearance::Font(12.f) * scale;
-            const auto warningWidth = ImGui::GetFont()->CalcTextSizeA(warningSize, FLT_MAX, 0, warning).x;
-            arctic_ui::Text(draw, ImGui::GetFont(), warningSize, {headerRight.x - warningWidth, p(0, 137).y},
-                            ImGui::GetColorU32(ImVec4(1.f, .65f, .25f, 1.f)), warning);
-        }
         if ((activeTab == 1 || activeTab == 5) && !settingsSearch[0]) {
             constexpr const char* labels[] = {"Players", "World", "View", "Effects"};
             constexpr arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Player, arctic_tabs::Icon::World,

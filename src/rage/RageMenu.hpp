@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "src/rage/RageSettings.hpp"
 #ifdef _WIN32
 #include "src/rage/RageBot.hpp"
@@ -76,6 +76,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.check("rageEnabled", "Enable Ragebot", settings.enabled, nullptr, true, true, nullptr, false);
         ImGui::EndDisabled();
         api.reveal("Enable Ragebot");
+        ImGui::BeginDisabled(!settings.enabled);
         ImGui::BeginDisabled(!settings.enabled || !SessionOverride());
 
         const auto keyRow = ControlRow("Aim Key");
@@ -194,6 +195,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 
         // Status and diagnostics stay live even while the bot is disabled,
         // so a "nothing works" report can be captured without arming it.
+        ImGui::EndDisabled();
         ImGui::Separator();
 #ifdef _WIN32
         ImGui::TextDisabled("%s", Status());
@@ -204,6 +206,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
 #else
         ImGui::TextDisabled("UI preview only");
 #endif
+        ImGui::BeginDisabled(!settings.enabled);
         api.endCard();
     }
 
@@ -286,6 +289,7 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         api.check("rageNoRecoil", "No recoil", settings.noRecoil, nullptr, true, true, nullptr,
                   false);
         api.endCard();
+        ImGui::EndDisabled();
     }
 }
 
