@@ -34,6 +34,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+extern "C" __declspec(dllexport) unsigned long __stdcall ArcticStop();
 #include "src/menu/Typography.hpp"
 #include <shellapi.h>
 #include "src/menu/Typography.hpp"
@@ -1679,7 +1680,7 @@ void Render(bool* visible, bool* stopRequested) {
             settingsSearch[0] = 0;
         draw->AddCircle(p(610, 32), 6.f * scale, ThemeMuted(), 32, 1.6f * scale);
         draw->AddLine(p(614.5f, 36.5f), p(619, 41), ThemeMuted(), 1.6f * scale);
-        // Header power affordance: presentation and menu visibility only.
+        // Header power affordance: detaches: unloads the module.
         const ImVec2 powerAt(searchMax.x+headerActionGap, searchMin.y);
         const ImVec2 powerSize(headerActionWidth, searchMax.y-searchMin.y);
         const ImVec2 powerEnd(powerAt.x+powerSize.x,powerAt.y+powerSize.y);
@@ -1708,16 +1709,17 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
         ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
         if (ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Close menu?");
-            ImGui::TextDisabled("This closes the menu only.");
+            ImGui::TextUnformatted("Detach cheat?");
+            ImGui::TextDisabled("Unloads the cheat until you re-inject.");
             ImGui::Spacing();
             if (ImGui::Button("Cancel",{100.f*scale,30.f*scale})) ImGui::CloseCurrentPopup();
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button,powerAccent);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
-            if (ImGui::Button("Close",{100.f*scale,30.f*scale})) {
+            if (ImGui::Button("Detach",{100.f*scale,30.f*scale})) {
                 *visible = false;
                 ImGui::CloseCurrentPopup();
+                ArcticStop();
             }
             ImGui::PopStyleColor(2);
             ImGui::EndPopup();
