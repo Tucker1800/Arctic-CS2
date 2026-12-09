@@ -2463,14 +2463,11 @@ void Render(bool* visible, bool* stopRequested) {
             arctic_presentation::Column panels;
             for (const auto& name : ids) {
                 const auto measured = naturalPanelHeights.find(name);
-                const float desired = activeTab==7 && child==0
-                    ? (name=="##rageAimAssist" ? 160.f
-                       : name=="##rageTargeting" ? 123.f
-                       : name=="##rageAimTuning" ? 166.f
-                       : name=="##rageShooting" ? 183.f : 173.f)
-                    : measured != naturalPanelHeights.end() ? measured->second
+                // Measured body height takes precedence over the first-frame estimate.
+                const float desired = measured != naturalPanelHeights.end() ? measured->second
                     : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
-                panels.push_back({name, desired, name == ids.back()});
+                // Rage cards follow their content; spare column space stays empty.
+                panels.push_back({name, desired, activeTab != 7 && name == ids.back()});
             }
             columns.push_back(std::move(panels));
         }
@@ -2590,7 +2587,8 @@ void Render(bool* visible, bool* stopRequested) {
         auto endCard = [&]() {
             if (rageBodyOpen) {
                 const float natural=arctic_ui::EndPanelBody(scale)+ragePanelChrome;
-                if (!ragePanelId.empty()) naturalPanelHeights[ragePanelId]=natural;
+                if (rageBodyVisible && !ragePanelId.empty() && std::isfinite(natural) && natural > ragePanelChrome)
+                    naturalPanelHeights[ragePanelId]=natural;
                 rageBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
