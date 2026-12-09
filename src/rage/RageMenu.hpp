@@ -19,7 +19,7 @@ struct PanelInfo {
 };
 inline constexpr PanelInfo Panels[] = {{"##rageAimAssist", 0, 0, 4}, {"##rageAimTuning", 0, 0, 4},
                                        {"##rageTargeting", 0, 1, 3}, {"##rageShooting", 0, 1, 7},
-                                       {"##rageWeaponProfile", 0, 0, 5}, {"##rageAdvanced", 0, 1, 6},
+                                       {"##rageWeaponProfile", 0, 0, 5},
                                        {"##rageAntiAim", 1, 0, 10},   {"##rageResolver", 1, 1, 4}};
 inline panel_layouts::Columns DefaultPanels(int page = 0) {
     panel_layouts::Columns result;
@@ -194,20 +194,6 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         ImGui::EndDisabled();
         ImGui::EndDisabled();
 
-        // Status and diagnostics stay live even while the bot is disabled,
-        // so a "nothing works" report can be captured without arming it.
-        ImGui::EndDisabled();
-        ImGui::Separator();
-#ifdef _WIN32
-        ImGui::TextDisabled("%s", Status());
-        ImGui::TextDisabled("%d targets  |  yaw %.0f", TargetCount(), CurrentYaw());
-        if (arctic_ui::Button("Write diagnostic", {-1, arctic_ui::DropdownHeight()}))
-            Diagnose();
-        ImGui::TextDisabled("rage-diag.txt");
-#else
-        ImGui::TextDisabled("UI preview only");
-#endif
-        ImGui::BeginDisabled(!settings.enabled);
         api.endCard();
     }
 
@@ -230,28 +216,6 @@ inline void RenderTab(const TabApi& api, int page = 0) {
         SliderRow("##ragePreviewHitchance", "Hitchance", previewHitchance, 0.f, 100.f, "%.0f%%", scale);
         SliderRow("##ragePreviewPointScale", "Point scale", previewPointScale, .1f, 1.f, "%.2f", scale);
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Preview only Ã¢â‚¬â€ not connected to gameplay.");
-        api.endCard();
-    }
-
-    if (page == 0 && api.beginCard("##rageAdvanced", "Advanced", 1, 2, 2)) {
-        static bool previewSafePoint = false;
-        static bool previewDoubleTap = false;
-        static bool previewDamageOverride = false;
-        static bool previewAutoPeek = false;
-        static float previewOverrideDamage = 50.f;
-        static int previewStopMode = 1;
-        api.check("ragePreviewSafePoint", "Safe point", previewSafePoint, nullptr, true, true, nullptr, false);
-        api.check("ragePreviewDoubleTap", "Double tap", previewDoubleTap, nullptr, true, true, nullptr, false);
-        api.check("ragePreviewDamageOverride", "Damage override", previewDamageOverride, nullptr, true, true,
-                  nullptr, false);
-        ImGui::BeginDisabled(!previewDamageOverride);
-        SliderRow("##ragePreviewOverrideDamage", "Override damage", previewOverrideDamage, 1.f, 150.f, "%.0f",
-                  scale);
-        ImGui::EndDisabled();
-        api.check("ragePreviewAutoPeek", "Auto peek", previewAutoPeek, nullptr, true, true, nullptr, false);
-        const char* stopModes[] = {"Early", "Ideal", "Full"};
-        api.select("ragePreviewStopMode", "Auto-stop mode", stopModes, IM_ARRAYSIZE(stopModes), previewStopMode);
         ImGui::TextDisabled("Preview only Ã¢â‚¬â€ not connected to gameplay.");
         api.endCard();
     }
