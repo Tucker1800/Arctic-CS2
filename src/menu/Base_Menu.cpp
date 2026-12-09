@@ -2466,12 +2466,12 @@ void Render(bool* visible, bool* stopRequested) {
                 // Measured body height takes precedence over the first-frame estimate.
                 const float desired = measured != naturalPanelHeights.end() ? measured->second
                     : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
-                // Rage cards follow their content; spare column space stays empty.
-                panels.push_back({name, desired, activeTab != 7 && name == ids.back()});
+                // All stack columns share aligned row boundaries and a common bottom.
+                panels.push_back({name, desired, false});
             }
             columns.push_back(std::move(panels));
         }
-        const auto naturalFrames = arctic_presentation::Arrange(columns, contentLeft, panelTop,
+        const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
                                                                  settingsWidth, contentBottom-panelTop);
 
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {

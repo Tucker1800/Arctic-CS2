@@ -48,4 +48,57 @@ inline std::vector<PanelFrame> Arrange(const std::vector<Column>& columns,
     }
     return result;
 }
+
+// Shared aligned grid: matched cards have the same row boundaries, while
+// shorter columns span rows. Content measurements guide row proportions.
+inline std::vector<PanelFrame> ArrangeAligned(const std::vector<Column>& columns,
+                                             float x, float y, float width, float height,
+                                             float scale = 1.f) {
+    std::vector<PanelFrame> result;
+    if (columns.empty() || columns.size()>3 || width<=0 || height<=0 || scale<=0) return result;
+    std::size_t rows=0;
+    for (const auto& column:columns) {
+        if (column.empty() || column.size()>3) return result;
+        rows=std::max(rows,column.size());
+    }
+    const float gap=ColumnGap*scale;
+    const float vertical=rows>1 ? std::min(StackGap*scale,height/(2.f*rows)) : 0.f;
+    const float cw=std::max(1.f,(width-gap*(columns.size()-1))/columns.size());
+    const float available=height-vertical*(rows-1);
+    const float minimum=std::min(90.f*scale,available/rows);
+    std::vector<float> sizes(rows,minimum);
+    // The longest columns establish the common row proportions.
+    for (const auto& column:columns) {
+        if (column.size()!=rows) continue;
+        for (std::size_t i=0;i<rows;++i)
+            if (std::isfinite(column[i].natural))
+                sizes[i]=std::max(sizes[i],column[i].natural);
+    }
+    float total=0.f;
+    for (float h:sizes) total+=h;
+    if (total>available) {
+        const float flexible=total-minimum*rows;
+        const float space=std::max(0.f,available-minimum*rows);
+        for (auto& h:sizes)
+            h=minimum+(flexible>0.f ? (h-minimum)*space/flexible : 0.f);
+    } else {
+        const float spare=(available-total)/rows;
+        for (auto& h:sizes) h+=spare;
+    }
+    std::vector<float> edges(rows+1,y);
+    for (std::size_t i=0;i<rows;++i)
+        edges[i+1]=edges[i]+sizes[i]+vertical;
+    // Pin the last edge to the requested bottom to avoid rounding drift.
+    edges[rows]=y+height+vertical;
+    for (std::size_t c=0;c<columns.size();++c) {
+        const auto& column=columns[c];
+        for (std::size_t i=0;i<column.size();++i) {
+            const std::size_t first=i*rows/column.size();
+            const std::size_t last=(i+1)*rows/column.size();
+            result.push_back({column[i].id,x+c*(cw+gap),edges[first],cw,
+                              edges[last]-edges[first]-vertical});
+        }
+    }
+    return result;
+}
 }
