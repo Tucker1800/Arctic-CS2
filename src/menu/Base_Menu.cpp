@@ -3226,7 +3226,6 @@ void Render(bool* visible, bool* stopRequested) {
                     if (arctic_ui::SliderFloat(id, &value, low, high, scale))
                         profileSaved = false;
                 };
-                section("Humanisation");
                 movementSlider("##humanisation", "Strength", aimSettings.humanisation, 0, 100, "%.0f%%");
                 ImGui::Spacing();
                 ImGui::TextDisabled("Presets");
