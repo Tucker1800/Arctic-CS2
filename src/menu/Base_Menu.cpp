@@ -1886,7 +1886,6 @@ void Render(bool* visible, bool* stopRequested) {
             // Native popup handles outside clicks and Escape without a modal.
             static bool showProfileDetails = false;
             static bool showProfileAppearance = false;
-            static std::string profileStatus;
             if (profileAppearanceSearchPending) {
                 showProfileAppearance = true;
                 ImGui::OpenPopup("##profileSettings");
@@ -1948,16 +1947,6 @@ void Render(bool* visible, bool* stopRequested) {
                     showProfileDetails = !showProfileDetails;
                 if (showProfileDetails) {
                     ImGui::TextWrapped("Use your own avatar or run the Steam avatar refresh helper.");
-                }
-                if (ImGui::Selectable("Refresh avatar", false, ImGuiSelectableFlags_NoAutoClosePopups,
-                                      {0.f,24.f*scale}))
-                    profileStatus = catalogue_images::RefreshProfileAvatar()
-                        ? "Local avatar refreshed." : "No new image. Existing avatar kept.";
-                if (ImGui::Selectable("Change profile picture", false, ImGuiSelectableFlags_NoAutoClosePopups,
-                                      {0.f,24.f*scale})) {
-                    ImGui::SetClipboardText("assets/profile-avatar.png");
-                    showProfileDetails = true;
-                    profileStatus = "Image path copied. Replace the PNG, then refresh.";
                 }
                 // Compact appearance extension, with a separate circular quick-colour button.
                 const float appearanceRowHeight = 24.f*scale;
@@ -2058,11 +2047,6 @@ void Render(bool* visible, bool* stopRequested) {
                         profileSaved=false;
                     }
                     ImGui::PopID();
-                }
-                if (!profileStatus.empty()) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Muted());
-                    ImGui::TextWrapped("%s", profileStatus.c_str());
-                    ImGui::PopStyleColor();
                 }
                 ImGui::Separator();
                 ImGui::TextDisabled("ARCTIC / PROFILE");
