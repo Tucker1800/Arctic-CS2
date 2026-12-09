@@ -1187,7 +1187,7 @@ void InitializeConfigs() {
 }
 
 namespace {
-enum class ConfigAction { None, Save, Load, Delete, SetDefault, Export, Import, SaveNumbered, Rename };
+enum class ConfigAction { None, Save, Load, Delete, SetDefault, Export, Import, SaveNumbered, Rename, MarkDefault, Duplicate };
 struct PendingConfigAction {
     ConfigAction action = ConfigAction::None;
     std::string name;
@@ -1264,6 +1264,54 @@ void RenameStoredConfig(const std::string& oldName, const std::string& newName) 
     RefreshConfigs();
     configStatus = removed && !ec ? "Config renamed." : "New name saved; old file retained.";
 }
+// File management only; neither operation applies a profile.
+void MarkStoredDefault(const std::string& name) {
+    namespace fs = std::filesystem;
+    if (name.empty() || SafeConfigName(name) != name) return;
+    const auto dir = ConfigDirectory();
+    if (!fs::is_regular_file(dir / (name + ".json"))) {
+        configStatus = "Config not found.";
+        return;
+    }
+    auto target = dir / "default.txt";
+    auto temporary = dir / "default.txt.tmp";
+    std::ofstream out(temporary, std::ios::trunc);
+    out << name;
+    out.close();
+    if (!out) { configStatus = "Could not set default."; return; }
+    std::error_code ec;
+    fs::rename(temporary, target, ec);
+    if (ec) {
+        fs::remove(temporary, ec);
+        configStatus = "Could not set default.";
+        return;
+    }
+    configStatus = name + " set as default.";
+}
+void DuplicateStoredConfig(const std::string& name) {
+    namespace fs = std::filesystem;
+    if (name.empty() || SafeConfigName(name) != name) return;
+    const auto dir = ConfigDirectory();
+    const auto source = dir / (name + ".json");
+    if (!fs::is_regular_file(source)) { configStatus = "Config not found."; return; }
+    for (unsigned i = 1; i <= 1000000; ++i) {
+        const std::string next = "Config " + std::to_string(i);
+        const auto target = dir / (next + ".json");
+        if (fs::exists(target)) continue;
+        std::error_code ec;
+        if (!fs::copy_file(source, target, fs::copy_options::none, ec)) {
+            if (ec == std::errc::file_exists) continue;
+            configStatus = "Could not duplicate config.";
+            return;
+        }
+        selectedConfig = next;
+        std::snprintf(configName, sizeof(configName), "%s", next.c_str());
+        RefreshConfigs();
+        configStatus = next + " created from " + name + ".";
+        return;
+    }
+    configStatus = "No available numbered config name.";
+}
 struct SettingsCardScope {
     const std::function<void()>& close;
     ~SettingsCardScope() { close(); }
@@ -1297,6 +1345,8 @@ void ProcessPendingConfigAction() {
             break;
         }
         case ConfigAction::Rename: RenameStoredConfig(pending.name, pending.newName); break;
+        case ConfigAction::MarkDefault: MarkStoredDefault(pending.name); break;
+        case ConfigAction::Duplicate: DuplicateStoredConfig(pending.name); break;
         case ConfigAction::Load: LoadConfig(pending.name); break;
         case ConfigAction::Delete: DeleteConfig(pending.name); break;
         case ConfigAction::SetDefault: {
@@ -1372,7 +1422,10 @@ void RenderProfileConfigMenu(float scale) {
         static std::string renameFrom;
         static char renameText[49]{};
         static bool focusRename = false;
+        static std::string confirmName;
+        static bool confirmDelete = false;
         if (ImGui::IsWindowAppearing()) {
+            confirmName.clear();
             renameFrom.clear();
             focusRename = false;
         }
@@ -1383,7 +1436,7 @@ void RenderProfileConfigMenu(float scale) {
         } catch (...) { startupDefault.clear(); }
         const float h = 25.f*scale;
         const float contentWidth = ImGui::GetContentRegionAvail().x;
-        const float titleWidth = std::max(65.f*scale,contentWidth*.30f);
+        const float titleWidth = std::max(85.f*scale,contentWidth*.23f);
         const bool oneLine = contentWidth >= 360.f*scale;
         const ImVec2 titleAt = ImGui::GetCursorScreenPos();
         auto* draw = ImGui::GetWindowDrawList();
@@ -1395,22 +1448,33 @@ void RenderProfileConfigMenu(float scale) {
         ImGui::Dummy({oneLine?titleWidth:contentWidth,h});
         if (oneLine) ImGui::SameLine(0.f,gap);
         const float buttonsWidth = oneLine ? std::max(1.f,ImGui::GetContentRegionAvail().x) : contentWidth;
-        const float unit = std::max(1.f,(buttonsWidth-3.f*gap)/4.7f);
+        const float unit = std::max(1.f,(buttonsWidth-3.f*gap)/4.f);
         ImGui::PushStyleColor(ImGuiCol_Button,accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(accent,.8f));
-        if (arctic_ui::Button("Save",{unit,h}))
-            QueueConfigAction(ConfigAction::SaveNumbered);
+        const bool hasSelection = std::find(configNames.begin(),configNames.end(),selectedConfig) != configNames.end();
+        ImGui::BeginDisabled(!hasSelection);
+        if (arctic_ui::Button("Save",{unit,h})) {
+            confirmName = selectedConfig;
+            confirmDelete = false;
+        }
+        ImGui::EndDisabled();
         ImGui::PopStyleColor(3);
         ImGui::SameLine(0.f,gap);
-        ImGui::BeginDisabled(selectedConfig.empty());
-        if (arctic_ui::Button("Set Default",{unit*1.7f,h}))
-            QueueConfigAction(ConfigAction::SetDefault,selectedConfig.c_str());
-        ImGui::EndDisabled();
+        if (arctic_ui::Button("New",{unit,h})) QueueConfigAction(ConfigAction::SaveNumbered);
         ImGui::SameLine(0.f,gap);
         if (arctic_ui::Button("Import",{unit,h})) QueueConfigAction(ConfigAction::Import);
         ImGui::SameLine(0.f,gap);
         if (arctic_ui::Button("Export",{unit,h})) QueueConfigAction(ConfigAction::Export);
+        if (!confirmName.empty()) {
+            ImGui::TextWrapped("%s %s?",confirmDelete ? "Delete" : "Overwrite",confirmName.c_str());
+            if (arctic_ui::Button(confirmDelete ? "Delete##confirmConfig" : "Overwrite##confirmConfig",{100.f*scale,h})) {
+                QueueConfigAction(confirmDelete ? ConfigAction::Delete : ConfigAction::Save,confirmName.c_str());
+                confirmName.clear();
+            }
+            ImGui::SameLine(0.f,gap);
+            if (arctic_ui::Button("Cancel##confirmConfig",{70.f*scale,h})) confirmName.clear();
+        }
         const float listHeight = std::min(6.f,std::max(1.f,float(configNames.size())))*(rowH+gap);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{gap,gap});
         const bool listVisible = ImGui::BeginChild("##profileConfigList",{0.f,listHeight},ImGuiChildFlags_None,
@@ -1424,12 +1488,14 @@ void RenderProfileConfigMenu(float scale) {
                 const float w = std::max(1.f,ImGui::GetContentRegionAvail().x);
                 const ImVec2 b(a.x+w,a.y+rowH);
                 const bool editing = renameFrom == name;
+                const float actionWidth = 25.f*scale;
+                const float mainWidth = std::max(1.f,w-3.f*actionWidth);
                 const float textLeft = a.x+29.f*scale;
-                const float textRight = std::min(b.x-28.f*scale,
+                const float textRight = std::min(a.x+mainWidth,
                     textLeft+ImGui::CalcTextSize(name.c_str()).x+6.f*scale);
                 bool hovered = false;
                 if (!editing) {
-                    const bool clicked = ImGui::InvisibleButton("##profileConfigItem",{w,rowH},ImGuiButtonFlags_EnableNav);
+                    const bool clicked = ImGui::InvisibleButton("##profileConfigItem",{mainWidth,rowH},ImGuiButtonFlags_EnableNav);
                     hovered = ImGui::IsItemHovered();
                     if (clicked || (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
                         selectedConfig = name;
@@ -1459,7 +1525,7 @@ void RenderProfileConfigMenu(float scale) {
                 const float cy = a.y+rowH*.5f;
                 rd->AddRect({a.x+10.f*scale,cy-7.f*scale},{a.x+20.f*scale,cy+7.f*scale},muted,2.f*scale,0,1.1f*scale);
                 if (!editing) {
-                    rd->PushClipRect({a.x+26.f*scale,a.y},{std::max(a.x+26.f*scale,b.x-28.f*scale),b.y},true);
+                    rd->PushClipRect({a.x+26.f*scale,a.y},{std::max(a.x+26.f*scale,a.x+mainWidth-2.f*scale),b.y},true);
                     arctic_ui::Text(rd,ImGui::GetFont(),ImGui::GetFontSize(),{a.x+29.f*scale,cy-ImGui::GetFontSize()*.5f},ink,name.c_str());
                     rd->PopClipRect();
                 } else {
@@ -1468,7 +1534,7 @@ void RenderProfileConfigMenu(float scale) {
                     // that can leave an unsubmitted cursor position at EndChild.
                     ImGui::Dummy({26.f*scale,rowH});
                     ImGui::SameLine(0.f,0.f);
-                    ImGui::SetNextItemWidth(std::max(1.f,w-58.f*scale));
+                    ImGui::SetNextItemWidth(std::max(1.f,mainWidth-26.f*scale));
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{3.f*scale,
                         std::max(0.f,(rowH-ImGui::GetFontSize())*.5f)});
                     if (focusRename) { ImGui::SetKeyboardFocusHere(); focusRename = false; }
@@ -1481,23 +1547,57 @@ void RenderProfileConfigMenu(float scale) {
                     } else if (cancel) renameFrom.clear();
                     ImGui::PopStyleVar();
                 }
+                const auto beginRename = [&] {
+                    selectedConfig = name;
+                    renameFrom = name;
+                    std::snprintf(renameText,sizeof(renameText),"%s",name.c_str());
+                    focusRename = true;
+                };
+                ImGui::SameLine(0.f,0.f);
+                const auto pencilAt = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##renameAction",{actionWidth,rowH},ImGuiButtonFlags_EnableNav))
+                    beginRename();
+                const ImU32 pencilInk = ImGui::GetColorU32(ImGui::IsItemHovered() ? accent : arctic_theme::Muted());
+                if (selected || ImGui::IsItemHovered()) {
+                    const float px = pencilAt.x+actionWidth*.5f;
+                    rd->AddLine({px-5.f*scale,cy+5.f*scale},{px+5.f*scale,cy-5.f*scale},pencilInk,2.5f*scale);
+                    rd->AddLine({px+2.f*scale,cy-5.f*scale},{px+5.f*scale,cy-2.f*scale},pencilInk,1.f*scale);
+                }
+                ImGui::SameLine(0.f,0.f);
+                const auto starAt = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##defaultAction",{actionWidth,rowH},ImGuiButtonFlags_EnableNav))
+                    QueueConfigAction(ConfigAction::MarkDefault,name.c_str());
+                const bool starHovered = ImGui::IsItemHovered();
                 ImVec2 star[10];
-                const float cx = b.x-17.f*scale;
+                const float cx = starAt.x+actionWidth*.5f;
                 for (int i=0;i<10;++i) {
                     const float angle = -1.5707963f+float(i)*.62831853f;
                     const float radius = (i%2 ? 3.4f : 7.f)*scale;
                     star[i] = {cx+std::cos(angle)*radius,cy+std::sin(angle)*radius};
                 }
-                const ImU32 starInk = ImGui::GetColorU32(isDefault?accent:arctic_theme::Muted());
+                const ImU32 starInk = ImGui::GetColorU32((isDefault || starHovered)?accent:arctic_theme::Muted());
                 if (isDefault)
                     for (int i=0;i<10;++i) rd->AddTriangleFilled({cx,cy},star[i],star[(i+1)%10],starInk);
                 rd->AddPolyline(star,10,starInk,ImDrawFlags_Closed,1.1f*scale);
+                ImGui::SameLine(0.f,0.f);
+                const auto moreAt = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##configMore",{actionWidth,rowH},ImGuiButtonFlags_EnableNav))
+                    ImGui::OpenPopup("##configActions");
+                const ImU32 moreInk = ImGui::GetColorU32(ImGui::IsItemHovered() ? accent : arctic_theme::Muted());
+                for (int dot=-1;dot<=1;++dot)
+                    rd->AddCircleFilled({moreAt.x+actionWidth*.5f+dot*4.f*scale,cy},1.3f*scale,moreInk,12);
+                if (ImGui::BeginPopup("##configActions")) {
+                    if (ImGui::MenuItem("Rename")) beginRename();
+                    if (ImGui::MenuItem("Duplicate")) QueueConfigAction(ConfigAction::Duplicate,name.c_str());
+                    if (ImGui::MenuItem("Delete")) { confirmName = name; confirmDelete = true; }
+                    ImGui::EndPopup();
+                }
                 ImGui::PopID();
             }
         }
         ImGui::EndChild();
         ImGui::PopStyleVar();
-        ImGui::TextDisabled("Click name to rename / double-click row to load");
+        ImGui::TextDisabled("%d configuration%s",int(configNames.size()),configNames.size()==1 ? "" : "s");
         if (!configStatus.empty()) ImGui::TextWrapped("%s",configStatus.c_str());
         ImGui::EndPopup();
     }
