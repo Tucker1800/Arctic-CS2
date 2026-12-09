@@ -1942,31 +1942,16 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::TextDisabled("%s", avatarTexture != ImTextureID{} ? "Personal avatar" : "No avatar loaded");
                 ImGui::EndGroup();
                 ImGui::Separator();
-                if (ImGui::Selectable(showProfileDetails ? "Profile settings  -" : "Profile settings  +",
-                                      false, ImGuiSelectableFlags_NoAutoClosePopups, {0.f,24.f*scale}))
+                if (arctic_ui::ProfileMenuRow("profileDetails","Profile settings",showProfileDetails,scale))
                     showProfileDetails = !showProfileDetails;
                 if (showProfileDetails) {
                     ImGui::TextWrapped("Use your own avatar or run the Steam avatar refresh helper.");
                 }
-                // Compact appearance extension, with a separate circular quick-colour button.
-                const float appearanceRowHeight = 24.f*scale;
-                const float appearanceRowWidth = ImGui::GetContentRegionAvail().x;
-                const float appearanceRowGap = 7.f*scale;
-                if (ImGui::Selectable(showProfileAppearance ? "Appearance  -" : "Appearance  +",
-                                      false, ImGuiSelectableFlags_NoAutoClosePopups,
-                                      {std::max(1.f,appearanceRowWidth-appearanceRowHeight-appearanceRowGap), appearanceRowHeight}))
+                // Same row geometry as Profile settings and Config; swatch remains independent.
+                bool accentPressed = false;
+                if (arctic_ui::ProfileMenuRow("profileAppearance","Appearance",showProfileAppearance,scale,true,&accentPressed))
                     showProfileAppearance = !showProfileAppearance;
-                ImGui::SameLine(0.f, appearanceRowGap);
-                const auto accentAt = ImGui::GetCursorScreenPos();
-                if (ImGui::InvisibleButton("##quickAccentColour", {appearanceRowHeight, appearanceRowHeight},
-                                           ImGuiButtonFlags_EnableNav))
-                    ImGui::OpenPopup("##profileAccentPicker");
-                const ImVec2 accentCenter(accentAt.x+appearanceRowHeight*.5f, accentAt.y+appearanceRowHeight*.5f);
-                popupDraw->AddCircleFilled(accentCenter, 8.f*scale,
-                                           ImGui::GetColorU32(arctic_theme::Accent()), 32);
-                popupDraw->AddCircle(accentCenter, 9.5f*scale,
-                                     ImGui::GetColorU32(ImGui::IsItemHovered() ? arctic_theme::Text() : arctic_theme::Border()),
-                                     32, scale);
+                if (accentPressed) ImGui::OpenPopup("##profileAccentPicker");
                 if (profileAppearanceSearchPending) {
                     profileAppearanceSearchPending = false;
                     if (searchRevealLabel == "Accent colour" || searchRevealLabel == "Accent preset" ||

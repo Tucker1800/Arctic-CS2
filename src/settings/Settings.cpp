@@ -1388,23 +1388,12 @@ void RenderProfileConfigMenu(float scale) {
     const char* popup = "##profileConfig";
     const auto accent = arctic_theme::Accent();
     const float gap = 6.f*scale, rowH = 28.f*scale;
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float width = ImGui::GetContentRegionAvail().x;
     const bool wasOpen = ImGui::IsPopupOpen(popup);
-    if (ImGui::Selectable("Config##profileConfigRow", wasOpen,
-                          ImGuiSelectableFlags_NoAutoClosePopups, {0.f, rowH})) {
+    if (arctic_ui::ProfileMenuRow("profileConfigRow","Config",wasOpen,scale)) {
         RefreshConfigs();
         ImGui::OpenPopup(popup);
     }
-    arctic_ui::DrawChevron({at.x + width - 12.f*scale, at.y + rowH*.5f}, false,
-                           ImGui::GetColorU32(arctic_theme::Text()));
-    const bool open = ImGui::IsPopupOpen(popup);
-    if (!open) return;
-    if (wasOpen || ImGui::IsItemHovered()) {
-        // Match the highlighted rounded row without changing the item hit box.
-        ImGui::GetWindowDrawList()->AddRect(at, {at.x+width,at.y+rowH},
-            ImGui::GetColorU32(arctic_theme::Translucent(accent,.65f)), appearance::Round(7.f)*scale);
-    }
+    if (!ImGui::IsPopupOpen(popup)) return;
     const auto parentPos = ImGui::GetWindowPos();
     const auto parentSize = ImGui::GetWindowSize();
     const auto* viewport = ImGui::GetMainViewport();
