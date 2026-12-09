@@ -19,7 +19,6 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
-#include "src/menu/MenuFonts.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
@@ -75,8 +74,8 @@ constexpr XorWArr<sizeof(L"Arctic-performance.txt") / sizeof(wchar_t), L'd'> kPe
 constexpr XorWArr<sizeof(L"internal-stop.txt") / sizeof(wchar_t), L'e'> kStopFile{L"internal-stop.txt"};
 constexpr XorWArr<sizeof(L"p%llx") / sizeof(wchar_t), L'f'> kClassFormat{L"p%llx"};
 constexpr XorArr<sizeof("Fonts"), 'g'> kFontsDir{"Fonts"};
-
-
+constexpr XorArr<sizeof("Ubuntu-Regular.ttf"), 'h'> kFontRegular{"Ubuntu-Regular.ttf"};
+constexpr XorArr<sizeof("Ubuntu-Bold.ttf"), 'i'> kFontBold{"Ubuntu-Bold.ttf"};
 
 template <class A> const char* Lit(const A& a) {
     static char buffer[sizeof(a.d)];
@@ -560,8 +559,8 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
         ArcticLogText("init: font MISSING in every root");
         return nullptr;
     };
-    auto regular = arctic_presentation::LoadMenuFont(18.f);
-    auto bold = arctic_presentation::LoadMenuFont(20.f);
+    auto regular = loadFont(Lit(kFontRegular), 18.f);
+    auto bold = loadFont(Lit(kFontBold), 20.f);
     esp_style::mediumFont = loadFont("BarlowSemiCondensed-Medium.ttf", 20.f);
     esp_style::semiBoldFont = loadFont("BarlowSemiCondensed-SemiBold.ttf", 20.f);
 

@@ -27,7 +27,6 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
-#include "src/menu/MenuFonts.hpp"
 #include "src/legacy-host/Renderer.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/catalogue/Catalogue_Images_Dx11.h"
@@ -306,8 +305,16 @@ int RunArcticOverlay(HINSTANCE instance) {
     gArcticOverlayStage = kStageFonts;
     const auto uiRoot = ResolveUiRoot(instance);
     const auto uiRootUtf8 = uiRoot.string();
-    ImFont* regular = arctic_presentation::LoadMenuFont(18.f);
-    ImFont* bold = arctic_presentation::LoadMenuFont(20.f);
+    ImFont* regular = nullptr;
+    ImFont* bold = nullptr;
+    const auto loadFont = [&](const char* file, float size) -> ImFont* {
+        const auto path = uiRoot / "Fonts" / file;
+        std::error_code ec;
+        if (!std::filesystem::exists(path, ec) || ec) return nullptr;
+        return io.Fonts->AddFontFromFileTTF(path.string().c_str(), size);
+        };
+    regular = loadFont("Ubuntu-Regular.ttf", 18.f);
+    bold = loadFont("Ubuntu-Bold.ttf", 20.f);
     if (!regular) regular = io.Fonts->AddFontDefault();
     ConfigureArcticMenuFonts(regular, bold);
 
