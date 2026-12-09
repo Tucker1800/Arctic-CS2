@@ -22,7 +22,7 @@ inline constexpr Category categories[] = {
     {"Rage", 7, nullptr, 0},
     {"Legit", 0, nullptr, 0},   {"Visuals", 1, visuals, IM_ARRAYSIZE(visuals)},
     {"Misc", 3, nullptr, 0},     {"Skins", 2, nullptr, 0},
-    {"Settings", 4, nullptr, 0}, {"Profile", 6, profiles, IM_ARRAYSIZE(profiles)}};
+    {"Feature Library", 4, nullptr, 0}, {"Profile", 6, profiles, IM_ARRAYSIZE(profiles)}};
 struct Navigation {
     std::array<int, 8> selected{};
     int parent(int tab) const {

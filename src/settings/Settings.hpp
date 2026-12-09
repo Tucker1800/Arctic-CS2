@@ -27,6 +27,7 @@ bool DeleteConfig(const std::string& name);
 void InitializeConfigs();
 void ProcessPendingConfigAction();
 void RenderProfileConfigMenu(float scale);
+void RenderFeatureLibrary(float scale, float width, float height);
 struct PanelContext {
     float scale;
     bool* stopRequested;

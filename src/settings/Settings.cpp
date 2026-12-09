@@ -29,7 +29,7 @@
 
 // Read-only feature reference. It never modifies a feature or profile.
 namespace {
-void DrawFeatureLibrary(float scale, float width) {
+void DrawFeatureLibrary(float scale, float width, float height) {
     struct Entry { const char* category; const char* name; const char* description; };
     static constexpr Entry entries[] = {
         {"Ragebot", "OVERRIDE SAFTETY-NET", "Unlocks the Rage page controls for the current session. Avoid Official Match Making servers."},
@@ -121,94 +121,28 @@ void DrawFeatureLibrary(float scale, float width) {
         {"Player List", "Copy SteamID / Open Steam Profile", "Copies an identifier or opens the associated profile."},
         {"Player List", "Public stats / community reputation", "Displays available external player statistics; coverage may vary."},
         {"Settings", "Configurations", "Save and load your settings, choose a startup profile, or transfer settings using the clipboard."},
-        {"Settings", "Colour & surface", "Change the menu accent, background, transparency and corner rounding."},
-        {"Settings", "Unhook", "Close and detach the menu."},
+        {"Settings", "Appearance", "Change the menu accent, background, transparency and corner rounding in the profile popup."},
         {"Settings", "Feature Library", "Read descriptions of features without changing their settings."},
     };
     static char query[128]{};
     static int category = 0;
-    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
-    const bool openLibrary = arctic_ui::Button("Feature Library", {width, arctic_controls::Grid(ui::ROW_H)});
-    ImGui::PopStyleColor(3);
-    if (openLibrary) {
-        query[0] = '\0';
-        category = 0;
-        ImGui::OpenPopup("Feature Library###arcticFeatureLibrary");
-    }
-    if (!ImGui::IsPopupOpen("Feature Library###arcticFeatureLibrary")) return;
-    const ImVec2 display = ImGui::GetIO().DisplaySize;
     const float unit = arctic_controls::layoutScale;
     const float row = arctic_controls::Grid(ui::ROW_H);
     const float gap = 12.f * unit;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, appearance::Round(12.f) * unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(12.f) * unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {18.f * unit, 16.f * unit});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f) * unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(8.f) * unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f) * unit);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, 7.f * unit});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, arctic_theme::Tone(arctic_theme::Surface(), 1.f, 1.f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Tone(arctic_theme::Surface(), 1.f, 1.f));
-    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.f, 0.f, 0.f, .34f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, arctic_theme::Tone(arctic_theme::Panel(), 1.f, 1.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(8.f)*unit);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(7.f)*unit);
+    ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f)*unit);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap,7.f*unit});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, arctic_theme::Translucent(arctic_theme::Panel(),appearance::options.opacity));
     ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
     ImGui::PushStyleColor(ImGuiCol_FrameBg, arctic_theme::Button());
-    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Text());
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, arctic_theme::Muted());
-    ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Button());
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, arctic_theme::Tone(arctic_theme::Button(), 1.2f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, arctic_theme::Tone(arctic_theme::Button(), 1.4f));
-    ImGui::PushStyleColor(ImGuiCol_Header, arctic_theme::Tone(arctic_theme::Accent(), 1.f, .22f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Tone(arctic_theme::Accent(), 1.f, .13f));
-    ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Tone(arctic_theme::Accent(), 1.f, .32f));
-    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {.5f, .5f});
-    ImGui::SetNextWindowSize({std::max(1.f, std::min(740.f * scale, display.x - 24.f)),
-                              std::max(1.f, std::min(540.f * scale, display.y - 24.f))}, ImGuiCond_Always);
-    if (ImGui::BeginPopupModal("Feature Library###arcticFeatureLibrary", nullptr,
-                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize |
-                              ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar)) {
+    ImGui::PushStyleColor(ImGuiCol_Header, arctic_theme::Translucent(arctic_theme::Accent(),.22f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(),.13f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(),.32f));
+    if (ImGui::BeginChild("##featureLibraryPage",{width,height},ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse)) {
         ImGui::PushID("featureLibrary");
-        const ImVec2 header = ImGui::GetCursorScreenPos();
         const float contentWidth = ImGui::GetContentRegionAvail().x;
-        const ImVec2 windowAt = ImGui::GetWindowPos();
-        const ImVec2 windowSize = ImGui::GetWindowSize();
-        const float headerBottom = header.y + row + gap;
-        auto* headerDraw = ImGui::GetWindowDrawList();
-        headerDraw->PushClipRect(windowAt, {windowAt.x + windowSize.x, windowAt.y + windowSize.y}, false);
-        headerDraw->AddRectFilled({windowAt.x + 1.f, windowAt.y + 1.f},
-                                  {windowAt.x + windowSize.x - 1.f, headerBottom},
-                                  ImGui::GetColorU32(arctic_theme::Header()),
-                                  appearance::Round(12.f) * unit, ImDrawFlags_RoundCornersTop);
-        headerDraw->AddLine({windowAt.x + 1.f, headerBottom},
-                            {windowAt.x + windowSize.x - 1.f, headerBottom},
-                            ImGui::GetColorU32(arctic_theme::Accent()), 1.5f * unit);
-        headerDraw->PopClipRect();
-        ImFont* headerFont = ImGui::GetFont();
-        const float brandSize = appearance::Font(23.f) * unit;
-        const float captionSize = appearance::Font(13.f) * unit;
-        const auto brand = headerFont->CalcTextSizeA(brandSize, FLT_MAX, 0, "ARCTIC");
-        const char* caption = "CS2  /  FEATURE LIBRARY";
-        const auto captionText = headerFont->CalcTextSizeA(captionSize, FLT_MAX, 0, caption);
-        const float centerY = header.y + row * .5f;
-        arctic_ui::Text(headerDraw, headerFont, brandSize,
-            {header.x, centerY - brand.y * .5f}, ImGui::GetColorU32(arctic_theme::Text()), "ARCTIC");
-        const float dividerX = header.x + brand.x + gap;
-        headerDraw->AddLine({dividerX, centerY - captionText.y * .5f},
-                            {dividerX, centerY + captionText.y * .5f},
-                            ImGui::GetColorU32(arctic_theme::Accent()), unit);
-        arctic_ui::Text(headerDraw, headerFont, captionSize,
-            {dividerX + gap, centerY - captionText.y * .5f},
-            ImGui::GetColorU32(arctic_theme::Accent()), caption);
-        const float closeWidth = 104.f * unit;
-        ImGui::SetCursorScreenPos({header.x + contentWidth - closeWidth, header.y});
-        if (arctic_ui::Button("Back", {closeWidth, row}) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-            ImGui::CloseCurrentPopup();
-        ImGui::SetCursorScreenPos({header.x, headerBottom});
-        ImGui::Dummy({0.f, 5.f * unit});
         ImGui::PushFont(ImGui::GetFont(), appearance::Font(arctic_controls::LabelSize) * unit);
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##librarySearch", "Search all features...", query, sizeof(query));
@@ -269,15 +203,16 @@ void DrawFeatureLibrary(float scale, float width) {
         ImGui::PopStyleVar();
         ImGui::PopFont();
         ImGui::PopID();
-        ImGui::EndPopup();
     }
-    ImGui::PopStyleColor(14);
-    ImGui::PopStyleVar(9);
+    ImGui::EndChild();
+    ImGui::PopStyleColor(6);
+    ImGui::PopStyleVar(4);
 }
 } // namespace
 
 namespace arctic_settings {
 using namespace arctic_menu;
+void RenderFeatureLibrary(float scale, float width, float height) { DrawFeatureLibrary(scale,width,height); }
 std::string configStatus, selectedConfig;
 char configName[49] = "My config";
 std::vector<std::string> configNames;
@@ -1575,12 +1510,19 @@ void RenderProfileConfigMenu(float scale) {
                 const ImU32 moreInk = ImGui::GetColorU32(ImGui::IsItemHovered() ? accent : arctic_theme::Muted());
                 for (int dot=-1;dot<=1;++dot)
                     rd->AddCircleFilled({moreAt.x+actionWidth*.5f+dot*4.f*scale,cy},1.3f*scale,moreInk,12);
+                ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding,appearance::Round(7.f)*scale);
+                ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,appearance::Round(9.f)*scale);
+                ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
+                ImGui::PushStyleColor(ImGuiCol_HeaderHovered,arctic_theme::Translucent(accent,.14f));
+                ImGui::PushStyleColor(ImGuiCol_HeaderActive,arctic_theme::Translucent(accent,.23f));
                 if (ImGui::BeginPopup("##configActions")) {
-                    if (ImGui::MenuItem("Rename")) beginRename();
-                    if (ImGui::MenuItem("Duplicate")) QueueConfigAction(ConfigAction::Duplicate,name.c_str());
-                    if (ImGui::MenuItem("Delete")) { confirmName = name; confirmDelete = true; }
+                    if (ImGui::Selectable("Rename",false,0,{100.f*scale,24.f*scale})) beginRename();
+                    if (ImGui::Selectable("Duplicate",false,0,{100.f*scale,24.f*scale})) QueueConfigAction(ConfigAction::Duplicate,name.c_str());
+                    if (ImGui::Selectable("Delete",false,0,{100.f*scale,24.f*scale})) { confirmName = name; confirmDelete = true; }
                     ImGui::EndPopup();
                 }
+                ImGui::PopStyleColor(3);
+                ImGui::PopStyleVar(2);
                 ImGui::PopID();
             }
         }
@@ -1719,10 +1661,7 @@ void Render(const PanelContext& context) {
             ImGui::PopStyleVar(2);
         }
     }
-    if (context.placeLibraryButton) {
-        const float width = context.placeLibraryButton();
-        if (width > 0.f) DrawFeatureLibrary(scale, width);
-    }
+
     renderUnhookCard();
 }
 } // namespace arctic_settings

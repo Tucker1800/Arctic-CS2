@@ -388,7 +388,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {4, "Profile appearance", "Background colour", "pattern color tint"},
         {4, "Profile appearance", "Corner rounding", "appearance rounded sharp square frame radius"},
         {4, "Profile appearance", "Feature size", "font text scale controls compact density"},
-        {4, "Navigation", "Settings", "configuration options theme rgb session"},
+        {4, "Navigation", "Feature Library", "reference browse descriptions"},
         {4, "Navigation", "Configurations", "Navigation features options settings"},
         {4, "Configurations", "Save current config", "Configurations features options settings"},
         {4, "Configurations", "Reset settings", "Configurations features options settings"}};
@@ -1795,7 +1795,7 @@ void Render(bool* visible, bool* stopRequested) {
             // World is a Visuals subtab, not a redundant main navigation page.
             constexpr int pages[] = {7, 0, 1, 2, 3, 6, 4};
             constexpr int glyphs[] = {8, 0, 1, 2, 3, 6, 4};
-            constexpr const char* names[] = {"Rage", "Legit", "Visuals", "Skins", "Misc", "Player List", "Settings"};
+            constexpr const char* names[] = {"Rage", "Legit", "Visuals", "Skins", "Misc", "Player List", "Feature Library"};
             for (int i = 0; i < dockCount; ++i) {
                 ImGui::PushID(i);
                 const float y = firstTileY + i * pitch;
@@ -2066,14 +2066,19 @@ void Render(bool* visible, bool* stopRequested) {
         // Keep BeginPopup/EndPopup explicitly paired and never load a config
         // while ImGui is drawing this popup (settings can change its styles).
         const int visibleRows = std::clamp(int(configNames.size()) + 2, 3, 9);
-        const float configPopupHeight = (visibleRows * 26.f + 24.f) * scale;
+        const float configPopupHeight = (visibleRows * 30.f + 32.f) * scale;
         ImGui::SetNextWindowPos({configAt.x, configAt.y - configPopupHeight - 6.f * scale}, ImGuiCond_Appearing);
-        ImGui::SetNextWindowSize({200.f * arctic_controls::scale, configPopupHeight}, ImGuiCond_Appearing);
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(10.f) * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * scale, 8.f * scale));
-        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(.5f, .5f));
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Panel());
+        ImGui::SetNextWindowSize({280.f * arctic_controls::scale, configPopupHeight}, ImGuiCond_Appearing);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(9.f) * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f * scale, 12.f * scale));
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.f, .5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableRounding, appearance::Round(7.f)*scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{6.f*scale,4.f*scale});
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Header());
         ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+        ImGui::PushStyleColor(ImGuiCol_Header, arctic_theme::Translucent(arctic_theme::Accent(),.20f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(),.14f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(),.23f));
         if (ImGui::BeginPopup("##sidebarConfigOptions", ImGuiWindowFlags_NoMove)) {
             if (configNames.empty())
                 ImGui::TextDisabled("No saved configs");
@@ -2091,7 +2096,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (quickConfigFailed)
                 ImGui::TextColored(ImVec4(.94f, .52f, .57f, 1), "%s", configStatus.c_str());
             ImGui::Separator();
-            if (ImGui::Selectable("Save current config")) {
+            if (ImGui::Selectable("Save current config",false,0,{0.f,24.f*scale})) {
                 queuedQuickLoad.clear();
                 queuedQuickSave = selectedConfig.empty() ? std::string(configName) : selectedConfig;
                 if (queuedQuickSave.empty() || queuedQuickSave.find_first_not_of(' ') == std::string::npos)
@@ -2099,14 +2104,14 @@ void Render(bool* visible, bool* stopRequested) {
                 queuedQuickSaveRequested = true;
                 ImGui::CloseCurrentPopup();
             }
-            if (ImGui::Selectable("Reset settings...")) {
+            if (ImGui::Selectable("Reset settings...",false,0,{0.f,24.f*scale})) {
                 resetConfirmRequested = true;
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
         }
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(5);
+        ImGui::PopStyleVar(5);
         if (resetConfirmRequested) {
             ImGui::OpenPopup("Reset settings?");
             resetConfirmRequested = false;
@@ -2131,7 +2136,7 @@ void Render(bool* visible, bool* stopRequested) {
                                                 "Player and world overlays.",
                                                 "Finishes and local presets.",
                                                 "Movement and utility settings.",
-                                                "Appearance and configurations.",
+                                                "Browse the existing feature reference.",
                                                 "World entities and environment.",
                                                 "Live players and individual preferences.",
                                                 "Aggressive targeting, resolver and anti-aim."};
@@ -2328,8 +2333,6 @@ void Render(bool* visible, bool* stopRequested) {
             defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
         else if (activeTab == 7)
             defaults = rage::DefaultPanels(child);
-        else if (activeTab == 4)
-            defaults = {{{"##configCard"}, {"##unhookCard"}}};
         else if (activeTab == 3)
             defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5)
@@ -4308,18 +4311,9 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopFont();
             ImGui::PopStyleVar();
         } else {
-            arctic_settings::Render({scale, stopRequested, activeTab == searchRevealTab, searchRevealLabel,
-                                     [&](const char* id, const char* title, int column, int row, int rows) {
-                                         return beginCard(id, title, column, row, rows);
-                                     },
-                                     endCard,
-                                     [&](const char* id, const char* label, bool& value) { check(id, label, value); },
-                                     section, reveal,
-                                     [&]() {
-                                         if (libraryButtonWidth > 0.f)
-                                             ImGui::SetCursorScreenPos(libraryButtonAt);
-                                         return libraryButtonWidth;
-                                     }});
+            ImGui::SetCursorScreenPos(p(contentLeft,panelTop));
+            arctic_settings::RenderFeatureLibrary(scale,settingsWidth*scale,
+                                                  std::max(1.f,(contentBottom-panelTop)*scale));
         }
         if (!draggedPanel.empty() && dragTab == pageKey) {
             const auto mouse = ImGui::GetIO().MousePos;
