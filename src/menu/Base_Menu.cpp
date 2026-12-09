@@ -1659,8 +1659,10 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushFont(ImGui::GetFont(), 14.f * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, appearance::Round(8.f) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(40 * scale, 14 * scale));
+        const float headerActionWidth = 44.f*scale;
+        const float headerActionGap = 8.f*scale;
         ImGui::SetCursorScreenPos(p(590, 16));
-        ImGui::SetNextItemWidth((frameWidth - 590.f - frameInset) * scale);
+        ImGui::SetNextItemWidth(std::max(1.f,(frameWidth - 590.f - frameInset) * scale-headerActionWidth-headerActionGap));
         if (!capturingAimKey && !capturingTriggerKey && (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) &&
             ImGui::IsKeyPressed(ImGuiKey_K, false))
             ImGui::SetKeyboardFocusHere();
@@ -1669,14 +1671,59 @@ void Render(bool* visible, bool* stopRequested) {
         // and makes the global search appear non-responsive.
         const bool searchEdited = ImGui::InputTextWithHint("##settingsSearch", "Search all ARCTIC features...",
                                                            settingsSearch, sizeof(settingsSearch));
+        const ImVec2 searchMin = ImGui::GetItemRectMin();
+        const ImVec2 searchMax = ImGui::GetItemRectMax();
         const bool searchFocused = ImGui::IsItemActive();
         const bool submitSearch = searchFocused && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
         if (settingsSearch[0] && searchFocused && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             settingsSearch[0] = 0;
         draw->AddCircle(p(610, 32), 6.f * scale, ThemeMuted(), 32, 1.6f * scale);
         draw->AddLine(p(614.5f, 36.5f), p(619, 41), ThemeMuted(), 1.6f * scale);
+        // Header power affordance: presentation and menu visibility only.
+        const ImVec2 powerAt(searchMax.x+headerActionGap, searchMin.y);
+        const ImVec2 powerSize(headerActionWidth, searchMax.y-searchMin.y);
+        const ImVec2 powerEnd(powerAt.x+powerSize.x,powerAt.y+powerSize.y);
+        ImGui::SetCursorScreenPos(powerAt);
+        const bool powerPressed = ImGui::InvisibleButton("##headerPower",powerSize,ImGuiButtonFlags_EnableNav);
+        const bool powerHovered = ImGui::IsItemHovered();
+        const bool powerFocused = ImGui::IsItemFocused();
+        const float powerRound = appearance::Round(8.f)*scale;
+        const auto powerAccent = arctic_theme::Accent();
+        draw->AddRectFilled(powerAt,powerEnd,ImGui::GetColorU32(powerHovered ?
+            arctic_theme::Translucent(powerAccent,.14f) : arctic_theme::Button()),powerRound);
+        draw->AddRect(powerAt,powerEnd,ImGui::GetColorU32((powerHovered||powerFocused) ?
+            powerAccent : arctic_theme::Border()),powerRound);
+        const ImVec2 powerCenter((powerAt.x+powerEnd.x)*.5f,(powerAt.y+powerEnd.y)*.5f);
+        const ImU32 powerInk = ImGui::GetColorU32(powerAccent);
+        draw->PathArcTo(powerCenter,9.f*scale,-.90f,4.04f,28);
+        draw->PathStroke(powerInk,0,1.8f*scale);
+        draw->AddLine({powerCenter.x,powerCenter.y-11.f*scale},
+                      {powerCenter.x,powerCenter.y-2.f*scale},powerInk,1.8f*scale);
+        if (powerPressed) ImGui::OpenPopup("##headerPowerConfirm");
         ImGui::PopStyleVar(2);
         ImGui::PopFont();
+        ImGui::SetNextWindowPos({powerEnd.x,powerEnd.y+8.f*scale},ImGuiCond_Appearing,{1.f,0.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding,appearance::Round(9.f)*scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{12.f*scale,12.f*scale});
+        ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
+        ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
+        if (ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted("Close menu?");
+            ImGui::TextDisabled("This closes the menu only.");
+            ImGui::Spacing();
+            if (ImGui::Button("Cancel",{100.f*scale,30.f*scale})) ImGui::CloseCurrentPopup();
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button,powerAccent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
+            if (ImGui::Button("Close",{100.f*scale,30.f*scale})) {
+                *visible = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::PopStyleColor(2);
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
         auto matches = [&](const char* value) {
             std::string label = value, query = settingsSearch;
             std::transform(label.begin(), label.end(), label.begin(),
