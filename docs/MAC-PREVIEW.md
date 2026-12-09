@@ -18,6 +18,8 @@ This is a UI preview: game memory, hooks, live ESP, live Chams and injection are
 not included. Catalogue images use the bundled offline cache; missing online
 images remain placeholders. Local preset save/load uses the project folder.
 
+To personalise the sidebar profile tile, save your own avatar as `assets/profile-avatar.png` in the project asset root and restart the preview. The image is cached locally, centre-cropped, and displayed inside a circular frame; if absent, a profile icon is shown. No Steam account lookup is performed.
+
 Keep the app in `build/mac/` so it can find the project's fonts and artwork.
 Generated app files are excluded from Git. The Windows build is unchanged.
 

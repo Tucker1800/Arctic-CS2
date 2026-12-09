@@ -1836,6 +1836,43 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 ImGui::PopID();
             }
+            // Decorative account tile, independent of navigation and gameplay.
+            const float avatarY = bodyHeight - tile - 14.f;
+            const ImVec2 avatarTileMin = p(-dockOffset*.5f - tile*.5f, avatarY);
+            const ImVec2 avatarTileMax = p(-dockOffset*.5f + tile*.5f, avatarY + tile);
+            const ImVec2 avatarCenter = p(-dockOffset*.5f, avatarY + tile*.5f);
+            const float avatarRadius = 19.f * scale;
+            const ImVec2 avatarMin(avatarCenter.x - avatarRadius, avatarCenter.y - avatarRadius);
+            const ImVec2 avatarMax(avatarCenter.x + avatarRadius, avatarCenter.y + avatarRadius);
+            draw->AddRectFilled(avatarTileMin, avatarTileMax, ImGui::GetColorU32(arctic_theme::Header()),
+                                appearance::Round(8.f) * scale);
+            draw->AddRect(avatarTileMin, avatarTileMax, border, appearance::Round(8.f) * scale);
+            const ImTextureID avatarTexture = catalogue_images::GetProfileAvatar();
+            if (avatarTexture != ImTextureID{}) {
+                float avatarWidth = 1.f, avatarHeight = 1.f;
+                catalogue_images::GetSize("local-profile-avatar", &avatarWidth, &avatarHeight);
+                ImVec2 uvMin(0.f, 0.f), uvMax(1.f, 1.f);
+                if (avatarWidth > avatarHeight && avatarWidth > 0.f) {
+                    const float half = .5f * avatarHeight / avatarWidth;
+                    uvMin.x = .5f - half; uvMax.x = .5f + half;
+                } else if (avatarHeight > avatarWidth && avatarHeight > 0.f) {
+                    const float half = .5f * avatarWidth / avatarHeight;
+                    uvMin.y = .5f - half; uvMax.y = .5f + half;
+                }
+                draw->AddImageRounded(avatarTexture, avatarMin, avatarMax, uvMin, uvMax,
+                                      IM_COL32_WHITE, avatarRadius);
+            } else {
+                draw->AddCircleFilled(avatarCenter, avatarRadius, ImGui::GetColorU32(arctic_theme::Button()), 48);
+                draw->AddCircleFilled({avatarCenter.x, avatarCenter.y - 5.f * scale}, 4.4f * scale,
+                                      ImGui::GetColorU32(arctic_theme::Muted()), 24);
+                draw->AddBezierCubic({avatarCenter.x - 9.f*scale, avatarCenter.y + 10.f*scale},
+                                     {avatarCenter.x - 9.f*scale, avatarCenter.y + 1.f*scale},
+                                     {avatarCenter.x + 9.f*scale, avatarCenter.y + 1.f*scale},
+                                     {avatarCenter.x + 9.f*scale, avatarCenter.y + 10.f*scale},
+                                     ImGui::GetColorU32(arctic_theme::Muted()), 1.7f * scale);
+            }
+            draw->AddCircle(avatarCenter, avatarRadius, ImGui::GetColorU32(
+                arctic_theme::Translucent(arctic_theme::Accent(), .7f)), 48, scale);
         }
         auto* tabStorage = ImGui::GetStateStorage();
         const auto& category = sidebar.category(activeTab < 8 ? activeTab : 6);

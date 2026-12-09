@@ -30,5 +30,6 @@ bool HasVisualsRotationFrames();
 ImTextureID GetVisualsRotationFrame(int frame);
 ImTextureID GetVisualsRotationMask(int frame);
 ImTextureID GetMenuHeader();
+ImTextureID GetProfileAvatar(); // Optional local, user-supplied profile-avatar.png.
 void Shutdown();
 }
