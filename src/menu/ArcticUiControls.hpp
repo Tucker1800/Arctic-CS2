@@ -337,25 +337,20 @@ inline bool ProfileMenuRow(const char* id, const char* label, bool selected, flo
     ImGui::PushID(id);
     const float swatchWidth = accentSwatch ? h : 0.f;
     const float mainWidth = std::max(1.f,w-swatchWidth-h);
-    bool hovered = false, dotsPressed = false, swatchHovered = false;
-    // Appearance uses leading dots and a trailing independent colour swatch.
-    if (accentSwatch) {
-        dotsPressed = ImGui::InvisibleButton("##more",{h,h},ImGuiButtonFlags_EnableNav);
-        hovered = ImGui::IsItemHovered();
-        ImGui::SameLine(0.f,0.f);
-    }
+    // Label, ellipsis, then optional independent colour swatch.
     const bool mainPressed = ImGui::InvisibleButton("##label",{mainWidth,h},ImGuiButtonFlags_EnableNav);
-    hovered = hovered || ImGui::IsItemHovered();
+    bool hovered = ImGui::IsItemHovered();
+    bool swatchHovered = false;
     if (accentPressed) *accentPressed = false;
     ImGui::SameLine(0.f,0.f);
+    const bool dotsPressed = ImGui::InvisibleButton("##more",{h,h},ImGuiButtonFlags_EnableNav);
+    hovered = hovered || ImGui::IsItemHovered();
     if (accentSwatch) {
+        ImGui::SameLine(0.f,0.f);
         const bool pressed = ImGui::InvisibleButton("##swatch",{h,h},ImGuiButtonFlags_EnableNav);
         if (accentPressed) *accentPressed = pressed;
         swatchHovered = ImGui::IsItemHovered();
         hovered = hovered || swatchHovered;
-    } else {
-        dotsPressed = ImGui::InvisibleButton("##more",{h,h},ImGuiButtonFlags_EnableNav);
-        hovered = hovered || ImGui::IsItemHovered();
     }
     const ImVec2 end(at.x+w,at.y+h);
     const float rounding = appearance::Round(7.f)*scale;
@@ -366,7 +361,7 @@ inline bool ProfileMenuRow(const char* id, const char* label, bool selected, flo
             draw->AddRect(at,end,ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Accent(),.65f)),rounding);
     }
     const ImU32 ink = ImGui::GetColorU32(arctic_theme::Text());
-    const float labelLeft = at.x+(accentSwatch ? h : 0.f);
+    const float labelLeft = at.x;
     draw->PushClipRect({labelLeft,at.y},{labelLeft+mainWidth,at.y+h},true);
     Text(draw,ImGui::GetFont(),ImGui::GetFontSize(),
          {labelLeft+9.f*scale,at.y+(h-ImGui::GetFontSize())*.5f},ink,label);
@@ -376,7 +371,7 @@ inline bool ProfileMenuRow(const char* id, const char* label, bool selected, flo
         draw->AddCircleFilled(center,7.f*scale,ImGui::GetColorU32(arctic_theme::Accent()),32);
         draw->AddCircle(center,8.5f*scale,ImGui::GetColorU32(swatchHovered?arctic_theme::Text():arctic_theme::Border()),32,scale);
     }
-    ProfileRowDots(draw,at,accentSwatch ? h : w,scale,ink);
+    ProfileRowDots(draw,at,w-swatchWidth,scale,ink);
     ImGui::PopID();
     return mainPressed || dotsPressed;
 }
