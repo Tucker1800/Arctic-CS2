@@ -152,6 +152,7 @@ std::string searchRevealLabel;
 int searchRevealTab = -1;
 bool searchNeedsScroll = false;
 bool searchPopupPending = false;
+bool profileAppearanceSearchPending = false;
 int playerDetailTab = 0;
 double searchHighlightUntil = 0;
 
@@ -279,7 +280,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {4, "Configurations", "Set Default", "startup config profile"},
         {4, "Configurations", "Export to Clipboard", "json config copy"},
         {4, "Configurations", "Import from Clipboard", "json config paste"},
-        {4, "Colour & surface", "Modify menu colour", "theme accent color pink"},
+        {4, "Profile appearance", "Modify menu colour", "theme accent color pink"},
         {4, "Session", "Unhook", "unload detach close exit quit"}};
 
     // Supplement the original index with controls from every menu page,
@@ -378,15 +379,15 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {6, "Stats", "Reaction time", "Stats features options settings"},
         {6, "Stats", "Leetify", "Stats features options settings"},
         {6, "Stats", "Public stats", "Stats features options settings"},
-        {4, "Colour & surface", "Accent preset", "appearance pink ice blue violet mint amber white custom"},
-        {4, "Colour & surface", "Accent colour", "appearance customise theme menu look"},
-        {4, "Colour & surface", "Panel transparency", "appearance opacity transparent surface"},
-        {4, "Colour & surface", "Background style",
+        {4, "Profile appearance", "Accent preset", "appearance pink ice blue violet mint amber white custom"},
+        {4, "Profile appearance", "Accent colour", "appearance customise theme menu look"},
+        {4, "Profile appearance", "Panel transparency", "appearance opacity transparent surface"},
+        {4, "Profile appearance", "Background style",
          "appearance plain gradient grid hex diagonal dots diamonds crosshatch"},
-        {4, "Colour & surface", "Background transparency", "pattern opacity"},
-        {4, "Colour & surface", "Background colour", "pattern color tint"},
-        {4, "Colour & surface", "Corner rounding", "appearance rounded sharp square frame radius"},
-        {4, "Colour & surface", "Feature size", "font text scale controls compact density"},
+        {4, "Profile appearance", "Background transparency", "pattern opacity"},
+        {4, "Profile appearance", "Background colour", "pattern color tint"},
+        {4, "Profile appearance", "Corner rounding", "appearance rounded sharp square frame radius"},
+        {4, "Profile appearance", "Feature size", "font text scale controls compact density"},
         {4, "Navigation", "Settings", "configuration options theme rgb session"},
         {4, "Navigation", "Configurations", "Navigation features options settings"},
         {4, "Configurations", "Save current config", "Configurations features options settings"},
@@ -489,6 +490,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
 }
 
 void NavigateSearchResult(const MenuSearchResult& result) {
+    profileAppearanceSearchPending = result.tab == 4 && result.section == "Profile appearance";
     activeTab = result.tab;
     legitRevealPending = result.tab == 0;
     legitRevealTrigger = result.section == "Triggerbot";
@@ -521,8 +523,8 @@ void NavigateSearchResult(const MenuSearchResult& result) {
     }
     searchRevealTab = result.tab;
     searchRevealLabel = result.label;
-    searchNeedsScroll = true;
-    searchPopupPending = true;
+    searchNeedsScroll = !profileAppearanceSearchPending;
+    searchPopupPending = !profileAppearanceSearchPending;
     searchHighlightUntil = ImGui::GetTime() + 5.0;
     if (result.tab != 2)
         return;
@@ -1883,10 +1885,17 @@ void Render(bool* visible, bool* stopRequested) {
 
             // Native popup handles outside clicks and Escape without a modal.
             static bool showProfileDetails = false;
+            static bool showProfileAppearance = false;
             static std::string profileStatus;
+            if (profileAppearanceSearchPending) {
+                showProfileAppearance = true;
+                ImGui::OpenPopup("##profileSettings");
+            }
             ImGui::SetNextWindowPos({avatarTileMax.x + 12.f*scale, avatarTileMax.y},
                                     ImGuiCond_Always, {0.f, 1.f});
-            ImGui::SetNextWindowSize({260.f*scale, 0.f}, ImGuiCond_Always);
+            const float profilePopupWidth = 260.f*scale;
+            const float profilePopupMaxHeight = std::max(1.f, avatarTileMax.y - ImGui::GetMainViewport()->WorkPos.y - 12.f*scale);
+            ImGui::SetNextWindowSizeConstraints({profilePopupWidth, 0.f}, {profilePopupWidth, profilePopupMaxHeight});
             ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(9.f)*scale);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f*scale, 12.f*scale});
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.f*scale, 7.f*scale});
@@ -1950,11 +1959,105 @@ void Render(bool* visible, bool* stopRequested) {
                     showProfileDetails = true;
                     profileStatus = "Image path copied. Replace the PNG, then refresh.";
                 }
-                if (ImGui::Selectable("Appearance", false, 0, {0.f,24.f*scale})) {
-                    activeTab = 4;
-                    sidebar.adopt(activeTab);
-                    settingsSearch[0] = 0;
-                    ImGui::CloseCurrentPopup();
+                // Compact appearance extension, with a separate circular quick-colour button.
+                const float appearanceRowHeight = 24.f*scale;
+                const float appearanceRowWidth = ImGui::GetContentRegionAvail().x;
+                const float appearanceRowGap = 7.f*scale;
+                if (ImGui::Selectable(showProfileAppearance ? "Appearance  -" : "Appearance  +",
+                                      false, ImGuiSelectableFlags_NoAutoClosePopups,
+                                      {std::max(1.f,appearanceRowWidth-appearanceRowHeight-appearanceRowGap), appearanceRowHeight}))
+                    showProfileAppearance = !showProfileAppearance;
+                ImGui::SameLine(0.f, appearanceRowGap);
+                const auto accentAt = ImGui::GetCursorScreenPos();
+                if (ImGui::InvisibleButton("##quickAccentColour", {appearanceRowHeight, appearanceRowHeight},
+                                           ImGuiButtonFlags_EnableNav))
+                    ImGui::OpenPopup("##profileAccentPicker");
+                const ImVec2 accentCenter(accentAt.x+appearanceRowHeight*.5f, accentAt.y+appearanceRowHeight*.5f);
+                popupDraw->AddCircleFilled(accentCenter, 8.f*scale,
+                                           ImGui::GetColorU32(arctic_theme::Accent()), 32);
+                popupDraw->AddCircle(accentCenter, 9.5f*scale,
+                                     ImGui::GetColorU32(ImGui::IsItemHovered() ? arctic_theme::Text() : arctic_theme::Border()),
+                                     32, scale);
+                if (profileAppearanceSearchPending) {
+                    profileAppearanceSearchPending = false;
+                    if (searchRevealLabel == "Accent colour" || searchRevealLabel == "Accent preset" ||
+                        searchRevealLabel == "Modify menu colour")
+                        ImGui::OpenPopup("##profileAccentPicker");
+                }
+                {
+                    arctic_colour::PopupStyle pickerStyle(scale);
+                    if (ImGui::BeginPopup("##profileAccentPicker")) {
+                        auto& accent = arctic_theme::MenuColour();
+                        constexpr unsigned presets[] = {0xFF0066,0x359EFF,0xA578FF,0x46D6AD,0xFFBD59,0xE5E7EB};
+                        constexpr const char* presetNames[] = {"Arctic pink","Ice blue","Violet","Mint","Amber","White"};
+                        ImGui::TextUnformatted("ACCENT COLOUR");
+                        for (int i = 0; i < IM_ARRAYSIZE(presets); ++i) {
+                            if (i) ImGui::SameLine(0.f, 6.f*scale);
+                            ImGui::PushID(i);
+                            const ImVec2 at = ImGui::GetCursorScreenPos();
+                            const float diameter = 24.f*scale;
+                            const ImVec4 tint = arctic_theme::Rgb(presets[i]);
+                            if (ImGui::InvisibleButton("##preset", {diameter,diameter}, ImGuiButtonFlags_EnableNav)) {
+                                accent = tint;
+                                profileSaved = false;
+                            }
+                            const bool chosen = std::abs(accent.x-tint.x)<.002f &&
+                                                std::abs(accent.y-tint.y)<.002f &&
+                                                std::abs(accent.z-tint.z)<.002f;
+                            const ImVec2 center(at.x+diameter*.5f, at.y+diameter*.5f);
+                            auto* pickerDraw = ImGui::GetWindowDrawList();
+                            pickerDraw->AddCircleFilled(center, diameter*.38f, ImGui::GetColorU32(tint), 32);
+                            if (chosen || ImGui::IsItemHovered())
+                                pickerDraw->AddCircle(center, diameter*.48f, ImGui::GetColorU32(arctic_theme::Text()),32,scale);
+                            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", presetNames[i]);
+                            ImGui::PopID();
+                        }
+                        ImGui::SetNextItemWidth(-1.f);
+                        if (ImGui::ColorPicker4("##customAccent", &accent.x,
+                            ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_NoSidePreview |
+                            ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_PickerHueBar))
+                            profileSaved = false;
+                        ImGui::EndPopup();
+                    }
+                }
+                if (showProfileAppearance) {
+                    auto& look = appearance::options;
+                    const char* styles[] = {"Plain","Gradient","Grid","Hex","Diagonal","Dots","Diamonds","Crosshatch"};
+                    ImGui::PushID("profileAppearance");
+                    ImGui::TextUnformatted("Background style");
+                    ImGui::SetNextItemWidth(-1.f);
+                    if (ImGui::Combo("##backgroundStyle", &look.background, styles, IM_ARRAYSIZE(styles)))
+                        profileSaved = false;
+                    const auto appearanceSlider = [&](const char* id, const char* label, float& value,
+                                                      float low, float high, bool percent) {
+                        ImGui::PushID(id);
+                        char displayValue[24];
+                        std::snprintf(displayValue, sizeof(displayValue), percent ? "%.0f%%" : "%.1f",
+                                      percent ? value*100.f : value);
+                        ImGui::TextUnformatted(label);
+                        ImGui::SameLine();
+                        const float valueRight = ImGui::GetCursorPosX()+ImGui::GetContentRegionAvail().x;
+                        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), valueRight-ImGui::CalcTextSize(displayValue).x));
+                        ImGui::TextDisabled("%s",displayValue);
+                        ImGui::SetNextItemWidth(-1.f);
+                        if (arctic_ui::SliderFloat("##value", &value, low, high, scale))
+                            profileSaved = false;
+                        ImGui::PopID();
+                    };
+                    appearanceSlider("backgroundTransparency", "Background transparency", look.backgroundTransparency, 0.f,1.f,true);
+                    appearanceSlider("rounding", "Corner rounding", look.rounding, 0.f,20.f,false);
+                    float panelTransparency = 1.f-look.opacity;
+                    appearanceSlider("panelTransparency", "Panel transparency",panelTransparency,0.f,.65f,true);
+                    look.opacity = 1.f-panelTransparency;
+                    appearanceSlider("featureSize", "Feature size", look.fontScale,.75f,1.f,true);
+                    float backgroundRgb[] = {look.backgroundR,look.backgroundG,look.backgroundB};
+                    ImGui::TextUnformatted("Background colour");
+                    ImGui::SetNextItemWidth(-1.f);
+                    if (ImGui::ColorEdit3("##backgroundColour",backgroundRgb,ImGuiColorEditFlags_NoInputs)) {
+                        look.backgroundR=backgroundRgb[0]; look.backgroundG=backgroundRgb[1]; look.backgroundB=backgroundRgb[2];
+                        profileSaved=false;
+                    }
+                    ImGui::PopID();
                 }
                 if (!profileStatus.empty()) {
                     ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Muted());
@@ -2256,7 +2359,7 @@ void Render(bool* visible, bool* stopRequested) {
         else if (activeTab == 7)
             defaults = rage::DefaultPanels(child);
         else if (activeTab == 4)
-            defaults = {{{"##configCard"}, {"##appearanceSurface", "##unhookCard"}}};
+            defaults = {{{"##configCard"}, {"##unhookCard"}}};
         else if (activeTab == 3)
             defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5)

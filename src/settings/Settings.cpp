@@ -14,7 +14,6 @@
 #include "../menu/Menu_State.hpp"
 #include "../menu/MenuTheme.hpp"
 #include "../menu/PanelLayouts.hpp"
-#include "../menu/ColourSurface.hpp"
 #include <set>
 #include "../menu/ColourPicker.hpp"
 #include "../menu/ArcticUiControls.hpp"
@@ -1388,12 +1387,6 @@ void Render(const PanelContext& context) {
     if (context.placeLibraryButton) {
         const float width = context.placeLibraryButton();
         if (width > 0.f) DrawFeatureLibrary(scale, width);
-    }
-    {
-        const bool visible = beginCard("##appearanceSurface", "Colour & surface", 1, 0, 2);
-        const SettingsCardScope cardScope{endCard};
-        if (visible && colour_surface::Draw(appearance::options, arctic_theme::MenuColour(), scale, reveal))
-            profileSaved = false;
     }
     renderUnhookCard();
 }
