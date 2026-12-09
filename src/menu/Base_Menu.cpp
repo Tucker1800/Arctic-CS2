@@ -1836,17 +1836,24 @@ void Render(bool* visible, bool* stopRequested) {
                 }
                 ImGui::PopID();
             }
-            // Decorative account tile, independent of navigation and gameplay.
+            // Account tile and cosmetic profile settings.
             const float avatarY = bodyHeight - tile - 14.f;
             const ImVec2 avatarTileMin = p(-dockOffset*.5f - tile*.5f, avatarY);
             const ImVec2 avatarTileMax = p(-dockOffset*.5f + tile*.5f, avatarY + tile);
             const ImVec2 avatarCenter = p(-dockOffset*.5f, avatarY + tile*.5f);
+            ImGui::SetCursorScreenPos(avatarTileMin);
+            if (ImGui::InvisibleButton("##profileAvatarTile", {tile*scale, tile*scale}, ImGuiButtonFlags_EnableNav))
+                ImGui::OpenPopup("##profileSettings");
+            const bool profileHovered = ImGui::IsItemHovered();
+            const bool profileOpen = ImGui::IsPopupOpen("##profileSettings");
             const float avatarRadius = 19.f * scale;
             const ImVec2 avatarMin(avatarCenter.x - avatarRadius, avatarCenter.y - avatarRadius);
             const ImVec2 avatarMax(avatarCenter.x + avatarRadius, avatarCenter.y + avatarRadius);
             draw->AddRectFilled(avatarTileMin, avatarTileMax, ImGui::GetColorU32(arctic_theme::Header()),
                                 appearance::Round(8.f) * scale);
-            draw->AddRect(avatarTileMin, avatarTileMax, border, appearance::Round(8.f) * scale);
+            draw->AddRect(avatarTileMin, avatarTileMax,
+                          profileHovered || profileOpen ? ImGui::GetColorU32(arctic_theme::Accent()) : border,
+                          appearance::Round(8.f) * scale);
             const ImTextureID avatarTexture = catalogue_images::GetProfileAvatar();
             if (avatarTexture != ImTextureID{}) {
                 float avatarWidth = 1.f, avatarHeight = 1.f;
@@ -1873,6 +1880,95 @@ void Render(bool* visible, bool* stopRequested) {
             }
             draw->AddCircle(avatarCenter, avatarRadius, ImGui::GetColorU32(
                 arctic_theme::Translucent(arctic_theme::Accent(), .7f)), 48, scale);
+
+            // Native popup handles outside clicks and Escape without a modal.
+            static bool showProfileDetails = false;
+            static std::string profileStatus;
+            ImGui::SetNextWindowPos({avatarTileMax.x + 12.f*scale, avatarTileMax.y},
+                                    ImGuiCond_Always, {0.f, 1.f});
+            ImGui::SetNextWindowSize({260.f*scale, 0.f}, ImGuiCond_Always);
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, appearance::Round(9.f)*scale);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.f*scale, 12.f*scale});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.f*scale, 7.f*scale});
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Header());
+            ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(), .14f));
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(), .23f));
+            if (ImGui::BeginPopup("##profileSettings", ImGuiWindowFlags_NoMove |
+                                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar |
+                                  ImGuiWindowFlags_AlwaysAutoResize)) {
+                const float portraitSize = 38.f*scale;
+                const ImVec2 portraitAt = ImGui::GetCursorScreenPos();
+                const ImVec2 portraitEnd(portraitAt.x+portraitSize, portraitAt.y+portraitSize);
+                const ImVec2 portraitCenter(portraitAt.x+portraitSize*.5f, portraitAt.y+portraitSize*.5f);
+                auto* popupDraw = ImGui::GetWindowDrawList();
+                if (avatarTexture != ImTextureID{}) {
+                    float w = 1.f, h = 1.f;
+                    catalogue_images::GetSize("local-profile-avatar", &w, &h);
+                    ImVec2 uvA(0.f,0.f), uvB(1.f,1.f);
+                    if (w > h && w > 0.f) {
+                        uvA.x = .5f-.5f*h/w; uvB.x = .5f+.5f*h/w;
+                    } else if (h > w && h > 0.f) {
+                        uvA.y = .5f-.5f*w/h; uvB.y = .5f+.5f*w/h;
+                    }
+                    popupDraw->AddImageRounded(avatarTexture, portraitAt, portraitEnd, uvA, uvB,
+                                               IM_COL32_WHITE, portraitSize*.5f);
+                } else {
+                    popupDraw->AddCircleFilled(portraitCenter, portraitSize*.5f,
+                                               ImGui::GetColorU32(arctic_theme::Button()), 32);
+                    const ImU32 ink = ImGui::GetColorU32(arctic_theme::Muted());
+                    popupDraw->AddCircleFilled({portraitCenter.x, portraitCenter.y-5.f*scale}, 4.f*scale, ink);
+                    popupDraw->AddBezierCubic({portraitCenter.x-8.f*scale, portraitCenter.y+9.f*scale},
+                                             {portraitCenter.x-8.f*scale, portraitCenter.y},
+                                             {portraitCenter.x+8.f*scale, portraitCenter.y},
+                                             {portraitCenter.x+8.f*scale, portraitCenter.y+9.f*scale},
+                                             ink, 1.6f*scale);
+                }
+                popupDraw->AddCircle(portraitCenter, portraitSize*.5f,
+                                     ImGui::GetColorU32(arctic_theme::Accent()), 32, scale);
+                ImGui::Dummy({portraitSize, portraitSize});
+                ImGui::SameLine();
+                ImGui::BeginGroup();
+                ImGui::TextUnformatted("STEAM PROFILE");
+                ImGui::TextDisabled("%s", avatarTexture != ImTextureID{} ? "Personal avatar" : "No avatar loaded");
+                ImGui::EndGroup();
+                ImGui::Separator();
+                if (ImGui::Selectable(showProfileDetails ? "Profile settings  -" : "Profile settings  +",
+                                      false, ImGuiSelectableFlags_NoAutoClosePopups, {0.f,24.f*scale}))
+                    showProfileDetails = !showProfileDetails;
+                if (showProfileDetails) {
+                    ImGui::TextWrapped("Use your own avatar or run the Steam avatar refresh helper.");
+                }
+                if (ImGui::Selectable("Refresh avatar", false, ImGuiSelectableFlags_NoAutoClosePopups,
+                                      {0.f,24.f*scale}))
+                    profileStatus = catalogue_images::RefreshProfileAvatar()
+                        ? "Local avatar refreshed." : "No new image. Existing avatar kept.";
+                if (ImGui::Selectable("Change profile picture", false, ImGuiSelectableFlags_NoAutoClosePopups,
+                                      {0.f,24.f*scale})) {
+                    ImGui::SetClipboardText("assets/profile-avatar.png");
+                    showProfileDetails = true;
+                    profileStatus = "Image path copied. Replace the PNG, then refresh.";
+                }
+                if (ImGui::Selectable("Appearance", false, 0, {0.f,24.f*scale})) {
+                    activeTab = 4;
+                    sidebar.adopt(activeTab);
+                    settingsSearch[0] = 0;
+                    ImGui::CloseCurrentPopup();
+                }
+                if (!profileStatus.empty()) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, arctic_theme::Muted());
+                    ImGui::TextWrapped("%s", profileStatus.c_str());
+                    ImGui::PopStyleColor();
+                }
+                ImGui::Separator();
+                ImGui::TextDisabled("ARCTIC / PROFILE");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Close")) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+            ImGui::PopStyleColor(4);
+            ImGui::PopStyleVar(4);
         }
         auto* tabStorage = ImGui::GetStateStorage();
         const auto& category = sidebar.category(activeTab < 8 ? activeTab : 6);

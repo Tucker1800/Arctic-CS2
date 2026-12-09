@@ -12,6 +12,7 @@ void* loaderData = nullptr;
 std::string root = ".";
 std::map<std::string,catalogue_images::Texture> textures;
 bool profileAvatarAttempted = false;
+std::filesystem::file_time_type profileAvatarWriteTime{};
 std::string join(const char* path) { return root+"/"+path; }
 std::string cachedFile(const char* url) {
     uint64_t hash=14695981039346656037ull;
@@ -97,16 +98,30 @@ ImTextureID GetMenuHeader() {
     return load("header-navy",join("assets/menu/arctic_navy_header_background.png"),false,false);
 }
 
-ImTextureID GetProfileAvatar() {
+bool RefreshProfileAvatar() {
     constexpr const char* key = "local-profile-avatar";
-    const auto found = textures.find(key);
-    if (found != textures.end()) return found->second.id;
-    if (!loader || profileAvatarAttempted) return ImTextureID{};
+    if (!loader) return false;
     profileAvatarAttempted = true;
     const auto path = join("assets/profile-avatar.png");
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(path, ec) || ec) return ImTextureID{};
-    return load(key, path, false, false);
+    if (!std::filesystem::is_regular_file(path, ec) || ec) return false;
+    const auto modified = std::filesystem::last_write_time(path, ec);
+    if (ec) return false;
+    const auto found = textures.find(key);
+    if (found != textures.end() && modified == profileAvatarWriteTime) return true;
+    const TextureRequest request{path.c_str(), false, false};
+    const auto texture = loader(request, loaderData);
+    if (texture.id == ImTextureID{} || texture.width <= 0.f || texture.height <= 0.f) return false;
+    textures[key] = texture;
+    profileAvatarWriteTime = modified;
+    return true;
+}
+
+ImTextureID GetProfileAvatar() {
+    constexpr const char* key = "local-profile-avatar";
+    if (!profileAvatarAttempted && loader) RefreshProfileAvatar();
+    const auto found = textures.find(key);
+    return found == textures.end() ? ImTextureID{} : found->second.id;
 }
 
 void Shutdown(){textures.clear();profileAvatarAttempted=false;loader=nullptr;loaderData=nullptr;}
