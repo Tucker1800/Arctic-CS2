@@ -2283,6 +2283,20 @@ void Render(bool* visible, bool* stopRequested) {
                     rageSubtab = child = page;
                 ImGui::PopID();
             }
+            // Presentation-only weapon group row. No profile selection or runtime changes.
+            constexpr const char* groups[] = {"Global", "Rifles", "SMGs", "Pistols", "Snipers", "Shotguns", "LMGs"};
+            constexpr int groupCount = IM_ARRAYSIZE(groups);
+            const float groupGap = cardGap;
+            const float groupWidth = (bodyWidth-2.f*frameInset-(groupCount-1)*groupGap)/groupCount;
+            ImGui::BeginDisabled();
+            for (int i=0;i<groupCount;++i) {
+                ImGui::PushID(900+i);
+                const float x = frameInset+i*(groupWidth+groupGap);
+                arctic_tabs::Button(groups[i],arctic_tabs::Icon::None,
+                                    p(x,235),p(x+groupWidth,270),i==0,settingsLeft[0],scale);
+                ImGui::PopID();
+            }
+            ImGui::EndDisabled();
         }
         bool openColourPicker = false;
         static bool pickerPreviewShown = false;
@@ -2297,7 +2311,8 @@ void Render(bool* visible, bool* stopRequested) {
         constexpr float contentLeft = frameInset, contentRight = bodyWidth - frameInset;
         const float contentTop = settingsSearch[0]                                      ? 174.f
                                  : activeTab == 0                                       ? 244.f
-                                 : (activeTab == 1 || activeTab == 5 || activeTab == 7) ? 244.f
+                                 : activeTab == 7                                       ? 295.f
+                                 : (activeTab == 1 || activeTab == 5)                   ? 244.f
                                                                                         : 174.f;
         constexpr float contentBottom = 743.f;
         const float panelGap = cardGap;
@@ -2351,8 +2366,11 @@ void Render(bool* visible, bool* stopRequested) {
             defaults = legit_layout::DefaultPanels();
         else if (activeTab == 6)
             defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 7)
+        else if (activeTab == 7) {
             defaults = rage::DefaultPanels(child);
+            for (auto& column : defaults)
+                column.erase(std::remove(column.begin(),column.end(),"##rageWeaponProfile"),column.end());
+        }
         else if (activeTab == 3)
             defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5)
@@ -2549,16 +2567,6 @@ void Render(bool* visible, bool* stopRequested) {
                 cardDraw->AddRectFilled(content, {content.x+arctic_presentation::AccentWidth*scale,content.y+19.f*scale},
                                         ImGui::GetColorU32(arctic_theme::Accent()));
                 arctic_ui::Text(cardDraw, label, ink, title);
-                if (activeTab == 7 && (std::string_view(id)=="##rageWeaponProfile" || std::string_view(id)=="##rageAdvanced")) {
-                    const float badgeFont=11.f*scale;
-                    const ImVec2 at{label.x+ImGui::CalcTextSize(title).x+12.f*scale,label.y};
-                    const float badgeWidth=ImGui::GetFont()->CalcTextSizeA(badgeFont,FLT_MAX,0,"Preview only").x+12.f*scale;
-                    cardDraw->AddRectFilled(at,{at.x+badgeWidth,at.y+17.f*scale},
-                        ImGui::GetColorU32(arctic_theme::Button()),4.f*scale);
-                    cardDraw->AddRect(at,{at.x+badgeWidth,at.y+17.f*scale},border,4.f*scale);
-                    arctic_ui::Text(cardDraw,ImGui::GetFont(),badgeFont,{at.x+6.f*scale,at.y+2.f*scale},
-                        ThemeText(),"Preview only");
-                }
                 cardDraw->AddLine({cardMin.x + padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
                                   {cardMin.x + w * scale - padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
                                   ImGui::GetColorU32(arctic_theme::Border()), scale);
@@ -4308,6 +4316,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             rage::RenderTab({scale,
                              [&](const char* id, const char* title, int column, int row, int rows) {
+                                 if (std::string_view(id)=="##rageWeaponProfile") return false;
                                  const bool visible = beginCard(id, title, column, row, rows);
                                  if (!visible)
                                      endCard();
