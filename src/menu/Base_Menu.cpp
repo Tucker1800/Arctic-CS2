@@ -2293,7 +2293,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::PushID(900+i);
                 const float x = frameInset+i*(groupWidth+groupGap);
                 arctic_tabs::Button(groups[i],arctic_tabs::Icon::None,
-                                    p(x,235),p(x+groupWidth,270),i==0,settingsLeft[0],scale);
+                                    p(x,235),p(x+groupWidth,270),i==0,settingsLeft[0],scale,.78f);
                 ImGui::PopID();
             }
             ImGui::EndDisabled();
@@ -2464,8 +2464,10 @@ void Render(bool* visible, bool* stopRequested) {
             for (const auto& name : ids) {
                 const auto measured = naturalPanelHeights.find(name);
                 const float desired = activeTab==7 && child==0
-                    ? (name=="##rageAimAssist" || name=="##rageTargeting" ? 123.f
-                       : name=="##rageAimTuning" || name=="##rageShooting" ? 183.f : 173.f)
+                    ? (name=="##rageAimAssist" ? 160.f
+                       : name=="##rageTargeting" ? 123.f
+                       : name=="##rageAimTuning" ? 166.f
+                       : name=="##rageShooting" ? 183.f : 173.f)
                     : measured != naturalPanelHeights.end() ? measured->second
                     : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
                 panels.push_back({name, desired, name == ids.back()});

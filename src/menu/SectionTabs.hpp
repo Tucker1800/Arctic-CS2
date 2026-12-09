@@ -68,28 +68,30 @@ inline void DrawIcon(ImDrawList* draw, Icon icon, ImVec2 centre, float scale, Im
     }
 }
 
-inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool selected, bool animate, float scale) {
+inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool selected, bool animate, float scale, float accentShade = 1.f) {
     ImGui::SetCursorScreenPos(min);
     const bool clicked = ImGui::InvisibleButton(label, {max.x - min.x, max.y - min.y}, ImGuiButtonFlags_EnableNav);
     const float target = selected ? 1.f : ImGui::IsItemHovered() ? .16f : 0.f;
     const float blend = arctic_sidebar::Transition(ImGui::GetID("tabHighlight"), target, animate);
     auto* draw = ImGui::GetWindowDrawList();
+    const ImVec4 baseAccent = arctic_theme::Accent();
+    const ImVec4 accent(baseAccent.x*accentShade,baseAccent.y*accentShade,baseAccent.z*accentShade,baseAccent.w);
     draw->AddRectFilled(min, max, ImGui::GetColorU32(arctic_theme::Header()), appearance::Round(9) * scale);
     draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Border()), appearance::Round(9) * scale);
     if (appearance::options.tabStyle == 2) {
         if (blend > .001f)
             draw->AddLine({min.x, max.y}, {max.x, max.y},
-                          ImGui::GetColorU32(arctic_theme::Translucent(arctic_theme::Accent(), blend)), 3.f * scale);
+                          ImGui::GetColorU32(arctic_theme::Translucent(accent, blend)), 3.f * scale);
     } else if (blend > .001f) {
-        arctic_ui::SelectionGlow(draw, min, max, scale, 1.4f * blend);
+        arctic_ui::SelectionGlow(draw, min, max, scale, 1.4f * blend * accentShade);
         if (appearance::options.tabStyle == 0)
             arctic_ui::GlassRect(draw, min, max, appearance::Round(9) * scale,
-                                 arctic_theme::Tone(arctic_theme::Accent(), .95f, blend),
-                                 arctic_theme::Tone(arctic_theme::Accent(), .76f, blend));
+                                 arctic_theme::Tone(accent, .95f, blend),
+                                 arctic_theme::Tone(accent, .76f, blend));
         const int first = draw->VtxBuffer.Size;
-        draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Tone(arctic_theme::Accent(), 1.f, blend)),
+        draw->AddRect(min, max, ImGui::GetColorU32(arctic_theme::Tone(accent, 1.f, blend)),
                       appearance::Round(9) * scale);
-        if (arctic_theme::rgbEnabled)
+        if (arctic_theme::rgbEnabled && accentShade == 1.f)
             arctic_theme::ShadeAccent(draw, first, 2.f);
     }
     const float fontSize = appearance::Font(14.f) * scale;
@@ -107,7 +109,7 @@ inline bool Button(const char* label, Icon icon, ImVec2 min, ImVec2 max, bool se
     if (selected && appearance::options.tabStyle == 0) {
         const float x = (min.x + max.x) * .5f;
         draw->AddTriangleFilled({x - 7 * scale, max.y}, {x + 7 * scale, max.y}, {x, max.y + 7 * scale},
-                                ImGui::GetColorU32(arctic_theme::Accent()));
+                                ImGui::GetColorU32(accent));
     }
     return clicked;
 }
