@@ -70,3 +70,7 @@ dis.txt
 
 /combined_source.txt
 *.bak_*
+
+# Local public profile assets
+/assets/profile-name.txt
+/assets/profile-avatar.png

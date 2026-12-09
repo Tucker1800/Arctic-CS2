@@ -1,5 +1,6 @@
 #pragma once
 #include "imgui.h"
+#include <string>
 namespace catalogue_images {
 struct Texture {
     ImTextureID id = ImTextureID();
@@ -31,6 +32,7 @@ ImTextureID GetVisualsRotationFrame(int frame);
 ImTextureID GetVisualsRotationMask(int frame);
 ImTextureID GetMenuHeader();
 ImTextureID GetProfileAvatar(); // Optional local, user-supplied profile-avatar.png.
+const std::string& GetProfileDisplayName(); // Optional local public Steam persona name.
 bool RefreshProfileAvatar(); // Reload only a changed local image; preserve old image on failure.
 void Shutdown();
 }

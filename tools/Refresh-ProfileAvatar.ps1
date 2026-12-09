@@ -16,6 +16,8 @@ if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
     throw 'The specified asset root does not contain an assets directory.'
 }
 $destination = Join-Path $folder 'profile-avatar.png'
+$nameDestination = Join-Path $folder 'profile-name.txt'
+$nameTemporary = Join-Path $folder ([IO.Path]::GetRandomFileName() + '.tmp')
 $temporary = Join-Path $folder ([IO.Path]::GetRandomFileName() + '.png')
 $download = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 try {
@@ -38,12 +40,15 @@ try {
         }
         $image.Save($temporary, [Drawing.Imaging.ImageFormat]::Png)
     } finally { $image.Dispose() }
+    $publicName = ([string]$player.personaname) -replace '[\x00-\x1F\x7F]', ' '
+    [IO.File]::WriteAllText($nameTemporary, $publicName, [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $temporary -Destination $destination -Force
-    Write-Host 'Public avatar refreshed. Restart the standalone preview to load it.'
+    Move-Item -LiteralPath $nameTemporary -Destination $nameDestination -Force
+    Write-Host 'Public avatar and display name refreshed. Restart the standalone preview to load them.'
 } catch {
     # Never print request headers or the API key.
     Write-Warning 'Avatar refresh failed. Existing avatar (if any) was preserved.'
     exit 1
 } finally {
-    Remove-Item -LiteralPath $download,$temporary -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $download,$temporary,$nameTemporary -Force -ErrorAction SilentlyContinue
 }

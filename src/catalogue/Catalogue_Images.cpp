@@ -12,6 +12,8 @@ void* loaderData = nullptr;
 std::string root = ".";
 std::map<std::string,catalogue_images::Texture> textures;
 bool profileAvatarAttempted = false;
+bool profileNameAttempted = false;
+std::string profileDisplayName;
 std::filesystem::file_time_type profileAvatarWriteTime{};
 std::string join(const char* path) { return root+"/"+path; }
 std::string cachedFile(const char* url) {
@@ -34,6 +36,7 @@ namespace catalogue_images {
 void SetTextureLoader(TextureLoader callback,void* userData) {textures.clear();profileAvatarAttempted=false;loader=callback;loaderData=userData;}
 void SetAssetRoot(const char* directory) {
     root=directory && *directory?directory:".";textures.clear();profileAvatarAttempted=false;
+    profileNameAttempted=false;profileDisplayName.clear();
     const std::string folder=join("catalogue");
 #ifdef _WIN32
     _putenv_s("CS2_CATALOGUE_DIR",folder.c_str());
@@ -124,5 +127,22 @@ ImTextureID GetProfileAvatar() {
     return found == textures.end() ? ImTextureID{} : found->second.id;
 }
 
-void Shutdown(){textures.clear();profileAvatarAttempted=false;loader=nullptr;loaderData=nullptr;}
+const std::string& GetProfileDisplayName() {
+    if (!profileNameAttempted) {
+        profileNameAttempted = true;
+        std::ifstream in(join("assets/profile-name.txt"),std::ios::binary);
+        char buffer[513]{};
+        in.read(buffer,512);
+        profileDisplayName.assign(buffer,static_cast<size_t>(in.gcount()));
+        const auto lineEnd = profileDisplayName.find_first_of("\r\n");
+        if (lineEnd != std::string::npos) profileDisplayName.resize(lineEnd);
+        if (profileDisplayName.compare(0,3,"\xEF\xBB\xBF")==0) profileDisplayName.erase(0,3);
+        // Keep the public display name on one line; strip ASCII control bytes.
+        for (char& ch : profileDisplayName)
+            if (static_cast<unsigned char>(ch)<32 || ch==127) ch=' ';
+        if (profileDisplayName.find_first_not_of(' ')==std::string::npos) profileDisplayName.clear();
+    }
+    return profileDisplayName;
+}
+void Shutdown(){textures.clear();profileAvatarAttempted=false;profileNameAttempted=false;profileDisplayName.clear();loader=nullptr;loaderData=nullptr;}
 }

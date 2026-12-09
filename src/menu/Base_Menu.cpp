@@ -1986,8 +1986,12 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::Dummy({portraitSize, portraitSize});
                 ImGui::SameLine();
                 ImGui::BeginGroup();
-                ImGui::TextUnformatted("STEAM PROFILE");
-                ImGui::TextDisabled("%s", avatarTexture != ImTextureID{} ? "Personal avatar" : "No avatar loaded");
+                const auto& publicName = catalogue_images::GetProfileDisplayName();
+                ImGui::PushTextWrapPos(0.f);
+                ImGui::TextUnformatted(publicName.empty() ? "STEAM PROFILE" : publicName.c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::TextDisabled("%s", !publicName.empty() ? "Steam profile" :
+                    avatarTexture != ImTextureID{} ? "Personal avatar" : "No avatar loaded");
                 ImGui::EndGroup();
                 ImGui::Separator();
                 if (arctic_ui::ProfileMenuRow("profileDetails","Profile settings",showProfileDetails,scale))
