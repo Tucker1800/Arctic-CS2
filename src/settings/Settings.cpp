@@ -1187,19 +1187,82 @@ void InitializeConfigs() {
 }
 
 namespace {
-enum class ConfigAction { None, Save, Load, Delete, SetDefault, Export, Import };
+enum class ConfigAction { None, Save, Load, Delete, SetDefault, Export, Import, SaveNumbered, Rename };
 struct PendingConfigAction {
     ConfigAction action = ConfigAction::None;
     std::string name;
+    std::string newName;
 };
 PendingConfigAction pendingConfigAction;
 
-void QueueConfigAction(ConfigAction action, const char* name = "") {
+void QueueConfigAction(ConfigAction action, const char* name = "", const char* newName = "") {
     try {
-        pendingConfigAction = {action, name};
+        pendingConfigAction = {action, name, newName};
     } catch (const std::exception& error) {
         ConfigFailure("Could not queue config action", error);
     }
+}
+// Rename the file without applying or changing its contents.
+void RenameStoredConfig(const std::string& oldName, const std::string& newName) {
+    namespace fs = std::filesystem;
+    if (SafeConfigName(oldName) != oldName || oldName.empty() ||
+        SafeConfigName(newName) != newName || newName.empty()) {
+        configStatus = "Use letters, numbers, spaces, - or _.";
+        return;
+    }
+    if (oldName == newName) return;
+    const auto dir = ConfigDirectory();
+    const auto source = dir / (oldName + ".json");
+    const auto destination = dir / (newName + ".json");
+    const auto defaultPath = dir / "default.txt";
+    std::error_code ec;
+    if (fs::exists(destination, ec) || ec) {
+        configStatus = "Config name already exists or is unavailable.";
+        return;
+    }
+    if (!fs::is_regular_file(source, ec) || ec) {
+        configStatus = "Original config not found.";
+        return;
+    }
+    std::string defaultName;
+    if (fs::exists(defaultPath)) {
+        std::ifstream in(defaultPath);
+        if (!std::getline(in, defaultName)) {
+            configStatus = "Could not read startup default.";
+            return;
+        }
+    }
+    // Copy with no overwrite before removing the old name.
+    if (!fs::copy_file(source, destination, fs::copy_options::none, ec) || ec) {
+        configStatus = "Could not rename config; original preserved.";
+        return;
+    }
+    if (defaultName == oldName) {
+        auto temporary = defaultPath;
+        temporary += ".rename.tmp";
+        std::ofstream out(temporary, std::ios::trunc);
+        out << newName;
+        out.close();
+        if (!out) {
+            fs::remove(destination, ec);
+            fs::remove(temporary, ec);
+            configStatus = "Could not update startup default; original preserved.";
+            return;
+        }
+        fs::rename(temporary, defaultPath, ec);
+        if (ec) {
+            fs::remove(destination, ec);
+            fs::remove(temporary, ec);
+            configStatus = "Could not update startup default; original preserved.";
+            return;
+        }
+    }
+    ec.clear();
+    const bool removed = fs::remove(source, ec);
+    if (selectedConfig == oldName) selectedConfig = newName;
+    std::snprintf(configName, sizeof(configName), "%s", newName.c_str());
+    RefreshConfigs();
+    configStatus = removed && !ec ? "Config renamed." : "New name saved; old file retained.";
 }
 struct SettingsCardScope {
     const std::function<void()>& close;
@@ -1221,6 +1284,19 @@ void ProcessPendingConfigAction() {
         switch (pending.action) {
         case ConfigAction::None: break;
         case ConfigAction::Save: SaveConfig(pending.name); break;
+        case ConfigAction::SaveNumbered: {
+            const auto directory = ConfigDirectory();
+            for (unsigned i = 1; i <= 1000000; ++i) {
+                const std::string name = "Config " + std::to_string(i);
+                if (!std::filesystem::exists(directory / (name + ".json"))) {
+                    SaveConfig(name);
+                    break;
+                }
+                if (i == 1000000) configStatus = "No available numbered config name.";
+            }
+            break;
+        }
+        case ConfigAction::Rename: RenameStoredConfig(pending.name, pending.newName); break;
         case ConfigAction::Load: LoadConfig(pending.name); break;
         case ConfigAction::Delete: DeleteConfig(pending.name); break;
         case ConfigAction::SetDefault: {
@@ -1293,8 +1369,13 @@ void RenderProfileConfigMenu(float scale) {
     if (ImGui::BeginPopup(popup,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove|
                                 ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoScrollbar)) {
         static std::string startupDefault;
-        static bool showSaveName = false;
-        if (ImGui::IsWindowAppearing()) showSaveName = false;
+        static std::string renameFrom;
+        static char renameText[49]{};
+        static bool focusRename = false;
+        if (ImGui::IsWindowAppearing()) {
+            renameFrom.clear();
+            focusRename = false;
+        }
         try {
             std::ifstream in(ConfigDirectory() / "default.txt");
             startupDefault.clear();
@@ -1318,11 +1399,8 @@ void RenderProfileConfigMenu(float scale) {
         ImGui::PushStyleColor(ImGuiCol_Button,accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(accent,.8f));
-        if (arctic_ui::Button("Save",{unit,h})) {
-            showSaveName = true;
-            if (!selectedConfig.empty())
-                std::snprintf(configName,sizeof(configName),"%s",selectedConfig.c_str());
-        }
+        if (arctic_ui::Button("Save",{unit,h}))
+            QueueConfigAction(ConfigAction::SaveNumbered);
         ImGui::PopStyleColor(3);
         ImGui::SameLine(0.f,gap);
         ImGui::BeginDisabled(selectedConfig.empty());
@@ -1333,16 +1411,6 @@ void RenderProfileConfigMenu(float scale) {
         if (arctic_ui::Button("Import",{unit,h})) QueueConfigAction(ConfigAction::Import);
         ImGui::SameLine(0.f,gap);
         if (arctic_ui::Button("Export",{unit,h})) QueueConfigAction(ConfigAction::Export);
-        if (showSaveName) {
-            const float nameWidth = std::max(1.f,ImGui::GetContentRegionAvail().x-70.f*scale-gap);
-            ImGui::SetNextItemWidth(nameWidth);
-            const bool enter = ImGui::InputTextWithHint("##profileConfigName","Config name",configName,sizeof(configName),ImGuiInputTextFlags_EnterReturnsTrue);
-            ImGui::SameLine(0.f,gap);
-            if (arctic_ui::Button("Confirm",{70.f*scale,h}) || enter) {
-                QueueConfigAction(ConfigAction::Save,configName);
-                showSaveName = false;
-            }
-        }
         const float listHeight = std::min(6.f,std::max(1.f,float(configNames.size())))*(rowH+gap);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{gap,gap});
         const bool listVisible = ImGui::BeginChild("##profileConfigList",{0.f,listHeight},ImGuiChildFlags_None,
@@ -1355,14 +1423,31 @@ void RenderProfileConfigMenu(float scale) {
                 const ImVec2 a = ImGui::GetCursorScreenPos();
                 const float w = std::max(1.f,ImGui::GetContentRegionAvail().x);
                 const ImVec2 b(a.x+w,a.y+rowH);
-                const bool clicked = ImGui::InvisibleButton("##profileConfigItem",{w,rowH},ImGuiButtonFlags_EnableNav);
-                const bool hovered = ImGui::IsItemHovered();
-                if (clicked || (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
-                    selectedConfig = name;
-                    std::snprintf(configName,sizeof(configName),"%s",name.c_str());
+                const bool editing = renameFrom == name;
+                const float textLeft = a.x+29.f*scale;
+                const float textRight = std::min(b.x-28.f*scale,
+                    textLeft+ImGui::CalcTextSize(name.c_str()).x+6.f*scale);
+                bool hovered = false;
+                if (!editing) {
+                    const bool clicked = ImGui::InvisibleButton("##profileConfigItem",{w,rowH},ImGuiButtonFlags_EnableNav);
+                    hovered = ImGui::IsItemHovered();
+                    if (clicked || (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
+                        selectedConfig = name;
+                        std::snprintf(configName,sizeof(configName),"%s",name.c_str());
+                    }
+                    const bool overName = hovered && ImGui::GetIO().MousePos.x >= textLeft &&
+                                          ImGui::GetIO().MousePos.x <= textRight;
+                    if (clicked && overName) {
+                        renameFrom = name;
+                        std::snprintf(renameText,sizeof(renameText),"%s",name.c_str());
+                        focusRename = true;
+                    } else if (hovered && !overName && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                        QueueConfigAction(ConfigAction::Load,name.c_str());
+                    }
+                } else {
+                    ImGui::Dummy({w,rowH});
+                    hovered = ImGui::IsMouseHoveringRect(a,b);
                 }
-                if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    QueueConfigAction(ConfigAction::Load,name.c_str());
                 const bool selected = selectedConfig == name;
                 const bool isDefault = startupDefault == name;
                 auto* rd = ImGui::GetWindowDrawList();
@@ -1374,9 +1459,28 @@ void RenderProfileConfigMenu(float scale) {
                 const ImU32 muted = ImGui::GetColorU32(arctic_theme::Muted());
                 const float cy = a.y+rowH*.5f;
                 rd->AddRect({a.x+10.f*scale,cy-7.f*scale},{a.x+20.f*scale,cy+7.f*scale},muted,2.f*scale,0,1.1f*scale);
-                rd->PushClipRect({a.x+26.f*scale,a.y},{std::max(a.x+26.f*scale,b.x-28.f*scale),b.y},true);
-                arctic_ui::Text(rd,ImGui::GetFont(),ImGui::GetFontSize(),{a.x+29.f*scale,cy-ImGui::GetFontSize()*.5f},ink,name.c_str());
-                rd->PopClipRect();
+                if (!editing) {
+                    rd->PushClipRect({a.x+26.f*scale,a.y},{std::max(a.x+26.f*scale,b.x-28.f*scale),b.y},true);
+                    arctic_ui::Text(rd,ImGui::GetFont(),ImGui::GetFontSize(),{a.x+29.f*scale,cy-ImGui::GetFontSize()*.5f},ink,name.c_str());
+                    rd->PopClipRect();
+                } else {
+                    const auto afterRow = ImGui::GetCursorScreenPos();
+                    const float inputHeight = std::min(rowH,std::max(ImGui::GetFontSize(),rowH-4.f*scale));
+                    ImGui::SetCursorScreenPos({a.x+26.f*scale,cy-inputHeight*.5f});
+                    ImGui::SetNextItemWidth(std::max(1.f,w-58.f*scale));
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{3.f*scale,
+                        std::max(0.f,(inputHeight-ImGui::GetFontSize())*.5f)});
+                    if (focusRename) { ImGui::SetKeyboardFocusHere(); focusRename = false; }
+                    const bool enter = ImGui::InputText("##renameConfig",renameText,sizeof(renameText),
+                        ImGuiInputTextFlags_EnterReturnsTrue|ImGuiInputTextFlags_AutoSelectAll);
+                    const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape) || ImGui::IsItemDeactivated();
+                    if (enter) {
+                        QueueConfigAction(ConfigAction::Rename,name.c_str(),renameText);
+                        renameFrom.clear();
+                    } else if (cancel) renameFrom.clear();
+                    ImGui::PopStyleVar();
+                    ImGui::SetCursorScreenPos(afterRow);
+                }
                 ImVec2 star[10];
                 const float cx = b.x-17.f*scale;
                 for (int i=0;i<10;++i) {
@@ -1393,7 +1497,7 @@ void RenderProfileConfigMenu(float scale) {
         }
         ImGui::EndChild();
         ImGui::PopStyleVar();
-        ImGui::TextDisabled("Double-click a config to load");
+        ImGui::TextDisabled("Click name to rename / double-click row to load");
         if (!configStatus.empty()) ImGui::TextWrapped("%s",configStatus.c_str());
         ImGui::EndPopup();
     }
