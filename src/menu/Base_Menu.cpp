@@ -2048,6 +2048,7 @@ void Render(bool* visible, bool* stopRequested) {
                     }
                     ImGui::PopID();
                 }
+                arctic_settings::RenderProfileConfigMenu(scale);
                 ImGui::Separator();
                 ImGui::TextDisabled("ARCTIC / PROFILE");
                 ImGui::SameLine();

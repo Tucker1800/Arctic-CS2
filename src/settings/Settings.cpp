@@ -1257,6 +1257,148 @@ void ProcessPendingConfigAction() {
     }
 }
 
+void RenderProfileConfigMenu(float scale) {
+    // Presentation only: keep all config operations in the existing deferred queue.
+    const char* popup = "##profileConfig";
+    const auto accent = arctic_theme::Accent();
+    const float gap = 6.f*scale, rowH = 28.f*scale;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const bool wasOpen = ImGui::IsPopupOpen(popup);
+    if (ImGui::Selectable("Config##profileConfigRow", wasOpen,
+                          ImGuiSelectableFlags_NoAutoClosePopups, {0.f, rowH})) {
+        RefreshConfigs();
+        ImGui::OpenPopup(popup);
+    }
+    arctic_ui::DrawChevron({at.x + width - 12.f*scale, at.y + rowH*.5f}, false,
+                           ImGui::GetColorU32(arctic_theme::Text()));
+    const bool open = ImGui::IsPopupOpen(popup);
+    if (!open) return;
+    if (wasOpen || ImGui::IsItemHovered()) {
+        // Match the highlighted rounded row without changing the item hit box.
+        ImGui::GetWindowDrawList()->AddRect(at, {at.x+width,at.y+rowH},
+            ImGui::GetColorU32(arctic_theme::Translucent(accent,.65f)), appearance::Round(7.f)*scale);
+    }
+    const auto parentPos = ImGui::GetWindowPos();
+    const auto parentSize = ImGui::GetWindowSize();
+    const auto* viewport = ImGui::GetMainViewport();
+    const float popupWidth = std::min(470.f*scale, viewport->WorkSize.x - 16.f*scale);
+    const float rightEdge = viewport->WorkPos.x+viewport->WorkSize.x;
+    const float nextX = parentPos.x+parentSize.x+2.f*scale;
+    const float popupX = std::clamp(nextX+popupWidth <= rightEdge ? nextX : parentPos.x-popupWidth-2.f*scale,
+        viewport->WorkPos.x, std::max(viewport->WorkPos.x,rightEdge-popupWidth));
+    ImGui::SetNextWindowPos({popupX,parentPos.y+parentSize.y},ImGuiCond_Always,{0.f,1.f});
+    ImGui::SetNextWindowSizeConstraints({popupWidth,0.f},
+        {popupWidth,std::max(1.f,viewport->WorkSize.y-16.f*scale)});
+    if (ImGui::BeginPopup(popup,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove|
+                                ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoScrollbar)) {
+        static std::string startupDefault;
+        static bool showSaveName = false;
+        if (ImGui::IsWindowAppearing()) showSaveName = false;
+        try {
+            std::ifstream in(ConfigDirectory() / "default.txt");
+            startupDefault.clear();
+            std::getline(in,startupDefault);
+        } catch (...) { startupDefault.clear(); }
+        const float h = 25.f*scale;
+        const float contentWidth = ImGui::GetContentRegionAvail().x;
+        const float titleWidth = std::max(65.f*scale,contentWidth*.30f);
+        const bool oneLine = contentWidth >= 360.f*scale;
+        const ImVec2 titleAt = ImGui::GetCursorScreenPos();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImU32 ink = ImGui::GetColorU32(arctic_theme::Text());
+        draw->AddRect({titleAt.x+1.f*scale,titleAt.y+7.f*scale},
+                      {titleAt.x+17.f*scale,titleAt.y+19.f*scale},ink,2.f*scale,0,1.2f*scale);
+        draw->AddLine({titleAt.x+2.f*scale,titleAt.y+6.f*scale},{titleAt.x+8.f*scale,titleAt.y+6.f*scale},ink,1.2f*scale);
+        arctic_ui::Text(draw,ImGui::GetFont(),ImGui::GetFontSize(),{titleAt.x+25.f*scale,titleAt.y+(h-ImGui::GetFontSize())*.5f},ink,"CONFIG");
+        ImGui::Dummy({oneLine?titleWidth:contentWidth,h});
+        if (oneLine) ImGui::SameLine(0.f,gap);
+        const float buttonsWidth = oneLine ? std::max(1.f,ImGui::GetContentRegionAvail().x) : contentWidth;
+        const float unit = std::max(1.f,(buttonsWidth-3.f*gap)/4.7f);
+        ImGui::PushStyleColor(ImGuiCol_Button,accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,arctic_theme::Tone(accent,.8f));
+        if (arctic_ui::Button("Save",{unit,h})) {
+            showSaveName = true;
+            if (!selectedConfig.empty())
+                std::snprintf(configName,sizeof(configName),"%s",selectedConfig.c_str());
+        }
+        ImGui::PopStyleColor(3);
+        ImGui::SameLine(0.f,gap);
+        ImGui::BeginDisabled(selectedConfig.empty());
+        if (arctic_ui::Button("Set Default",{unit*1.7f,h}))
+            QueueConfigAction(ConfigAction::SetDefault,selectedConfig.c_str());
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.f,gap);
+        if (arctic_ui::Button("Import",{unit,h})) QueueConfigAction(ConfigAction::Import);
+        ImGui::SameLine(0.f,gap);
+        if (arctic_ui::Button("Export",{unit,h})) QueueConfigAction(ConfigAction::Export);
+        if (showSaveName) {
+            const float nameWidth = std::max(1.f,ImGui::GetContentRegionAvail().x-70.f*scale-gap);
+            ImGui::SetNextItemWidth(nameWidth);
+            const bool enter = ImGui::InputTextWithHint("##profileConfigName","Config name",configName,sizeof(configName),ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::SameLine(0.f,gap);
+            if (arctic_ui::Button("Confirm",{70.f*scale,h}) || enter) {
+                QueueConfigAction(ConfigAction::Save,configName);
+                showSaveName = false;
+            }
+        }
+        const float listHeight = std::min(6.f,std::max(1.f,float(configNames.size())))*(rowH+gap);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,{gap,gap});
+        const bool listVisible = ImGui::BeginChild("##profileConfigList",{0.f,listHeight},ImGuiChildFlags_None,
+                                      ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+        if (listVisible) {
+            arctic_ui::SmoothChildScroll(scale);
+            if (configNames.empty()) ImGui::TextDisabled("No saved configs");
+            for (const auto& name : configNames) {
+                ImGui::PushID(name.c_str());
+                const ImVec2 a = ImGui::GetCursorScreenPos();
+                const float w = std::max(1.f,ImGui::GetContentRegionAvail().x);
+                const ImVec2 b(a.x+w,a.y+rowH);
+                const bool clicked = ImGui::InvisibleButton("##profileConfigItem",{w,rowH},ImGuiButtonFlags_EnableNav);
+                const bool hovered = ImGui::IsItemHovered();
+                if (clicked || (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
+                    selectedConfig = name;
+                    std::snprintf(configName,sizeof(configName),"%s",name.c_str());
+                }
+                if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    QueueConfigAction(ConfigAction::Load,name.c_str());
+                const bool selected = selectedConfig == name;
+                const bool isDefault = startupDefault == name;
+                auto* rd = ImGui::GetWindowDrawList();
+                rd->AddRectFilled(a,b,ImGui::GetColorU32(selected ?
+                    arctic_theme::Translucent(accent,.25f) : hovered ? arctic_theme::Button() :
+                    arctic_theme::Tone(arctic_theme::Button(),.85f)),appearance::Round(7.f)*scale);
+                if (selected)
+                    rd->AddRect(a,b,ImGui::GetColorU32(accent),appearance::Round(7.f)*scale,0,scale);
+                const ImU32 muted = ImGui::GetColorU32(arctic_theme::Muted());
+                const float cy = a.y+rowH*.5f;
+                rd->AddRect({a.x+10.f*scale,cy-7.f*scale},{a.x+20.f*scale,cy+7.f*scale},muted,2.f*scale,0,1.1f*scale);
+                rd->PushClipRect({a.x+26.f*scale,a.y},{std::max(a.x+26.f*scale,b.x-28.f*scale),b.y},true);
+                arctic_ui::Text(rd,ImGui::GetFont(),ImGui::GetFontSize(),{a.x+29.f*scale,cy-ImGui::GetFontSize()*.5f},ink,name.c_str());
+                rd->PopClipRect();
+                ImVec2 star[10];
+                const float cx = b.x-17.f*scale;
+                for (int i=0;i<10;++i) {
+                    const float angle = -1.5707963f+float(i)*.62831853f;
+                    const float radius = (i%2 ? 3.4f : 7.f)*scale;
+                    star[i] = {cx+std::cos(angle)*radius,cy+std::sin(angle)*radius};
+                }
+                const ImU32 starInk = ImGui::GetColorU32(isDefault?accent:arctic_theme::Muted());
+                if (isDefault)
+                    for (int i=0;i<10;++i) rd->AddTriangleFilled({cx,cy},star[i],star[(i+1)%10],starInk);
+                rd->AddPolyline(star,10,starInk,ImDrawFlags_Closed,1.1f*scale);
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::TextDisabled("Double-click a config to load");
+        if (!configStatus.empty()) ImGui::TextWrapped("%s",configStatus.c_str());
+        ImGui::EndPopup();
+    }
+}
+
 void Render(const PanelContext& context) {
     const float scale = context.scale;
     bool* stopRequested = context.stopRequested;
