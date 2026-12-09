@@ -964,7 +964,7 @@ void ApplyOwnedWeapons(int stage = 0) {
             break;
         }
         ArcticCrashText((std::string("skin: postloop glove=") + std::to_string(glove != nullptr) + " id=" + std::to_string(glove ? glove->id : 0) + " applied=" + std::to_string(gloveApplied)).c_str());
-        if (glove && (gloveApplied != glove->id || GetTickCount64() - gloveAppliedAt > 1500)) {
+        if (glove && skin_core::StageMatches(stage, true) && (gloveApplied != glove->id || GetTickCount64() - gloveAppliedAt > 1500)) {
             ArcticCrashText("skin: glove start");
             const auto snap = runtime_offsets::Current();
             ArcticCrashText("skin: glove snap");
@@ -1012,6 +1012,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                                 return local_memory::Write(address, &value, sizeof(value));
                             });
                         if (ok) {
+                            { int rb = 0; std::uint16_t rbd = 0; Read(pawn + 6312, rb); Read(view + 442, rbd); ArcticCrashText((std::string("skin: glove rb paint=") + std::to_string(rb) + " want=" + std::to_string(glove->paintKit) + " def=" + std::to_string(rbd)).c_str()); }
                             ArcticCrashText("skin: glove ok");
                             CallSubclass(pawn);
                             gloveAppliedAt = GetTickCount64();
