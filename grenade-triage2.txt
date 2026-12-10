@@ -1,0 +1,132 @@
+
+=== context ===
+root: C:\Users\Owner\Documents\Cheating\Arctic-CS2
+time: 2026-12-10T16:42:33.5589061+11:00
+root listing:
+  .clang-format  314b  11/26/2026 13:17:45
+  .DS_Store  14340b  11/02/2026 10:19:20
+  .gitignore  1073b  12/09/2026 14:42:55
+  Apply-GrenadeFix.ps1  30695b  12/10/2026 16:26:10
+  arctic.cer  766b  12/03/2026 22:56:51
+  ARCTIC_INTEGRATION.md  6948b  11/02/2026 19:33:07
+  Arctic-CS2-External.vcxproj  17214b  12/10/2026 11:19:38
+  Arctic-CS2-External.vcxproj.bak_hookreg  17234b  12/04/2026 12:47:08
+  Arctic-CS2-External.vcxproj.bak_perf_20261210-111937  17179b  12/08/2026 22:52:11
+  Arctic-CS2-External.vcxproj.filters  17736b  12/08/2026 22:52:11
+  Arctic-CS2-External.vcxproj.user  168b  11/02/2026 19:34:23
+  Arctic-CS2-Internal.sln  1133b  11/28/2026 13:37:55
+  build.log  880b  12/02/2026 09:46:02
+  build-release.log  650b  12/02/2026 09:59:39
+  Build-X64.cmd  1090b  11/28/2026 13:37:55
+  CMakeLists.txt  5054b  11/27/2026 14:33:54
+  Fix-AAEnableAndProbe.ps1  5630b  12/10/2026 15:41:53
+  Fix-AAFrameCompute.ps1  10826b  12/10/2026 15:45:20
+  Fix-AAv4.ps1  14576b  12/10/2026 15:24:57
+  Fix-GrenadeV2.ps1  12005b  12/10/2026 16:42:23
+  Fix-RageClean.ps1  18529b  12/10/2026 15:48:44
+  Fix-RageCore.ps1  16317b  12/10/2026 15:33:05
+  Fix-RageInputHook.ps1  1946b  12/10/2026 15:33:16
+  Fix-RageV6.ps1  8007b  12/10/2026 15:40:34
+  framediag.txt  1296b  12/10/2026 16:34:36
+  fresnel-build.log  522630b  10/31/2026 09:06:30
+  glowdiag.txt  21984b  12/02/2026 12:10:30
+  Grenade-Triage.ps1  5674b  12/10/2026 16:37:06
+  grenade-triage.txt  1833b  12/10/2026 16:37:17
+  Grenade-Triage2.ps1  7787b  12/10/2026 16:41:36
+  physicsdiag.txt  289930b  12/04/2026 10:57:07
+  physmesh.txt  349b  12/10/2026 16:34:47
+  Preview-Mac.command  322b  11/02/2026 19:33:07
+  Rage-Triage.ps1  2683b  12/10/2026 15:40:22
+  README.md  11178b  11/04/2026 18:48:17
+  resolver.cpp  5145b  11/27/2026 13:41:22
+  resolver.h  864b  11/05/2026 19:51:39
+  Runtime-Offsets.json  2876b  11/12/2026 15:36:24
+  Runtime-Offsets.json.bak  2876b  11/12/2026 15:36:24
+  Show-RageRefs.ps1  4928b  12/10/2026 15:53:45
+
+=== project files (what MSBuild must actually open) ===
+solutions: 1   projects: 29
+  SLN  C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-Internal.sln
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\CMakeFiles\4.4.4\CompilerIdCXX\CompilerIdCXX.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\CMakeFiles\4.4.4\VCTargetsPath.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\ALL_BUILD.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\MenuPresentationTests.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\RUN_TESTS.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-presentation-tests\ZERO_CHECK.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\CMakeFiles\4.4.4\CompilerIdCXX\CompilerIdCXX.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\CMakeFiles\4.4.4\VCTargetsPath.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\ALL_BUILD.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\ArcticPresentationPreview.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\MenuPresentationTests.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\preview_ui.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\menu-visual-validation\bin\ZERO_CHECK.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\CMakeFiles\4.4.4\CompilerIdCXX\CompilerIdCXX.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\CMakeFiles\4.4.4\VCTargetsPath.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\ALL_BUILD.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\ArcticPresentationPreview.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\MenuPresentationTests.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\preview_ui.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\build\presentation\ZERO_CHECK.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\CMakeFiles\4.4.4\CompilerIdC\CompilerIdC.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\CMakeFiles\4.4.4\CompilerIdCXX\CompilerIdCXX.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\CMakeFiles\4.4.4\VCTargetsPath.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\ALL_BUILD.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\ArcticCS2Overlay.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\INSTALL.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\ZERO_CHECK.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\driver\ArcticMapper.vcxproj
+  PROJ C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj
+
+=== build artefacts (has the DLL ever been rebuilt?) ===
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\x64\Beta\ArcticCS2Internal-Beta.dll  12/10/2026 16:33:57
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\Release\Arcticyejwr9.dll  11/23/2026 22:29:36
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\Release\Arcticibsvbp.dll  11/22/2026 20:44:11
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\Release\Arcticl8cf2n.dll  11/22/2026 18:41:37
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\Release\Arcticoh2ko4.dll  11/22/2026 18:40:36
+  C:\Users\Owner\Documents\Cheating\Arctic-CS2\out\defaults-off\Release\Arcticy6cf0r.dll  11/22/2026 18:01:49
+  newest source: MapPhysics.cpp  12/10/2026 16:33:27
+[OK] DLL newer than all sources
+
+=== existing engine trace / map name API (needed to finish exact collision) ===
+hits: 17
+  \src\grenades\grenade_collision_mesh.cpp:20  bool SafeMapName(const std::string& map) {
+  \src\grenades\grenade_collision_mesh.cpp:97  if(!SafeMapName(map))throw std::runtime_error("map identity unavailable");
+  \src\grenades\grenade_collision_mesh.cpp:442  std::optional<TraceResult> CollisionMesh::TraceRay(Vec3 start,Vec3 end) const {
+  \src\grenades\grenade_collision_mesh.cpp:509  provider.ray = [mesh](Vec3 from, Vec3 to) -> std::optional<TraceResult> { return mesh->TraceRay(from, to); };
+  \src\grenades\grenade_collision_mesh.h:29  std::optional<TraceResult> TraceRay(Vec3 start, Vec3 end) const;
+  \src\grenades\grenade_collision_mesh.h:50  // Wraps a real triangle mesh as a trace provider: hull -> TraceSphere, ray -> TraceRay.
+  \src\grenades\grenade_collision_mesh.h:58  bool SafeMapName(const std::string& map);
+  \src\grenades\grenade_prediction.h:61  using TraceRayFn = std::function<std::optional<TraceResult>(Vec3 start, Vec3 end)>;
+  \src\grenades\grenade_prediction.h:64  TraceRayFn ray;
+  \src\grenades\MapPhysics.cpp:451  if (SafeMapName(map)) {
+  \src\visuals\esp\BspTrace.cpp:132  bool Load(const char* mapName) {
+  \src\visuals\esp\BspTrace.cpp:134  if (!mapName || !*mapName) return false;
+  \src\visuals\esp\BspTrace.cpp:135  if (loadedMap == mapName && Ready()) return true;
+  \src\visuals\esp\BspTrace.cpp:139  if (!fetchBsp(mapName, data)) return false;
+  \src\visuals\esp\BspTrace.cpp:170  loadedMap = mapName;
+  \src\visuals\esp\BspTrace.hpp:7  bool Load(const char* mapName);   // call on map change; safe to call repeatedly
+  \src\visuals\esp\EspOverlay.cpp:331  const std::string map = fresh && gr::SafeMapName(state.map) ? state.map : "";
+
+=== steam libraries ===
+steam: G:\Steam
+  maps dir: E:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\csgo\maps
+
+=== live map name vs actual map files ===
+  gsi-raw.json age: 535750.3 s
+[!!] GSI STALE - the map name below may be from a previous session
+  live map.name: aim_botz
+  [!!] maps\aim_botz.vpk MISSING - workshop/custom map, PHYS lookup cannot succeed
+
+=== physmesh.txt triangle sanity (real maps need 200k+) ===
+  age: 470.8 s  size=349
+  [!!] GARBAGE (< 20000)  tris=1554
+  [!!] GARBAGE (< 20000)  de_mirage: v6 tris=1554 lo=-3664.000000,-3119.191895,-599.611511 hi=1442.875610,1823.581787,1280.000000
+  [!!] GARBAGE (< 20000)  tris=1554
+  [!!] GARBAGE (< 20000)  de_mirage: v6 tris=1554 lo=-3664.000000,-3119.191895,-599.611511 hi=1442.875610,1823.581787,1280.000000
+  [!!] GARBAGE (< 20000)  tris=1571
+  [!!] GARBAGE (< 20000)  de_mirage: v6 tris=1571 lo=-2900.613770,-3328.000000,-3119.191895 hi=1175.548950,1823.581787,1638.318970
+
+=== build ===
+msbuild: C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe
+target:  C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-Internal.sln
+[OK] build clean

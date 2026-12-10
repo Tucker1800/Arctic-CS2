@@ -1,5 +1,6 @@
 #include "src/grenades/MapPhysics.hpp"
 #include "src/grenades/grenade_collision_mesh.h"
+#include "grenade_engine_trace.hpp" // ARCTIC-GRENADE-ENGINE-TRACE
 #include <windows.h>
 #include <algorithm>
 #include <cstdint>
@@ -438,6 +439,9 @@ bool DumpMapPhysics(const std::string& map, std::string& error) {
     return true;
 }
 
+// ARCTIC-GATE: a heuristic mesh below this count is worse than a flat floor.
+constexpr size_t kMinMapTriangles = 20000;
+
 std::shared_ptr<const CollisionMesh> GetMapMesh(const std::string& map, std::string& error) {
     static std::mutex mutex;
     static std::map<std::string, std::shared_ptr<const CollisionMesh>> cache;
@@ -483,11 +487,31 @@ CollisionProvider MakeMapProvider(const std::string& map, float floorHeight, std
 }
 
 // ARCTIC-GRENADE-FIX-BEGIN (map provider)
+// ARCTIC-MAPNAME: the engine global vars beat a possibly stale GSI payload. The
+// cheat is internal, so the live level name is already in-process.
+std::string LiveMapName() {
+    const auto snap = runtime_offsets::Current();
+    if (!snap) return {};
+    const auto gv = snap->Global("dwGlobalVars");
+    const auto off = snap->OptionalField("CGlobalVarsBase::mapname");
+    if (!gv || !off) return {};
+    uintptr_t p = 0;
+    if (!local_memory::Read(snap->client + gv, &p, sizeof(p)) || !p) return {};
+    char buf[260]{};
+    if (!local_memory::Read(p + off, buf, sizeof(buf) - 1)) return {};
+    std::string s(buf);
+    const auto slash = s.find_last_of("/\\");
+    if (slash != std::string::npos) s = s.substr(slash + 1);
+    return s;
+}
+
 bool LocalThrowContext(std::string& map, Vec3& origin) {
     map.clear();
     origin = Vec3{};
 #ifdef _WIN32
-    map = Gsi().Snapshot().map;
+    const std::string engineMap = LiveMapName();
+    map = engineMap.empty() ? Gsi().Snapshot().map : engineMap;
+    MeshLog(map.empty() ? std::string("?") : map, std::string("map-src=") + (engineMap.empty() ? "gsi" : "engine"));
     const auto snap = runtime_offsets::Current();
     if (!snap) return false;
     const auto scene = snap->OptionalField("C_BaseEntity::m_pGameSceneNode");
