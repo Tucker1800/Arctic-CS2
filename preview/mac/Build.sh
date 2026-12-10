@@ -8,7 +8,7 @@ fi
 app="$root/build/mac/Arctic UI Preview.app"
 mkdir -p "$app/Contents/MacOS"
 echo "Building Arctic UI Preview…"
-xcrun clang++ -std=c++17 -O1 -g -fobjc-arc \
+xcrun clang++ -std=c++17 -O2 -g -fobjc-arc -DARCTIC_STANDALONE_PREVIEW=1 \
     -I"$root" -I"$root/third_party/imgui" \
     "$root/preview/mac/Main.mm" \
     "$root/src/settings/Settings.cpp" "$root/src/menu/CArcticMenu.cpp" "$root/src/menu/Base_Menu.cpp" "$root/src/catalogue/Catalogue_Images.cpp" \

@@ -101,4 +101,35 @@ inline std::vector<PanelFrame> ArrangeAligned(const std::vector<Column>& columns
     }
     return result;
 }
+
+#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
+// Standalone preview only. Cache the aligned geometry, never the widget state.
+class AlignedPreviewCache {
+    std::vector<Column> previous_;
+    std::vector<PanelFrame> frames_;
+    float x_=0, y_=0, width_=0, height_=0;
+    bool valid_=false;
+public:
+    const std::vector<PanelFrame>& Get(const std::vector<Column>& columns,
+                                      float x, float y, float width, float height) {
+        bool same=valid_ && x==x_ && y==y_ && width==width_ && height==height_
+            && columns.size()==previous_.size();
+        for (std::size_t c=0; same && c<columns.size(); ++c) {
+            same=columns[c].size()==previous_[c].size();
+            for (std::size_t i=0; same && i<columns[c].size(); ++i) {
+                const auto& a=columns[c][i];
+                const auto& b=previous_[c][i];
+                same=a.id==b.id && a.natural==b.natural && a.fill==b.fill;
+            }
+        }
+        if (!same) {
+            frames_=ArrangeAligned(columns,x,y,width,height);
+            previous_=columns;
+            x_=x; y_=y; width_=width; height_=height;
+            valid_=true;
+        }
+        return frames_;
+    }
+};
+#endif
 }
