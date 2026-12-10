@@ -2471,8 +2471,14 @@ void Render(bool* visible, bool* stopRequested) {
             }
             columns.push_back(std::move(panels));
         }
+#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
+        static arctic_presentation::AlignedPreviewCache previewLayoutCache;
+        const auto& naturalFrames = previewLayoutCache.Get(columns, contentLeft, panelTop,
+                                                           settingsWidth, contentBottom-panelTop);
+#else
         const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
                                                                  settingsWidth, contentBottom-panelTop);
+#endif
 
         auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
