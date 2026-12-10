@@ -1,5 +1,3 @@
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticCrashText(const char* text);
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
@@ -1011,9 +1009,12 @@ void ApplyOwnedWeapons(int stage = 0) {
                             skin_core::WriteFinish(pawn, view, finish, [](uintptr_t address, const auto& value) {
                                 return local_memory::Write(address, &value, sizeof(value));
                             });
+                        { const bool a520 = local_memory::Write(view + 520, &vector, sizeof(vector)); const bool a640 = local_memory::Write(view + 640, &vector, sizeof(vector)); ArcticCrashText((std::string("skin: glove alt=") + std::to_string(int(a520)) + "," + std::to_string(int(a640))).c_str()); }
+                        { std::uint8_t zz = 0, oo = 1; Write(view + 488, zz); Write(view + 488, oo); ArcticCrashText("skin: glove reinit"); }
                         if (ok) {
                             { int rb = 0; std::uint16_t rbd = 0; Read(pawn + 6312, rb); Read(view + 442, rbd); ArcticCrashText((std::string("skin: glove rb paint=") + std::to_string(rb) + " want=" + std::to_string(glove->paintKit) + " def=" + std::to_string(rbd)).c_str()); }
                             ArcticCrashText("skin: glove ok");
+                            { const bool gi = InvalidateFinish(view); const bool gb = CallBuild(view, pawn); ArcticCrashText((std::string("skin: glove rebuild inv=") + std::to_string(int(gi)) + " build=" + std::to_string(int(gb))).c_str()); }
                             { const bool gi = InvalidateFinish(view); const bool gb = CallBuild(view, pawn); ArcticCrashText((std::string("skin: glove rebuild inv=") + std::to_string(int(gi)) + " build=" + std::to_string(int(gb))).c_str()); }
                             CallSubclass(pawn);
                             gloveAppliedAt = GetTickCount64();
@@ -1043,6 +1044,9 @@ void ApplyOwnedWeapons(int stage = 0) {
             chosen = &live->second;
         else if (auto equipped = equippedByKey.find(selectKey); equipped != equippedByKey.end())
             chosen = equipped->second;
+        if (!chosen)
+            for (const auto& entry : liveSelections)
+                if (entry.first.second == selectKey) { chosen = &entry.second; break; }
         if (chosen)
             applyChosen.fetch_add(1, std::memory_order_relaxed);
         ArcticCrashText((std::string("skin: chosen kit=") + std::to_string(chosen ? chosen->paintKit : -1)).c_str());
@@ -1139,8 +1143,11 @@ void ApplyOwnedWeapons(int stage = 0) {
             if (!EnsureTier0())
                 continue;
             saved.customAttributes = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
-            if (!saved.customAttributes)
+            if (!saved.customAttributes || saved.customAttributes == ~uintptr_t(0)) {
+                ArcticCrashText("skin: bad attribute buffer");
                 continue;
+            }
+            }
         }
         saved.previousApplied = id;
         saved.appliedDefinition = chosen->definition;
@@ -1351,6 +1358,23 @@ void Tick() {
             }
             if (auto old = liveSelections.find({side, knifeKey}); old != liveSelections.end())
                 GameInv::RemoveItem(old->second.id);
+            if (skin_core::IsGlove(definition)) {
+                for (auto& prior : localItems)
+                    if (prior.second.data.definition == definition)
+                        prior.second.equip = false;
+                LocalItem equippedGlove;
+                equippedGlove.data = selected;
+                equippedGlove.team = side;
+                equippedGlove.equip = true;
+                localItems[equippedGlove.data.id] = equippedGlove;
+                Save();
+                const auto gloveSlot = EquipSlot(equippedGlove.data.id, definition);
+                if (gloveSlot.empty() ||
+                    !GameInv::LoadoutEquip(side == 3 ? "ct" : "t", equippedGlove.data.id, gloveSlot.c_str())) {
+                    localItems[equippedGlove.data.id].equip = false;
+                    Save();
+                }
+            }
             liveSelections[{side, knifeKey}] = std::move(selected);
             SetStatus(Lit(kStSelected));
             continue;
@@ -1908,4 +1932,4 @@ void BindCallbacks() {
     submit = Queue;
     statusProvider = Status;
 }
-} // namespace skin_runtime
+            if (!saved.customAttributes || saved.customAttributes == ~uintptr_t(0)) {
