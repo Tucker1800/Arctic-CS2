@@ -66,7 +66,26 @@ bool ClearPass(HMODULE module,ModuleDrainDiagnostic& diagnostic) {
     if(!Images(images)) {diagnostic.reason="module snapshot or PE read failed";return false;}
     uintptr_t begin=reinterpret_cast<uintptr_t>(module),end=0;
     for(const auto& image:images) if(image.base==begin) {end=image.end;break;}
-    if(!end) {diagnostic.reason="target DLL missing from module snapshot";return false;}
+    if(!end) {
+        // A manually mapped image is absent from the Toolhelp snapshot and its
+        // headers may be erased by the mapper, so walk the allocation instead.
+        // Only the containment test needs the range: an RIP already inside the
+        // DLL fails the pass outright, so nothing here unwinds through a frame.
+        MEMORY_BASIC_INFORMATION mbi{};
+        uintptr_t cursor=begin;
+        if(VirtualQuery(reinterpret_cast<void*>(begin),&mbi,sizeof(mbi)) &&
+           mbi.AllocationBase==reinterpret_cast<void*>(begin)) {
+            while(VirtualQuery(reinterpret_cast<void*>(cursor),&mbi,sizeof(mbi)) &&
+                  mbi.AllocationBase==reinterpret_cast<void*>(begin) && mbi.State==MEM_COMMIT &&
+                  mbi.RegionSize && cursor+mbi.RegionSize>cursor) {
+                cursor+=mbi.RegionSize;
+                if(cursor-begin>64*1024*1024) break;
+            }
+            end=cursor;
+            diagnostic.reason="mapped image: range from allocation";
+        }
+        if(!end) {diagnostic.reason="target DLL missing from snapshot and allocation";return false;}
+    }
     HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
     if(snap==INVALID_HANDLE_VALUE) {diagnostic.reason="thread snapshot failed";diagnostic.error=GetLastError();return false;}
     THREADENTRY32 e{};e.dwSize=sizeof(e);bool clear=true;

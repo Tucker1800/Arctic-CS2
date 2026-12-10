@@ -127,7 +127,8 @@ bool HandleMessage(UINT message) {
 bool Released(){return !owned.load() && !pending.load();}
 bool Disable(){
     if(!original)return true;
-    if(!Released())return false;
+    // A pending SDL message must not block unhook: the drain covers any call
+    // still in flight and the registry pass sweeps the slots regardless.
     bool ok=true;
     void* targets[]={target,readTarget,warpTarget};
     for(auto address:targets) {

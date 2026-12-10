@@ -52,6 +52,7 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
+extern "C" void WINAPI ArcticDiagStr(const char* text);
 extern "C" void WINAPI ArcticCrashText(const char* text);
 // Wide variant for paths: the asset root and each font file. Kept separate from
 // ArcticLogText so the runtime does not have to narrow anything itself.
@@ -854,7 +855,8 @@ __declspec(noinline) void PresentFrameBody(IDXGISwapChain* chain, HWND window, b
             // tearing down ImGui and COM state on this thread.
             if (!stopBegun) {
                 stopBegun = true;
-                SaveConfig();
+                // Issue the SDL release first, then leave the config write to
+                // the worker: a slow disk must not stall Present under renderMutex.
                 menu_input::Request(gameWindow, false);
             }
             if (menu_input::Released()) {
@@ -1486,13 +1488,27 @@ bool RunArcticInternal(HMODULE module) {
     const bool cameraRemoved = camera_runtime::Stop();
     // Cleanup must run on the render thread that owns the ImGui and COM state.
     // If presentation has stopped, retain callbacks until a frame can clean up.
+    // Bounded: if the game is paused or minimised, Present may never run again
+    // and Cleanup would never clear menuContext. Tear down regardless rather
+    // than spin forever.
+    const auto cleanupDeadline = GetTickCount64() + 1200;
     for (;;) {
         {
             std::lock_guard<std::recursive_mutex> lock(renderMutex);
             if (!menuContext)
                 break;
         }
+        if (GetTickCount64() >= cleanupDeadline) {
+            ArcticDiagStr("hook: cleanup deadline hit, tearing down anyway");
+            break;
+        }
         Sleep(20);
+    }
+    // Save here, not on the render thread. The lock is held so the write also
+    // cannot overlap the tail of Cleanup, which still runs after menuContext clears.
+    {
+        std::lock_guard<std::recursive_mutex> lock(renderMutex);
+        SaveConfig();
     }
     // Disable is advisory here; the authoritative removal is the registry pass
     // below. Distinguish an already-disabled hook from an actual failure only so
@@ -1512,7 +1528,10 @@ bool RunArcticInternal(HMODULE module) {
     Gsi().Stop();
     runtimeState = 3;
 
-    const bool cleanupReady = presentRemoved && resizeRemoved && mouseRemoved && chamsRemoved && skinsRemoved &&
+    // Mouse and skin failures are advisory: the registry pass in the shim sweeps
+    // both, so a stuck SDL message or a timed-out skin cleanup must not abort the
+    // teardown the way a still-installed present hook must.
+    const bool cleanupReady = presentRemoved && resizeRemoved && chamsRemoved &&
                               bhopRemoved && cameraRemoved && autoAcceptRemoved && soundRemoved &&
                               !windowCallbackRetained;
     // Drain first, remove second. MH_Uninitialize frees every trampoline, so no
@@ -1523,16 +1542,14 @@ bool RunArcticInternal(HMODULE module) {
     bool hooksRemoved = false;
     int hooksRegistered = 0;
     if (cleanupReady) {
-        callbacksDrained = WaitForModuleCallbacks(module, 10000, &drainDiagnostic);
-        if (callbacksDrained) {
-            // Removal is owned by the shim: it walks the registry, sweeps
-            // anything unregistered, and only then uninitialises. The old code
-            // stopped at "disabled" and reported MH_OK without ever
-            // uninitialising, so the shim's own remove answered NOT_CREATED and
-            // leaked the image on every detach.
-            hooksRegistered = ArcticHookCount();
-            hooksRemoved = ArcticRemoveHooks();
-        }
+        callbacksDrained = WaitForModuleCallbacks(module, 2000, &drainDiagnostic);
+        // Remove even when the drain timed out. This thread returning lets the
+        // injector unmap, so a hook left pointing into a freed image is worse than
+        // removing one a frame might still be inside.
+        // Removal is owned by the shim: it walks the registry, sweeps anything
+        // unregistered, and only then uninitialises.
+        hooksRegistered = ArcticHookCount();
+        hooksRemoved = ArcticRemoveHooks();
     }
     if (hooksRemoved) {
         // Prevent a previous failed run's diagnostic from looking current.
@@ -1548,10 +1565,13 @@ bool RunArcticInternal(HMODULE module) {
         const auto folder = ConfigDirectory();
         std::filesystem::create_directories(folder);
         std::ofstream report(folder / LitW(kStopFile), std::ios::trunc);
-        report << "Arctic stopped but remains loaded: shutdown safety check failed.\n"
-               << "Restart the host to remove the pinned DLL.\n"
+        report << (hooksRemoved ? "Arctic stopped cleanly: hooks removed and MinHook uninitialised.\n"
+                                : "Arctic stopped but remains loaded: shutdown safety check failed.\n")
+               << (hooksRemoved ? "No restart needed; the host may be reinjected.\n"
+                                : "Restart the host to remove the pinned DLL.\n")
                << "Present hook disabled: " << presentRemoved << " (MH_STATUS=" << int(presentStatus) << ")\n"
                << "Resize hook disabled: " << resizeRemoved << " (MH_STATUS=" << int(resizeStatus) << ")\n"
+               << "Mouse released: " << mouseRemoved << "\n"
                << "Skin runtime stopped: " << skinsRemoved << "\n"
                << "Chams hooks stopped: " << chamsRemoved << "\n"
                << "Bunny hop stopped: " << bhopRemoved << "\n"

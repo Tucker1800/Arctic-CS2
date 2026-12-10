@@ -303,6 +303,64 @@ void LogEarly(const char* text) {
     CloseHandle(f);
 }
 
+// Hot-path diagnostic channel for code running long after the CRT is up.
+// LogEarly costs an open/write/write/close per line; this holds the handle and
+// emits one atomic write. Same file, same always-on guarantee.
+static HANDLE gDiagFile = INVALID_HANDLE_VALUE;
+
+static HANDLE DiagHandle() {
+    if (gDiagFile != INVALID_HANDLE_VALUE)
+        return gDiagFile;
+    wchar_t path[MAX_PATH];
+    const DWORD dlen = GetTempPathW(MAX_PATH, path);
+    if (!dlen || dlen > MAX_PATH - 24)
+        return INVALID_HANDLE_VALUE;
+    static const wchar_t leaf[] = L"arctic_early.log";
+    for (std::size_t i = 0; leaf[i] && dlen + i < MAX_PATH - 1; ++i)
+        path[dlen + i] = leaf[i];
+    path[dlen + (sizeof(leaf) / sizeof(wchar_t)) - 1] = 0;
+    gDiagFile = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    return gDiagFile;
+}
+
+extern "C" __declspec(dllexport) void WINAPI ArcticDiagStr(const char* text) {
+    if (!text)
+        return;
+    const HANDLE f = DiagHandle();
+    if (f == INVALID_HANDLE_VALUE)
+        return;
+    char buf[512];
+    std::size_t len = 0;
+    while (text[len] && len < sizeof buf - 2) {
+        buf[len] = text[len];
+        ++len;
+    }
+    buf[len++] = 0x0D;
+    buf[len++] = 0x0A;
+    DWORD w = 0;
+    WriteFile(f, buf, DWORD(len), &w, nullptr);
+}
+
+extern "C" __declspec(dllexport) void WINAPI ArcticDiag(const char* fmt, ...) {
+    const HANDLE f = DiagHandle();
+    if (f == INVALID_HANDLE_VALUE)
+        return;
+    char buf[512];
+    va_list args;
+    va_start(args, fmt);
+    const int n = _vsnprintf_s(buf, sizeof buf, _TRUNCATE, fmt, args);
+    va_end(args);
+    if (n <= 0)
+        return;
+    std::size_t len = static_cast<std::size_t>(n);
+    if (len + 2 < sizeof buf) {
+        buf[len++] = 0x0D;
+        buf[len++] = 0x0A;
+    }
+    DWORD w = 0;
+    WriteFile(f, buf, DWORD(len), &w, nullptr);
+}
 // True only when the loader owns the image: the loader must resolve an address
 // inside our code back to exactly this base, and the region must be MEM_IMAGE.
 // A manual map fails the first test because the image is not in the PEB.
@@ -899,10 +957,10 @@ bool ArcticRemoveHooks() {
 
     // Drain the detours before freeing anything. The slot restores have already
     // run, so no new frame can enter; this waits for the ones already inside.
-    for (int i = 0; i < 200; ++i) {
+    for (int i = 0; i < 60; ++i) {
         if (ArcticDetourDepth() == 0)
             break;
-        Sleep(10);
+        Sleep(5);
     }
     if (ArcticDetourDepth() != 0) {
         Log("detour frames still live (%d), leaving image mapped\r\n", ArcticDetourDepth());
