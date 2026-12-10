@@ -1,6 +1,5 @@
 #include <windows.h>
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void WINAPI ArcticDiagStr(const char* text);
 extern "C" void WINAPI ArcticDiag(const char* fmt, ...);
 #include "src/visuals/esp/SoundEsp.hpp"
@@ -617,6 +616,7 @@ uintptr_t __fastcall PaintKitHook(void* item) {
     if (!view || want <= 0 || reinterpret_cast<uintptr_t>(item) != view)
         return result;
     static std::atomic<unsigned> hits{0};
+    hits.fetch_add(1, std::memory_order_relaxed);
     if (hits.load() <= 5) ArcticDiag("skin: hook glove=%u", hits.load());
     int have = 0;
     if (Read(result, have) && have == want)
@@ -944,6 +944,127 @@ struct ApplyTarget {
     std::uint16_t definition = 0;
     bool knife = false;
 };
+void ApplyGloves(uintptr_t pawn, int team) {
+    static std::uint64_t appliedId = 0;
+    static ULONGLONG appliedAt = 0;
+
+    const GameInv::NewItem* glove = nullptr;
+    std::uint16_t gloveDef = 0;
+
+    auto fromLive = [&](int want) {
+        for (const auto& e : liveSelections) {
+            const auto d = static_cast<std::uint16_t>(e.first.second);
+            if (skin_core::IsGlove(d) && e.first.first == want) {
+                glove = &e.second;
+                gloveDef = d;
+                return true;
+            }
+        }
+        return false;
+    };
+    // Exact team first, then generic; then equipped local items so gloves
+    // added via Add or restored from disk still apply.
+    if (!fromLive(team) && !fromLive(0)) {
+        for (const auto& e : localItems) {
+            if (!e.second.equip)
+                continue;
+            if (e.second.team != team && e.second.team != 0)
+                continue;
+            const auto d = e.second.data.definition;
+            if (!skin_core::IsGlove(d))
+                continue;
+            glove = &e.second.data;
+            gloveDef = d;
+            break;
+        }
+    }
+
+    // m_EconGloves: schema first, scanned offset as fallback.
+    uintptr_t gloveOffset = 0;
+    if (const auto snap = runtime_offsets::Current()) {
+        const auto it = snap->fields.find("C_CSPlayerPawn::m_EconGloves");
+        if (it != snap->fields.end())
+            gloveOffset = it->second;
+    }
+    if (!gloveOffset) {
+        for (uintptr_t off = 0x1000; off < 0x2400; off += 8) {
+            std::uint16_t d = 0;
+            if (Read(pawn + off + 0x1BA, d) && skin_core::IsGlove(d)) {
+                gloveOffset = off;
+                break;
+            }
+        }
+    }
+
+    if (!glove || !gloveOffset || !EnsureTier0()) {
+        gloveView.store(0, std::memory_order_relaxed);
+        glovePaint.store(0, std::memory_order_relaxed);
+        appliedId = 0;
+        return;
+    }
+    if (appliedId == glove->id && GetTickCount64() - appliedAt < 1500)
+        return;
+
+    const auto view = pawn + gloveOffset;
+
+    static uintptr_t memory = 0;
+    if (!memory)
+        memory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
+    if (!memory)
+        return;
+
+    Attribute attributes[16]{};
+    int count = 0;
+    auto attribute = [&](std::uint16_t index, float value) {
+        auto& a = attributes[count++];
+        a.definition = index;
+        a.value = a.initial = value;
+    };
+    if (glove->paintKit > 0) {
+        attribute(6, float(glove->paintKit));
+        attribute(7, float(glove->seed));
+        attribute(8, glove->wear);
+    }
+    if (!local_memory::Write(memory, attributes, sizeof(attributes)))
+        return;
+
+    skin_core::Finish finish;
+    finish.id = glove->id;
+    finish.account = GameInv::AccountId();
+    finish.definition = gloveDef;
+    finish.quality = 3;
+    finish.paint = glove->paintKit;
+    finish.seed = glove->seed;
+    finish.wear = glove->wear;
+    finish.kills = -1;
+    finish.attributes = AttributeVector{count, 0, memory, 16, 0x40000000};
+    std::memcpy(finish.name, glove->customName.data(),
+                std::min(glove->customName.size(), sizeof(finish.name) - 1));
+
+    const bool ok =
+        skin_core::WriteItemView(view, finish, [](uintptr_t address, const auto& value) {
+            return local_memory::Write(address, &value, sizeof(value));
+        });
+    if (!ok)
+        return;
+
+    static std::uint8_t bump = 0;
+    Write(pawn + 0x1D50, std::uint8_t(++bump));
+
+    InvalidateFinish(view);
+    CallBuild(view, pawn);
+    CallSubclass(pawn);
+
+    if (const auto kit = CallPaintKit(view)) {
+        int id = 0;
+        if (Read(kit, id))
+            ArcticDiag("skin: glove kit=%d want=%d def=%d", id, glove->paintKit, gloveDef);
+    }
+
+    appliedAt = GetTickCount64();
+    appliedId = glove->id;
+    SetStatus(Lit(kStApplied));
+}
 void ApplyOwnedWeapons(int stage = 0) {
     SkinBindings bindings;
     if ((!buildSkin && !updateCompositeOwner) || !ResolveBindings(bindings)) {
@@ -999,97 +1120,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         targets.push_back(target);
     }
     ArcticDiagStr((std::string("skin: targets=") + std::to_string(targets.size())).c_str());
-    // Gloves live on the pawn's econ glove view, not on a weapon entity. Fill
-    // the view and refresh the pawn subclass; the arms model is pawn-owned so
-    // there is no model swap here.
-    {
-        static std::uint64_t gloveApplied = 0;
-        static ULONGLONG gloveAppliedAt = 0;
-        const GameInv::NewItem* glove = nullptr;
-        std::uint16_t gloveDef = 0;
-        ArcticDiagStr((std::string("skin: sel=") + std::to_string(liveSelections.size()) + " applied=" + std::to_string(gloveApplied) + " team=" + std::to_string(int(team))).c_str());
-        for (const auto& entry : liveSelections) {
-            const auto def = static_cast<std::uint16_t>(entry.first.second);
-            ArcticDiagStr((std::string("skin: entry def=") + std::to_string(def) + " team=" + std::to_string(entry.first.first)).c_str());
-            if (!skin_core::IsGlove(def))
-                continue;
-            if (entry.first.first != team && entry.first.first != 0)
-                continue;
-            glove = &entry.second;
-            gloveDef = def;
-            break;
-        }
-        ArcticDiagStr((std::string("skin: postloop glove=") + std::to_string(glove != nullptr) + " id=" + std::to_string(glove ? glove->id : 0) + " applied=" + std::to_string(gloveApplied)).c_str());
-        if (glove && (gloveApplied != glove->id || GetTickCount64() - gloveAppliedAt > 1500)) {
-            ArcticDiagStr("skin: glove start");
-            const auto snap = runtime_offsets::Current();
-            ArcticDiagStr("skin: glove snap");
-            uintptr_t gloveOffset = 0;
-            if (snap) { const auto it = snap->fields.find("C_CSPlayerPawn::m_EconGloves"); if (it != snap->fields.end()) gloveOffset = it->second; else ArcticDiagStr("skin: glove offset MISSING"); }
-            { uintptr_t found = 0; for (uintptr_t off = 0x1000; off < 0x2400; off += 8) { std::uint16_t d = 0; if (Read(pawn + off + 0x1BA, d) && skin_core::IsGlove(d)) { found = off; break; } } ArcticDiag("skin: scan off=%llx table=%llx", (unsigned long long)found, (unsigned long long)gloveOffset); }
-            ArcticDiagStr((std::string("skin: glove off=") + std::to_string(gloveOffset)).c_str());
-            if (gloveOffset && EnsureTier0()) {
-                ArcticDiagStr("skin: glove tier0");
-                const auto view = pawn + gloveOffset;
-                gloveView.store(view, std::memory_order_relaxed);
-                glovePaint.store(glove->paintKit, std::memory_order_relaxed);
-                static uintptr_t gloveMemory = 0;
-                if (!gloveMemory) gloveMemory = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
-                const auto memory = gloveMemory;
-                ArcticDiagStr((std::string("skin: glove alloc=") + std::to_string(memory != 0)).c_str());
-                if (memory) {
-                    Attribute attributes[16]{};
-                    int count = 0;
-                    auto attribute = [&](std::uint16_t index, float value) {
-                        auto& a = attributes[count++];
-                        a.definition = index;
-                        a.value = a.initial = value;
-                    };
-                    if (glove->paintKit > 0) {
-                        attribute(6, float(glove->paintKit));
-                        attribute(7, float(glove->seed));
-                        attribute(8, glove->wear);
-                    }
-                    if (local_memory::Write(memory, attributes, sizeof(attributes))) {
-                        ArcticDiagStr("skin: glove attrs");
-                        AttributeVector vector{count, 0, memory, 16, 0x40000000};
-                        skin_core::Finish finish;
-                        finish.id = glove->id;
-                        finish.account = GameInv::AccountId();
-                        finish.definition = gloveDef;
-                        finish.quality = 3;
-                        finish.paint = glove->paintKit;
-                        finish.seed = glove->seed;
-                        finish.wear = glove->wear;
-                        finish.kills = -1;
-                        finish.attributes = vector;
-                        std::memcpy(finish.name, glove->customName.data(),
-                                    std::min(glove->customName.size(), sizeof(finish.name) - 1));
-                        ArcticDiagStr("skin: glove write");
-                        { int pre = 0; Read(view + 0x14F0, pre); ArcticDiag("skin: pk pre=%d", pre); }
-                        const bool ok =
-                            skin_core::WriteFinish(pawn, view, finish, [](uintptr_t address, const auto& value) {
-                                return local_memory::Write(address, &value, sizeof(value));
-                            });
-                        { std::uint8_t bpre = 0; Read(pawn + 0x1D50, bpre); ArcticDiag("skin: bump pre=%d", int(bpre)); }
-                        { Write(view + 0x14F0, int(glove->paintKit)); Write(view + 0x14F4, glove->seed); Write(view + 0x14F8, glove->wear); static std::uint8_t bump = 0; Write(pawn + 0x1D50, std::uint8_t(++bump)); int chk = 0; std::uint8_t bc = 0; Read(view + 0x14F0, chk); Read(pawn + 0x1D50, bc); ArcticDiag("skin: pk=%d want=%d bump=%d", chk, glove->paintKit, int(bc)); }
-                        { Write(view + 0x14F0, int(glove->paintKit)); Write(view + 0x14F4, glove->seed); Write(view + 0x14F8, glove->wear); int chk = 0; Read(view + 0x14F0, chk); ArcticDiag("skin: pk=%d want=%d", chk, glove->paintKit); }
-                        if (ok) {
-                            Write(view + 520, vector); Write(view + 640, vector);
-                            { int rb = 0; std::uint16_t rbd = 0; Read(pawn + 6312, rb); Read(view + 442, rbd); ArcticDiagStr((std::string("skin: glove rb paint=") + std::to_string(rb) + " want=" + std::to_string(glove->paintKit) + " def=" + std::to_string(rbd)).c_str()); }
-                            ArcticDiagStr("skin: glove ok");
-                            { const bool gi = InvalidateFinish(view); const bool b1 = CallBuild(view, pawn); const bool b2 = CallBuild(view, view); ArcticDiag("skin: gb inv=%d pawn=%d self=%d", int(gi), int(b1), int(b2)); }
-                            CallSubclass(pawn);
-                            gloveAppliedAt = GetTickCount64();
-                            gloveApplied = glove->id;
-                            SetStatus(Lit(kStApplied));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    ArcticDiagStr("skin: glove block done");
+    ApplyGloves(pawn, team);
     for (const auto& target : targets) {
         const auto weapon = target.entity;
         const auto item = target.item;
@@ -1111,9 +1142,10 @@ void ApplyOwnedWeapons(int stage = 0) {
         if (!chosen)
             for (const auto& entry : liveSelections)
                 if (entry.first.second == selectKey) { chosen = &entry.second; break; }
-        if (chosen)
-        ArcticDiagStr("skin: resolved");
+        if (chosen) {
+            ArcticDiagStr("skin: resolved");
             applyChosen.fetch_add(1, std::memory_order_relaxed);
+        }
         ArcticDiagStr((std::string("skin: chosen kit=") + std::to_string(chosen ? chosen->paintKit : -1)).c_str());
         if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) {
             SetStatus(Lit(kStKnifePath));

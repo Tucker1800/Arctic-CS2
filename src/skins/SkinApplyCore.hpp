@@ -84,4 +84,16 @@ namespace skin_core {
             write(item + 760, finish.name) && write(item + 512, uintptr_t(0)) &&
             write(item + 464, std::uint32_t(0xffffffff));
     }
+    // Item-view fields only. Used for gloves, which are an embedded
+    // C_EconItemView on the pawn and have no C_EconEntity fallback block.
+    template<class Write>
+    bool WriteItemView(uintptr_t item, const Finish& finish, Write write) {
+        return write(item + 456, finish.id) && write(item + 468, std::uint32_t(finish.id)) &&
+            write(item + 472, finish.account) && write(item + 489, false) &&
+            write(item + 442, finish.definition) && write(item + 444, finish.quality) &&
+            write(item + 528, finish.attributes) && write(item + 648, AttributeVector{}) &&
+            write(item + 488, true) && write(item + 440, true) &&
+            write(item + 760, finish.name) && write(item + 512, uintptr_t(0)) &&
+            write(item + 464, std::uint32_t(0xffffffff));
+    }
 } // namespace skin_core
