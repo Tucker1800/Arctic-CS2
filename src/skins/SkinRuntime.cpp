@@ -1,3 +1,5 @@
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticCrashText(const char* text);
 #include "src/visuals/esp/SoundEsp.hpp"
 #include "src/skins/SkinRuntime.hpp"
@@ -1146,7 +1148,6 @@ void ApplyOwnedWeapons(int stage = 0) {
             if (!saved.customAttributes || saved.customAttributes == ~uintptr_t(0)) {
                 ArcticCrashText("skin: bad attribute buffer");
                 continue;
-            }
             }
         }
         saved.previousApplied = id;
