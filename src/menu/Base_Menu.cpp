@@ -252,6 +252,9 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {7, "Resolver", "Enable Resolver", "desync anti-aim break"},
         {7, "Resolver", "Backtrack", "lag compensation history"},
         {7, "Anti-Aim", "Enable Anti-Aim", "antiaim aa desync jitter yaw"},
+        {7, "Anti-Aim", "Always on", "antiaim aa persistent constant always"},
+        {7, "Anti-Aim", "No recoil", "recoil compensation spray control"},
+        {7, "Aim Assist", "Aim Mode", "hold toggle always on continuous"},
         {7, "Anti-Aim", "Yaw base", "antiaim jitter direction"},
         {1, "View", "Camera options", "fov field of view third person camera"},
         {1, "View", "Third Person", "third person camera shoulder chase view"},
@@ -3198,6 +3201,7 @@ void Render(bool* visible, bool* stopRequested) {
                               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar(2);
+            ImGui::BeginDisabled(rage::settings.enabled);
             auto aimSlider = [&](const char* id, const char* title, float& value, float min, float max,
                                  const char* format = "%.2f", bool searchable = true) {
                 if (searchable && !matches(title))
@@ -3510,6 +3514,7 @@ void Render(bool* visible, bool* stopRequested) {
                 });
             });
 
+            ImGui::EndDisabled();
             ImGui::EndChild();
             if (inlineAimMovementOpen) {
                 const bool visible = beginCard("##aimMovementPanel", "Aim Movement", 2);

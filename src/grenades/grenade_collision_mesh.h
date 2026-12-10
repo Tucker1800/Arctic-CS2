@@ -45,6 +45,11 @@ private:
 // Deliberately labelled as an approximation. Floor height uses local player origin.
 CollisionProvider MakeLocalFloorProvider(float floorHeight);
 
+// ARCTIC-GRENADE-FIX: mesh-backed and auto (map-or-floor) providers.
+CollisionProvider MakeAutoProvider(float floorHeight, std::string* error = nullptr);
+// Wraps a real triangle mesh as a trace provider: hull -> TraceSphere, ray -> TraceRay.
+CollisionProvider MakeMeshProvider(std::shared_ptr<const CollisionMesh> mesh);
+
 // Requires an adjacent .obj.json manifest, matching map + SHA256 of OBJ and
 // installed VPK, plus an explicit world alignment. Never trusts a bare OBJ.
 std::shared_ptr<const CollisionMesh> LoadVerifiedMapObj(const std::filesystem::path& obj,

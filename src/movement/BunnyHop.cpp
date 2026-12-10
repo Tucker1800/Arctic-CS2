@@ -463,7 +463,6 @@ namespace bunny_hop {
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
             if (!originalCurrentMove) return;
             if (input && slot == 0) {
-                rage::ApplyCommandAngles(input);
                 static std::atomic<unsigned long long> cmLog{ 0 };
                 const auto cmNow = GetTickCount64();
                 if (cmNow - cmLog.load() >= 500) {
@@ -488,12 +487,16 @@ namespace bunny_hop {
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
                 (!airStrafeRequested.load() && !requested.load()) || runtime_diagnostics::Bypassed() ||
                 GetForegroundWindow() != window) {
+            rage::CompensateRecoil(input);
+            rage::CompensateRecoil(input);
                 originalCurrentMove(input, slot, active);
                 return;
             }
             StrafeFrame frame{ input };
             frame.allowStrafe = airStrafeRequested.load();
             activeStrafeFrame = &frame;
+            rage::CompensateRecoil(input);
+            rage::CompensateRecoil(input);
             originalCurrentMove(input, slot, active);
             activeStrafeFrame = nullptr;
         }
@@ -653,9 +656,11 @@ namespace bunny_hop {
                 const auto action = PreCreateMove(command);
                 if (action != Action::None) WriteJump(sampledOffsets, action);
             }
-            original(self, slot, command);
-            if (slot == 0)
-                rage::ApplyCommandAngles(command);
+            if (slot == 0) {
+            }
+            { rage::CommandScope __rageScope1(command); original(self, slot, command); }
+            if (slot == 0) {
+            }
         }
     }
 
@@ -697,7 +702,7 @@ namespace bunny_hop {
     void Maintain() {
         MaintainStrafe();
         if (stopping.load()) return;
-        if (!requested.load()) {
+        if (!requested.load() && !rage::NeedsInputHook()) {
             const auto offsets = runtime_offsets::Current();
             if (airStrafeRequested.load() && offsets &&
                 !build_compatibility::UsesGatherMovement(offsets->build))

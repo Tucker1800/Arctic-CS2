@@ -498,5 +498,17 @@ CollisionProvider MakeLocalFloorProvider(float floorHeight) {
     };
     return provider;
 }
+
+CollisionProvider MakeMeshProvider(std::shared_ptr<const CollisionMesh> mesh) {
+    CollisionProvider provider;
+    if (!mesh)
+        return provider;
+    provider.hull = [mesh](Vec3 from, Vec3 to, float radius) -> std::optional<TraceResult> {
+        return mesh->TraceSphere(from, to, radius);
+    };
+    provider.ray = [mesh](Vec3 from, Vec3 to) -> std::optional<TraceResult> { return mesh->TraceRay(from, to); };
+    return provider;
+}
+
 } // namespace arctic::grenades
 

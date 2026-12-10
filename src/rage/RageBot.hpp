@@ -99,7 +99,7 @@ inline float Wrap180(float a) {
     while (a > 180.f)
         a -= 360.f;
     while (a < -180.f)
-        a -= 360.f;
+        a += 360.f;
     return a;
 }
 inline void AnglesTo(const Vec3& from, const Vec3& to, float& pitch, float& yaw) {
@@ -223,6 +223,7 @@ inline std::atomic<const char*> g_status{"Rage: idle"};
 inline std::atomic<float> g_currentYaw{0.f};
 inline std::atomic<int> g_targetCount{0};
 inline std::atomic<bool> g_holding{false};
+inline std::atomic<bool> g_aimActive{false};
 inline std::atomic<bool> g_occlusionReady{true};
 inline std::atomic<std::uintptr_t> g_stride{0};
 inline std::atomic<unsigned> g_ticks{0};
@@ -834,11 +835,17 @@ inline float HorizontalSpeed(const Fields& f, uintptr_t pawn) {
 // ---------------------------------------------------------------------------
 // view angles
 // ---------------------------------------------------------------------------
+// Reads the current aim punch (server recoil). m_pAimPunchServices + 0x70 is
+// the block the client camera uses; m_aimPunchAngle is the fallback.
+
 inline void WriteAngles(const runtime_offsets::Snapshot& o, float pitch, float yaw) {
     const auto slot = o.globals.find("dwViewAngles");
     if (slot == o.globals.end())
         return;
-    const float angles[3] = {pitch, yaw, 0.f};
+    float clamped = pitch;
+    if (clamped > 89.f) clamped = 89.f;
+    if (clamped < -89.f) clamped = -89.f;
+    const float angles[3] = {clamped, yaw, 0.f};
     local_memory::Write(o.client + slot->second, angles, sizeof(angles));
     g_currentYaw.store(yaw, std::memory_order_relaxed);
 }
@@ -1095,163 +1102,425 @@ inline void ComputeAntiAim(const runtime_offsets::Snapshot& o, const Vec3& eye) 
 // Game-thread, called from the frame hook at render start. This is the only
 // window where m_angEyeAngles survives: after the game's own update, before
 // render. Also applies visual no-recoil in the same window.
-inline void ApplyVisualFrame() {
-    const bool noRecoil = settings.noRecoil;
-    const bool aa = settings.antiAim && g_fakeValid.load(std::memory_order_relaxed);
-    if (!noRecoil && !aa)
-        return;
+// Saved real camera angles captured at the top of CreateMove, restored once the
+// command has been built so the local first-person view never adopts the fake.
 
-    const auto o = runtime_offsets::Current();
-    if (!o || !o->client)
-        return;
-    const Fields f(*o);
-    const uintptr_t local = LocalPawn(*o);
-    if (!local)
-        return;
-    if (noRecoil) {
-        static float vapp[2]{};
-        const auto vso = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
-        uintptr_t vsv = 0;
-        if (vso) local_memory::Read(local + vso, &vsv, sizeof(vsv));
-        float vpf[2]{};
-        const auto vva = o->globals.find("dwViewAngles");
-        if (vsv && vva != o->globals.end() && vva->second && local_memory::Read(vsv + 0x70, vpf, sizeof(vpf))) {
-            const float w0 = vpf[0] - vapp[0], w1 = vpf[1] - vapp[1];
-            vapp[0] = vpf[0]; vapp[1] = vpf[1];
-            float va[3]{};
-            if (local_memory::Read(o->client + vva->second, va, sizeof(va))) {
-                va[0] -= w0; va[1] -= w1;
-                if (va[0] > 89.f) va[0] = 89.f;
-                if (va[0] < -89.f) va[0] = -89.f;
-                local_memory::Write(o->client + vva->second, va, sizeof(va));
-            }
-        }
-    }
-    if (noRecoil) {
-        static float vapp[2]{};
-        const auto vso = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
-        uintptr_t vsv = 0;
-        if (vso) local_memory::Read(local + vso, &vsv, sizeof(vsv));
-        float vpf[2]{};
-        const auto vva = o->globals.find("dwViewAngles");
-        if (vsv && vva != o->globals.end() && vva->second && local_memory::Read(vsv + 0x70, vpf, sizeof(vpf))) {
-            const float w0 = vpf[0] - vapp[0], w1 = vpf[1] - vapp[1];
-            vapp[0] = vpf[0]; vapp[1] = vpf[1];
-            float va[3]{};
-            if (local_memory::Read(o->client + vva->second, va, sizeof(va))) {
-                va[0] -= w0; va[1] -= w1;
-                if (va[0] > 89.f) va[0] = 89.f;
-                if (va[0] < -89.f) va[0] = -89.f;
-                local_memory::Write(o->client + vva->second, va, sizeof(va));
-            }
-        }
-    }
 
-    // Anti-aim: the fake angle your model renders at. dwViewAngles (your
-    // first-person camera) is never touched here.
-    if (aa && f.eyeAngles) {
-        const float angles[3] = {g_fakePitch.load(std::memory_order_relaxed), g_fakeYaw.load(std::memory_order_relaxed),
-                                 0.f};
-        local_memory::Write(local + f.eyeAngles, angles, sizeof(angles));
-    }
 
-    // Visual no-recoil: zero the aim punch and its cache at render start so
-    // the renderer never sees the kick. Server-side spread is untouched - keep
-    // the aimbot's recoil compensation on for shots that land.
-    if (false) {
-        if (f.aimPunch) {
-            Vec3 punch{};
-            if (local_memory::Read(local + f.aimPunch, &punch, sizeof(punch)) &&
-                (punch.x != 0.f || punch.y != 0.f || punch.z != 0.f)) {
-                const Vec3 zero{};
-                local_memory::Write(local + f.aimPunch, &zero, sizeof(zero));
-            }
-        }
-        if (f.punchCache) {
-            // CUtlVector: element pointer at +0x0, count at +0x8.
-            uintptr_t memory = 0;
-            int count = 0;
-            if (local_memory::Read(local + f.punchCache, &memory, sizeof(memory)) && memory > 0x10000 &&
-                local_memory::Read(local + f.punchCache + 8, &count, sizeof(count)) && count > 0 && count <= 128) {
-                const Vec3 zero{};
-                for (int i = 0; i < count; ++i)
-                    local_memory::Write(memory + std::size_t(i) * sizeof(Vec3), &zero, sizeof(zero));
-            }
-        }
-    }
-}
+
+
+// Runs at render start. Visual no recoil subtracts the incremental punch from
+// the camera; anti-aim writes m_angEyeAngles so the local third-person model
+// shows the fake angle. dwViewAngles is never set to a fake angle here.
 
 // True when a feature needs the frame-stage hook to be installed even if no
 // other feature (skins, radar, night mode) asked for it.
 // Applies no-recoil and antiaim to the usercmd view angles. Called from the
 // CreateMove detour after the movement work, so these reach the server rather
 // than only the local camera.
-inline void ApplyCommandAngles(uintptr_t command) {
-    try {
-    (void)command;
-    const bool noRecoil = settings.noRecoil;
-    const bool aa = settings.antiAim && g_fakeValid.load(std::memory_order_relaxed);
-    if (!noRecoil && !aa)
-        return;
-    const auto o = runtime_offsets::Current();
-    if (!o || !o->client)
-        return;
-    const auto va = o->globals.find("dwViewAngles");
-    if (va == o->globals.end() || !va->second)
-        return;
-    const uintptr_t addr = o->client + va->second;
-    constexpr float kRecoilScale = 1.0f;
-    float angles[3]{};
-    if (!local_memory::Read(addr, angles, sizeof(angles)))
-        return;
-    g_nrB[0] = angles[0]; g_nrB[1] = angles[1];
-    if (!(angles[0] > -91.f && angles[0] < 91.f && angles[1] > -361.f && angles[1] < 361.f))
-        return;
-    static float lastPunch[2]{};
-    { static bool dump = false; if (!dump) { dump = true; FILE* df2 = nullptr; fopen_s(&df2, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a"); if (df2) { for (int off = 0; off < 0x120; off += 4) { float v = 0.f; local_memory::Read(command + off, &v, sizeof(v)); fprintf(df2, "%03x=%.3f ", off, v); if (off % 32 == 28) fprintf(df2, "\n"); } fclose(df2); } } }
-    { static int sc = 0; if (++sc == 400) { FILE* sf = nullptr; fopen_s(&sf, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a");
-      if (sf) { for (int off = 0; off < 0x800; off += 4) { float v = 0.f; if (local_memory::Read(command + off, &v, sizeof(v)) && v > -361.f && v < 361.f && (v - angles[0] < 0.02f && v - angles[0] > -0.02f || v - angles[1] < 0.02f && v - angles[1] > -0.02f)) fprintf(sf, "SCAN off=0x%x v=%.4f a=%.4f/%.4f\n", off, v, angles[0], angles[1]); } fclose(sf); } } }
-    g_nrNr = noRecoil ? 1 : 0;
-    if (false) {
-        static float applied[2]{};
-        const uintptr_t nlocal = LocalPawn(*o);
-        const auto nso = nlocal ? o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
-        uintptr_t nsv = 0;
-        if (nlocal && nso) local_memory::Read(nlocal + nso, &nsv, sizeof(nsv));
-        float npf[2]{};
-        const bool nok = nsv && local_memory::Read(nsv + 0x70, npf, sizeof(npf));
-        if (nok) {
-            const float a0 = npf[0] * kRecoilScale, a1 = npf[1] * kRecoilScale;
-            const float d0 = a0 - applied[0], d1 = a1 - applied[1];
-            angles[0] -= d0;
-            angles[1] -= d1;
-            applied[0] = a0; applied[1] = a1;
-            if (angles[0] > 89.f) angles[0] = 89.f;
-            if (angles[0] < -89.f) angles[0] = -89.f;
-            { static int nDbg = 0; if ((nDbg++ % 60) == 0) { FILE* mf2 = nullptr; fopen_s(&mf2, "C:\\Users\\Owner\\AppData\\Local\\Temp\\arctic_nr.log", "a"); if (mf2) { fprintf(mf2, "MARK d=%.3f,%.3f pf=%.3f,%.3f ang=%.2f,%.2f\n", d0, d1, npf[0], npf[1], angles[0], angles[1]); fclose(mf2); } } }
-        }
-    }
-    static rf::Samples rfSamples;
-    if (rf::cfg.resolver) angles[1] = rf::Resolve(angles[1], rfSamples);
-    if (aa) {
-        const bool justFired = g_pendingShot.pawn && (GetTickCount64() - g_pendingShot.firedAt) < 60;
-        if (!justFired) {
-            angles[0] = g_fakePitch.load(std::memory_order_relaxed);
-            angles[1] = g_fakeYaw.load(std::memory_order_relaxed);
-        }
-    }
-    g_nrA[0] = angles[0]; g_nrA[1] = angles[1];
-    local_memory::Write(addr, angles, sizeof(angles));
-    local_memory::Write(command + 0x688, angles, sizeof(float) * 2);
-    } catch (...) { }
-}
-inline bool NeedsFrameHook() {
-    return settings.antiAim || settings.noRecoil;
-}
+// Locates the view-angle pair inside the outgoing usercmd. The game builds the
+// command from the camera angles, so the pair that matches the camera is the one
+// the server reads. Cached once and re-validated each call.
+// Finds the outgoing view-angle pair. Cached after a successful match and
+// re-validated every call. 1-degree tolerance because the command is rebuilt
+// from the camera and may be a fraction off.
+
+
+// Writes the OUTGOING usercmd only. Anti-aim is suppressed while aiming or
+// firing so bullets follow the aim; no recoil subtracts the punch so the shot
+// lands on the crosshair. The camera is restored separately.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// True only when AA should own the outgoing angles. Suspended while aiming or
+// firing so the shot follows the aim rather than the fake.
+
+
+// CreateMove begins here, before the game builds the usercmd.
+// No recoil is applied exactly once, incrementally, on the real view angles.
+// Correcting in two places (camera and command) is what made the aim sink.
+
+
+// Temporarily puts the fake on the input angles so the game builds the usercmd
+// from it. RestoreLocalView puts the real angle back before render.
+
+
+// Returns the camera to the real angle after original(). This is what keeps AA
+// invisible in first person.
+
+
+
+
+// Verified offset only: the schema field first, then a scan that must match the
+// real camera. No hard-coded fallback, so a wrong layout cannot corrupt the
+// camera. Returns 0 when the angles cannot be located.
+
+
+// Covers builds where original() does not build the command from dwViewAngles:
+// if the command still holds the real angle, replace it with the fake. If the
+// pre-command write already carried the fake through, this finds nothing and
+// does nothing.
+
+
+
+
+// The fake owns the outgoing command only when we are not aiming or firing.
+
+
+// CreateMove start. Recoil is corrected once, incrementally, on the real view
+// angles. Correcting in the camera and again in the command is what sank the aim.
+
+
+// Puts the fake on the input angles so the game builds the command from it.
+
+
+// Restores the real camera after original(). This is what keeps AA invisible.
+
+
+// Render start: the networked eye angle is what third person and other clients
+// see. The camera is untouched here.
+
+
+// Mirrors the GAMESNEEZE-style path: many builds store a QAngle* in the
+// command rather than inline floats. Scan the header for a pointer whose
+// pointee equals the real camera angles.
+
+
+// Fallback for builds that keep the angles inline in the command.
+
+
+// Only rewrites the command when it still holds the real angle. If the fake
+// already propagated via ApplyPreCommandAngles, this finds nothing and leaves it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+inline bool NeedsInputHook() { return settings.antiAim || settings.aaAlwaysOn || settings.noRecoil || settings.noSpread; }
+;
+
+// Auto scope runs from the frame hook, so it works while idle. Holding the
+// right button latches the scope; it is released by DropInputs on stop.
+
+
+
+;
+
+// Auto scope runs from the frame hook, so it works while idle. Holding the
+// right button latches the scope; it is released by DropInputs on stop.
+
+
+
+
 
 // ---------------------------------------------------------------------------
 // shot bookkeeping
 // ---------------------------------------------------------------------------
+inline float g_savedPitch = 0.f, g_savedYaw = 0.f;
+inline bool g_savedValid = false;
+
+inline bool ReadPunch(const runtime_offsets::Snapshot& o, uintptr_t local, float out[2]) {
+    out[0] = out[1] = 0.f;
+    if (!local) return false;
+    const auto ok = [](float a, float b) {
+        return std::isfinite(a) && std::isfinite(b) && std::fabs(a) < 45.f && std::fabs(b) < 60.f;
+    };
+    for (const char* n : {"C_CSPlayerPawn::m_pAimPunchServices", "C_CSPlayerPawnBase::m_pAimPunchServices"}) {
+        const auto off = o.OptionalField(n);
+        uintptr_t svc = 0;
+        if (!off || !local_memory::Read(local + off, &svc, sizeof(svc)) || !Ptr(svc)) continue;
+        float v[2]{};
+        if (local_memory::Read(svc + 0x70, v, sizeof(v)) && ok(v[0], v[1])) { out[0] = v[0]; out[1] = v[1]; return true; }
+    }
+    for (const char* n : {"C_CSPlayerPawn::m_aimPunchAngle", "C_CSPlayerPawnBase::m_aimPunchAngle"}) {
+        const auto off = o.OptionalField(n);
+        if (!off) continue;
+        float v[3]{};
+        if (local_memory::Read(local + off, v, sizeof(v)) && ok(v[0], v[1])) { out[0] = v[0]; out[1] = v[1]; return true; }
+    }
+    return false;
+}
+
+inline void NoSpreadWrite(const runtime_offsets::Snapshot& o, uintptr_t local) {
+    const Fields f(o);
+    const int handle = ActiveWeaponEntity(f, local);
+    if (handle <= 0) return;
+    const uintptr_t list = EntityList(o);
+    if (!list) return;
+    const uintptr_t weapon = EntityFromIndex(list, handle);
+    if (!weapon) return;
+    const float zero = 0.f;
+    for (const char* n : {"C_CSWeaponBase::m_fAccuracyPenalty", "C_CSWeaponBaseGun::m_fAccuracyPenalty",
+                          "C_BasePlayerWeapon::m_fAccuracyPenalty", "C_CSWeaponBase::m_flSpread",
+                          "C_CSWeaponBaseGun::m_flSpread", "C_CSWeaponBase::m_fSpread"}) {
+        const auto off = o.OptionalField(n);
+        if (off) local_memory::Write(weapon + off, &zero, sizeof(zero));
+    }
+}
+
+inline bool AaActiveNow() {
+    if (!(settings.antiAim || settings.aaAlwaysOn)) return false;
+    if (!g_fakeValid.load(std::memory_order_relaxed)) return false;
+    if (g_aimActive.load(std::memory_order_relaxed)) return false;
+    if (g_holding.load(std::memory_order_relaxed)) return false;
+    if (g_pendingShot.pawn && (GetTickCount64() - g_pendingShot.firedAt) < 250) return false;
+    return true;
+}
+
+inline void BeforeCommand() {
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const auto va = o->globals.find("dwViewAngles");
+    if (va == o->globals.end() || !va->second) return;
+    float a[3]{};
+    if (!local_memory::Read(o->client + va->second, a, sizeof(a))) return;
+    if (!(a[0] > -91.f && a[0] < 91.f && a[1] > -361.f && a[1] < 361.f)) return;
+    g_savedPitch = a[0];
+    g_savedYaw = a[1];
+    g_savedValid = true;
+    if (settings.noSpread) {
+        const uintptr_t local = LocalPawn(*o);
+        if (local) NoSpreadWrite(*o, local);
+    }
+}
+
+inline void ApplyPreCommandAngles() {
+    if (!AaActiveNow() || !g_savedValid) return;
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const auto va = o->globals.find("dwViewAngles");
+    if (va == o->globals.end() || !va->second) return;
+    const float fake[3] = {g_fakePitch.load(std::memory_order_relaxed),
+                           g_fakeYaw.load(std::memory_order_relaxed), 0.f};
+    local_memory::Write(o->client + va->second, fake, sizeof(fake));
+}
+
+inline void RestoreLocalView() {
+    if (!g_savedValid || !(settings.antiAim || settings.aaAlwaysOn)) return;
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const auto va = o->globals.find("dwViewAngles");
+    if (va == o->globals.end() || !va->second) return;
+    const float real[3] = {g_savedPitch, g_savedYaw, 0.f};
+    local_memory::Write(o->client + va->second, real, sizeof(real));
+}
+
+// Defined BEFORE ApplyVisualFrame so the call inside it resolves.
+inline void AutoscopeTick() {
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    if (!settings.autoscope) {
+        if (g_scopeHeld) { SendMouse(MOUSEEVENTF_RIGHTUP); g_scopeHeld = false; }
+        return;
+    }
+    if (!g_inputAllowed.load(std::memory_order_relaxed) || !GameFocused()) return;
+    const Fields f(*o);
+    const uintptr_t local = LocalPawn(*o);
+    if (!local) return;
+    const int weapon = WeaponIndex(*o, f, local);
+    if (!ScopedWeapon(weapon)) {
+        if (g_scopeHeld) { SendMouse(MOUSEEVENTF_RIGHTUP); g_scopeHeld = false; }
+        return;
+    }
+    if (!g_scopeHeld) {
+        SendMouse(MOUSEEVENTF_RIGHTDOWN);
+        g_scopeHeld = true;
+    }
+}
+
+inline void ApplyVisualFrame() {
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const Fields f(*o);
+    const uintptr_t local = LocalPawn(*o);
+    if (!local) return;
+
+    // Build the fake here every frame. Tick can early-return before
+    // ComputeAntiAim, which left aaValid=0 and made AA look dead.
+    if (settings.antiAim || settings.aaAlwaysOn) {
+        float cp = 0.f, cy = 0.f;
+        bool have = ReadViewAngles(*o, cp, cy);
+        if (!have && g_haveReal) { cp = g_realPitch; cy = g_realYaw; have = true; }
+        if (have) {
+            Vec3 eye{};
+            if (!EyeOf(f, local, eye)) eye = Vec3{0.f, 0.f, 0.f};
+            float fp = cp;
+            switch (settings.pitchMode) {
+            case PitchDown: fp = settings.pitchValue; break;
+            case PitchUp: fp = -settings.pitchValue; break;
+            case PitchZero: fp = 0.f; break;
+            case PitchFake: fp = 89.f; break;
+            default: break;
+            }
+            g_fakePitch.store(fp, std::memory_order_relaxed);
+            g_fakeYaw.store(AntiAimYaw(cy, eye), std::memory_order_relaxed);
+            g_fakeValid.store(true, std::memory_order_relaxed);
+        }
+    }
+
+    // Visual no recoil: zero the punch on the pawn. The usercmd view angles are
+    // untouched, so bullet direction is unchanged.
+    if (settings.noRecoil) {
+        for (const char* n : {"C_CSPlayerPawn::m_aimPunchAngle", "C_CSPlayerPawnBase::m_aimPunchAngle"}) {
+            const auto off = o->OptionalField(n);
+            if (!off) continue;
+            const float z[3]{0.f, 0.f, 0.f};
+            local_memory::Write(local + off, z, sizeof(z));
+        }
+        for (const char* n : {"C_CSPlayerPawn::m_pAimPunchServices", "C_CSPlayerPawnBase::m_pAimPunchServices"}) {
+            const auto off = o->OptionalField(n);
+            uintptr_t svc = 0;
+            if (!off || !local_memory::Read(local + off, &svc, sizeof(svc)) || !Ptr(svc)) continue;
+            const float z[2]{0.f, 0.f};
+            local_memory::Write(svc + 0x70, z, sizeof(z));
+        }
+    }
+
+    // YAW ONLY on the model. A large eye-angle pitch folds and culls the head
+    // mesh, which was the "half missing" body. The command still carries the
+    // full fake pitch for other players.
+    const bool aa = (settings.antiAim || settings.aaAlwaysOn) && g_fakeValid.load(std::memory_order_relaxed);
+    if (aa && f.eyeAngles) {
+        const float realPitch = g_haveReal ? g_realPitch : 0.f;
+        const float fake[3] = {realPitch, g_fakeYaw.load(std::memory_order_relaxed), 0.f};
+        local_memory::Write(local + f.eyeAngles, fake, sizeof(fake));
+    }
+
+    if (settings.autoscope) AutoscopeTick();
+}
+
+inline uintptr_t CmdAnglesPointer(uintptr_t command, float pitch, float yaw) {
+    const auto point = [&](uintptr_t p) {
+        float v[2]{};
+        if (!local_memory::Read(p, v, sizeof(v))) return false;
+        return std::isfinite(v[0]) && std::isfinite(v[1]) &&
+               std::fabs(v[0] - pitch) < 1.f && std::fabs(Wrap180(v[1] - yaw)) < 1.f;
+    };
+    for (uintptr_t off = 0; off + sizeof(uintptr_t) <= 0x200; off += 8) {
+        uintptr_t p = 0;
+        if (!local_memory::Read(command + off, &p, sizeof(p)) || !Ptr(p)) continue;
+        if (point(p)) return p;
+    }
+    return 0;
+}
+
+inline uintptr_t CmdInlineAnglesOffset(uintptr_t command, float pitch, float yaw) {
+    static uintptr_t cached = 0;
+    const auto match = [&](uintptr_t off) {
+        float v[2]{};
+        if (!local_memory::Read(command + off, v, sizeof(v))) return false;
+        if (!std::isfinite(v[0]) || !std::isfinite(v[1])) return false;
+        return std::fabs(v[0] - pitch) < 1.f && std::fabs(Wrap180(v[1] - yaw)) < 1.f;
+    };
+    if (cached && match(cached)) return cached;
+    for (uintptr_t off = 0x40; off + 8 <= 0x1000; off += 4) {
+        if (match(off)) { cached = off; return cached; }
+    }
+    cached = 0;
+    return 0;
+}
+
+inline void CompensateRecoil(uintptr_t command) {
+    if (!settings.noRecoil || !command) return;
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const uintptr_t local = LocalPawn(*o);
+    if (!local) return;
+    const auto off = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
+    uintptr_t svc = 0;
+    float punch[2]{};
+    if (!off || !local_memory::Read(local + off, &svc, sizeof(svc)) || !Ptr(svc)) return;
+    if (!local_memory::Read(svc + 0x70, punch, sizeof(punch))) return;
+    if (punch[0] == 0.f && punch[1] == 0.f) return;
+    float ang[2]{};
+    if (!local_memory::Read(command + 0x688, ang, sizeof(ang))) return;
+    if (!std::isfinite(ang[0]) || !std::isfinite(ang[1])) return;
+    float p = ang[0] - punch[0];
+    if (p > 89.f) p = 89.f;
+    if (p < -89.f) p = -89.f;
+    const float y = Wrap180(ang[1] - punch[1]);
+    local_memory::Write(command + 0x688, &p, sizeof(p));
+    local_memory::Write(command + 0x68c, &y, sizeof(y));
+}
+inline void ApplyCommandAngles(uintptr_t command) {
+    try {
+        if (!AaActiveNow() || !g_savedValid) return;
+        const float fake[3] = {g_fakePitch.load(std::memory_order_relaxed),
+                               g_fakeYaw.load(std::memory_order_relaxed), 0.f};
+        const uintptr_t ptr = CmdAnglesPointer(command, g_savedPitch, g_savedYaw);
+        if (ptr) { local_memory::Write(ptr, fake, sizeof(float) * 2); return; }
+        const uintptr_t off = CmdInlineAnglesOffset(command, g_savedPitch, g_savedYaw);
+        if (off) local_memory::Write(command + off, fake, sizeof(float) * 2);
+    } catch (...) {}
+}
+
+// RAII: saves angles + applies the pre-fake, then writes the command and
+// restores the camera. Wrapping original() makes this work on any detour.
+struct CommandScope {
+    uintptr_t command;
+    explicit CommandScope(uintptr_t c) : command(c) {
+        BeforeCommand();
+        ApplyPreCommandAngles();
+    }
+    ~CommandScope() {
+    // ApplyCommandAngles(command); // moved to OnCurrentMove, before originalCurrentMove
+        RestoreLocalView();
+    }
+    CommandScope(const CommandScope&) = delete;
+    CommandScope& operator=(const CommandScope&) = delete;
+};
+
+inline bool NeedsFrameHook() {
+    return settings.antiAim || settings.aaAlwaysOn || settings.noRecoil || settings.noSpread || settings.autoscope;
+}
 inline void TrackShotResult(const Fields& f) {
     if (!g_pendingShot.pawn)
         return;
@@ -1578,7 +1847,10 @@ inline void Tick() {
     // outright, so injected clicks never land on menu widgets and the camera
     // does not spin behind the menu.
     const bool inputAllowed = g_inputAllowed.load(std::memory_order_relaxed) && GameFocused();
-    const bool active = settings.enabled && inputAllowed && (settings.mode == 1 ? toggleLatched : held);
+    // mode 0 = hold, 1 = toggle, 2 = always on.
+    const bool active = settings.enabled && inputAllowed &&
+                        (settings.mode == 2 ? true : (settings.mode == 1 ? toggleLatched : held));
+    g_aimActive.store(active, std::memory_order_relaxed);
 
     if (!active) {
         g_status = settings.enabled ? (inputAllowed ? "Rage: armed" : "Rage: paused") : "Rage: off";
@@ -1603,26 +1875,6 @@ inline void Tick() {
 
     // Autoscope: hold right-click until m_bIsScoped flips, then one release
     // edge. Scoped weapons only.
-    if (settings.autoscope && ScopedWeapon(weaponDef) && !Scoped(f, local) && inputAllowed) {
-        if (!g_scopeHeld && g_scopeWait <= 0) {
-            g_scopeHeld = true;
-            g_scopeWait = 25; // ~500 ms hold budget at 20 ms ticks
-            SendMouse(MOUSEEVENTF_RIGHTDOWN);
-        } else if (g_scopeHeld) {
-            if (--g_scopeWait <= 0) { // held the budget, flag never flipped
-                SendMouse(MOUSEEVENTF_RIGHTUP);
-                g_scopeHeld = false;
-                g_scopeWait = 50; // ~1 s before retrying
-            }
-        } else {
-            --g_scopeWait; // cooling down before the retry
-        }
-    } else if (g_scopeHeld) {
-        if (inputAllowed)
-            SendMouse(MOUSEEVENTF_RIGHTUP);
-        g_scopeHeld = false;
-        g_scopeWait = 0;
-    }
 
     Solution best{};
     if (!Solve(eye, weaponDamage, best)) {

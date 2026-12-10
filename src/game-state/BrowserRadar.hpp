@@ -192,7 +192,7 @@ let activeSource=source;
 let catalog=null,mapRequest="",mapMeta=null,mapImage=null,mapError="";
 let latest={status:"Waiting for live player positions",players:[],map:""};
 let paused=false,lastDataAt=0,liveFailure="";
-const pollMs=50,tracks=new Map();
+const pollMs=33,tracks=new Map();
 let lastSequence=null,lastSnapshotAt=0,hudAt=0;
 let pollTimer=0,inFlight=false,activeRequest=null,animationFrame=0,lastDraw=0;
 const layers={names:true,health:true,ct:true,t:true};
@@ -216,16 +216,25 @@ function mockSnapshot(){
 }
 
 function playerKey(p){return p.id!==undefined?String(p.id):String(p.team)+":"+String(p.name);}
+const LEAD_MS=40;
 function positionAt(track,now){
- const t=Math.max(0,Math.min(1,(now-track.started)/track.duration));
- return {x:track.from.x+(track.to.x-track.from.x)*t,
-         y:track.from.y+(track.to.y-track.from.y)*t,
-         z:track.from.z+(track.to.z-track.from.z)*t};
+ const dur=track.duration||1;
+ let t=(now-track.started+LEAD_MS)/dur;
+ if(t<0)t=0;
+ if(t<=1)return {x:track.from.x+(track.to.x-track.from.x)*t,
+                 y:track.from.y+(track.to.y-track.from.y)*t,
+                 z:track.from.z+(track.to.z-track.from.z)*t};
+ // Extrapolate along the last step, capped at one interval so a stop or a
+ // turn can never overshoot by more than a single snapshot gap.
+ const k=Math.min(t-1,1);
+ return {x:track.to.x+(track.to.x-track.from.x)*k,
+         y:track.to.y+(track.to.y-track.from.y)*k,
+         z:track.to.z+(track.to.z-track.from.z)*k};
 }
 function acceptSnapshot(snapshot){
  if(Number.isFinite(snapshot.sequence)&&snapshot.sequence===lastSequence)return;
  const now=performance.now(),mapChanged=snapshot.map!==latest.map;
- const duration=Math.max(35,Math.min(100,lastSnapshotAt?now-lastSnapshotAt:pollMs));
+ const duration=Math.max(10,Math.min(45,lastSnapshotAt?now-lastSnapshotAt:pollMs));
  if(mapChanged)tracks.clear();
  const alive=new Set();
  snapshot.players=snapshot.players.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
@@ -274,7 +283,15 @@ function pretty(id){return id.replace(/^(de_|cs_|ar_)/,"").replace(/_/g," ").rep
   for(const name of ids)select.add(new Option(pretty(name),name));
   select.value=previous;
   $("mapbtn").querySelector("span").textContent=select.selectedOptions[0].text;
-  $("mapopts").innerHTML=Array.from(select.options).map(o=>`<button data-map="${o.value}"${o.value===select.value?' class="on"'}>${o.text}</button>`).join("");
+  const opts=$("mapopts");
+  opts.textContent="";
+  Array.from(select.options).forEach(function(o){
+   const b=document.createElement("button");
+   b.textContent=o.text;
+   b.dataset.map=o.value;
+   if(o.value===select.value)b.classList.add("on");
+   opts.appendChild(b);
+  });
  }
 setMapOptions(knownMaps);
 function imageFor(url){
@@ -289,7 +306,8 @@ function imageFor(url){
  images.set(url,promise);
  return promise;
 }
-async function loadCatalog(){
+let catalogBusy=false;
+async function loadCatalog(){if(catalogBusy)return;catalogBusy=true;
  let raw=null,base="";
  for(const root of [source,mirror]){
   try{
@@ -299,7 +317,7 @@ async function loadCatalog(){
    if(json&&typeof json.maps==="object"){raw=json;base=root;break;}
   }catch(e){}
  }
- if(!raw){catalog=null;mapError="Map library unavailable; check internet access";draw();return;}
+ if(!raw){catalog=null;catalogBusy=false;mapError="Map library unavailable; check internet access";draw();return;}
  // Keep every path on whichever host actually answered.
  if(base!==source)
   for(const name of Object.keys(raw.maps)){
@@ -308,7 +326,7 @@ async function loadCatalog(){
     entry.radar_paths=entry.radar_paths.map(p=>typeof p==="string"?p.replace(source,base):p);
   }
  activeSource=base;
- catalog=raw.maps;
+ catalog=raw.maps;catalogBusy=false;
  const maps=Object.keys(catalog).filter(name=>Array.isArray(catalog[name].radar_paths)&&catalog[name].radar_info);
  setMapOptions(maps.sort());
  mapRequest="";
@@ -342,8 +360,13 @@ async function requestMap(){
   draw();return;
  }
  const paths=info.radar_paths.filter(x=>typeof x==="string"&&x.startsWith(activeSource));
- const url=floor==="lower"?paths.find(x=>x.includes("_lower_")):
-    paths.find(x=>!x.includes("_lower_")&&!x.includes("_v1_"))||paths.find(x=>!x.includes("_lower_"));
+ let url=null;
+ if(floor==="lower"){
+  url=paths.find(x=>x.includes("_lower_"));
+ }else{
+  url=paths.find(x=>!x.includes("_lower_")&&!x.includes("_v1_"));
+  if(!url)url=paths.find(x=>!x.includes("_lower_"));
+ }
  if(!url){mapError="No "+floor+" overview for "+pretty(map);draw();return;}
  const img=await imageFor(url);
  if(mapRequest!==id)return;
@@ -410,13 +433,17 @@ function draw(now=performance.now()){
    const name=String(p.name||"Player").slice(0,28);
    const label=name+(layers.health?" · "+Math.round(Number(p.health))+" HP":"");
    ctx.font="bold 13px system-ui";ctx.lineWidth=3;ctx.strokeStyle="#0b0b0d";
-   ctx.strokeText(label,pos.x+12,pos.y-8);ctx.fillStyle="#f2f2f4";ctx.fillText(label,pos.x+12,pos.y-8);
+   const labW=ctx.measureText(label).width;
+   const labX=Math.min(Math.max(pos.x-labW/2,4),Math.max(4,W-labW-4));
+   const labY=pos.y-14;
+   ctx.lineWidth=3;ctx.strokeStyle="#0b0b0d";
+   ctx.strokeText(label,labX,labY);ctx.fillStyle="#f2f2f4";ctx.fillText(label,labX,labY);
   }
  }
  ctx.restore();
  // DOM labels update less often than the animated canvas.
  if(now>=hudAt){
-  hudAt=now+250;
+  hudAt=now+80;
   const map=chosenMap();
   $("notice").textContent=mapError||(!mapImage?"No map background loaded — showing player grid":"");
   const lag=lastDataAt?((Date.now()-lastDataAt)/1000).toFixed(1)+"s":"--";
@@ -436,7 +463,7 @@ async function update(){
  inFlight=true;
  const started=performance.now(),controller=new AbortController();
  activeRequest=controller;
- const timeout=setTimeout(()=>controller.abort(),800);
+ const timeout=setTimeout(()=>controller.abort(),300);
  let interval=pollMs;
  try{
   const response=await fetch("/radar/data?key="+encodeURIComponent(key||""),{cache:"no-store",signal:controller.signal});
@@ -450,7 +477,7 @@ async function update(){
    if(!key){liveFailure="";acceptSnapshot(mockSnapshot());requestMap();}
    else liveFailure=e.name==="AbortError"?"Radar update timed out":String(e.message||e);
   }
-  interval=key?250:pollMs;
+  interval=key?120:pollMs;
  }finally{
   clearTimeout(timeout);activeRequest=null;inFlight=false;
   if(!paused&&!document.hidden)pollTimer=setTimeout(update,Math.max(10,interval-(performance.now()-started)));
@@ -636,7 +663,7 @@ function setPaused(v){
 }
 $("pause").addEventListener("click",()=>setPaused(!paused));
 $("railpause").addEventListener("click",()=>setPaused(!paused));
-$("retry").addEventListener("click",()=>{images.clear();mapRequest="";mapError="";requestMap();});
+$("retry").addEventListener("click",()=>{images.clear();mapRequest="";mapError="";if(catalog)requestMap();else loadCatalog();});
 // Sharing stays disabled until there is a public endpoint. When it lands this
 // should copy a shareable link (and publish the token wherever that link lives).
 const shareBtn=$("share");
@@ -644,6 +671,7 @@ shareBtn.addEventListener("click",()=>{});
 document.addEventListener("visibilitychange",refreshActivity);
 document.querySelector('[data-tab="overview"]').classList.add("on");
 buildPanel();loadCatalog();startAnimation();update();
+setInterval(()=>{if(!catalog)loadCatalog();},5000);
 </script>
 </body>
 </html>)HTML";

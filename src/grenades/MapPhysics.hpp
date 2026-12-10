@@ -1,19 +1,22 @@
-#include <filesystem>
-#include <memory>
 #pragma once
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
+#include "grenade_prediction.h"
 
 namespace arctic::grenades {
 class CollisionMesh;
-struct Vec3;
-// Locates pak01_dir.vpk, walks the VPK tree to maps/<map>/world_physics.vmdl_c,
-// extracts it and returns the PHYS block. Nothing is shipped with the cheat.
+
 bool ReadMapPhysics(const std::string& map, std::string& phys, std::string& error);
-// Writes the PHYS payload to %TEMP% for inspection.
-std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map, std::string& error, std::vector<Vec3>* soupOut = nullptr);
+std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map, std::string& error,
+                                                         std::vector<Vec3>* soupOut = nullptr);
 bool DumpMapPhysics(const std::string& map, std::string& error);
 bool SaveMapObj(const std::string& map, const std::filesystem::path& objPath, std::string& error);
-}
 
+// Cached. Prefers maps/<map>.obj (exact topology), falls back to the embedded PHYS blob.
+std::shared_ptr<const CollisionMesh> GetMapMesh(const std::string& map, std::string& error);
+// Mesh provider if geometry loaded, otherwise a flat-floor approximation.
+CollisionProvider MakeMapProvider(const std::string& map, float floorHeight, std::string& error);
+} // namespace arctic::grenades

@@ -234,6 +234,7 @@ void GsiServer::Run() {
                 Socket client;client.value = accept(listener.value, nullptr, nullptr);if (client.value == INVALID_SOCKET) continue;
                 DWORD ms = 250;setsockopt(client.value, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
                 setsockopt(client.value, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&ms), sizeof(ms));
+                int nodelay = 1; setsockopt(client.value, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay), sizeof(nodelay));
                 try {
                 std::string body, route;GameState decoded;
                 const bool received = Receive(client.value, body, stopping, route);
@@ -300,6 +301,8 @@ bool GsiServer::ExportConfig() {
 std::string GsiServer::ExportStatus() { std::lock_guard<std::mutex> guard(mutex);return exportStatus; }
 
 void GsiServer::EnableRadar(bool enabled) {
+    if (enabled) Start();
+
     if (radarEnabled.exchange(enabled) != enabled) {
         std::lock_guard<std::mutex> guard(mutex);
         radarJson.clear();radarReceived = {};
@@ -310,14 +313,37 @@ void GsiServer::PublishRadar(std::string json) {
     std::lock_guard<std::mutex> guard(mutex);
     radarJson = std::move(json);radarReceived = std::chrono::steady_clock::now();
 }
-std::string GsiServer::RadarSnapshot() {
-    std::lock_guard<std::mutex> guard(mutex);
-    if (!radarEnabled || radarReceived == std::chrono::steady_clock::time_point{} ||
-        std::chrono::steady_clock::now() - radarReceived > std::chrono::seconds(3))
-        return R"({"status":"Waiting for live player positions","players":[]})";
-    return radarJson;
-}
+std::string GsiServer::RadarSnapshot() {
+    // LIVE-FEED-FIRST: the entity feed updates at frame rate while GSI posts at
+    // throttle/heartbeat (0.5-1s). Serving the cached GSI payload for 3 seconds
+    // capped the radar to the GSI post rate, which is why it looked slow.
+    std::vector<radar_feed::Entry> probe;
+    const bool feedFresh = radar_feed::Fresh(probe);
+    std::lock_guard<std::mutex> guard(mutex);
+    if (!radarEnabled)
+        return R"({"status":"Radar disabled","players":[]})";
+    if (feedFresh) {
+        try {
+            std::string rebuilt = BuildRadarJson(state);
+            if (!rebuilt.empty())
+                return rebuilt;
+        } catch (...) {
+        }
+    }
+    if (radarReceived != std::chrono::steady_clock::time_point{} &&
+        std::chrono::steady_clock::now() - radarReceived <= std::chrono::seconds(3))
+        return radarJson;
+    try {
+        std::string rebuilt = BuildRadarJson(state);
+        if (!rebuilt.empty())
+            return rebuilt;
+    } catch (...) {
+    }
+    return R"({"status":"Waiting for live player positions","players":[]})";
+}
 std::string GsiServer::RadarUrl() {
+    if (token.empty()) Start();
+
     std::lock_guard<std::mutex> guard(mutex);
     return token.empty() ? std::string{} : "http://127.0.0.1:3000/radar?key=" + token;
 }

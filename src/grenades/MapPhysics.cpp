@@ -7,6 +7,12 @@
 #include <filesystem>
 #include <fstream>
 #include <vector>
+#include <map>
+#include <mutex>
+#include "src/game-state/GsiServer.hpp"
+#include "src/memory/RuntimeOffsets.hpp"
+#include "src/memory/LocalMemory.hpp"
+
 
 namespace arctic::grenades {
 namespace {
@@ -65,11 +71,35 @@ const ZstdApi& Zstd() {
     return api;
 }
 
+std::wstring AutoGameDir() {
+    wchar_t exe[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH))
+        return {};
+    std::filesystem::path dir = std::filesystem::path(exe).parent_path();
+    for (int depth = 0; depth < 7 && !dir.empty(); ++depth) {
+        std::error_code ec;
+        if (dir.filename() == L"game") {
+            const auto csgo = dir / L"csgo";
+            if (std::filesystem::is_directory(csgo, ec))
+                return csgo.wstring();
+        }
+        if (dir.filename() == L"csgo" && std::filesystem::is_directory(dir / L"maps", ec))
+            return dir.wstring();
+        const auto parent = dir.parent_path();
+        if (parent == dir)
+            break;
+        dir = parent;
+    }
+    return {};
+}
 std::wstring RootDir() {
     wchar_t buffer[1024]{};
     const DWORD length = GetEnvironmentVariableW(L"ARCTIC_GAME_DIR", buffer, 1024);
     if (length && length < 1024)
         return buffer;
+    const std::wstring detected = AutoGameDir();
+    if (!detected.empty())
+        return detected;
     return L"E:\\SteamLibrary\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo";
 }
 
@@ -315,9 +345,12 @@ std::shared_ptr<const CollisionMesh> BuildMapPhysicsMesh(const std::string& map,
         double v[3];
         std::memcpy(v, blob.data() + at, 24);
         if (!std::isfinite(v[0]) || !std::isfinite(v[1]) || !std::isfinite(v[2])) return false;
-        if (std::abs(v[0]) > 6000.0 || std::abs(v[1]) > 6000.0) return false;
-        if (v[2] < -600.0 || v[2] > 1400.0) return false;
-        if (std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]) < 0.5) return false;
+        if (std::abs(v[0]) > 16384.0 || std::abs(v[1]) > 16384.0)
+            return false;
+        if (v[2] < -4096.0 || v[2] > 8192.0)
+            return false;
+        if (std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]) < 0.1)
+            return false;
         out = Vec3{static_cast<float>(v[0]), static_cast<float>(v[1]), static_cast<float>(v[2])};
         return true;
     };
@@ -404,6 +437,86 @@ bool DumpMapPhysics(const std::string& map, std::string& error) {
     out.write(phys.data(), static_cast<std::streamsize>(phys.size()));
     return true;
 }
+
+std::shared_ptr<const CollisionMesh> GetMapMesh(const std::string& map, std::string& error) {
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const CollisionMesh>> cache;
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto it = cache.find(map);
+    if (it != cache.end()) {
+        error.clear();
+        return it->second;
+    }
+
+    if (SafeMapName(map)) {
+        const std::filesystem::path obj =
+            std::filesystem::path("C:/Users/Owner/Documents/Cheating/Arctic-CS2/maps") / (map + ".obj");
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(obj, ec)) {
+            std::string loadError;
+            auto mesh = CollisionMesh::LoadObj(obj, loadError);
+            if (mesh && mesh->TriangleCount() > 0) {
+                cache[map] = mesh;
+                error.clear();
+                return mesh;
+            }
+        }
+    }
+
+    std::string local;
+    auto mesh = BuildMapPhysicsMesh(map, local);
+    if (mesh) {
+        cache[map] = mesh;
+        error.clear();
+        return mesh;
+    }
+    error = local;
+    return {};
+}
+
+CollisionProvider MakeMapProvider(const std::string& map, float floorHeight, std::string& error) {
+    auto mesh = GetMapMesh(map, error);
+    if (mesh && mesh->TriangleCount() > 0)
+        return MakeMeshProvider(mesh);
+    error = error.empty() ? "map mesh unavailable, using flat floor" : error + "; using flat floor";
+    return MakeLocalFloorProvider(floorHeight);
+}
+
+// ARCTIC-GRENADE-FIX-BEGIN (map provider)
+bool LocalThrowContext(std::string& map, Vec3& origin) {
+    map.clear();
+    origin = Vec3{};
+#ifdef _WIN32
+    map = Gsi().Snapshot().map;
+    const auto snap = runtime_offsets::Current();
+    if (!snap) return false;
+    const auto scene = snap->OptionalField("C_BaseEntity::m_pGameSceneNode");
+    const auto absOrigin = snap->OptionalField("CGameSceneNode::m_vecAbsOrigin");
+    const auto localG = snap->Global("dwLocalPlayerPawn");
+    if (!scene || !absOrigin || !localG) return false;
+    uintptr_t local = 0, node = 0;
+    if (!local_memory::Read(snap->client + localG, &local, sizeof(local)) || !local) return false;
+    if (!local_memory::Read(local + scene, &node, sizeof(node)) || !node) return false;
+    Vec3 p{};
+    if (!local_memory::Read(node + absOrigin, &p, sizeof(p))) return false;
+    if (!p.finite()) return false;
+    origin = p;
+    return true;
+#else
+    return false;
+#endif
+}
+
+CollisionProvider MakeAutoProvider(float floorHeight, std::string* error) {
+    std::string map, detail;
+    Vec3 feet{};
+    CollisionProvider provider;
+    if (LocalThrowContext(map, feet)) provider = MakeMapProvider(map, feet.z, detail);
+    else { detail = "no local player/map; using flat floor"; provider = MakeLocalFloorProvider(floorHeight); }
+    if (error) *error = detail;
+    return provider;
+}
+// ARCTIC-GRENADE-FIX-END
 } // namespace arctic::grenades
 
 

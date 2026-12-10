@@ -1632,7 +1632,7 @@ void __fastcall FrameBody(void* instance, int stage) {
         native_utilities::Tick();
     if (stage == 6 && !stopping && night_mode::NeedsTick())
         night_mode::TickGameThread();
-    if (stage == 6 && !stopping)
+    if ((stage == 6 || stage == 7) && !stopping)
         rage::ApplyVisualFrame();
 
     const bool skinFailed = !skin_core::DispatchFrame(

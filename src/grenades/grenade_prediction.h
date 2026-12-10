@@ -80,9 +80,10 @@ struct Trajectory {
 constexpr float kSimDt = 1.0f / 64.0f;
 constexpr int kMaxTicks = 1024;
 constexpr float kGravity = 320.0f;
+void SetSimGravity(float unitsPerSecondSquared);
+float SimGravity();
 constexpr float kElasticity = 0.45f;
 constexpr float kHullRadius = 2.0f;
-
 std::optional<GrenadeKind> FromDefinitionIndex(uint16_t id);
 float DefaultThrowSpeed(GrenadeKind kind);
 float PreviewRadius(GrenadeKind kind);

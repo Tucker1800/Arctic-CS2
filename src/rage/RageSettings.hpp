@@ -31,34 +31,35 @@ struct Settings {
 
     // targeting
     std::uint32_t hitboxes    = HitboxHead | HitboxChest | HitboxStomach;
-    bool          preferHead  = false;
+    bool          preferHead  = true;
     bool          forceBodyAim = false;
-    int           multipoint  = 3;              // 1..5 samples per hitbox
+    int           multipoint  = 5;              // 1..5 samples per hitbox
     float         multipointScale = .55f;
-    float         minDamage   = 30.f;
-    float         minHitchance = 55.f;
+    float         minDamage   = 15.f;
+    float         minHitchance = 35.f;
 
     // penetration
     bool  wallbang      = false;
     float wallbangScale = .45f;
 
     // shooting
-    bool  autofire      = false;
+    bool  autofire      = true;
     bool  autoscope     = false;
-    bool  autostop      = false;
+    bool  autostop      = true;
     float shotDelayMs   = 0.f;
     float spreadDeg     = .55f;
     int   pressValue    = 65537;
     int   releaseValue  = 256;
 
     // resolver
-    bool  resolver     = false;
+    bool  resolver     = true;
     int   resolverMode = ResolveHybrid;
-    bool  backtrack    = false;
+    bool  backtrack    = true;
     float backtrackMs  = 190.f;
 
     // anti-aim
     bool  antiAim     = false;
+    bool  aaAlwaysOn  = false;   // AA applies even when the aim key is idle
     int   yawBase     = YawBack;
     float yawOffset   = 0.f;
     float jitterRange = 25.f;
@@ -67,6 +68,7 @@ struct Settings {
     float desyncLimit = 58.f;
     bool  aaActiveWhenFiring = false;
     bool  noRecoil = false;
+    bool  noSpread   = false;   // zero the active weapon accuracy penalty
 };
 
 inline Settings settings;
@@ -105,7 +107,7 @@ inline bool Bounds(const char* key, double& low, double& high) {
         {"rage.jitterRange",      0,   180},
         {"rage.desyncLimit",      0,   58},
         {"rage.pitchValue",      -89,  89},
-        {"rage.mode",             0,   1},
+        {"rage.mode",             0,   2},
         {"rage.resolverMode",     0,   2},
         {"rage.yawBase",          0,   5},
         {"rage.pitchMode",        0,   4},
@@ -147,7 +149,8 @@ template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.resolverMode",        s.resolverMode);
     visit("rage.backtrack",           s.backtrack);
     visit("rage.backtrackMs",         s.backtrackMs);
-        visit("rage.antiAim",             s.antiAim);
+    visit("rage.antiAim",             s.antiAim);
+    visit("rage.aaAlwaysOn",          s.aaAlwaysOn);
     visit("rage.yawBase",             s.yawBase);
     visit("rage.yawOffset",           s.yawOffset);
     visit("rage.jitterRange",         s.jitterRange);
@@ -156,6 +159,7 @@ template <class Visitor> inline void Visit(Settings& s, Visitor visit) {
     visit("rage.desyncLimit",         s.desyncLimit);
     visit("rage.aaActiveWhenFiring",  s.aaActiveWhenFiring);
     visit("rage.noRecoil",           s.noRecoil);
+    visit("rage.noSpread",            s.noSpread);
 }
 
 } // namespace rage

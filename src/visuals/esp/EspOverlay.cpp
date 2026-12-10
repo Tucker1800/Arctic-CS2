@@ -2099,7 +2099,7 @@ namespace esp_overlay {
                         return r;
                         };
                 }
-                else collision = gr::MakeLocalFloorProvider(localPosition.z);
+                else collision = gr::MakeAutoProvider(localPosition.z);
                 gr::Vec3 launch = origin;
                 bool launchAvailable = true;
                 if (collisionMesh) {
