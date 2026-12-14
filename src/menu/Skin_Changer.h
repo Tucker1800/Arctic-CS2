@@ -704,7 +704,7 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
         draw->AddRectFilled(P(bounds.x, panelTop), P(bounds.y, height), panel, radius);
         draw->AddRect(P(bounds.x, panelTop), P(bounds.y, height), border, radius, 0, scale);
     }
-    // No popularity, workshop provenance or ownership fields exist in this catalogue.
+    // The catalogue has no popularity data.
     at(pad, filterY, 60);
     arctic_ui::SelectionGlow(draw, P(pad, filterY), P(pad + 60, filterY + frame), scale, .35f);
     ImGui::PushStyleColor(ImGuiCol_Button, arctic_theme::Tone(arctic_theme::Accent(), .25f));
@@ -713,11 +713,6 @@ inline void Render(ImDrawList* draw, ImVec2 origin, ImVec2 available, float scal
     ImGui::BeginDisabled();
     at(pad + 68, filterY, 78);
     arctic_ui::Button("Popular", {78 * scale, fieldHeight});
-    at(pad + 154, filterY, 88);
-    arctic_ui::Button("Workshop", {88 * scale, fieldHeight});
-    bool owned = false;
-    at(pad + 272, filterY, 75);
-    ImGui::Checkbox("Owned", &owned);
     ImGui::EndDisabled();
     const float sortWidth = 150.f;
     const float sortLeft = width - pad - sortWidth;

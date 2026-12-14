@@ -685,7 +685,6 @@ void ResetValues() {
     miscHitSoundVolume = 100.f;
     miscFovEnabled = false;
     miscThirdPerson = false;
-    miscUnlockLoadout = false;
     miscCameraFov = 90.f;
     for (bool& enabled : miscFeatures)
         enabled = false;
@@ -1412,7 +1411,6 @@ LiveMiscSettings GetLiveMiscSettings() {
             miscDynamicLight,
             miscCrosshairSize,
             miscCrosshairThickness,
-            miscUnlockLoadout,
             ImGui::ColorConvertFloat4ToU32(miscCrosshairColour)};
 }
 
@@ -3968,8 +3966,6 @@ void Render(bool* visible, bool* stopRequested) {
                         check("cameraOverrideScope", "Override scope", previewScope, nullptr, true, false);
                         cameraKeyRow(2, "Override scope Key", previewScopeKey, [](int key) { previewScopeKey = key; });
 #endif
-                        check("miscUnlockLoadout", "Unlock Loadout", miscUnlockLoadout, nullptr, true);
-                        reveal("Unlock Loadout");
                         reveal("Third Person");
                         if (miscFovEnabled || miscThirdPerson)
                             ImGui::TextWrapped("%s", arctic_menu::miscCameraStatus.load(std::memory_order_relaxed));
@@ -4290,11 +4286,6 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(2);
             check("feature", miscFeatureLabels[2], miscFeatures[2]);
             ImGui::PopID();
-            ImGui::PushID(3);
-            check("feature", miscFeatureLabels[3], miscFeatures[3]);
-            ImGui::PopID();
-            if (miscFeatures[3])
-                ImGui::TextDisabled("Preview only - no active backend.");
             ImGui::PushID(7);
             check("feature", miscFeatureLabels[7], miscFeatures[7]);
             ImGui::PopID();

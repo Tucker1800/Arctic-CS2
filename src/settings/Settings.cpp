@@ -270,7 +270,7 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscCrosshair", miscCrosshair);
     visit("miscCrosshairSize", miscCrosshairSize);
     visit("miscCrosshairThickness", miscCrosshairThickness);
-    for (int i = 2; i < 8; ++i)
+    for (int i : {2, 4, 5, 6, 7})
         visit(std::string("miscFeatures.") + std::to_string(i), miscFeatures[i]);
     for (int i = 0; i < 5; ++i)
         visit(std::string("miscLogEvents.") + std::to_string(i), miscLogEvents[i]);
@@ -345,7 +345,6 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscHitSoundVolume", miscHitSoundVolume);
     visit("miscFovEnabled", miscFovEnabled);
     visit("miscThirdPerson", miscThirdPerson);
-    visit("miscUnlockLoadout", miscUnlockLoadout);
     visit("miscCameraFov", miscCameraFov);
     colour("colour.boxFill", espBoxFillColour);
     colour("colour.tint", espTintColour);
@@ -674,8 +673,6 @@ bool ApplyConfig(const ConfigJson& j) {
             values["miscFovEnabled"] = false;
         if (!values.contains("miscThirdPerson"))
             values["miscThirdPerson"] = false;
-        if (!values.contains("miscUnlockLoadout"))
-            values["miscUnlockLoadout"] = false;
         if (!values.contains("miscCameraFov"))
             values["miscCameraFov"] = 90.f;
 

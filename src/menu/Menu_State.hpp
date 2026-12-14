@@ -169,7 +169,7 @@ inline const char* miscMovementLabels[] = {"Bunny Hop", "Air Strafe"};
 inline const char* miscFeatureLabels[] = {"",
                                           "",
                                           "Prevent AFK Kick",
-                                          "Unlock Loadout",
+                                          "", // Retired slot. Keep existing profile indices stable.
                                           "Hit Sound",
                                           "Automatic Purchase",
                                           "Automatic Grenade Release",
@@ -232,7 +232,7 @@ inline ImVec4 miscCrosshairColour{1.f, 1.f, 1.f, 1.f};
 inline float miscCrosshairSize = 5.f, miscCrosshairThickness = 1.5f;
 inline ImVec4 espArmorColour = DefaultExtraEspColours.armour;
 inline ImVec4 espPlayerStatusColour = DefaultExtraEspColours.playerStatus;
-inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false, miscUnlockLoadout = false;
+inline bool miscShowFps = false, miscShowClock = false, miscFovEnabled = false, miscThirdPerson = false;
 inline float miscCameraFov = 90.f;
 // Published by the game worker; read by the menu without crossing render state.
 inline std::atomic<const char*> miscCameraStatus{"Camera: off"};

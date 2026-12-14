@@ -169,81 +169,6 @@ void InstallDepthHook() {
         ArcticLogText("hook: depth capture failed");
 }
 
-std::atomic<bool> g_loadoutUnlock{false};
-using IsLoadoutEnabledFn = bool(__fastcall*)(void*);
-IsLoadoutEnabledFn g_origLoadoutEnabled = nullptr;
-void* g_loadoutAddr = nullptr;
-bool __fastcall OnIsLoadoutEnabled(void* self) {
-    if (g_loadoutUnlock.load(std::memory_order_relaxed))
-        return true;
-    return g_origLoadoutEnabled ? g_origLoadoutEnabled(self) : false;
-}
-void InstallLoadoutUnlock() {
-    HMODULE client = GetModuleHandleW(L"client.dll");
-    if (!client) {
-        glow::engine::diag("loadout: no client.dll\n");
-        return;
-    }
-    auto* base = reinterpret_cast<uint8_t*>(client);
-    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    const size_t size = nt->OptionalHeader.SizeOfImage;
-    const char* sig = "48 89 5C 24 ? 48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 48 8B E9 48 8B 0D ? ? ? ? FF 50";
-    uint8_t pat[40] = {};
-    bool wild[40] = {};
-    int len = 0;
-    for (const char* p = sig; *p && len < 40;) {
-        if (*p == 0x20) {
-            ++p;
-            continue;
-        }
-        if (*p == 0x3F) {
-            pat[len] = 0;
-            wild[len] = true;
-            ++len;
-            ++p;
-            continue;
-        }
-        unsigned v = 0;
-        for (int n = 0; n < 2 && *p; ++n) {
-            const char c = *p++;
-            v = v * 16 + (c <= 0x39 ? c - 0x30 : (c | 0x20) - 0x61 + 10);
-        }
-        pat[len] = uint8_t(v);
-        wild[len] = false;
-        ++len;
-    }
-    void* hit = nullptr;
-    for (size_t b = 0; b + size_t(len) < size && !hit; ++b) {
-        size_t k = 0;
-        for (; k < size_t(len); ++k)
-            if (!wild[k] && base[b + k] != pat[k])
-                break;
-        if (k == size_t(len))
-            hit = base + b;
-    }
-    char buf[96];
-    if (!hit) {
-        glow::engine::diag("loadout: sig not found\n");
-        return;
-    }
-    wsprintfA(buf, "loadout: found %X\n", (unsigned)(reinterpret_cast<uint8_t*>(hit) - base));
-    glow::engine::diag(buf);
-    const MH_STATUS loSt = MH_CreateHook(hit, reinterpret_cast<void*>(OnIsLoadoutEnabled),
-                                         reinterpret_cast<void**>(&g_origLoadoutEnabled));
-    ArcticLogText("loadout: created");
-    if (loSt != MH_OK) {
-        glow::engine::diag("loadout: create failed\n");
-        return;
-    }
-    g_loadoutAddr = hit;
-    ArcticLogText("loadout: registering");
-    ArcticRegisterHook(hit, reinterpret_cast<void*>(g_origLoadoutEnabled));
-    ArcticLogText("loadout: registered");
-    MH_EnableHook(hit);
-    ArcticLogText("loadout: enabled");
-    glow::engine::diag("loadout: hooked\n");
-}
-
 // RemoveDepthHook was written but never called in Cleanup, so the context
 // ComPtr could drop while the vtable slot still pointed at our detour. That
 // is a delayed crash on unmap and on second injection.
@@ -401,13 +326,6 @@ void Cleanup() {
     gTornDown = true;
     // Both vtable detours go first, before the ComPtrs drop: the slot would
     // otherwise point at our detour while the object dies.
-    if (g_loadoutAddr) {
-        // Disable only. The MinHook record is removed by the registry pass, so a
-        // raw MH_RemoveHook here would leave the registry holding a target that
-        // is already gone and turn the removal result into NOT_CREATED.
-        MH_DisableHook(g_loadoutAddr);
-        g_loadoutAddr = nullptr;
-    }
     RemoveDepthHook();
     glow::engine::stopTicker();
     if (presentSlot && realPresent) {
@@ -481,9 +399,6 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
         wsprintfA(hb, "glow: installHook -> %d\n", hs);
         glow::engine::diag(hb);
     }
-    ArcticCrashText("iso6: pre loadout");
-    // InstallLoadoutUnlock(); // isolation test
-    ArcticLogText("init: loadout done");
     ArcticCrashText("iso6: pre imgui");
     gameWindow = window;
     ArcticLogText("init: window set");
@@ -701,7 +616,6 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     }
     camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && (misc.thirdPerson != camInvert));
 
-    g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
     if (!gArcticStopRequested.load())
         runtime_perf::Measure(runtime_perf::Misc, [&] { misc_runtime::Update(gameWindow, menuVisible); });
     sky::Tick(arctic_menu::skyboxEnabled && !gArcticStopRequested.load());

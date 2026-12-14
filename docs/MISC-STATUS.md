@@ -70,7 +70,7 @@ The remaining menu options are preview-only:
 - No Fall Damage cannot be implemented reliably by changing local state;
   damage is determined by the server.
 - Quick Switch and Super Toss were removed because they did not work reliably.
-- Unlock Loadout and Auto-Accept Matchmaking need game interfaces that are
+- Auto-Accept Matchmaking needs game interfaces that are
   not exposed by the current runtime.
 - Misses, Purchases and Round Events need an event source. Health changes
   on other players cannot reliably identify who hit them.
