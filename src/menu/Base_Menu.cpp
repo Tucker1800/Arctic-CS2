@@ -261,6 +261,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "View", "Third Person Key", "third person camera bind hotkey"},
         {1, "View", "Override scope", "camera scope override"},
         {1, "View", "Override scope Key", "scope bind hotkey"},
+        {3, "HUD", "Enable custom HUD", "custom interface hud preview"},
         {3, "HUD", "Speed counter", "velocity movement hud"},
         {3, "HUD", "Speed history", "velocity graph chart hud"},
         {1, "View", "Custom crosshair", "dot cross ring"},
@@ -4311,6 +4312,8 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::EndDisabled();
             endCard();
             beginCard("##miscHud", "HUD", 1, 1, 2);
+            static bool customHudPreview = false;
+            check("customHudPreview", "Enable custom HUD", customHudPreview, nullptr, false, false);
             check("speedCounter", "Speed counter", miscSpeedCounter);
             check("speedHistory", "Speed history", miscSpeedGraph);
             check("preserveKillfeed", "Preserve killfeed", miscPreserveKillfeed);
