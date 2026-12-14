@@ -142,6 +142,8 @@
     <ClCompile Include="src\runtime\HookMemory.cpp" />
     <ClCompile Include="src\visuals\esp\Glow.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
+    <ClCompile Include="src\visuals\esp\SoulEffect.cpp" />
+    <ClCompile Include="src\visuals\esp\SoulParticleBind.cpp" />
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
     <ClCompile Include="src\visuals\chams\Chams.cpp" />
     <ClCompile Include="src\skins\SkinRuntime.cpp" />
@@ -216,6 +218,7 @@
     <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
     <ClInclude Include="src\grenades\MapPhysics.hpp" />
     <ClInclude Include="src\visuals\esp\Glow.h" />
+    <ClInclude Include="src\visuals\esp\SoulEffect.hpp" />
     <ClInclude Include="Strafe.hpp" />
     <ClInclude Include="third_party\lootline\game_inventory.h" />
     <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />

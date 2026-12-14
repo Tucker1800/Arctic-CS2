@@ -10,7 +10,7 @@
 
 namespace runtime_offsets {
     struct Snapshot {
-        uintptr_t client = 0, engine = 0, schema = 0;
+        uintptr_t client = 0, engine = 0, schema = 0, particles = 0;
         int build = 0;
         bool miscReady = false, espReady = false, bhopReady = false, skinLayoutReady = false;
         // Unverified builds use schema-backed reads and entity-layout validation;
@@ -34,3 +34,8 @@ namespace runtime_offsets {
     void Refresh(const char* begin, std::size_t bytes);
     std::string Status();
 }
+
+
+
+
+

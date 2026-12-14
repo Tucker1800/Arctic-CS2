@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "imgui.h"
 #include "src/menu/EspLayout.hpp"
 #include "EspTheme.hpp"
@@ -225,6 +225,7 @@ inline bool miscWeaponScoreboard = false;
 inline bool miscBrowserRadar = false;
 inline bool miscPreserveKillfeed = false, miscDynamicLight = false;
 inline bool miscSpeedCounter = false, miscSpeedGraph = false;
+inline bool customHud = false;
 inline float spectatorHudX = 1.f, spectatorHudY = 0.f;
 inline float miscSpeedHudX = 1.f, miscSpeedHudY = 0.f; // Top-right, inset like watermark.
 inline int miscCrosshair = 0;

@@ -1605,7 +1605,7 @@ void __fastcall FrameBody(void* instance, int stage) {
         return;
     }
     sound_esp::TickGameThread();
-    scoreboard_weapons::Tick();
+    // scoreboard_weapons::Tick();
     if (runtime_diagnostics::Bypassed() && !stopping) {
         original(instance, stage);
         return;

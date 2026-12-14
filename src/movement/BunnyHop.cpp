@@ -34,6 +34,13 @@ extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim regi
 #include <windows.h>
 
 namespace bunny_hop {
+    std::atomic<bool> g_slowWalkRequested{ false };
+    std::atomic<float> g_slowWalkRatio{ 0.40f };
+    void SetSlowWalk(bool enabled, float ratio) {
+        g_slowWalkRequested.store(enabled);
+        if (ratio > 0.01f && ratio <= 1.0f) g_slowWalkRatio.store(ratio);
+    }
+
     namespace {
         using CreateMove = void(__fastcall*)(uintptr_t, unsigned, uintptr_t);
         CreateMove original = nullptr;
@@ -432,7 +439,39 @@ namespace bunny_hop {
                     + " w " + std::to_string(strafeWrites.load()));
         }
 
-        void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
+        void ApplySlowWalk(uintptr_t input, const decltype(runtime_offsets::Current())& offsets) {
+    float ratio = g_slowWalkRatio.load();
+    if (!(ratio > 0.01f) || ratio > 1.0f) ratio = 0.40f;
+    static float baseF = 0.f, baseL = 0.f;
+    static int lastKeys = -1;
+    static bool applied = false;
+    const bool kW = (GetAsyncKeyState('W') & 0x8000) != 0;
+    const bool kS = (GetAsyncKeyState('S') & 0x8000) != 0;
+    const bool kA = (GetAsyncKeyState('A') & 0x8000) != 0;
+    const bool kD = (GetAsyncKeyState('D') & 0x8000) != 0;
+    const int keys = (kW?1:0)|(kS?2:0)|(kA?4:0)|(kD?8:0);
+    movement_policy::Vec2 raw{ 0.f, 0.f };
+    if (!local_memory::Read(input + inputAxesOffset, &raw, sizeof(raw))) return;
+    if (keys != lastKeys) { baseF = raw.x; baseL = raw.y; lastKeys = keys; }
+    const bool want = g_slowWalkRequested.load() && offsets;
+    if (!want) { if (applied) { movement_policy::Vec2 full{ baseF, baseL }; if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) applied = false; } return; }
+    if (!offsets->globals.count("dwLocalPlayerPawn")) return;
+    uintptr_t pawn = 0; int hp = 0; std::uint32_t fl = 0;
+    if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn) return;
+    const auto ho = offsets->OptionalField("C_BaseEntity::m_iHealth");
+    const auto fo = offsets->OptionalField("C_BaseEntity::m_fFlags");
+    if (!ho || !fo) return;
+    if (!Read(pawn + ho, hp) || hp <= 0 || hp > 100) return;
+    const bool grounded = Read(pawn + fo, fl) && (fl & 1u);
+    if (!grounded || keys == 0 || (baseF == 0.f && baseL == 0.f)) {
+        if (applied) { movement_policy::Vec2 full{ baseF, baseL }; if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) applied = false; }
+        return;
+    }
+    movement_policy::Vec2 out{ baseF * ratio, baseL * ratio };
+    if (!std::isfinite(out.x) || !std::isfinite(out.y)) return;
+    if (local_memory::Write(input + inputAxesOffset, &out, sizeof(out))) applied = true;
+}
+void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             if (!originalGatherMovement) return;
             const uintptr_t ret = reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, unsigned)>(originalGatherMovement)(input, slot);
             const auto offsets = runtime_offsets::Current();
@@ -449,6 +488,7 @@ namespace bunny_hop {
             }
             ++gatherCalls;
             ApplyInputJump(input);
+            ApplySlowWalk(input, offsets);
             // CurrentMove copies these axes into the command after this callback.
             if (frame->allowStrafe) ApplyAirStrafe(input, frame, offsets);
 
@@ -485,7 +525,7 @@ namespace bunny_hop {
             { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }
             const auto window = gameWindow.load();
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
-                (!airStrafeRequested.load() && !requested.load()) || runtime_diagnostics::Bypassed() ||
+                (!airStrafeRequested.load() && !requested.load() && !g_slowWalkRequested.load()) || runtime_diagnostics::Bypassed() ||
                 GetForegroundWindow() != window) {
             rage::CompensateRecoil(input);
             rage::CompensateRecoil(input);
@@ -523,7 +563,7 @@ namespace bunny_hop {
             const auto offsets = runtime_offsets::Current();
             const bool inputBhop = requested.load() && offsets &&
                 build_compatibility::UsesGatherMovement(offsets->build);
-            if ((!airStrafeRequested.load() && !inputBhop && !rage::NeedsFrameHook()) || stopping.load()) {
+            if ((!airStrafeRequested.load() && !inputBhop && !g_slowWalkRequested.load() && !rage::NeedsFrameHook()) || stopping.load()) {
                 UninstallStrafe();
                 return;
             }

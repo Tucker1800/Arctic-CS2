@@ -39,6 +39,20 @@ namespace runtime_offsets {
             WriteFile(file, line, static_cast<DWORD>(count), &written, nullptr);
             CloseHandle(file);
         }
+        void TraceMsg(const char* tag, const char* text) {
+            wchar_t path[MAX_PATH]{};
+            if (!GetTempPathW(MAX_PATH, path)) return;
+            if (wcslen(path) + 16 >= MAX_PATH) return;
+            wcscat_s(path, L"arctic_rt.log");
+            HANDLE file = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return;
+            char line[256]{};
+            const int count = wsprintfA(line, "[%lu] %s %s\r\n", GetCurrentThreadId(), tag, text ? text : "?");
+            DWORD written = 0;
+            WriteFile(file, line, static_cast<DWORD>(count), &written, nullptr);
+            CloseHandle(file);
+        }
         bool Read(uintptr_t address, void* output, std::size_t size) {
             return local_memory::Read(address, output, size);
         }
@@ -259,7 +273,7 @@ const std::set<std::string>& SkyFields() {
     struct State {
         std::string cachedKey, publishedKey, sectionsKey, globalsKey, reportedKey;
         bool completeForKey = false;
-        Image cachedClient, cachedEngine, cachedSchema;
+        Image cachedClient, cachedEngine, cachedSchema, cachedParticles;
         std::map<std::string, uintptr_t> cachedGlobals, cachedFields;
         uintptr_t cachedSchemaRoot = 0;
         std::chrono::steady_clock::time_point nextAttempt{};
@@ -286,6 +300,7 @@ const std::set<std::string>& SkyFields() {
         Image& cachedClient = s.cachedClient;
         Image& cachedEngine = s.cachedEngine;
         Image& cachedSchema = s.cachedSchema;
+        Image& cachedParticles = s.cachedParticles;
         // Resolved globals and schema fields depend only on module bytes, so they are
         // keyed the same way. A retry after an incomplete pass reuses them and only
         // looks up the field names still missing.
@@ -303,16 +318,18 @@ const std::set<std::string>& SkyFields() {
         // file-scope containers were never constructed.
         Trace("rt-sets", static_cast<unsigned long>(EspFields().size()), static_cast<unsigned long>(MiscFields().size()));
         try {
-            Image clientHeader, engineHeader, schemaHeader;
+            Image clientHeader, engineHeader, schemaHeader, particlesHeader;
             if (!Header(arctic::names::ClientDll(), clientHeader) || !Header(L"engine2.dll", engineHeader) || !Header(L"schemasystem.dll", schemaHeader))
                 throw std::runtime_error("waiting for client/engine/schema modules");
+            const bool haveParticles = Header(L"particles.dll", particlesHeader);
             Trace("rt-headers");
             // Compare module identity as scalars so the common path costs a
             // handful of integer compares instead of nine string allocations.
             const bool sameModules =
                 clientHeader.base == cachedClient.base && clientHeader.timestamp == cachedClient.timestamp && clientHeader.size == cachedClient.size &&
                 engineHeader.base == cachedEngine.base && engineHeader.timestamp == cachedEngine.timestamp && engineHeader.size == cachedEngine.size &&
-                schemaHeader.base == cachedSchema.base && schemaHeader.timestamp == cachedSchema.timestamp && schemaHeader.size == cachedSchema.size;
+                schemaHeader.base == cachedSchema.base && schemaHeader.timestamp == cachedSchema.timestamp && schemaHeader.size == cachedSchema.size &&
+                (!haveParticles || (particlesHeader.base == cachedParticles.base && particlesHeader.timestamp == cachedParticles.timestamp && particlesHeader.size == cachedParticles.size));
             if (sameModules && !cachedKey.empty() && completeForKey && Current() &&
                 std::chrono::steady_clock::now() < nextValidation) return;
             const std::string key = (sameModules && !cachedKey.empty()) ? cachedKey :
@@ -328,22 +345,36 @@ const std::set<std::string>& SkyFields() {
             if (data.is_discarded()) throw std::runtime_error("invalid embedded offsets JSON");
             Trace("rt-json");
             const auto& modules = data.at("modules");
-            if (!modules.is_array() || modules.size() != 3) throw std::runtime_error("expected client/engine/schema config");
+            if (!modules.is_array() || modules.size() < 3) throw std::runtime_error("expected client/engine/schema config");
+            {
+                bool hasClient = false, hasEngine = false, hasSchema = false;
+                for (const auto& m : modules) {
+                    const auto n = m.value("name", std::string{});
+                    if (n == "client.dll") hasClient = true;
+                    else if (n == "engine2.dll") hasEngine = true;
+                    else if (n == "schemasystem.dll") hasSchema = true;
+                }
+                if (!hasClient || !hasEngine || !hasSchema) throw std::runtime_error("client/engine/schema modules missing");
+            }
             // Re-copy code only when the module set actually changed. A retry that
             // did not reach completeness still reuses these buffers.
             if (key != sectionsKey) {
                 cachedClient = std::move(clientHeader);
                 cachedEngine = std::move(engineHeader);
                 cachedSchema = std::move(schemaHeader);
+                if (haveParticles) cachedParticles = std::move(particlesHeader);
                 sectionsKey.clear();
-                if (!Sections(cachedClient) || !Sections(cachedEngine) || !Sections(cachedSchema))
-                    throw std::runtime_error("unreadable executable code in client/engine/schema");
+                if (!Sections(cachedClient)) throw std::runtime_error("client sections unreadable");
+                if (!Sections(cachedEngine)) throw std::runtime_error("engine sections unreadable");
+                if (!Sections(cachedSchema)) throw std::runtime_error("schema sections unreadable");
+                if (haveParticles && !Sections(cachedParticles)) cachedParticles = Image{};
                 sectionsKey = key;
             }
             Trace("rt-sections");
             Image& client = cachedClient;
             Image& engine = cachedEngine;
             Image& schema = cachedSchema;
+            Image& particles = cachedParticles;
             // Pattern scanning is the expensive half of a pass. The module bytes it
             // reads cannot change while the key holds, so scan once per key and
             // reuse the result for every retry in between.
@@ -356,8 +387,11 @@ const std::set<std::string>& SkyFields() {
                 uintptr_t schemaRoot = 0;
                 for (const auto& module : modules) {
                     const auto name = module.at("name").get<std::string>();
-                    Image* image = name == "client.dll" ? &client : name == "engine2.dll" ? &engine : name == "schemasystem.dll" ? &schema : nullptr;
-                    if (!image || !seenModules.insert(name).second) throw std::runtime_error("invalid or duplicate module name");
+                    Image* image = name == "client.dll" ? &client : name == "engine2.dll" ? &engine : name == "schemasystem.dll" ? &schema : name == "particles.dll" ? &particles : nullptr;
+                    // Modules outside client/engine/schema are optional: their patterns are
+                    // only resolved when the module has a parsed image.
+                    if (!image) continue;
+                    if (!seenModules.insert(name).second) throw std::runtime_error("duplicate module name");
                     const auto& rows = module.at("patterns");
                     if (!rows.is_array() || rows.empty() || rows.size() > 32) throw std::runtime_error("invalid module patterns");
                     for (const auto& row : rows) {
@@ -381,7 +415,7 @@ const std::set<std::string>& SkyFields() {
             }
             Trace("rt-scan", static_cast<unsigned long>(cachedGlobals.size()), static_cast<unsigned long>(cachedFields.size()));
             Snapshot next;
-            next.client = client.base; next.engine = engine.base; next.schema = schema.base;
+            next.client = client.base; next.engine = engine.base; next.schema = schema.base; next.particles = haveParticles ? particles.base : 0;
             next.globals = cachedGlobals;
             const uintptr_t schemaRoot = cachedSchemaRoot;
             if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
@@ -582,6 +616,7 @@ const std::set<std::string>& SkyFields() {
         }
         catch (const std::exception& error) {
             Trace("rt-catch");
+            TraceMsg("rt-catch-why", error.what());
             resolver::Reset();
             resolver::Bind(error.what(), 0, true);
             resolver::Report(nullptr);

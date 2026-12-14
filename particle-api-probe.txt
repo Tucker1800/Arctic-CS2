@@ -1,0 +1,133 @@
+
+=== context ===
+root: C:\Users\Owner\Documents\Cheating\Arctic-CS2
+time: 2026-12-14T15:29:30.2592957+11:00
+source files scanned: 166
+
+=== signature / pattern resolver ===
+hits: 128
+  \src\grenades\grenade_engine_trace.hpp:21  // ADAPT (1/2): replace this body, keep the signature.
+  \src\grenades\MapPhysics.cpp:20  constexpr std::uint32_t kSignature = 0x55AA1234u;
+  \src\grenades\MapPhysics.cpp:276  std::uint32_t signature = 0, treeSize = 0;
+  \src\grenades\MapPhysics.cpp:278  std::memcpy(&signature, header.data(), 4);
+  \src\grenades\MapPhysics.cpp:281  if (signature != kSignature || version != 2 || !treeSize || treeSize > (64u << 20)) {
+  \src\loader\loader.cpp:238  if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+  \src\loader\loader.cpp:240  if (nt->Signature == IMAGE_NT_SIGNATURE) {
+  \src\loader\loader.cpp:292  if (dos->e_magic == IMAGE_DOS_SIGNATURE && nt->Signature == IMAGE_NT_SIGNATURE) {
+  \src\memory\RuntimeOffsetCore.hpp:18  std::string name, signature, subName, subSignature;
+  \src\memory\RuntimeOffsetCore.hpp:23  inline std::optional<std::vector<int>> Parse(const std::string& signature) {
+  \src\memory\RuntimeOffsetCore.hpp:25  std::istringstream stream(signature);
+  \src\memory\RuntimeOffsetCore.hpp:40  inline std::optional<Match> Unique(const std::vector<Section>& sections, const std::string& signature) {
+  \src\memory\RuntimeOffsetCore.hpp:41  const auto pattern = Parse(signature);
+  \src\memory\RuntimeOffsetCore.hpp:66  if (match) return {}; // Ambiguous signatures are never accepted.
+  \src\memory\RuntimeOffsetCore.hpp:84  const auto match = Unique(sections, p.signature);
+  \src\memory\RuntimeOffsets.cpp:55  if (!image.base || !Read(image.base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+  \src\memory\RuntimeOffsets.cpp:57  nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+  \src\memory\RuntimeOffsets.cpp:69  if (!Read(image.base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
+  \src\memory\RuntimeOffsets.cpp:74  nt.Signature != IMAGE_NT_SIGNATURE ||
+  \src\memory\RuntimeOffsets.cpp:238  core::Pattern Pattern(const nlohmann::json& row) {
+  \src\memory\RuntimeOffsets.cpp:241  p.signature = row.at("sig").get<std::string>();
+  \src\memory\RuntimeOffsets.cpp:248  p.subSignature = row.value("sub_sig", std::string{});
+  \src\memory\RuntimeOffsets.cpp:253  !core::Parse(p.signature) || p.subOffset < 0 || p.subOffset > 256 ||
+  \src\memory\RuntimeOffsets.cpp:254  (!p.subSignature.empty() && (p.subName.empty() || p.subName.size() > 128 || !core::Parse(p.subSignature))))
+  \src\memory\RuntimeOffsets.cpp:255  throw std::runtime_error("invalid signature configuration");
+  \src\memory\RuntimeOffsets.cpp:364  const auto p = Pattern(row);
+  \src\memory\RuntimeOffsets.cpp:369  if (!p.subSignature.empty()) {
+  \src\memory\RuntimeOffsets.cpp:370  const auto match = core::Unique(image->sections, p.subSignature);
+  \src\memory\RuntimeOffsets.cpp:388  next.build < 10000 || next.build > 1000000) throw std::runtime_error("build signature missing or invalid");
+  \src\memory\RuntimeOffsets.cpp:460  // A missing signature alone cannot establish a native calling convention.
+
+=== existing particle / resource usage ===
+hits: 28
+  \src\memory\RuntimeOffsets.cpp:225  { "C_EconItemView::m_bRestoreCustomMaterialAfterPrecache", 0x1b8 },
+  \src\visuals\esp\SoulEffect.cpp:26  std::vector<std::string> g_precached;
+  \src\visuals\esp\SoulEffect.cpp:39  static_assert(sizeof(BufferString) >= 0xE0, "CBufferString layout changed");
+  \src\visuals\esp\SoulEffect.cpp:73  uintptr_t mgr = GlobalPtr("dwParticleSystemMgr");
+  \src\visuals\esp\SoulEffect.cpp:77  mgr = GlobalPtr("particle_manager");
+  \src\visuals\esp\SoulEffect.cpp:81  uintptr_t ResourceSystem() {
+  \src\visuals\esp\SoulEffect.cpp:89  return g_api.initPath && g_api.precache && g_api.createEffect && g_api.setControlPoint && g_api.setEntityBinding;
+  \src\visuals\esp\SoulEffect.cpp:92  bool PrecacheOnce(uintptr_t resource) {
+  \src\visuals\esp\SoulEffect.cpp:96  for (const auto& p : g_precached)
+  \src\visuals\esp\SoulEffect.cpp:104  g_api.precache(reinterpret_cast<void*>(resource), &buffer, "");
+  \src\visuals\esp\SoulEffect.cpp:105  g_precached.push_back(path);
+  \src\visuals\esp\SoulEffect.cpp:113  const uintptr_t res = ResourceSystem();
+  \src\visuals\esp\SoulEffect.cpp:116  if (!PrecacheOnce(res))
+  \src\visuals\esp\SoulEffect.cpp:125  g_api.setControlPoint(reinterpret_cast<void*>(mgr), handle, settings.colorControlPoint, colour, 0);
+  \src\visuals\esp\SoulEffect.cpp:128  g_api.setEntityBinding(reinterpret_cast<void*>(mgr), handle, 0, pawn, 1, nullptr, &at, 1, 0);
+  \src\visuals\esp\SoulEffect.cpp:129  g_api.setEntityBinding(reinterpret_cast<void*>(mgr), handle, 1, pawn, 1, nullptr, &at, 1, 0);
+  \src\visuals\esp\SoulEffect.cpp:189  g_precached.clear();
+  \src\visuals\esp\SoulEffect.cpp:282  g_precached.clear();
+  \src\visuals\esp\SoulEffect.cpp:295  if (!ResourceSystem())
+  \src\visuals\esp\SoulEffect.hpp:10  void (*precache)(void* resource, void* buffer, const char* context);
+  \src\visuals\esp\SoulEffect.hpp:13  bool (*setControlPoint)(void* mgr, unsigned handle, int cp, const void* value, int interp);
+  \src\visuals\esp\SoulEffect.hpp:14  bool (*setEntityBinding)(void* mgr, unsigned handle, int cp, uintptr_t entity, int a,
+  \src\visuals\esp\SoulParticleBind.cpp:23  api.initPath = Fn<void (*)(void*, const char*)>("CBufferString::CBufferString");
+  \src\visuals\esp\SoulParticleBind.cpp:24  api.precache = Fn<void (*)(void*, void*, const char*)>("CResourceSystem::Precache");
+  \src\visuals\esp\SoulParticleBind.cpp:26  "CParticleSystemMgr::CreateParticleEffect");
+  \src\visuals\esp\SoulParticleBind.cpp:27  api.setControlPoint = Fn<bool (*)(void*, unsigned, int, const void*, int)>("CParticleSystemMgr::SetControlPoint");
+  \src\visuals\esp\SoulParticleBind.cpp:28  api.setEntityBinding = Fn<bool (*)(void*, unsigned, int, uintptr_t, int, void*, void*, int, std::size_t)>(
+  \src\visuals\esp\SoulParticleBind.cpp:29  "CParticleSystemMgr::SetEntityBinding");
+
+=== modules opened by the cheat ===
+hits: 20
+  \src\grenades\MapPhysics.cpp:59  HMODULE module = GetModuleHandleW(L"tier0.dll");
+  \src\misc\MiscRuntime.hpp:215  const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+  \src\misc\MiscRuntime.hpp:216  const auto engine = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+  \src\misc\MiscRuntime.hpp:219  resolved->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) resolved.reset();
+  \src\misc\NameChanger.cpp:141  const auto engine = GetModuleHandleW(L"engine2.dll");
+  \src\misc\NameChanger.cpp:214  const auto engine = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+  \src\misc\NameChanger.cpp:300  const auto engine = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(L"engine2.dll"));
+  \src\misc\NativeUtilityEffects.hpp:53  const auto module=reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+  \src\movement\BunnyHop.cpp:117  offsets.engine == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) &&
+  \src\movement\BunnyHop.cpp:118  offsets.schema == reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll"));
+  \src\rage\RageBot.hpp:1659  const uintptr_t module = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"));
+  \src\rage\RageBot.hpp:1832  if (!o || !o->client || o->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll"))) {
+  \src\runtime\InternalRuntime.cpp:183  HMODULE client = GetModuleHandleW(L"client.dll");
+  \src\visuals\environment\CameraRuntime.hpp:483  boundClient != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) || (ScopedState(*offsets) == 1 && !overrideScope.load(std::memory_order_relaxed)))
+  \src\visuals\environment\CameraRuntime.hpp:684  offsets->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) || !SupportedBuild(*offsets) ||
+  \src\visuals\esp\EspOverlay.cpp:533  snapshot->client != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"client.dll")) ||
+  \src\visuals\esp\EspOverlay.cpp:534  snapshot->engine != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"engine2.dll")) ||
+  \src\visuals\esp\EspOverlay.cpp:535  snapshot->schema != reinterpret_cast<uintptr_t>(GetModuleHandleW(L"schemasystem.dll")))) snapshot.reset();
+  \src\visuals\esp\Glow.cpp:663  HMODULE mod = GetModuleHandleA("client.dll");
+  \src\visuals\esp\Glow.cpp:761  HMODULE client = GetModuleHandleW(L"client.dll");
+
+=== offset snapshot lookup shape ===
+hits: 107
+  \src\grenades\Lineups.cpp:53  const auto scene = snap->OptionalField("C_BaseEntity::m_pGameSceneNode");
+  \src\grenades\Lineups.cpp:54  const auto origin = snap->OptionalField("CGameSceneNode::m_vecAbsOrigin");
+  \src\grenades\Lineups.cpp:55  const auto localG = snap->Global("dwLocalPlayerPawn");
+  \src\grenades\MapPhysics.cpp:495  const auto gv = snap->Global("dwGlobalVars");
+  \src\grenades\MapPhysics.cpp:496  const auto off = snap->OptionalField("CGlobalVarsBase::mapname");
+  \src\grenades\MapPhysics.cpp:517  const auto scene = snap->OptionalField("C_BaseEntity::m_pGameSceneNode");
+  \src\grenades\MapPhysics.cpp:518  const auto absOrigin = snap->OptionalField("CGameSceneNode::m_vecAbsOrigin");
+  \src\grenades\MapPhysics.cpp:519  const auto localG = snap->Global("dwLocalPlayerPawn");
+  \src\memory\RuntimeOffsets.cpp:387  if (!next.globals.count("dwBuildNumber") || !Read(engine.base + next.Global("dwBuildNumber"), next.build) ||
+  \src\memory\RuntimeOffsets.cpp:480  Read(client.base + next.Global("dwButtonList"), node);
+  \src\memory\RuntimeOffsets.cpp:496  Mapped(client, next.Global("dwJumpButton"), 3 * sizeof(std::uint64_t))
+  \src\misc\MiscRuntime.hpp:221  const auto buildOffset = resolved ? resolved->Global("dwBuildNumber") : build_compatibility::buildNumberOffset;
+  \src\misc\MiscRuntime.hpp:222  const auto pawnOffset = resolved ? resolved->Global("dwLocalPlayerPawn") : build_compatibility::localPawnOffset;
+  \src\misc\MiscRuntime.hpp:223  const auto healthOffset = resolved ? resolved->OptionalField("C_BaseEntity::m_iHealth") : misc_offsets::health;
+  \src\misc\MiscRuntime.hpp:224  const auto bulletOffset = resolved ? resolved->OptionalField("C_CSPlayerPawn::m_pBulletServices") : misc_offsets::bulletServices;
+  \src\misc\MiscRuntime.hpp:225  const auto hitOffset = resolved ? resolved->OptionalField("CCSPlayer_BulletServices::m_totalHitsOnServer") : misc_offsets::totalHitsOnServer;
+  \src\misc\MiscRuntime.hpp:241  const auto velocityOffset = resolved->OptionalField("C_BaseEntity::m_vecAbsVelocity");
+  \src\misc\MiscRuntime.hpp:250  const auto scopedOffset = resolved->OptionalField("C_CSPlayerPawn::m_bIsScoped");
+  \src\misc\NameChanger.cpp:95  return offsets->Global(name);
+  \src\misc\NameChanger.cpp:215  const auto executeOffset = EngineGlobal("dwExecuteClientCmd", dwExecuteClientCmdOffset);
+
+=== particle / resource globals found in data files ===
+candidate files: 5
+  file: \docs\CS2-OFFSETS-14199.json
+    dwGameEntitySystem
+    dwGameEntitySystem_highestEntityIndex
+  file: \docs\CS2-OFFSETS-14201.json
+    dwGameEntitySystem
+    dwGameEntitySystem_highestEntityIndex
+  file: \x64\Beta\Runtime-Offsets.json
+    dwGameEntitySystem_highestEntityIndex
+  file: \x64\Release\Runtime-Offsets.json
+    dwGameEntitySystem_highestEntityIndex
+  file: \Runtime-Offsets.json
+    dwGameEntitySystem_highestEntityIndex
+
+=== particles.dll on disk ===
+  ok  client.dll  E:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\csgo\bin\win64\client.dll

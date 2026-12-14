@@ -1,0 +1,301 @@
+﻿
+  BunnyHop.cpp
+  AutoAccept.cpp
+  RuntimeOffsets.cpp
+  NativeRadar.cpp
+  SoulEffect.cpp
+  SoulParticleBind.cpp
+  SoundEsp.cpp
+  Chams.cpp
+  SkinRuntime.cpp
+  Occlusion.cpp
+  Lineups.cpp
+  NightMode.cpp
+  Sky.cpp
+  MapPhysics.cpp
+  InternalRuntime.cpp
+  EspOverlay.cpp
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/NightMode.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/NightMode.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/NightMode.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/NightMode.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/Sky.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/Sky.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/Sky.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/environment/Sky.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/memory/RuntimeOffsets.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/memory/RuntimeOffsets.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/memory/RuntimeOffsets.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/memory/RuntimeOffsets.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/misc/AutoAccept.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/misc/AutoAccept.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/misc/AutoAccept.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/misc/AutoAccept.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/NativeRadar.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/NativeRadar.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/NativeRadar.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/NativeRadar.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoundEsp.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoundEsp.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoundEsp.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoundEsp.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/Occlusion.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/Occlusion.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/Occlusion.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/Occlusion.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulEffect.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulEffect.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulEffect.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulEffect.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+  Base_Menu.cpp
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulParticleBind.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulParticleBind.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulParticleBind.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/SoulParticleBind.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/skins/SkinRuntime.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/skins/SkinRuntime.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/skins/SkinRuntime.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/skins/SkinRuntime.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/Lineups.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/runtime/InternalRuntime.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/Lineups.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/runtime/InternalRuntime.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/runtime/InternalRuntime.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/Lineups.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/runtime/InternalRuntime.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/Lineups.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+  AimProfileRuntime.cpp
+  Settings.cpp
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/movement/BunnyHop.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/movement/BunnyHop.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/movement/BunnyHop.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/movement/BunnyHop.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/MapPhysics.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/MapPhysics.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/MapPhysics.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/grenades/MapPhysics.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/chams/Chams.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/chams/Chams.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/chams/Chams.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/chams/Chams.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\skins\SkinRuntime.cpp(818,26): warning C4311: '<function-style-cast>': pointer truncation from '`anonymous-namespace'::CompositeRefreshFn' to 'int' [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\skins\SkinRuntime.cpp(818,26): warning C4302: '<function-style-cast>': truncation from '`anonymous-namespace'::CompositeRefreshFn' to 'int' [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/menu/Base_Menu.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/menu/Base_Menu.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/menu/Base_Menu.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/menu/Base_Menu.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,45): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/EspOverlay.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/EspOverlay.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(7,43):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,46): error C2065: 'LIVE': undeclared identifier [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/EspOverlay.cpp')
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44): error C2131: expression did not evaluate to a constant [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  (compiling source file 'src/visuals/esp/EspOverlay.cpp')
+      C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\memory\BuildCompatibility.hpp(8,44):
+      a non-constant (sub-)expression was encountered
+  
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\visuals\esp\EspOverlay.cpp(2016,50): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\visuals\esp\EspOverlay.cpp(2017,51): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1823,38): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1823,30): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1824,39): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1824,31): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1833,45): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]

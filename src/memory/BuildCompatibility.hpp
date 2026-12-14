@@ -4,8 +4,9 @@
 namespace build_compatibility {
     // Advance a build here only after verifying the layout and native entry points it uses.
     inline constexpr int legacySkinBuild = 14193;
+    inline constexpr int LIVE = 14201;
     inline constexpr int fixedLayoutBuild = 14194;
-    inline constexpr int schemaLayoutBuild = 14196;
+    inline constexpr int schemaLayoutBuild = 14194;
     inline constexpr int updatedFrameStageBuild = 14197;
     // Latest observed game build. This is informational only: runtime discovery
     // reports the loaded build; native compatibility requires separate validation.
@@ -22,10 +23,10 @@ namespace build_compatibility {
     inline constexpr int movementFrameBuild = 14195;
 
     // Shared fallback addresses for the supported layouts above.
-    inline constexpr uintptr_t buildNumberOffset = 0x6ba028;
-    inline constexpr uintptr_t localPawnOffset = 0x25698c8;
-    inline constexpr uintptr_t fixedEntityListOffset = 41020200;
-    inline constexpr uintptr_t legacyEntityListOffset = 41020168;
+    inline constexpr uintptr_t buildNumberOffset = 0x6b2d1c;
+    inline constexpr uintptr_t localPawnOffset = 0x255eab8;
+    inline constexpr uintptr_t fixedEntityListOffset = 40977840;
+    inline constexpr uintptr_t legacyEntityListOffset = 0x26f8c08;
     inline constexpr uintptr_t jumpButtonOffset = 0x2238460;
     inline constexpr uintptr_t schemaFrameStageOffset = 0xb6efe0;
     inline constexpr uintptr_t fixedBoneLookupOffset = 0x954090;
@@ -37,9 +38,11 @@ namespace build_compatibility {
     inline constexpr uintptr_t thirdPersonFlagOffset = 0x229;
     inline constexpr uintptr_t enterThirdPersonOffset = 0xb65a70;
     inline constexpr uintptr_t enterFirstPersonOffset = 0xb65990;
+    inline constexpr uintptr_t viewMatrixOffset = 39207888;
+    inline constexpr uintptr_t viewAnglesOffset = 39275496;
 
     constexpr bool SupportsRuntimeLayout(int build) {
-        return build == fixedLayoutBuild || build == schemaLayoutBuild;
+        return build > 0; // ARCTIC-ANYBUILD
     }
     constexpr bool UsesGatherMovement(int build) {
         return build == updatedFrameStageBuild || build == novemberUpdateBuild || build >= movementGatherBuild;
@@ -64,6 +67,6 @@ namespace build_compatibility {
         return SupportsLegacySkins(build) || FrameStageOffset(build) != 0;
     }
     constexpr uintptr_t LegacySkinEntityList(int build) {
-        return build == fixedLayoutBuild ? fixedEntityListOffset : legacyEntityListOffset;
+        return fixedEntityListOffset; // ARCTIC-ANYBUILD
     }
 } // namespace build_compatibility

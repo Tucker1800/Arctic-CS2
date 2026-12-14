@@ -1,5 +1,6 @@
 #ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
+#include "src/movement/BunnyHop.hpp"
 #endif
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
@@ -119,6 +120,8 @@ inline studio_glow_preview::Options studioGlow;
 #include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
 #include "src/menu/Typography.hpp"
+#include "src/visuals/esp/SoulEffect.hpp"
+
 
 namespace {
 using namespace arctic_menu;
@@ -195,6 +198,7 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {1, "Player visuals", "Team check", "team filter"},
         {1, "Player visuals", "Box fill", "tint opacity colour color"},
         {1, "Visual effects", "Model tint", "tint model colour experimental"},
+        {1, "Visual effects", "Soul effect", "souls wisps particles dissolve ragdoll ghost death"},
         {1, "Player visuals", "Player name", "names"},
         {1, "Player visuals", "Health bar", "hp health and armour"},
         {1, "Player visuals", "Skeleton", "bones"},
@@ -648,7 +652,7 @@ void ResetValues() {
     espViewDirection = espAmmoCount = false;
     espViewDirectionLength = 50.f;
     espStatusScoped = espStatusDefusing = espStatusReloading = espStatusFlashed = false;
-    miscShowWatermark = true;
+    miscShowWatermark = false;
     miscWeaponScoreboard = false;
     miscBrowserRadar = false;
     miscPreserveKillfeed = miscDynamicLight = false;
@@ -1239,6 +1243,7 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
 
 // Menu API
 namespace base_ui {
+bool CustomHudEnabled() { return customHud; }
 
 void Reset() {
     activeTab = 7;
@@ -2385,7 +2390,8 @@ void Render(bool* visible, bool* stopRequested) {
             else if (child == arctic_sidebar::View)
                 defaults = {{{"##viewCamera", "##worldLineups"}, {"##viewRadar", "##worldExtras"}}};
             else if (child == arctic_sidebar::Effects)
-                defaults = {{{"##effectsCard"}, {"##soundCard"}}};
+                defaults = {{{"##effectsCard", "##soulCard"}, {"##soundCard"}}};
+
         }
         if (activeTab == 7) {
             const auto hasPanel = [&](const char* id) {
@@ -3789,6 +3795,35 @@ void Render(bool* visible, bool* stopRequested) {
                 drawVisualEffects();
                 ImGui::EndDisabled();
                 endCard();
+                beginCard("##soulCard", "Soul effect", 0, 1, 1);
+                check("soulEnabled", "Soul effect", arctic::souls::settings.enabled, nullptr, true);
+                ImGui::BeginDisabled(!arctic::souls::settings.enabled);
+                check("soulDissolve", "Dissolve corpse", arctic::souls::settings.dissolve, nullptr, true);
+                check("soulWisps", "Rising wisps", arctic::souls::settings.wisps, nullptr, true);
+                check("soulOnlyKills", "Only my kills", arctic::souls::settings.onlyMyKills, nullptr, true);
+                {
+                    static ImVec4 soulColour = ImVec4(0.62f, 0.78f, 1.00f, 1.0f);
+                    colourRow("soulColour", "Soul colour", soulColour);
+                    if (editedColour == &soulColour)
+                        drawLiveColourPicker();
+                    arctic::souls::settings.color[0] = soulColour.x;
+                    arctic::souls::settings.color[1] = soulColour.y;
+                    arctic::souls::settings.color[2] = soulColour.z;
+                }
+                {
+                    const int n = arctic::souls::PresetCount();
+                    const char* names[8]{};
+                    for (int i = 0; i < n && i < 8; ++i)
+                        names[i] = arctic::souls::PresetName(i);
+                    int preset = arctic::souls::settings.particlePreset;
+                    const int before = preset;
+                    select("soulPreset", "Particle", names, n, preset);
+                    if (preset != before)
+                        arctic::souls::SetParticlePreset(preset);
+                }
+                ImGui::TextDisabled("%s", arctic::souls::Status());
+                ImGui::EndDisabled();
+                endCard();
                 beginCard("##soundCard", "Sound ESP", 1, 0, 1);
                 check("soundEsp", "Sound ESP", soundSettings.enabled, nullptr, true, true, "Enable Sound ESP");
                 ImGui::BeginDisabled(!soundSettings.enabled);
@@ -4304,16 +4339,19 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::TextWrapped("%s", native_utilities::lightStatus.load());
 #endif
             endCard();
-            beginCard("##miscMovement", "Movement", 1, 0, 2);
+            beginCard("##miscMovement", "Movement", 1, 0, 3);
             check("untrustedMode", "Untrusted Mode", miscUntrustedMode);
             ImGui::BeginDisabled(!miscUntrustedMode);
             check("bunnyHop", "Bunny Hop", miscMovement[0]);
             check("airStrafe", "Air Strafe", miscMovement[1]);
+            static bool miscSlowWalk = false;
+            check("slowWalk", "Slow walk", miscSlowWalk);
+            bunny_hop::SetSlowWalk(miscSlowWalk, 0.40f);
             ImGui::EndDisabled();
             endCard();
             beginCard("##miscHud", "HUD", 1, 1, 2);
-            static bool customHudPreview = false;
-            check("customHudPreview", "Enable custom HUD", customHudPreview, nullptr, false, false);
+// bound to menu state so the overlay can read it.
+            check("customHud", "Enable custom HUD", customHud, nullptr, false, false);
             check("speedCounter", "Speed counter", miscSpeedCounter);
             check("speedHistory", "Speed history", miscSpeedGraph);
             check("preserveKillfeed", "Preserve killfeed", miscPreserveKillfeed);

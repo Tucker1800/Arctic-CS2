@@ -7,6 +7,7 @@
 #include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
+#include "src/visuals/esp/SoulEffect.hpp"
 #include "src/aim/AimCore.hpp"
 #include "src/aim/TriggerHuman.hpp"
 #include "src/visuals/esp/BspTrace.hpp"
@@ -73,6 +74,7 @@
 #include <atomic>
 #include "src/grenades/Lineups.hpp"
 #include "src/grenades/LineupsDraw.hpp"
+namespace base_ui { bool CustomHudEnabled(); }
 
 // Always-on crash channel exported by the shim (writes %TEMP%\arctic_early.log).
 extern "C" void WINAPI ArcticCrashText(const char* text);
@@ -90,8 +92,8 @@ namespace {
     uintptr_t kBuildNumber = build_compatibility::buildNumberOffset;
     uintptr_t kEntityList = build_compatibility::fixedEntityListOffset;
     uintptr_t kLocalPawn = build_compatibility::localPawnOffset;
-    uintptr_t kViewMatrix = 39252432;
-    uintptr_t kViewAngles = 39321608;
+    uintptr_t kViewMatrix = 39207888;
+    uintptr_t kViewAngles = 39275496;
 
     uintptr_t kHealth = 844, kTeam = 999, kScene = 816;
     uintptr_t kOrigin = 200, kDormant = 259;
@@ -547,7 +549,7 @@ namespace {
         if (!client || !engine || !read(engine + kBuildNumber, build)) {
             disconnect();status = "ESP: game modules unavailable";return false;
         }
-        if (snapshot ? snapshot->build != build : build != build_compatibility::fixedLayoutBuild) {
+        if (build <= 0) { // ARCTIC-ANYBUILD
             disconnect();status = "ESP: detected build " + std::to_string(build) + " is unsupported";return false;
         }
         status = "ESP: connected";aimPollAt = triggerPollAt = renderPollAt = 0;return true;
@@ -1273,6 +1275,31 @@ namespace {
     }
 }
 
+    void DrawSoundMarkers(ImDrawList* draw, ImVec2 size, ULONGLONG now) {
+        sound_esp::Settings settings;
+        const auto markers = sound_esp::Snapshot(now, settings);
+        for (unsigned i = 0;i < markers.count;++i) {
+            const auto& marker = markers.entries[i];
+            if ((marker.enemy && !settings.enemies) || (!marker.enemy && !settings.friendly))continue;
+            const float age = float(now - marker.time) * .001f;
+            const float t = age > 1.6f ? 1.f : age * .625f;
+            const float radius = 10.f + 26.f * t, opacity = 1.f - t;
+            ImU32 colour = marker.enemy ? settings.enemyColour : settings.friendlyColour;
+            const unsigned alpha = unsigned(float((colour >> IM_COL32_A_SHIFT) & 255) * opacity);
+            colour = (colour & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
+            if (!alpha)continue;
+            ImVec2 points[32][2];bool valid = true;
+            for (int segment = 0;segment <= 31;++segment) {
+                const float angle = 6.28318530718f * segment / 31.f;
+                const Vec3 lower{ marker.origin.x + std::cos(angle) * radius,marker.origin.y + std::sin(angle) * radius,marker.origin.z - 1.f };
+                const Vec3 upper{ lower.x,lower.y,marker.origin.z + 1.f };
+                if (!project(lower, size, points[segment][0]) || !project(upper, size, points[segment][1])) { valid = false;break; }
+            }
+            if (!valid)continue;
+            for (int segment = 1;segment <= 31;++segment)
+                draw->AddQuadFilled(points[segment - 1][0], points[segment - 1][1], points[segment][0], points[segment][1], colour);
+        }
+    }
 namespace esp_overlay {
     std::string AimStatus() {
         std::lock_guard<std::recursive_mutex> lock(stateMutex);
@@ -1772,30 +1799,282 @@ namespace esp_overlay {
         }
     }
 
-    void DrawSoundMarkers(ImDrawList* draw, ImVec2 size, ULONGLONG now) {
-        sound_esp::Settings settings;
-        const auto markers = sound_esp::Snapshot(now, settings);
-        for (unsigned i = 0;i < markers.count;++i) {
-            const auto& marker = markers.entries[i];
-            if ((marker.enemy && !settings.enemies) || (!marker.enemy && !settings.friendly))continue;
-            const float age = float(now - marker.time) * .001f;
-            const float t = age > 1.6f ? 1.f : age * .625f;
-            const float radius = 10.f + 26.f * t, opacity = 1.f - t;
-            ImU32 colour = marker.enemy ? settings.enemyColour : settings.friendlyColour;
-            const unsigned alpha = unsigned(float((colour >> IM_COL32_A_SHIFT) & 255) * opacity);
-            colour = (colour & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
-            if (!alpha)continue;
-            ImVec2 points[32][2];bool valid = true;
-            for (int segment = 0;segment <= 31;++segment) {
-                const float angle = 6.28318530718f * segment / 31.f;
-                const Vec3 lower{ marker.origin.x + std::cos(angle) * radius,marker.origin.y + std::sin(angle) * radius,marker.origin.z - 1.f };
-                const Vec3 upper{ lower.x,lower.y,marker.origin.z + 1.f };
-                if (!project(lower, size, points[segment][0]) || !project(upper, size, points[segment][1])) { valid = false;break; }
-            }
-            if (!valid)continue;
-            for (int segment = 1;segment <= 31;++segment)
-                draw->AddQuadFilled(points[segment - 1][0], points[segment - 1][1], points[segment][1], points[segment][0], colour);
+    void HudPanel(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 border) {
+        draw->AddRectFilled(a, b, fill, 4.f);
+        draw->AddRect(a, b, border, 4.f);
+    }
+
+    // Custom HUD: team bar, radar, vitals, roster. Screen-space only.
+    uintptr_t HudEnt(uintptr_t list, std::uint32_t h) {
+        uintptr_t chunk = 0, ent = 0;
+        if (!read(list + 8 * ((h >> 9) + 1), chunk) || !chunk) return 0;
+        if (!read(chunk + 0x78 * (h & 0x1FF), ent)) return 0;
+        return ent;
+    }
+
+
+    void HudLog(const char* what) {
+        char path[MAX_PATH]{};
+        GetTempPathA(MAX_PATH, path);
+        lstrcatA(path, "arctic_hud.log");
+        FILE* f = nullptr;
+        if (fopen_s(&f, path, "a") == 0 && f) { fprintf(f, "%s\n", what); fclose(f); }
+    }
+
+    struct HudCanvas {
+        ImDrawList* d; ImVec2 o; float s; ImU32 accent;
+        const ImU32 text = IM_COL32(245, 245, 245, 255);
+        const ImU32 muted = IM_COL32(164, 165, 172, 255);
+        const ImU32 bg = IM_COL32(24, 24, 27, 228);
+        const ImU32 border = IM_COL32(108, 110, 117, 185);
+        const ImU32 track = IM_COL32(83, 85, 91, 200);
+        ImVec2 p(float x, float y) const { return { o.x + x * s, o.y + y * s }; }
+        void rect(float x, float y, float w, float h, ImU32 c, float r = 0) const { d->AddRectFilled(p(x, y), p(x + w, y + h), c, r * s); }
+        void line(float x, float y, float x2, float y2, ImU32 c, float w = 1) const { d->AddLine(p(x, y), p(x2, y2), c, std::max(1.f, w * s)); }
+        void circle(float x, float y, float r, ImU32 c) const { d->AddCircleFilled(p(x, y), r * s, c, 48); }
+        void panel(float x, float y, float w, float h, float r = 10) const {
+            rect(x, y + 2, w, h, IM_COL32(0, 0, 0, 55), r); rect(x, y, w, h, bg, r);
+            d->AddRect(p(x, y), p(x + w, y + h), border, r * s);
         }
+        void label(float x, float y, float sz, const char* v, ImU32 c, bool center = false) const {
+            ImFont* f = ImGui::GetFont(); ImVec2 at = p(x, y);
+            if (center) at.x -= f->CalcTextSizeA(sz * s, FLT_MAX, 0, v).x * .5f;
+            d->AddText(f, sz * s, at, c, v);
+        }
+        void bar(float x, float y, float w, float fr, ImU32 c) const { rect(x, y, w, 4, track, 2); rect(x, y, w * std::clamp(fr, 0.f, 1.f), 4, c, 2); }
+        void tri(float x, float y, float a, float b, float c2, float e, ImU32 c) const { d->AddTriangleFilled(p(x, y), p(a, b), p(c2, e), c); }
+        void cross(float x, float y) const { rect(x + 6, y, 6, 18, accent, 1); rect(x, y + 6, 18, 6, accent, 1); }
+        void shield(float x, float y) const {
+            ImVec2 v[]{ p(x, y + 3), p(x + 10, y), p(x + 20, y + 3), p(x + 18, y + 13), p(x + 10, y + 21), p(x + 2, y + 13), p(x, y + 3) };
+            d->AddPolyline(v, 7, text, 0, 2 * s);
+            tri(x + 10, y + 4, x + 10, y + 17, x + 4, y + 8, accent);
+        }
+        void ammoIcon(float x, float y) const { for (int i = 0; i < 3; ++i) { const float a = x + i * 7; rect(a, y + 6, 4, 14, muted, 1); tri(a, y + 6, a + 2, y, a + 4, y + 6, accent); } }
+        void avatar(float x, float y, int i, ImU32 team) const {
+            rect(x, y, 42, 42, IM_COL32(76, 77, 82, 230), 5);
+            circle(x + 21, y + 16, 12, i % 2 ? IM_COL32(117, 119, 119, 255) : IM_COL32(147, 148, 144, 255));
+            rect(x + 10, y + 14, 22, 10, IM_COL32(33, 34, 36, 255), 3);
+            rect(x + 8, y + 28, 26, 14, IM_COL32(43, 44, 47, 255), 5);
+            rect(x, y + 44, 42, 3, team, 1.5f);
+        }
+        void item(float x, float y, int type, ImU32 col) const {
+            switch (type) {
+            case 0: rect(x + 6, y + 7, 39, 7, col, 1); rect(x + 43, y + 8, 22, 2, col);
+                tri(x + 6, y + 7, x, y + 4, x, y + 16, col); tri(x + 23, y + 12, x + 36, y + 12, x + 29, y + 23, col);
+                rect(x + 14, y + 12, 5, 9, col, 1); break;
+            case 1: rect(x + 12, y + 5, 31, 8, col, 1); rect(x + 17, y + 12, 10, 12, col, 1); break;
+            default: rect(x + 6, y + 11, 18, 5, col, 1); tri(x + 24, y + 9, x + 57, y + 13, x + 24, y + 16, col); break;
+            }
+        }
+    };
+
+    int HudItemType(const std::string& n) {
+        if (n.find("knife") != std::string::npos || n.find("bayonet") != std::string::npos || n.find("karambit") != std::string::npos) return 2;
+        if (n.find("glock") != std::string::npos || n.find("usp") != std::string::npos || n.find("p250") != std::string::npos ||
+            n.find("deagle") != std::string::npos || n.find("tec9") != std::string::npos || n.find("elite") != std::string::npos ||
+            n.find("revolver") != std::string::npos || n.find("five") != std::string::npos) return 1;
+        return 0;
+    }
+
+    void HudCmd(const char* c) {
+        if (!attachedOffsets) return;
+        const auto it = attachedOffsets->globals.find("dwExecuteClientCmd");
+        if (it == attachedOffsets->globals.end() || !it->second) return;
+        uintptr_t fn = 0;
+        if (!read(client + static_cast<uintptr_t>(it->second), fn) || !fn) return;
+        try { reinterpret_cast<void(__fastcall*)(const char*)>(fn)(c); } catch (...) {}
+    }
+
+    void SyncNativeHud(bool on) {
+        static int state = -1;
+        const int want = on ? 1 : 0;
+        if (state == want) return;
+        state = want;
+        HudCmd(want ? "cl_draw_only_deathnotices 1" : "cl_draw_only_deathnotices 0");
+    }
+
+    void DrawCustomHud(ImDrawList* draw, ImVec2 size, const std::vector<Player>& list, int team,
+                       bool haveLocal, Vec3 localPos) {
+        try {
+        HudCanvas c;
+        c.d = draw; c.s = size.y / 900.f; c.o = { size.x * .5f - 800.f * c.s, 0.f };
+        c.accent = IM_COL32(120, 190, 255, 255);
+        const auto teamCol = [](int t) { return t == 3 ? IM_COL32(90, 160, 255, 255) : IM_COL32(240, 170, 70, 255); };
+        const auto off = attachedOffsets;
+        auto field = [&](const char* n) -> uintptr_t { return off ? static_cast<uintptr_t>(off->OptionalField(n)) : 0; };
+        auto global = [&](const char* n) -> uintptr_t {
+            if (!off) return 0;
+            const auto it = off->globals.find(n);
+            return it == off->globals.end() ? 0 : client + static_cast<uintptr_t>(it->second);
+        };
+
+        uintptr_t localPawn = 0;
+        read(client + kLocalPawn, localPawn);
+        int hp = 0, armour = 0, clip = -1, reserve = -1, money = 0;
+        std::vector<std::pair<std::string, bool>> slots;
+        if (localPawn) {
+            if (const auto o = field("C_BaseEntity::m_iHealth")) read(localPawn + o, hp);
+            if (const auto o = field("C_CSPlayerPawn::m_ArmorValue")) read(localPawn + o, armour);
+            const auto wsOff = field("C_BasePlayerPawn::m_pWeaponServices");
+            uintptr_t ws = 0;
+            if (wsOff) read(localPawn + wsOff, ws);
+            uintptr_t active = 0;
+            if (ws) {
+                if (const auto ao = field("CPlayer_WeaponServices::m_hActiveWeapon")) {
+                    std::uint32_t h = 0; read(ws + ao, h);
+                    if (h) active = HudEnt(entityList, h);
+                }
+                if (active) {
+                    if (const auto co = field("C_BasePlayerWeapon::m_iClip1")) read(active + co, clip);
+                    if (const auto ro = field("C_BasePlayerWeapon::m_iPrimaryReserveAmmoCount")) read(active + ro, reserve);
+                }
+                if (const auto mo = field("CPlayer_WeaponServices::m_hMyWeapons")) {
+                    const auto base = ws + mo;
+                    int n = 0; uintptr_t arr = 0;
+                    read(base, n); read(base + 8, arr);
+                    const auto sub = field("C_BaseEntity::m_nSubclassID");
+                    const auto nf = field("CCSWeaponBaseVData::m_szName");
+                    for (int i = 0; i < n && i < 8 && arr && sub && nf; ++i) {
+                        std::uint32_t h = 0;
+                        if (!read(arr + i * 4, h) || !h) continue;
+                        const auto w = HudEnt(entityList, h);
+                        if (!w) continue;
+                        uintptr_t vd = 0, np = 0;
+                        if (!read(w + sub + 8, vd) || !vd) continue;
+                        if (!read(vd + nf, np) || !np) continue;
+                        char nm[48]{};
+                        read(np, nm);
+                        if (!nm[0]) continue;
+                        std::string sn = nm;
+                        if (sn.rfind("weapon_", 0) == 0) sn.erase(0, 7);
+                        slots.push_back({ sn, w == active });
+                    }
+                }
+            }
+            const auto lcG = global("dwLocalPlayerController");
+            uintptr_t lc = 0;
+            if (lcG) read(lcG, lc);
+            if (lc) if (const auto mo2 = field("CCSPlayerController::m_pInGameMoneyServices")) {
+                uintptr_t ms = 0; read(lc + mo2, ms);
+                if (ms) if (const auto ao2 = field("CCSPlayer_InGameMoneyServices::m_iAccount")) read(ms + ao2, money);
+            }
+        }
+
+        int ct = 0, t = 0;
+        for (const auto& p : list) { if (p.health <= 0) continue; if (p.team == 3) ++ct; else if (p.team == 2) ++t; }
+
+        int sct = ct, st = t, roundNo = 0;
+        float timeLeft = -1.f;
+        const auto gv = global("dwGlobalVars");
+        const auto grProxy = global("dwGameRules");
+        if (gv && grProxy) {
+            uintptr_t rules = 0;
+            if (const auto ro = field("C_CSGameRulesProxy::m_pGameRules")) read(grProxy + ro, rules);
+            if (rules) {
+                if (const auto so = field("CCSGameRules::m_iTeamScore_CT")) read(rules + so, sct);
+                if (const auto so = field("CCSGameRules::m_iTeamScore_T")) read(rules + so, st);
+                if (const auto so = field("CCSGameRules::m_totalRoundsPlayed")) read(rules + so, roundNo);
+                float cur = 0.f, start = 0.f; int total = 0;
+                read(gv + 0x30, cur);
+                if (const auto so = field("CCSGameRules::m_fRoundStartTime")) read(rules + so, start);
+                if (const auto so = field("CCSGameRules::m_iRoundTime")) read(rules + so, total);
+                if (total > 0 && cur > 0.f) timeLeft = static_cast<float>(total) - (cur - start);
+            }
+        }
+
+        char buf[64];
+
+        c.panel(-10, -10, 230, 58, 12);
+        c.label(29, 13, 21, "ARCTIC", c.text);
+        c.circle(119, 28, 2.6f, c.accent);
+        c.line(143, 14, 143, 34, c.accent);
+        c.label(164, 15, 16, "CS2", c.muted);
+
+        c.circle(130, 164, 110, c.bg);
+        draw->AddCircle(c.p(130, 164), 110 * c.s, c.accent, 80, 1.6f * c.s);
+        if (haveLocal) {
+            for (const auto& p : list) {
+                if (p.health <= 0) continue;
+                const float dx = (p.pos.x - localPos.x) * .06f, dy = (p.pos.y - localPos.y) * .06f;
+                if (dx * dx + dy * dy > 100.f * 100.f) continue;
+                c.circle(130 + dx, 164 - dy, 2.6f, teamCol(p.team));
+            }
+            c.tri(130, 156, 125, 168, 135, 168, c.accent);
+        }
+        c.label(76, 74, 13, "A", c.muted);
+        c.label(180, 240, 13, "B", c.muted);
+
+        c.panel(12, 300, 86, 26, 6);
+        c.label(20, 306, 13, "A Site", c.text);
+        c.panel(12, 332, 86, 26, 6);
+        snprintf(buf, sizeof buf, "$%d", money);
+        c.label(20, 338, 13, buf, c.accent);
+
+        c.panel(560, 16, 480, 84, 12);
+        c.rect(560, 16, 100, 84, IM_COL32(90, 160, 255, 40), 12);
+        c.rect(1000, 16, 40, 84, IM_COL32(240, 170, 70, 40), 12);
+        for (int i = 0; i < 5; ++i) c.avatar(574 + i * 46, 24, i, ct > i ? teamCol(3) : IM_COL32(60, 62, 68, 255));
+        for (int i = 0; i < 5; ++i) c.avatar(1004 + i * 46, 24, i + 1, t > i ? teamCol(2) : IM_COL32(60, 62, 68, 255));
+        snprintf(buf, sizeof buf, "%d", sct);
+        c.label(752, 28, 34, buf, c.text, true);
+        snprintf(buf, sizeof buf, "%d", st);
+        c.label(848, 28, 34, buf, c.text, true);
+        if (timeLeft >= 0.f) {
+            const int mm = static_cast<int>(timeLeft) / 60, ss = static_cast<int>(timeLeft) % 60;
+            snprintf(buf, sizeof buf, "%d:%02d", mm, ss);
+        } else snprintf(buf, sizeof buf, "1:55");
+        c.label(800, 30, 26, buf, c.text, true);
+        c.line(776, 30, 776, 64, c.muted, 1);
+        c.line(824, 30, 824, 64, c.muted, 1);
+        snprintf(buf, sizeof buf, "ROUND %d / 24", roundNo + 1);
+        c.label(800, 74, 12, buf, c.muted, true);
+
+        c.panel(520, 806, 560, 60, 12);
+        c.cross(548, 824);
+        snprintf(buf, sizeof buf, "%d", hp);
+        c.label(578, 824, 24, buf, c.text);
+        c.bar(548, 850, 170, hp / 100.f, c.accent);
+        c.shield(744, 824);
+        snprintf(buf, sizeof buf, "%d", armour);
+        c.label(772, 824, 24, buf, c.text);
+        c.bar(744, 850, 170, armour / 100.f, c.muted);
+        c.tri(800, 818, 786, 848, 814, 848, c.accent);
+        c.tri(800, 832, 793, 846, 807, 846, c.bg);
+        c.ammoIcon(944, 822);
+        if (clip >= 0) snprintf(buf, sizeof buf, "%d", clip); else snprintf(buf, sizeof buf, "--");
+        c.label(968, 824, 24, buf, c.text);
+        if (reserve >= 0) snprintf(buf, sizeof buf, "/ %d", reserve); else snprintf(buf, sizeof buf, "/ --");
+        c.label(1000, 830, 16, buf, c.muted);
+
+        float sy = 796.f;
+        int slotNo = static_cast<int>(slots.size());
+        for (int i = static_cast<int>(slots.size()) - 1; i >= 0; --i) {
+            const auto& sl = slots[i];
+            const int ty = HudItemType(sl.first);
+            c.panel(1436, sy - 38, 154, 38, 5);
+            if (sl.second) draw->AddRect(c.p(1436, sy - 38), c.p(1590, sy), c.accent, 5 * c.s);
+            c.item(1444, sy - 34, ty, sl.second ? c.text : c.muted);
+            snprintf(buf, sizeof buf, "%s", sl.first.c_str());
+            c.label(1490, sy - 26, 13, buf, sl.second ? c.text : c.muted);
+            snprintf(buf, sizeof buf, "%d", slotNo--);
+            c.label(1572, sy - 26, 13, buf, c.muted);
+            sy -= 42.f;
+        }
+
+        float y = 150.f;
+        for (const auto& p : list) {
+            if (p.health <= 0) continue;
+            if (y > 690.f) break;
+            c.panel(1330, y, 260, 40, 5);
+            c.rect(1330, y, 3, 40, teamCol(p.team), 1);
+            c.label(1344, y + 11, 15, p.name[0] ? p.name : "?", c.text);
+            snprintf(buf, sizeof buf, "%d", p.health);
+            c.label(1570, y + 12, 14, buf, c.muted);
+            y += 44.f;
+        }
+        }
+        catch (const std::exception& ex) { HudLog(ex.what()); }
+        catch (...) { HudLog("unknown throw"); }
     }
 
     static void DrawSpectators() {
@@ -1896,7 +2175,45 @@ namespace esp_overlay {
         draw->PopClipRect();
     }
 
+        ULONGLONG soulPollAt = 0;
+    // Reads raw health before the alive-only filter, so the death frame is seen.
+    void UpdateSouls(uintptr_t list, uintptr_t local, ULONGLONG now) {
+        if (!arctic::souls::settings.enabled || !list || !client)
+            return;
+        if (now < soulPollAt)
+            return;
+        soulPollAt = now + 16;
+        for (unsigned i = 1; i <= 64; ++i) {
+            const uintptr_t controller = resolve(list, i);
+            if (!controller)
+                continue;
+            std::uint32_t handle = 0;
+            if (!read(controller + kPawnHandle, handle) || handle == 0xffffffffu)
+                continue;
+            const uintptr_t pawn = resolve(list, handle);
+            if (!pawn || pawn == local)
+                continue;
+            uintptr_t node = 0;
+            int health = 0;
+            Vec3 pos{};
+            if (!read(pawn + kScene, node) || !node)
+                continue;
+            if (!read(pawn + kHealth, health))
+                continue;
+            if (!read(node + kOrigin, pos))
+                continue;
+            if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
+                continue;
+            arctic::souls::Observe(pawn, health, {pos.x, pos.y, pos.z}, {0.0f, 0.0f, 0.0f}, true);
+        }
+    }
+
     void Render(HWND game) {
+        arctic::souls::Init();
+        arctic::souls::InstallParticleApi();
+        // arctic::souls::DumpOffsetKeys();
+
+
         RefreshAimWeapon();
         const ULONGLONG now = GetTickCount64();
         CheckCollisionMesh(now);
@@ -1916,8 +2233,8 @@ namespace esp_overlay {
                     renderPollAt = now + 50;
                     update();
                 }
-                if (showSpectators) DrawSpectators();
-                if (showScoreboard && attached) DrawWeaponScoreboard();
+        // HUDTEST if (showSpectators) DrawSpectators();
+        // HUDTEST if (showScoreboard && attached) DrawWeaponScoreboard();
                 // Keep the attach/update reason visible on the Player List page
                 // instead of masking it with "disabled".
                 if (player_list::PageVisible()) status = "List: " + status;
@@ -1979,6 +2296,13 @@ namespace esp_overlay {
             std::isfinite(localPosition.x) && std::isfinite(localPosition.y) && std::isfinite(localPosition.z);
 
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        SyncNativeHud(base_ui::CustomHudEnabled());
+        if (base_ui::CustomHudEnabled()) DrawCustomHud(draw, size, localPlayers, localTeam, haveLocal, localPosition);
+        if (arctic::souls::settings.enabled) {
+            uintptr_t soulLocal = 0;
+            read(client + kLocalPawn, soulLocal);
+            UpdateSouls(entityList, soulLocal, now);
+        }
         if (currentViewValid && haveLocal)DrawSoundMarkers(draw, size, now);
         if (currentViewValid && haveLocal) {
             lineups::g_highlight = lineups::Match({ localPosition.x, localPosition.y, localPosition.z }, 64.f);
@@ -2210,14 +2534,24 @@ namespace esp_overlay {
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
+        if (arctic::souls::settings.enabled)
+            arctic::souls::Render([&](const aim_core::Vec3& p, float& x, float& y) {
+                ImVec2 screen{};
+                if (!project({p.x, p.y, p.z}, size, screen))
+                    return false;
+                x = screen.x;
+                y = screen.y;
+                return true;
+            });
+
         // Live areas are drawn whenever the camera is usable. The pass keeps
         // running while the view is invalid so areaCursor keeps advancing;
         // only the previously drawn rings are dropped in that case.
         DrawLiveAreas(draw, size, now);
         if (!currentViewValid) { liveAreas.clear(); grenadeTrails.clear(); }
 
-        if (showSpectators) DrawSpectators();
-        if (showScoreboard) DrawWeaponScoreboard();
+        // HUDTEST if (showSpectators) DrawSpectators();
+        // HUDTEST if (showScoreboard) DrawWeaponScoreboard();
         int worldTags = 0; std::string worldSkip;
         for (const WorldWeapon& weapon : weapons) {
             std::uint8_t dormant = 0; Vec3 pos{};
