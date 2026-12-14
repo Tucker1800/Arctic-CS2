@@ -441,20 +441,22 @@ namespace bunny_hop {
 
         void ApplySlowWalk(uintptr_t input, const decltype(runtime_offsets::Current())& offsets) {
     float ratio = g_slowWalkRatio.load();
-    if (!(ratio > 0.01f) || ratio > 1.0f) ratio = 0.40f;
+    if (!(ratio > 0.05f) || ratio > 1.0f) ratio = 0.40f;
     static float baseF = 0.f, baseL = 0.f;
-    static int lastKeys = -1;
-    static bool applied = false;
-    const bool kW = (GetAsyncKeyState('W') & 0x8000) != 0;
-    const bool kS = (GetAsyncKeyState('S') & 0x8000) != 0;
-    const bool kA = (GetAsyncKeyState('A') & 0x8000) != 0;
-    const bool kD = (GetAsyncKeyState('D') & 0x8000) != 0;
-    const int keys = (kW?1:0)|(kS?2:0)|(kA?4:0)|(kD?8:0);
-    movement_policy::Vec2 raw{ 0.f, 0.f };
+    static float outF = 0.f, outL = 0.f;
+    static bool haveOut = false, applied = false;
+    movement_policy::Vec2 raw{};
     if (!local_memory::Read(input + inputAxesOffset, &raw, sizeof(raw))) return;
-    if (keys != lastKeys) { baseF = raw.x; baseL = raw.y; lastKeys = keys; }
+    const float eps = 0.05f;
+    const bool ours = haveOut && std::fabs(raw.x - outF) <= eps && std::fabs(raw.y - outL) <= eps;
+    if (!ours) { baseF = raw.x; baseL = raw.y; }
     const bool want = g_slowWalkRequested.load() && offsets;
-    if (!want) { if (applied) { movement_policy::Vec2 full{ baseF, baseL }; if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) applied = false; } return; }
+    movement_policy::Vec2 full{ baseF, baseL };
+    if (!want) {
+        if (applied) { if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) { outF = full.x; outL = full.y; haveOut = true; applied = false; } }
+        else { haveOut = false; }
+        return;
+    }
     if (!offsets->globals.count("dwLocalPlayerPawn")) return;
     uintptr_t pawn = 0; int hp = 0; std::uint32_t fl = 0;
     if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn) return;
@@ -463,13 +465,14 @@ namespace bunny_hop {
     if (!ho || !fo) return;
     if (!Read(pawn + ho, hp) || hp <= 0 || hp > 100) return;
     const bool grounded = Read(pawn + fo, fl) && (fl & 1u);
-    if (!grounded || keys == 0 || (baseF == 0.f && baseL == 0.f)) {
-        if (applied) { movement_policy::Vec2 full{ baseF, baseL }; if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) applied = false; }
+    const float mag = std::sqrt(baseF * baseF + baseL * baseL);
+    if (!grounded || mag < 1.0f) {
+        if (applied) { if (local_memory::Write(input + inputAxesOffset, &full, sizeof(full))) { outF = full.x; outL = full.y; haveOut = true; applied = false; } }
         return;
     }
     movement_policy::Vec2 out{ baseF * ratio, baseL * ratio };
     if (!std::isfinite(out.x) || !std::isfinite(out.y)) return;
-    if (local_memory::Write(input + inputAxesOffset, &out, sizeof(out))) applied = true;
+    if (local_memory::Write(input + inputAxesOffset, &out, sizeof(out))) { outF = out.x; outL = out.y; haveOut = true; applied = true; }
 }
 void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             if (!originalGatherMovement) return;

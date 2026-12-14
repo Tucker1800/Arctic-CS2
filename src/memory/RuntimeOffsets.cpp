@@ -368,6 +368,7 @@ const std::set<std::string>& SkyFields() {
                 if (!Sections(cachedEngine)) throw std::runtime_error("engine sections unreadable");
                 if (!Sections(cachedSchema)) throw std::runtime_error("schema sections unreadable");
                 if (haveParticles && !Sections(cachedParticles)) cachedParticles = Image{};
+                Trace("rt-ptsec", haveParticles ? 1 : 0, cachedParticles.base ? 1 : 0);
                 sectionsKey = key;
             }
             Trace("rt-sections");
@@ -411,6 +412,7 @@ const std::set<std::string>& SkyFields() {
                     }
                 }
                 cachedSchemaRoot = schemaRoot;
+                { const auto pt = cachedGlobals.find("dwParticleSystemMgr"); Trace("rt-ptoff", haveParticles ? 1 : 0, pt == cachedGlobals.end() ? 0 : static_cast<unsigned long>(pt->second)); }
                 globalsKey = key;
             }
             Trace("rt-scan", static_cast<unsigned long>(cachedGlobals.size()), static_cast<unsigned long>(cachedFields.size()));
