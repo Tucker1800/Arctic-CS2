@@ -533,7 +533,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
                 (!airStrafeRequested.load() && !requested.load() && !g_slowWalkRequested.load()) || runtime_diagnostics::Bypassed() ||
                 GetForegroundWindow() != window) {
             rage::CompensateRecoil(input);
-            rage::CompensateRecoil(input);
+            rage::CommandScope aaScope(input);
                 originalCurrentMove(input, slot, active);
                 return;
             }
@@ -541,7 +541,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             frame.allowStrafe = airStrafeRequested.load();
             activeStrafeFrame = &frame;
             rage::CompensateRecoil(input);
-            rage::CompensateRecoil(input);
+            rage::CommandScope aaScope(input);
             originalCurrentMove(input, slot, active);
             activeStrafeFrame = nullptr;
         }

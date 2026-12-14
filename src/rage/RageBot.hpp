@@ -1308,6 +1308,8 @@ inline void NoSpreadWrite(const runtime_offsets::Snapshot& o, uintptr_t local) {
 
 inline bool AaActiveNow() {
     if (!(settings.antiAim || settings.aaAlwaysOn)) return false;
+    if (!g_inputAllowed.load(std::memory_order_relaxed)) return false;
+    if (!g_inputAllowed.load(std::memory_order_relaxed)) return false;
     if (!g_fakeValid.load(std::memory_order_relaxed)) return false;
     if (g_aimActive.load(std::memory_order_relaxed)) return false;
     if (g_holding.load(std::memory_order_relaxed)) return false;
@@ -1556,7 +1558,7 @@ struct CommandScope {
         ApplyPreCommandAngles();
     }
     ~CommandScope() {
-    // ApplyCommandAngles(command); // moved to OnCurrentMove, before originalCurrentMove
+        ApplyCommandAngles(command);
         RestoreLocalView();
     }
     CommandScope(const CommandScope&) = delete;

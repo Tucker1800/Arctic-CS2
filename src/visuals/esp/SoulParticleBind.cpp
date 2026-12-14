@@ -50,14 +50,41 @@ bool Contains(const std::string& haystack, const char* needle) {
 
 } // namespace
 
+uintptr_t CallNoThrow(uintptr_t fn) {
+    using Fn = uintptr_t(__fastcall*)();
+    __try { return reinterpret_cast<Fn>(fn)(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+uintptr_t ParticleManagerCall() {
+    const auto snap = runtime_offsets::Current();
+    if (!snap || !snap->particles) return 0;
+    const auto it = snap->globals.find("dwParticleSystemMgr");
+    if (it == snap->globals.end() || !it->second) return 0;
+    return CallNoThrow(snap->particles + it->second);
+}
 void InstallParticleApi() {
-    uintptr_t mgr = GlobalDeref("dwParticleSystemMgr");
+    uintptr_t mgr = ParticleManagerCall();
     if (!mgr)
         mgr = GlobalDeref("dwParticleManager");
     if (!mgr)
         mgr = GlobalDeref("particle_manager");
 
     ParticleApi api{};
+        {
+            static bool d2 = false;
+            if (!d2) {
+                d2 = true;
+                const auto sn = runtime_offsets::Current();
+                uintptr_t off = 0;
+                if (sn) { const auto it = sn->globals.find("dwParticleSystemMgr"); if (it != sn->globals.end()) off = it->second; }
+                wchar_t path[MAX_PATH]{}; GetTempPathW(MAX_PATH, path); wcscat_s(path, L"arctic_vt2.log");
+                FILE* f = nullptr;
+                if (_wfopen_s(&f, path, L"w") == 0 && f) {
+                    std::fprintf(f, "mgr=0x%llx particles=0x%llx client=0x%llx off=0x%llx\n",
+                        (unsigned long long)mgr, (unsigned long long)(sn ? sn->particles : 0), (unsigned long long)(sn ? sn->client : 0), (unsigned long long)off);
+                    std::fclose(f);
+                }
+            }
+        }
         static bool dumped = false;
         if (!dumped) {
             dumped = true;

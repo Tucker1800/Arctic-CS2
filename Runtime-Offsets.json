@@ -261,9 +261,10 @@
                                          {
                                              "name":  "dwParticleSystemMgr",
                                              "sig":  "48 8B 05 ? ? ? ? C3 CC CC",
-                                             "offset":  3,
-                                             "size":  7,
-                                             "rip":  true
+                                             "offset":  0,
+                                             "size":  0,
+                                             "rip":  false,
+                                             "address":  true
                                          }
                                      ]
                     }
