@@ -22,6 +22,8 @@ uintptr_t GlobalDeref(const char* name) {
     if (!off)
         return 0;
     void* value = nullptr;
+    if (snap->particles && local_memory::Read(snap->particles + off, &value, sizeof(value)) && value)
+        return reinterpret_cast<uintptr_t>(value);
     if (!local_memory::Read(snap->client + off, &value, sizeof(value)) || !value)
         return 0;
     return reinterpret_cast<uintptr_t>(value);
