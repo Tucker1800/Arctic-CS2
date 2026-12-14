@@ -1440,7 +1440,120 @@ LiveChamsSettings GetLiveChamsSettings() {
             ImGui::ColorConvertFloat4ToU32(chamsHiddenGlow)};
 }
 
+// Presentation-only mock: no game-state reads, native HUD changes or runtime hooks.
+static void RenderCustomHudPreview(bool& enabled) {
+    if (!enabled) return;
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x < 240.f || display.y < 180.f) return;
+    ImGui::SetNextWindowSize(ImVec2(std::min(900.f, display.x * .8f),
+                                   std::min(550.f, display.y * .8f)), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Custom HUD preview (sample data)###ArcticCustomHudPreview", &enabled,
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar)) {
+        ImGui::TextDisabled("Visual preview only | No live game data");
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        const float s = std::min(avail.x / 960.f, avail.y / 540.f);
+        if (s > .15f) {
+            const ImVec2 cursor = ImGui::GetCursorScreenPos();
+            const ImVec2 origin(cursor.x + (avail.x - 960.f * s) * .5f, cursor.y);
+            auto p = [&](float x, float y) { return ImVec2(origin.x + x * s, origin.y + y * s); };
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            const ImU32 accent = ImGui::ColorConvertFloat4ToU32(arctic_theme::Accent());
+            const ImU32 fg = IM_COL32(245, 245, 245, 255);
+            const ImU32 muted = IM_COL32(160, 160, 165, 255);
+            const ImU32 bg = IM_COL32(22, 22, 25, 238);
+            const ImU32 edge = IM_COL32(65, 65, 70, 255);
+            const ImU32 track = IM_COL32(55, 55, 60, 255);
+            auto card = [&](float x, float y, float w, float h) {
+                d->AddRectFilled(p(x,y), p(x+w,y+h), bg, 6.f*s);
+                d->AddRect(p(x,y), p(x+w,y+h), edge, 6.f*s, 0, s);
+            };
+            auto label = [&](float x, float y, float size, ImU32 color, const char* value, bool centered = false) {
+                const float fontSize = size * s;
+                ImVec2 at = p(x,y);
+                ImFont* font = ImGui::GetFont();
+                if (centered) at.x -= font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, value).x * .5f;
+                d->AddText(font, fontSize, at, color, value);
+            };
+            auto bar = [&](float x, float y, float w, float fraction, ImU32 color) {
+                d->AddRectFilled(p(x,y), p(x+w,y+3), track, 1.5f*s);
+                d->AddRectFilled(p(x,y), p(x+w*fraction,y+3), color, 1.5f*s);
+            };
+            d->PushClipRect(p(0,0), p(960,540), true);
+            d->AddRectFilled(p(0,0), p(960,540), IM_COL32(34,35,39,255), 7.f*s);
+            d->AddRectFilledMultiColor(p(1,1), p(959,539), IM_COL32(49,51,57,255),
+                IM_COL32(43,45,50,255), IM_COL32(22,23,26,255), IM_COL32(25,26,30,255));
+            // A deliberately abstract radar illustration; not a live or real map.
+            label(12,9,13,fg,"ARCTIC");
+            d->AddCircleFilled(p(61,20), 2.2f*s, accent);
+            d->AddCircleFilled(p(80,98), 63.f*s, bg, 64);
+            d->AddCircle(p(80,98), 63.f*s, edge, 64, s);
+            const ImU32 mapInk = IM_COL32(88,90,98,255);
+            d->AddRectFilled(p(45,57),p(73,91),mapInk,2*s);
+            d->AddRectFilled(p(68,82),p(111,97),mapInk,2*s);
+            d->AddRectFilled(p(94,75),p(113,125),mapInk,2*s);
+            d->AddRectFilled(p(53,111),p(103,133),mapInk,2*s);
+            d->AddRectFilled(p(53,88),p(65,122),mapInk,2*s);
+            label(51,58,12,fg,"B");
+            label(99,113,12,fg,"A");
+            d->AddTriangleFilled(p(78,97),p(74,105),p(82,105),accent);
+            card(43,166,74,19); label(80,169,12,fg,"A Site",true);
+            card(43,190,74,23); label(80,193,15,accent,"$3250",true);
+            // Compact scoreboard: abstract player badges rather than portraits.
+            card(258,9,444,42);
+            for (int side=0; side<2; ++side) {
+                for (int i=0; i<5; ++i) {
+                    const float x = (side == 0 ? 268.f : 568.f) + i*25.f;
+                    d->AddRectFilled(p(x,15),p(x+21,39),track,3.f*s);
+                    const ImU32 person = (i==4 && side==1) ? muted : fg;
+                    d->AddCircleFilled(p(x+10.5f,22),4.f*s,person);
+                    d->AddRectFilled(p(x+5,27),p(x+16,35),person,3.f*s);
+                    bar(x,43,21,1.f,(side==0)?accent:muted);
+                }
+            }
+            label(409,17,20,fg,"8",true);
+            label(480,13,20,fg,"1:24",true);
+            label(480,36,9,muted,"ROUND 15 / 24",true);
+            label(551,17,20,fg,"6",true);
+            d->AddLine(p(432,17),p(432,39),edge,s);
+            d->AddLine(p(528,17),p(528,39),edge,s);
+            // Sample kill notices and the default-style weapon inventory.
+            card(797,14,151,21); card(797,39,151,21);
+            d->AddRectFilled(p(800,18),p(802,31),accent,1*s);
+            d->AddRectFilled(p(800,43),p(802,56),accent,1*s);
+            label(809,18,12,fg,"Vexor   AK-47   Riftz");
+            label(809,43,12,fg,"Lumen  AK-47   Kairo");
+            card(856,395,92,29);
+            d->AddRectFilled(p(859,399),p(861,420),accent,1*s);
+            label(868,403,13,fg,"AK-47");
+            label(934,403,12,muted,"1");
+            label(868,432,12,muted,"Pistol       2");
+            label(868,453,12,muted,"Knife       3");
+            card(856,474,92,24); label(902,479,12,fg,"HE   F   S   M",true);
+            // Bottom centre: vital values, understated branding and ammunition.
+            card(303,488,354,38);
+            label(316,496,11,muted,"HP");
+            label(342,492,19,fg,"87");
+            bar(317,517,62,.87f,accent);
+            label(392,496,11,muted,"ARM");
+            label(424,492,19,fg,"100");
+            bar(393,517,65,1.f,muted);
+            d->AddLine(p(466,496),p(466,519),edge,s);
+            d->AddTriangleFilled(p(489,496),p(477,515),p(501,515),accent);
+            d->AddTriangleFilled(p(489,504),p(483,515),p(495,515),bg);
+            d->AddLine(p(513,496),p(513,519),edge,s);
+            label(526,498,10,muted,"AMMO");
+            label(571,492,20,fg,"24");
+            label(601,497,13,muted,"/ 90");
+            label(480,260,13,muted,"HUD layout preview",true);
+            d->PopClipRect();
+            ImGui::Dummy(ImVec2(avail.x,540.f*s));
+        }
+    }
+    ImGui::End();
+}
+
 void Render(bool* visible, bool* stopRequested) {
+    static bool customHudPreview = false;
     if (!visible || !*visible || !stopRequested) {
         arctic_ui::CloseAccordions();
         player_list::SetPageVisible(false);
@@ -4312,7 +4425,6 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::EndDisabled();
             endCard();
             beginCard("##miscHud", "HUD", 1, 1, 2);
-            static bool customHudPreview = false;
             check("customHudPreview", "Enable custom HUD", customHudPreview, nullptr, false, false);
             check("speedCounter", "Speed counter", miscSpeedCounter);
             check("speedHistory", "Speed history", miscSpeedGraph);
@@ -4479,5 +4591,6 @@ void Render(bool* visible, bool* stopRequested) {
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleVar(); // Menu scrollbar size.
+    RenderCustomHudPreview(customHudPreview);
 }
 } // namespace base_ui
