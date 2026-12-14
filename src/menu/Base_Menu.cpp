@@ -1709,17 +1709,29 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
         ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
         if (MenuStackProbe("pre-headerpower"); ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
+#ifdef _WIN32
             ImGui::TextUnformatted("Detach cheat?");
             ImGui::TextDisabled("Unloads the cheat until you re-inject.");
+#else
+            ImGui::TextUnformatted("Hide menu?");
+            ImGui::TextDisabled("Use Show Menu to reopen the preview.");
+#endif
             ImGui::Spacing();
             if (ImGui::Button("Cancel",{100.f*scale,30.f*scale})) ImGui::CloseCurrentPopup();
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button,powerAccent);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered,arctic_theme::HoverAccent());
-            if (ImGui::Button("Detach",{100.f*scale,30.f*scale})) {
+#ifdef _WIN32
+            const char* powerAction = "Detach";
+#else
+            const char* powerAction = "Hide menu";
+#endif
+            if (ImGui::Button(powerAction,{100.f*scale,30.f*scale})) {
                 *visible = false;
                 ImGui::CloseCurrentPopup();
+#ifdef _WIN32
                 ArcticStop();
+#endif
             }
             ImGui::PopStyleColor(2);
             ImGui::EndPopup();
@@ -4324,7 +4336,9 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopID();
             ImGui::PushID(7);
             check("feature", miscFeatureLabels[7], miscFeatures[7]);
+#ifdef _WIN32
             auto_accept::Configure(miscFeatures[7]); // ARCTIC-ACCEPT
+#endif
             
             
             ImGui::PopID();
@@ -4344,7 +4358,9 @@ void Render(bool* visible, bool* stopRequested) {
             check("airStrafe", "Air Strafe", miscMovement[1]);
             static bool miscSlowWalk = false;
             check("slowWalk", "Slow walk", miscSlowWalk);
+#ifdef _WIN32
             bunny_hop::SetSlowWalk(miscSlowWalk, 0.40f);
+#endif
             ImGui::EndDisabled();
             endCard();
             beginCard("##miscHud", "HUD", 1, 1, 2);
