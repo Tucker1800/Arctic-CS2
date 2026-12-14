@@ -2466,7 +2466,15 @@ void Render(bool* visible, bool* stopRequested) {
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
-        static std::map<std::string, float> naturalPanelHeights;
+        // Keep measured row heights stable across small cursor/rounding changes.
+        // Commit larger layout changes only after three consecutive observations.
+        struct PanelHeightSample {
+            float accepted = 0.f;
+            float pending = 0.f;
+            int samples = 0;
+            int lastFrame = -1;
+        };
+        static std::map<std::string, PanelHeightSample> naturalPanelHeights;
         std::vector<arctic_presentation::Column> columns;
         for (const auto& ids : layout) {
             if (ids.empty()) continue;
@@ -2474,7 +2482,7 @@ void Render(bool* visible, bool* stopRequested) {
             for (const auto& name : ids) {
                 const auto measured = naturalPanelHeights.find(name);
                 // Measured body height takes precedence over the first-frame estimate.
-                const float desired = measured != naturalPanelHeights.end() ? measured->second
+                const float desired = measured != naturalPanelHeights.end() ? measured->second.accepted
                     : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
                 // All stack columns share aligned row boundaries and a common bottom.
                 panels.push_back({name, desired, false});
@@ -2531,12 +2539,19 @@ void Render(bool* visible, bool* stopRequested) {
                 libraryButtonAt = p(x, y + h + panelGap * .5f);
                 libraryButtonWidth = w * scale;
             }
+            // Snap both shared edges, not the width/height independently.
+            // Adjacent cards therefore use the same physical pixel grid.
+            const auto snap = [](ImVec2 v) { return ImVec2(std::round(v.x), std::round(v.y)); };
+            const ImVec2 cardMin = snap(p(x, y));
+            const ImVec2 cardMax = snap(p(x + w, y + h));
+            const ImVec2 cardSize(std::max(1.f, cardMax.x - cardMin.x),
+                                  std::max(1.f, cardMax.y - cardMin.y));
             if (movable)
-                panelBounds.push_back({id, column, p(x, y).x, p(x, y).y, p(x + w, y + h).x, p(x + w, y + h).y});
+                panelBounds.push_back({id, column, cardMin.x, cardMin.y, cardMax.x, cardMax.y});
             const float padding = arctic_controls::LayoutGrid(arctic_controls::compactRows ? 10.f : ui::CARD_PAD);
             const bool floatingTitle = title && *title;
             const bool nestedScroll = !fixedConfig && (!preview || std::string_view(id) == "##aimMovementPanel");
-            ImGui::SetCursorScreenPos(p(x, y));
+            ImGui::SetCursorScreenPos(cardMin);
             // Nested cards have a fixed heading and one scroll owner. Keep the
             // horizontal margins, add the heading's top margin explicitly,
             // and let the body reach the bottom border instead of clipping early.
@@ -2548,7 +2563,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (nestedScroll)
                 ImGui::SetNextWindowScroll({0.f, 0.f});
             const bool childVisible = ImGui::BeginChild(
-                id, ImVec2(w * scale, h * scale), ImGuiChildFlags_Borders,
+                id, cardSize, ImGuiChildFlags_Borders,
                 ImGuiWindowFlags_NoScrollbar |
                     ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
@@ -2564,11 +2579,10 @@ void Render(bool* visible, bool* stopRequested) {
             if (childVisible && floatingTitle) {
                 ImGui::PushFont(titleFont, arctic_presentation::HeadingSize * scale);
                 const auto content = ImGui::GetCursorScreenPos();
-                const ImVec2 cardMin = p(x, y);
                 const ImVec2 label(content.x + 11.f * scale, content.y);
                 ImU32 ink = ThemeText();
                 if (movable) {
-                    ImGui::InvisibleButton("##panelHeading", {w * scale - 2 * padding, 19 * scale});
+                    ImGui::InvisibleButton("##panelHeading", {std::max(1.f, cardSize.x - 2 * padding), 19 * scale});
                     if (ImGui::IsItemHovered())
                         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
                     if (!dragCancelled && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
@@ -2583,7 +2597,7 @@ void Render(bool* visible, bool* stopRequested) {
                                         ImGui::GetColorU32(arctic_theme::Accent()));
                 arctic_ui::Text(cardDraw, label, ink, title);
                 cardDraw->AddLine({cardMin.x + padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
-                                  {cardMin.x + w * scale - padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
+                                  {cardMin.x + cardSize.x - padding, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale},
                                   ImGui::GetColorU32(arctic_theme::Border()), scale);
                 ImGui::PopFont();
                 ImGui::SetCursorScreenPos(
@@ -2591,7 +2605,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
             if (childVisible && nestedScroll) {
                 ragePanelId = id;
-                ragePanelChrome = (ImGui::GetCursorScreenPos().y - p(x, y).y) / scale;
+                ragePanelChrome = (ImGui::GetCursorScreenPos().y - ImGui::GetWindowPos().y) / scale;
                 // Every nested scroll body uses the same remaining inner height.
                 // The outer card geometry still determines the grid and margins.
                 rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, true);
@@ -2603,8 +2617,28 @@ void Render(bool* visible, bool* stopRequested) {
         auto endCard = [&]() {
             if (rageBodyOpen) {
                 const float natural=arctic_ui::EndPanelBody(scale)+ragePanelChrome;
-                if (rageBodyVisible && !ragePanelId.empty() && std::isfinite(natural) && natural > ragePanelChrome)
-                    naturalPanelHeights[ragePanelId]=natural;
+                if (rageBodyVisible && !ragePanelId.empty() && std::isfinite(natural) && natural > ragePanelChrome) {
+                    auto& sample = naturalPanelHeights[ragePanelId];
+                    const float tolerance = std::max(1.f, 2.f / scale);
+                    const float measured = std::round(natural * scale) / scale;
+                    const int frame = ImGui::GetFrameCount();
+                    if (sample.accepted <= 0.f) {
+                        sample.accepted = measured;
+                        sample.samples = 0;
+                    } else if (std::abs(measured - sample.accepted) <= tolerance) {
+                        sample.samples = 0;
+                    } else {
+                        if (sample.samples == 0 || sample.lastFrame != frame - 1 ||
+                            std::abs(measured - sample.pending) > tolerance) {
+                            sample.pending = measured;
+                            sample.samples = 1;
+                        } else if (++sample.samples >= 3) {
+                            sample.accepted = measured;
+                            sample.samples = 0;
+                        }
+                    }
+                    sample.lastFrame = frame;
+                }
                 rageBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
