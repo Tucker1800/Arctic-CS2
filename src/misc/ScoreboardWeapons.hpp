@@ -162,7 +162,7 @@ inline std::map<std::uint64_t, State> g_cache;
 
 inline std::uintptr_t ReadPtr(std::uintptr_t a) {
     std::uintptr_t v = 0;
-    if (!local_memory::Read(a, &v, sizeof v)) return 0;
+    try { local_memory::Read(a, &v, sizeof v); } catch (...) { return 0; }
     return v;
 }
 
@@ -403,6 +403,9 @@ inline void TickInner() {
         return;
     }
 
+    { static int p1 = 0; if (p1++ == 0) LogLine("step: before Current\n"); }
+
+    { static int p2 = 0; if (p2++ == 0) LogLine("step: after Current\n"); }
     const auto snap = runtime_offsets::Current();
     if (!snap || !snap->client) { static int a = 0; if (a++ == 0) LogLine("halt: no snapshot\n"); return; }
 
@@ -419,7 +422,7 @@ inline void TickInner() {
     }
 
     if (!g_injected) {
-        if (++g_init % 120 == 0) Init();
+        if (++g_init % 300 == 0) Init();
         if (!g_injected) return;
     if (!g_panel) { static int d = 0; if (d++ == 0) LogLine("halt: injected without a panel\n"); return; }
     }
