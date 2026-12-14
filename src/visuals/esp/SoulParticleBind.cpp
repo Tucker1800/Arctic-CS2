@@ -81,12 +81,23 @@ void InstallParticleApi() {
                 if (_wfopen_s(&f, path, L"w") == 0 && f) {
                     std::fprintf(f, "mgr=0x%llx particles=0x%llx client=0x%llx off=0x%llx\n",
                         (unsigned long long)mgr, (unsigned long long)(sn ? sn->particles : 0), (unsigned long long)(sn ? sn->client : 0), (unsigned long long)off);
+                    for (int base2 = 0; base2 < 2; ++base2) {
+                        const uintptr_t start = base2 ? 0x3A8260 : 0x5FD880;
+                        std::fprintf(f, "bytes@%x:\n", static_cast<unsigned>(start));
+                        for (int r = 0; r < 5; ++r) {
+                            unsigned char bb[16]{};
+                            if (!sn || !sn->particles || !local_memory::Read(sn->particles + start + r * 16, bb, 16)) break;
+                            std::fprintf(f, "%04x:", static_cast<unsigned>(start + r * 16));
+                            for (int k = 0; k < 16; ++k) std::fprintf(f, " %02x", bb[k]);
+                            std::fprintf(f, "\n");
+                        }
+                    }
                     std::fclose(f);
                 }
             }
         }
         static bool dumped = false;
-        if (!dumped) {
+        if (!dumped && mgr) {
             dumped = true;
             void** vt = nullptr;
             if (local_memory::Read(mgr, &vt, sizeof(vt)) && vt) {
