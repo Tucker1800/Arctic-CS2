@@ -544,7 +544,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
             auto& chosen = state.perWeapon[weapon.id];
             chosen.skinId = skin.id;
             chosen.wear = skin.hasWearRange ? skin.minFloat : .07f;
-            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = (int)(arcticSeedState % 1000u); } // ARCTIC-SEED-RANDOM
+            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = (int)(ImGui::GetTime() * 997.0) % 1000; } // ARCTIC-SEED // ARCTIC-SEED-RANDOM
             chosen.statTrak = false;
             state.scrollSkin = true;
             profileSaved = false;
@@ -1708,7 +1708,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{12.f*scale,12.f*scale});
         ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
         ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
-        if (ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (MenuStackProbe("pre-headerpower"); ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted("Detach cheat?");
             ImGui::TextDisabled("Unloads the cheat until you re-inject.");
             ImGui::Spacing();
@@ -1952,7 +1952,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(), .14f));
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(), .23f));
-            if (ImGui::BeginPopup("##profileSettings", ImGuiWindowFlags_NoMove |
+            MenuStackProbe("pre-profilesettings"); if (ImGui::BeginPopup("##profileSettings", ImGuiWindowFlags_NoMove |
                                   ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_AlwaysAutoResize)) {
                 const float portraitSize = 38.f*scale;
@@ -2132,7 +2132,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleColor(ImGuiCol_Header, arctic_theme::Translucent(arctic_theme::Accent(),.20f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(),.14f));
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(),.23f));
-        if (ImGui::BeginPopup("##sidebarConfigOptions", ImGuiWindowFlags_NoMove)) {
+        MenuStackProbe("pre-sidebarconfig"); if (ImGui::BeginPopup("##sidebarConfigOptions", ImGuiWindowFlags_NoMove)) {
             if (configNames.empty())
                 ImGui::TextDisabled("No saved configs");
             for (const auto& name : configNames) {
@@ -2385,7 +2385,7 @@ void Render(bool* visible, bool* stopRequested) {
 
         // Closes any card left open when the frame scope exits, so an exception
         // unwinding past endCard() cannot desync the ImGui child stack.
-        struct CardGuard {
+        MenuStackProbe("pre-guard"); struct CardGuard {
             int* open;
             float scale;
             bool* body;
@@ -2408,6 +2408,7 @@ void Render(bool* visible, bool* stopRequested) {
         std::string scrollPanelId;
         float scrollPanelChrome = 0;
         const CardGuard cardGuard{&openCards, scale, &panelBodyOpen};
+        MenuStackProbe("post-guard");
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
@@ -2433,12 +2434,14 @@ void Render(bool* visible, bool* stopRequested) {
                 panels.push_back({name, desired, false});
             }
             columns.push_back(std::move(panels));
+        MenuStackProbe("post-columns");
         }
 #if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         static arctic_presentation::AlignedPreviewCache previewLayoutCache;
         const auto& naturalFrames = previewLayoutCache.Get(columns, contentLeft, panelTop,
                                                            settingsWidth, contentBottom-panelTop);
 #else
+        MenuStackProbe("pre-arrange");
         const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
                                                                  settingsWidth, contentBottom-panelTop);
 #endif
@@ -2618,7 +2621,7 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGuiCond_Appearing);
             }
             arctic_colour::PopupStyle pickerStyle(scale);
-            if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
+            MenuStackProbe("pre-livecolour"); if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                 if (editedColour) {
                     ImGui::PushFont(titleFont, 14 * scale);
                     ImGui::TextUnformatted("Colour");
@@ -4322,6 +4325,8 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushID(7);
             check("feature", miscFeatureLabels[7], miscFeatures[7]);
             auto_accept::Configure(miscFeatures[7]); // ARCTIC-ACCEPT
+            
+            
             ImGui::PopID();
 #ifdef _WIN32
             if (miscFeatures[7])

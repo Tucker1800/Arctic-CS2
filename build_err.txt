@@ -1,0 +1,9 @@
+﻿MSBuild version 18.11.1-1.26513.3+940033be3 for .NET Framework
+
+  Base_Menu.cpp
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1816,38): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1816,30): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1817,39): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1817,31): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+C:\Users\Owner\Documents\Cheating\Arctic-CS2\src\menu\Base_Menu.cpp(1826,45): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [C:\Users\Owner\Documents\Cheating\Arctic-CS2\Arctic-CS2-External.vcxproj]
+  Arctic-CS2-External.vcxproj -> C:\Users\Owner\Documents\Cheating\Arctic-CS2\x64\Beta\ArcticCS2Internal-Beta.dll
