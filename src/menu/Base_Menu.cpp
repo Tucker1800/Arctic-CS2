@@ -2825,6 +2825,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopID();
         };
         if (settingsSearch[0]) {
+                MenuStackProbe("search");
             beginCard("##menuSearchResults", "Entire menu", -1);
             if (searchResponse.results.empty()) {
                 ImGui::TextDisabled("No matches. Search Aimbot, Visuals, World, Radar, Misc, Players or Skins.");
