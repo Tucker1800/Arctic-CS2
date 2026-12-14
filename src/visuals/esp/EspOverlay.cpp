@@ -1902,7 +1902,7 @@ namespace esp_overlay {
         CheckCollisionMesh(now);
         const base_ui::LiveEspSettings settings = base_ui::GetLiveEspSettings();
         const bool showSpectators = base_ui::SpectatorListEnabled();
-        const bool showScoreboard = base_ui::WeaponScoreboardEnabled() && game &&
+        const bool showScoreboard = false && game &&
             GetForegroundWindow() == game && (GetAsyncKeyState(VK_TAB) & 0x8000);
         native_radar::Configure(settings.radar);
         if (!settings.enabled) {

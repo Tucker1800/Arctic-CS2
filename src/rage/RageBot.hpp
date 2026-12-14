@@ -1468,8 +1468,12 @@ inline uintptr_t CmdInlineAnglesOffset(uintptr_t command, float pitch, float yaw
     return 0;
 }
 
-inline void CompensateRecoil(uintptr_t command) {
-    if (!settings.noRecoil || !command) return;
+// Visual recoil removal. The view setup angle is what the camera renders with,
+// so the punch is cancelled here and nowhere else. The command keeps its own
+// compensation for the bullet, so the shot is still corrected.
+inline void ApplyViewSetupRecoil(uintptr_t setup) {
+    static unsigned long calls = 0;
+    if (!setup || !settings.noRecoil) return;
     const auto o = runtime_offsets::Current();
     if (!o || !o->client) return;
     const uintptr_t local = LocalPawn(*o);
@@ -1480,13 +1484,54 @@ inline void CompensateRecoil(uintptr_t command) {
     if (!off || !local_memory::Read(local + off, &svc, sizeof(svc)) || !Ptr(svc)) return;
     if (!local_memory::Read(svc + 0x70, punch, sizeof(punch))) return;
     if (punch[0] == 0.f && punch[1] == 0.f) return;
-    float ang[2]{};
-    if (!local_memory::Read(command + 0x688, ang, sizeof(ang))) return;
+    float ang[3]{};
+    if (!local_memory::Read(setup + 0x4b8, ang, sizeof(ang))) return;
     if (!std::isfinite(ang[0]) || !std::isfinite(ang[1])) return;
+    const bool plausible = ang[0] > -91.f && ang[0] < 91.f && ang[1] > -361.f && ang[1] < 361.f;
+    if (++calls < 40) {
+        char path[MAX_PATH]{};
+        GetTempPathA(MAX_PATH, path);
+        lstrcatA(path, "arctic_ov.log");
+        FILE* f = nullptr;
+        if (fopen_s(&f, path, "a") == 0 && f) {
+            fprintf(f, "ov ok=%d punch=%.2f,%.2f setup=%.2f,%.2f\n", plausible ? 1 : 0, punch[0], punch[1], ang[0], ang[1]);
+            fclose(f);
+        }
+    }
+    if (!plausible) return;
     float p = ang[0] - punch[0];
     if (p > 89.f) p = 89.f;
     if (p < -89.f) p = -89.f;
-    const float y = Wrap180(ang[1] - punch[1]);
+    ang[1] = Wrap180(ang[1] - punch[1]);
+    ang[0] = p;
+    local_memory::Write(setup + 0x4b8, ang, sizeof(ang));
+}
+
+inline void CompensateRecoil(uintptr_t command) {
+    static float lastPunch[2]{};
+    if (!settings.noRecoil || !command) { lastPunch[0] = lastPunch[1] = 0.f; return; }
+    const auto o = runtime_offsets::Current();
+    if (!o || !o->client) return;
+    const uintptr_t local = LocalPawn(*o);
+    if (!local) return;
+    const auto off = o->OptionalField("C_CSPlayerPawn::m_pAimPunchServices");
+    uintptr_t svc = 0;
+    float punch[2]{};
+    if (!off || !local_memory::Read(local + off, &svc, sizeof(svc)) || !Ptr(svc)) return;
+    if (!local_memory::Read(svc + 0x70, punch, sizeof(punch))) return;
+    if (!std::isfinite(punch[0]) || !std::isfinite(punch[1])) return;
+    const float dp = punch[0] - lastPunch[0];
+    const float dy = Wrap180(punch[1] - lastPunch[1]);
+    lastPunch[0] = punch[0];
+    lastPunch[1] = punch[1];
+    if (dp == 0.f && dy == 0.f) return;
+    float ang[2]{};
+    if (!local_memory::Read(command + 0x688, ang, sizeof(ang))) return;
+    if (!std::isfinite(ang[0]) || !std::isfinite(ang[1])) return;
+    float p = ang[0] - dp;
+    if (p > 89.f) p = 89.f;
+    if (p < -89.f) p = -89.f;
+    const float y = Wrap180(ang[1] - dy);
     local_memory::Write(command + 0x688, &p, sizeof(p));
     local_memory::Write(command + 0x68c, &y, sizeof(y));
 }
