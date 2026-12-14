@@ -1,36 +1,20 @@
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
-#include "../rage/RageBot.hpp"
 #include "src/runtime/ModuleNames.h"
-#include "../rage/RageBot.hpp"
 #include "src/movement/BunnyHop.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/movement/BunnyHopTick.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/movement/Movement_Policy.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/movement/Strafe.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/memory/LocalMemory.hpp"
-#include "../rage/RageBot.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
-#include "../rage/RageBot.hpp"
 #include "third_party/minhook/include/MinHook.h"
-#include "../rage/RageBot.hpp"
 #include <intrin.h>
-#include "../rage/RageBot.hpp"
 #include <atomic>
-#include "../rage/RageBot.hpp"
 #include <cmath>
-#include "../rage/RageBot.hpp"
 #include <memory>
-#include "../rage/RageBot.hpp"
 #include <mutex>
-#include "../rage/RageBot.hpp"
 #include <string>
-#include "../rage/RageBot.hpp"
 #include <windows.h>
 
 namespace bunny_hop {
@@ -507,41 +491,17 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
 
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
             if (!originalCurrentMove) return;
-            if (input && slot == 0) {
-                static std::atomic<unsigned long long> cmLog{ 0 };
-                const auto cmNow = GetTickCount64();
-                if (cmNow - cmLog.load() >= 500) {
-                    cmLog = cmNow;
-                    float w[24]{};
-                    local_memory::Read(input + 0x240, w, sizeof(w));
-                    const auto o2 = runtime_offsets::Current();
-                    const auto p2 = o2 ? rage::LocalPawn(*o2) : 0;
-                    const auto s2 = o2 ? o2->OptionalField("C_CSPlayerPawn::m_pAimPunchServices") : 0;
-                    uintptr_t sv2 = 0;
-                    if (p2 && s2) Read(p2 + s2, sv2);
-                    float pf2[2]{};
-                    float av[3]{};
-                    if (o2) { const auto v2 = o2->globals.find("dwViewAngles"); if (v2 != o2->globals.end() && v2->second) local_memory::Read(o2->client + v2->second, av, sizeof(av)); }                    if (sv2) Read(sv2 + 0x70, pf2);
-                    std::string c2;
-                    for (int k = 0; k < 24; k++) { c2 += std::to_string(w[k]); c2 += (k % 4 == 3) ? " | " : " "; }
-                    LogLine("CM pf=" + std::to_string(pf2[0]) + "/" + std::to_string(pf2[1]) + " NS=" + std::to_string(rage::g_nrNr) + " SV=" + std::to_string(rage::g_nrSvc) + " BV=" + std::to_string(rage::g_nrB[0]) + "/" + std::to_string(rage::g_nrB[1]) + " AV=" + std::to_string(rage::g_nrA[0]) + "/" + std::to_string(rage::g_nrA[1]) + " W=" + c2);
-                }
-            }
             { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }
             const auto window = gameWindow.load();
             if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
                 (!airStrafeRequested.load() && !requested.load() && !g_slowWalkRequested.load()) || runtime_diagnostics::Bypassed() ||
                 GetForegroundWindow() != window) {
-            rage::CompensateRecoil(input);
-            rage::CommandScope aaScope(input);
                 originalCurrentMove(input, slot, active);
                 return;
             }
             StrafeFrame frame{ input };
             frame.allowStrafe = airStrafeRequested.load();
             activeStrafeFrame = &frame;
-            rage::CompensateRecoil(input);
-            rage::CommandScope aaScope(input);
             originalCurrentMove(input, slot, active);
             activeStrafeFrame = nullptr;
         }
@@ -568,7 +528,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             const auto offsets = runtime_offsets::Current();
             const bool inputBhop = requested.load() && offsets &&
                 build_compatibility::UsesGatherMovement(offsets->build);
-            if ((!airStrafeRequested.load() && !inputBhop && !g_slowWalkRequested.load() && !rage::NeedsFrameHook()) || stopping.load()) {
+            if ((!airStrafeRequested.load() && !inputBhop && !g_slowWalkRequested.load()) || stopping.load()) {
                 UninstallStrafe();
                 return;
             }
@@ -703,7 +663,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             }
             if (slot == 0) {
             }
-            { rage::CommandScope __rageScope1(command); original(self, slot, command); }
+            original(self, slot, command);
             if (slot == 0) {
             }
         }
@@ -747,7 +707,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     void Maintain() {
         MaintainStrafe();
         if (stopping.load()) return;
-        if (!requested.load() && !rage::NeedsInputHook()) {
+        if (!requested.load()) {
             const auto offsets = runtime_offsets::Current();
             if (airStrafeRequested.load() && offsets &&
                 !build_compatibility::UsesGatherMovement(offsets->build))

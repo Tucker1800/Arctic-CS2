@@ -16,7 +16,6 @@
 #include <cstdio>
 #include <fstream>
 #include <vector>
-#include "../../rage/RageBot.hpp"
 
 namespace camera_runtime {
 namespace {
@@ -425,7 +424,6 @@ void ApplyThirdPerson(uintptr_t setup) {
 // hook
 // ---------------------------------------------------------------------------
 void __fastcall OverrideView(void* self, void* setup, std::uint64_t arg3, std::uint64_t arg4, unsigned long arg5) {
-    rage::ApplyViewSetupRecoil(reinterpret_cast<uintptr_t>(setup));
     if (!originalView)
         return;
     originalView(self, setup, arg3, arg4, arg5);

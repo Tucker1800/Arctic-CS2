@@ -48,7 +48,6 @@
 #include "src/resources/resource.h"
 #include <fstream>
 #include "src/catalogue/Catalogue_Data.h"
-#include "src/rage/RageBot.hpp"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
@@ -702,11 +701,6 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     }
     camera_runtime::SetOptions(active && misc.fovEnabled, misc.cameraFov, active && (misc.thirdPerson != camInvert));
 
-    // Rage is NOT ticked here. It polls GetAsyncKeyState and walks the entity
-    // list - worker-loop work, not 300 fps present work - and running it on the
-    // render thread raced OnResize's target.Reset(). It now runs in WorkerBody
-    // next to bunny_hop and camera_runtime.
-
     g_loadoutUnlock.store(misc.unlockLoadout && !gArcticStopRequested.load(), std::memory_order_relaxed);
     if (!gArcticStopRequested.load())
         runtime_perf::Measure(runtime_perf::Misc, [&] { misc_runtime::Update(gameWindow, menuVisible); });
@@ -724,7 +718,6 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     runtime_perf::Measure(runtime_perf::Esp, [&] { esp_overlay::Render(gameWindow); });
 
     const bool inputBlocked = menuVisible || !focused || gArcticStopRequested.load();
-    rage::SetInputAllowed(!inputBlocked);
     runtime_perf::Measure(runtime_perf::Trigger, [&] { esp_overlay::UpdateTrigger(gameWindow, inputBlocked); });
     runtime_perf::Measure(runtime_perf::Aim, [&] { esp_overlay::UpdateAim(gameWindow, inputBlocked); });
     if (!inputBlocked)
@@ -1224,17 +1217,6 @@ __declspec(noinline) void WorkerBody(const char* offsets, std::size_t offsetsByt
         bunny_hop::Maintain();
         workerStage = 4;
         camera_runtime::Maintain();
-        // Rage on the worker tick, not the render thread: it polls
-        // GetAsyncKeyState and walks the entity list, and running it on the
-        // render path raced OnResize's target.Reset(). 20 ms cadence matches
-        // bunny hop and camera, which it resembles far more than it does Draw.
-        rage::Tick();
-        // Diagnostic one-shot disabled: it ran on the first tick where the
-        // offsets snapshot existed, which lands during map transition, and
-        // crashed the worker reading entities mid-load. Hold F11 to run
-        // Diagnose() on demand once the game is stable, if ever needed.
-        if (GetAsyncKeyState(VK_F11) & 0x8000)
-            rage::Diagnose();
         arctic_menu::miscCameraStatus.store(camera_runtime::Status(), std::memory_order_relaxed);
         workerStage = 5;
         runtime_perf::Measure(runtime_perf::WorkerSetup, [] { skin_runtime::Update(); });

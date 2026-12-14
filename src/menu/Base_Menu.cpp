@@ -114,7 +114,6 @@ inline studio_glow_preview::Options studioGlow;
 #include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Menu_State.hpp"
-#include "src/rage/RageMenu.hpp"
 #include "src/menu/LegitLayout.hpp"
 #include "imgui_internal.h"
 #include "src/menu/Typography.hpp"
@@ -149,7 +148,6 @@ struct MenuSearchDefinition {
 arctic_sidebar::Navigation sidebar;
 bool legitRevealPending = false;
 bool legitRevealTrigger = false;
-int rageSubtab = 0;
 int visualSubtab = 0; // Players / World / View / Effects
 char menuSearchQuery[96]{};
 std::string searchRevealLabel;
@@ -246,20 +244,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
         {2, "Catalogue", "Gloves", "glove"},
         {2, "Catalogue", "Other", ""},
         {3, "Match utilities", "Prevent AFK Kick", "anti afk"},
-        {7, "Aim Assist", "Enable Ragebot", "rage ragebot automatic shooting"},
-        {7, "Targeting", "Force body aim", "rage body chest stomach pelvis head override"},
-        {7, "Aim Tuning", "Min damage", "rage damage threshold"},
-        {7, "Aim Tuning", "Min hitchance", "rage accuracy percentage"},
-        {7, "Automation", "Wallbang", "penetration through walls"},
-        {7, "Automation", "Auto fire", "automatic shooting"},
-        {7, "Automation", "Auto scope", "scope sniper zoom"},
-        {7, "Resolver", "Enable Resolver", "desync anti-aim break"},
-        {7, "Resolver", "Backtrack", "lag compensation history"},
-        {7, "Anti-Aim", "Enable Anti-Aim", "antiaim aa desync jitter yaw"},
-        {7, "Anti-Aim", "Always on", "antiaim aa persistent constant always"},
-        {7, "Anti-Aim", "No recoil", "recoil compensation spray control"},
-        {7, "Aim Assist", "Aim Mode", "hold toggle always on continuous"},
-        {7, "Anti-Aim", "Yaw base", "antiaim jitter direction"},
         {1, "View", "Camera options", "fov field of view third person camera"},
         {1, "View", "Third Person", "third person camera shoulder chase view"},
         {1, "View", "Third Person Key", "third person camera bind hotkey"},
@@ -294,7 +278,6 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
     // Supplement the original index with controls from every menu page,
     // including nested options, the live player list, World, Radar and Settings.
     static constexpr MenuSearchDefinition additionalFeatures[] = {
-        {7, "Navigation", "Rage", "ragebot rage"},
         {0, "Navigation", "Legit", "aimbot aim aimlock targeting aim key crosshair combat"},
         {0, "Navigation", "Triggerbot", "Navigation features options settings"},
         {0, "Aim movement", "Strength", "Aim movement features options settings"},
@@ -507,8 +490,6 @@ void NavigateSearchResult(const MenuSearchResult& result) {
     capturingTriggerKey = false;
     if (result.tab < 7)
         sidebar.adopt(result.tab);
-    if (result.tab == 7)
-        rageSubtab = result.section == "Anti-Aim" || result.section == "Resolver" ? 1 : 0;
     if (result.tab == 5)
         visualSubtab = arctic_sidebar::World;
     if (result.tab == 1) {
@@ -1246,7 +1227,7 @@ namespace base_ui {
 bool CustomHudEnabled() { return customHud; }
 
 void Reset() {
-    activeTab = 7;
+    activeTab = 0;
     ResetValues();
 }
 
@@ -1497,10 +1478,10 @@ void Render(bool* visible, bool* stopRequested) {
     if (!selectedInitialPage) {
         const auto page = arctic_environment::Read("ARCTIC_PAGE");
         if (!page)
-            activeTab = 7;
+            activeTab = 0;
         if (page) {
-            const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players", "rage"};
-            for (int i = 0; i < 8; ++i)
+            const char* pages[] = {"aimbot", "esp", "skins", "misc", "settings", "world", "players"};
+            for (int i = 0; i < IM_ARRAYSIZE(pages); ++i)
                 if (*page == pages[i])
                     activeTab = i;
             if (*page == "legit")
@@ -1847,12 +1828,12 @@ void Render(bool* visible, bool* stopRequested) {
         // Navigation is part of the menu canvas, below the full-width header.
         {
             constexpr float tile = 52.f, pitch = 62.f, firstTileY = 100.f;
-            constexpr int dockCount = 7;
+            constexpr int dockCount = 6;
             draw->AddLine(p(0,77),p(0,bodyHeight-1),border,scale);
             // World is a Visuals subtab, not a redundant main navigation page.
-            constexpr int pages[] = {7, 0, 1, 2, 3, 6, 4};
-            constexpr int glyphs[] = {8, 0, 1, 2, 3, 6, 4};
-            constexpr const char* names[] = {"Rage", "Legit", "Visuals", "Skins", "Misc", "Player List", "Feature Library"};
+            constexpr int pages[] = {0, 1, 2, 3, 6, 4};
+            constexpr int glyphs[] = {0, 1, 2, 3, 6, 4};
+            constexpr const char* names[] = {"Legit", "Visuals", "Skins", "Misc", "Player List", "Feature Library"};
             for (int i = 0; i < dockCount; ++i) {
                 ImGui::PushID(i);
                 const float y = firstTileY + i * pitch;
@@ -1885,7 +1866,7 @@ void Render(bool* visible, bool* stopRequested) {
                         visualSubtab = 0;
                         sidebar.selected[1] = arctic_sidebar::Players;
                     }
-                    if (activeTab != 1 && activeTab < 8)
+                    if (activeTab != 1 && activeTab < 7)
                         sidebar.adopt(activeTab);
                     settingsSearch[0] = 0;
                     capturingAimKey = false;
@@ -2105,8 +2086,8 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopStyleVar(4);
         }
         auto* tabStorage = ImGui::GetStateStorage();
-        const auto& category = sidebar.category(activeTab < 8 ? activeTab : 6);
-        int child = activeTab == 7 ? rageSubtab : activeTab < 8 ? sidebar.child(activeTab) : 0;
+        const auto& category = sidebar.category(activeTab < 7 ? activeTab : 6);
+        int child = activeTab < 7 ? sidebar.child(activeTab) : 0;
         const ImVec2 configAt =
             p(frameInset, 803.f - arctic_controls::FrameHeight * arctic_controls::scale / (2.f * scale));
         ImGui::SetCursorScreenPos(configAt);
@@ -2192,15 +2173,14 @@ void Render(bool* visible, bool* stopRequested) {
                                ? .35f + .65f * std::clamp(elapsed / appearance::Duration(.18f), 0.f, 1.f)
                                : 1.f;
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
-        const char* heading = settingsSearch[0] ? "Search results" : activeTab == 7 ? "Rage" : category.label;
+        const char* heading = settingsSearch[0] ? "Search results" : category.label;
         constexpr const char* descriptions[] = {"Aim behaviour and targeting.",
                                                 "Player and world overlays.",
                                                 "Finishes and local presets.",
                                                 "Movement and utility settings.",
                                                 "Browse the existing feature reference.",
                                                 "World entities and environment.",
-                                                "Live players and individual preferences.",
-                                                "Aggressive targeting, resolver and anti-aim."};
+                                                "Live players and individual preferences."};
         constexpr const char* visualDescriptions[] = {"Player boxes, labels and indicators.",
                                                       "Dropped items and environment.", "Camera, crosshair and radar.",
                                                       "Model tint, lighting and overlays."};
@@ -2249,7 +2229,6 @@ void Render(bool* visible, bool* stopRequested) {
                 editedColour = nullptr;
             }
 
-            // Use the same highlighted tab component as the Rage and Visuals pages.
             // Weapon groups remain text-only and keep their existing selection logic.
             const char* labels[] = {"Global", "Rifles", "SMGs", "Pistols", "Snipers", "Shotguns", "LMGs"};
             const int categories[] = {-1, 2, 1, 0, 3, 4, 5};
@@ -2280,33 +2259,6 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::PopID();
             }
         }
-        if (activeTab == 7 && !settingsSearch[0]) {
-            const char* labels[] = {"Aim settings", "Anti-aim"};
-            const arctic_tabs::Icon icons[] = {arctic_tabs::Icon::Target, arctic_tabs::Icon::Effects};
-            const float gap = cardGap, width = (bodyWidth - 2 * frameInset - gap) * .5f;
-            for (int page = 0; page < 2; ++page) {
-                ImGui::PushID(700 + page);
-                const float x = frameInset + page * (width + gap);
-                if (arctic_tabs::Button(labels[page], icons[page], p(x, 174), p(x + width, 219), rageSubtab == page,
-                                        settingsLeft[0], scale))
-                    rageSubtab = child = page;
-                ImGui::PopID();
-            }
-            // Presentation-only weapon group row. No profile selection or runtime changes.
-            constexpr const char* groups[] = {"Global", "Rifles", "SMGs", "Pistols", "Snipers", "Shotguns", "LMGs"};
-            constexpr int groupCount = IM_ARRAYSIZE(groups);
-            const float groupGap = cardGap;
-            const float groupWidth = (bodyWidth-2.f*frameInset-(groupCount-1)*groupGap)/groupCount;
-            ImGui::BeginDisabled();
-            for (int i=0;i<groupCount;++i) {
-                ImGui::PushID(900+i);
-                const float x = frameInset+i*(groupWidth+groupGap);
-                arctic_tabs::Button(groups[i],arctic_tabs::Icon::None,
-                                    p(x,235),p(x+groupWidth,270),i==0,settingsLeft[0],scale,.78f);
-                ImGui::PopID();
-            }
-            ImGui::EndDisabled();
-        }
         bool openColourPicker = false;
         static bool pickerPreviewShown = false;
         if (arctic_environment::Read("ARCTIC_CAPTURE") && arctic_environment::Read("ARCTIC_COLOUR_PREVIEW") &&
@@ -2320,7 +2272,6 @@ void Render(bool* visible, bool* stopRequested) {
         constexpr float contentLeft = frameInset, contentRight = bodyWidth - frameInset;
         const float contentTop = settingsSearch[0]                                      ? 174.f
                                  : activeTab == 0                                       ? 244.f
-                                 : activeTab == 7                                       ? 295.f
                                  : (activeTab == 1 || activeTab == 5)                   ? 244.f
                                                                                         : 174.f;
         constexpr float contentBottom = 743.f;
@@ -2375,11 +2326,6 @@ void Render(bool* visible, bool* stopRequested) {
             defaults = legit_layout::DefaultPanels();
         else if (activeTab == 6)
             defaults = {{{"##livePlayerRoster"}, {"##livePlayerControls"}}};
-        else if (activeTab == 7) {
-            defaults = rage::DefaultPanels(child);
-            for (auto& column : defaults)
-                column.erase(std::remove(column.begin(),column.end(),"##rageWeaponProfile"),column.end());
-        }
         else if (activeTab == 3)
             defaults = {{{"##miscFeatures", "##miscMatch"}, {"##miscMovement", "##miscHud"}}};
         else if (activeTab == 5)
@@ -2392,16 +2338,6 @@ void Render(bool* visible, bool* stopRequested) {
             else if (child == arctic_sidebar::Effects)
                 defaults = {{{"##effectsCard", "##soulCard"}, {"##soundCard"}}};
 
-        }
-        if (activeTab == 7) {
-            const auto hasPanel = [&](const char* id) {
-                return std::any_of(layout.begin(), layout.end(), [&](const auto& column) {
-                    return std::find(column.begin(), column.end(), id) != column.end();
-                });
-            };
-            // Migrate the former combined page without changing any feature values.
-            if (child == 0 && !hasPanel("##rageAimAssist") && !hasPanel("##rageAimTuning"))
-                layout = defaults;
         }
         std::set<std::string> validPanels, registeredPanels;
         for (const auto& column : defaults)
@@ -2419,7 +2355,7 @@ void Render(bool* visible, bool* stopRequested) {
                 if (registeredPanels.insert(id).second)
                     layout[c].push_back(id);
         // Three cards use a 2+1 grid and four cards use a 2+2 grid.
-        if (activeTab != 7 && validPanels.size() > 2 && validPanels.size() <= 4) {
+        if (validPanels.size() > 2 && validPanels.size() <= 4) {
             for (int c = 0; c < 2; ++c) {
                 while (layout[c].size() > 2) {
                     layout[1 - c].push_back(std::move(layout[c].back()));
@@ -2427,8 +2363,6 @@ void Render(bool* visible, bool* stopRequested) {
                 }
             }
         }
-        if (activeTab == 7)
-            panel_layouts::NormalizeStacks(layout);
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
             dragCancelled = false;
         const bool escapeDrag = ImGui::IsKeyPressed(ImGuiKey_Escape);
@@ -2459,10 +2393,10 @@ void Render(bool* visible, bool* stopRequested) {
             }
         };
         int openCards = 0;
-        bool rageBodyOpen = false, rageBodyVisible = false;
-        std::string ragePanelId;
-        float ragePanelChrome = 0;
-        const CardGuard cardGuard{&openCards, scale, &rageBodyOpen};
+        bool panelBodyOpen = false, panelBodyVisible = false;
+        std::string scrollPanelId;
+        float scrollPanelChrome = 0;
+        const CardGuard cardGuard{&openCards, scale, &panelBodyOpen};
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
@@ -2483,7 +2417,7 @@ void Render(bool* visible, bool* stopRequested) {
                 const auto measured = naturalPanelHeights.find(name);
                 // Measured body height takes precedence over the first-frame estimate.
                 const float desired = measured != naturalPanelHeights.end() ? measured->second.accepted
-                    : activeTab == 7 ? rage::PreferredHeight(name, ui::ROW_H, 62.f) : 260.f;
+                    : 260.f;
                 // All stack columns share aligned row boundaries and a common bottom.
                 panels.push_back({name, desired, false});
             }
@@ -2567,9 +2501,9 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGuiWindowFlags_NoScrollbar |
                     ImGuiWindowFlags_NoScrollWithMouse);
             ++openCards;
-            if (childVisible && !nestedScroll && !fixedConfig && activeTab != 7)
+            if (childVisible && !nestedScroll && !fixedConfig)
                 arctic_ui::SmoothChildScroll(scale);
-            if (!nestedScroll && (activeTab == 7 || (activeTab == 0 && pageChanged)))
+            if (!nestedScroll && activeTab == 0 && pageChanged)
                 ImGui::SetScrollY(0.f);
             if (childVisible && nestedScroll)
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + padding);
@@ -2604,21 +2538,21 @@ void Render(bool* visible, bool* stopRequested) {
                     {content.x, content.y + (arctic_controls::compactRows ? 23.f : 26.f) * scale + arctic_controls::LayoutGrid(arctic_controls::compactRows ? 4.f : ui::DOT_GAP)});
             }
             if (childVisible && nestedScroll) {
-                ragePanelId = id;
-                ragePanelChrome = (ImGui::GetCursorScreenPos().y - ImGui::GetWindowPos().y) / scale;
+                scrollPanelId = id;
+                scrollPanelChrome = (ImGui::GetCursorScreenPos().y - ImGui::GetWindowPos().y) / scale;
                 // Every nested scroll body uses the same remaining inner height.
                 // The outer card geometry still determines the grid and margins.
-                rageBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, true);
-                rageBodyOpen = true;
-                return rageBodyVisible;
+                panelBodyVisible = arctic_ui::BeginPanelBody(scale, arctic_ui::kPanelBodyRows, true);
+                panelBodyOpen = true;
+                return panelBodyVisible;
             }
             return childVisible;
         };
         auto endCard = [&]() {
-            if (rageBodyOpen) {
-                const float natural=arctic_ui::EndPanelBody(scale)+ragePanelChrome;
-                if (rageBodyVisible && !ragePanelId.empty() && std::isfinite(natural) && natural > ragePanelChrome) {
-                    auto& sample = naturalPanelHeights[ragePanelId];
+            if (panelBodyOpen) {
+                const float natural=arctic_ui::EndPanelBody(scale)+scrollPanelChrome;
+                if (panelBodyVisible && !scrollPanelId.empty() && std::isfinite(natural) && natural > scrollPanelChrome) {
+                    auto& sample = naturalPanelHeights[scrollPanelId];
                     const float tolerance = std::max(1.f, 2.f / scale);
                     const float measured = std::round(natural * scale) / scale;
                     const int frame = ImGui::GetFrameCount();
@@ -2639,7 +2573,7 @@ void Render(bool* visible, bool* stopRequested) {
                     }
                     sample.lastFrame = frame;
                 }
-                rageBodyOpen = false;
+                panelBodyOpen = false;
             } else
                 arctic_ui::ScrollEndShadow(scale);
             if (openCards > 0)
@@ -3242,7 +3176,6 @@ void Render(bool* visible, bool* stopRequested) {
                               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar(2);
-            ImGui::BeginDisabled(rage::settings.enabled);
             auto aimSlider = [&](const char* id, const char* title, float& value, float min, float max,
                                  const char* format = "%.2f", bool searchable = true) {
                 if (searchable && !matches(title))
@@ -3555,7 +3488,6 @@ void Render(bool* visible, bool* stopRequested) {
                 });
             });
 
-            ImGui::EndDisabled();
             ImGui::EndChild();
             if (inlineAimMovementOpen) {
                 const bool visible = beginCard("##aimMovementPanel", "Aim Movement", 2);
@@ -4398,32 +4330,6 @@ void Render(bool* visible, bool* stopRequested) {
             check("showClock", "Clock on watermark", miscShowClock);
             ImGui::EndDisabled();
             endCard();
-        } else if (activeTab == 7) {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
-                                arctic_controls::BodySpacing(appearance::Density()));
-            ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
-            rage::RenderTab({scale,
-                             [&](const char* id, const char* title, int column, int row, int rows) {
-                                 if (std::string_view(id)=="##rageWeaponProfile") return false;
-                                 const bool visible = beginCard(id, title, column, row, rows);
-                                 if (!visible)
-                                     endCard();
-                                 return visible;
-                             },
-                             endCard,
-                             [&](const char* id, const char* label, bool& value, void* colour, bool always,
-                                 bool markDirty, const char* display, bool expandable) {
-                                 return check(id, label, value, static_cast<ImVec4*>(colour), always, markDirty,
-                                              display, expandable);
-                             },
-                             reveal,
-                             [&](const char* id, const char* label, const char* const* options, int count, int& value) {
-                                 select(id, label, options, count, value);
-                             },
-                             AimKeyName},
-                            child);
-            ImGui::PopFont();
-            ImGui::PopStyleVar();
         } else {
             ImGui::SetCursorScreenPos(p(contentLeft,panelTop));
             arctic_settings::RenderFeatureLibrary(scale,settingsWidth*scale,
@@ -4467,19 +4373,7 @@ void Render(bool* visible, bool* stopRequested) {
                         break;
                     }
                 }
-                if (sourceColumn >= 0 && activeTab == 7) {
-                    const int targetColumn = mouse.x < (start.x + end.x) * .5f ? 0 : 1;
-                    std::size_t insertAt = 0;
-                    for (const auto& name : next[targetColumn]) {
-                        if (name == draggedPanel)
-                            continue;
-                        const auto bounds = std::find_if(panelBounds.begin(), panelBounds.end(),
-                                                         [&](const auto& panel) { return name == panel.id; });
-                        if (bounds != panelBounds.end() && mouse.y >= (bounds->top + bounds->bottom) * .5f)
-                            ++insertAt;
-                    }
-                    panel_layouts::Move(next, draggedPanel, targetColumn, insertAt);
-                } else if (sourceColumn >= 0 && validPanels.size() == 2) {
+                if (sourceColumn >= 0 && validPanels.size() == 2) {
                     // Snap to the nearest edge of the other card. Its displayed
                     // bounds also work when the two cards already fill one column.
                     const auto other = std::find_if(panelBounds.begin(), panelBounds.end(),

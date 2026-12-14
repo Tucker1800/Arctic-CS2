@@ -14,7 +14,6 @@ extern "C" void WINAPI ArcticDiag(const char* fmt, ...);
 #include "src/runtime/XorStr.hpp"
 #include "src/skins/MusicKits.hpp"
 #include "src/memory/LocalMemory.hpp"
-#include "src/rage/RageBot.hpp"
 #include "src/settings/AppConfig.hpp"
 #include "third_party/lootline/ArcticLootlineAdapter.hpp"
 #include "third_party/lootline/game_inventory.h"
@@ -1634,8 +1633,6 @@ void __fastcall FrameBody(void* instance, int stage) {
         native_utilities::Tick();
     if (stage == 6 && !stopping && night_mode::NeedsTick())
         night_mode::TickGameThread();
-    if ((stage == 6 || stage == 7) && !stopping)
-        rage::ApplyVisualFrame();
 
     const bool skinFailed = !skin_core::DispatchFrame(
         stage, apply, [&] { original(instance, stage); },
@@ -1892,7 +1889,7 @@ void Update() {
         return;
     nextSetupAttempt = now + 1000;
     const bool frameExtras =
-        night_mode::NeedsTick() || native_radar::Enabled() || native_utilities::NeedsTick() || rage::NeedsFrameHook();
+        night_mode::NeedsTick() || native_radar::Enabled() || native_utilities::NeedsTick();
 
 
     // Radar, Night Mode and sound ESP need the callback without any skin selection.

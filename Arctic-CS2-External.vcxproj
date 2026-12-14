@@ -196,10 +196,6 @@
     <ClInclude Include="src\aim\AimSerialization.hpp" />
     <ClInclude Include="src\aim\TriggerCore.hpp" />
     <ClInclude Include="src\memory\PatternCache.hpp" />
-    <ClInclude Include="src\rage\RageBot.hpp" />
-    <ClInclude Include="src\rage\RageFeatures.hpp" />
-    <ClInclude Include="src\rage\RageMenu.hpp" />
-    <ClInclude Include="src\rage\RageSettings.hpp" />
     <ClInclude Include="src\resources\EmbeddedResource.h" />
     <ClInclude Include="src\resources\resource.h" />
     <ClInclude Include="src\runtime\HookMemory.h" />

@@ -19,12 +19,11 @@ struct Category {
 inline constexpr Child visuals[] = {{"Players", 1, 6}, {"World", 5, 5}, {"View", 1, 9}, {"Effects", 1, 8}};
 inline constexpr Child profiles[] = {{"Player List", 6, 6}};
 inline constexpr Category categories[] = {
-    {"Rage", 7, nullptr, 0},
     {"Legit", 0, nullptr, 0},   {"Visuals", 1, visuals, IM_ARRAYSIZE(visuals)},
     {"Misc", 3, nullptr, 0},     {"Skins", 2, nullptr, 0},
     {"Feature Library", 4, nullptr, 0}, {"Profile", 6, profiles, IM_ARRAYSIZE(profiles)}};
 struct Navigation {
-    std::array<int, 8> selected{};
+    std::array<int, 7> selected{};
     int parent(int tab) const {
         return tab == 5 ? 1 : tab;
     }
@@ -32,7 +31,7 @@ struct Navigation {
         for (const auto& item : categories)
             if (item.tab == parent(tab))
                 return item;
-        return categories[1];
+        return categories[0];
     }
     int child(int tab) const {
         return tab == 4 ? 0 : tab == 5 ? int(World) : selected[parent(tab)];

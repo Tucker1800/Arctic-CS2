@@ -23,8 +23,6 @@ int main() {
  const float compactWidth=root->Size.x;
  auto* recoil=window("##legitRecoil",true);assert(recoil);
  auto* aim=window("##aimGeneral");auto* aimBody=window("##aimGeneral",true);
- const float legitInset=aimBody->Pos.x-aim->Pos.x;
- const float legitContentWidth=aimBody->ContentRegionRect.GetWidth();
  const ImVec2 movementButton{recoil->Pos.x+recoil->Size.x*.5f,
   recoil->Pos.y+arctic_controls::Grid((ui::ROW_H-ui::TOGGLE_H)*.5f)+arctic_ui::DropdownHeight()*.5f};
  click(movementButton);
@@ -45,9 +43,6 @@ int main() {
  auto* preview=window("##playerPreview");assert(preview);
  assert(std::abs(preview->Pos.x-movementPos.x)<1 && std::abs(preview->Pos.y-movementPos.y)<1);
  assert(std::abs(preview->Size.x-movementSize.x)<1 && std::abs(preview->Size.y-movementSize.y)<1);
- activeTab=7;frames();auto* rage=window("##rageAimAssist");auto* rageBody=window("##rageAimAssist",true);
- assert(rage&&rageBody&&std::abs(rageBody->Pos.x-rage->Pos.x-legitInset)<1);
- assert(std::abs(rageBody->ContentRegionRect.GetWidth()-legitContentWidth)<1);
  assert(arctic_settings::CaptureConfig()["settings"]==saved);
- ImGui::DestroyContext();std::cout<<"PASS: click-to-expand child panel, exact ESP preview geometry, close restoration and matching Rage/Legit padding\n";
+ ImGui::DestroyContext();std::cout<<"PASS: click-to-expand child panel, exact ESP preview geometry, close restoration\n";
 }

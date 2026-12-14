@@ -67,9 +67,6 @@
     <Filter Include="Loader">
       <UniqueIdentifier>{56da08cb-103c-4a4a-b282-caf765a847f9}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Ragebot">
-      <UniqueIdentifier>{e32fda3f-2188-4d90-b151-8ffe1cb61435}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Hooks">
       <UniqueIdentifier>{1a6a6fb1-162f-46a1-87f6-2284d9bcbc05}</UniqueIdentifier>
     </Filter>
@@ -448,18 +445,6 @@
     </ClInclude>
     <ClInclude Include="src\visuals\environment\Sky.hpp" />
     <ClInclude Include="src\grenades\MapPhysics.hpp" />
-    <ClInclude Include="src\rage\RageBot.hpp">
-      <Filter>Ragebot</Filter>
-    </ClInclude>
-    <ClInclude Include="src\rage\RageMenu.hpp">
-      <Filter>Ragebot</Filter>
-    </ClInclude>
-    <ClInclude Include="src\rage\RageSettings.hpp">
-      <Filter>Ragebot</Filter>
-    </ClInclude>
-    <ClInclude Include="src\rage\RageFeatures.hpp">
-      <Filter>Ragebot</Filter>
-    </ClInclude>
     <ClInclude Include="src\visuals\esp\SoulEffect.hpp">
       <Filter>Visuals\ESP</Filter>
     </ClInclude>

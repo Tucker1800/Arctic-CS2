@@ -1,6 +1,5 @@
 #include "src/menu/Base_Menu.h"
 #include "src/menu/Menu_State.hpp"
-#include "src/rage/RageSettings.hpp"
 
 namespace base_ui {
     using namespace arctic_menu;
@@ -18,7 +17,6 @@ namespace base_ui {
             a.recoilControl,a.targetLock,a.humanisation,a.recoilX,a.recoilY,a.recoilVisual,ImGui::ColorConvertFloat4ToU32(a.recoilVisualColour),
             a.overshoot,a.whiff,a.tremor,a.settle,a.deadzone,a.pitchLooseness,a.maxTurnSpeed,a.reactionJitter,
             a.hitboxPriority,a.targetSwitchMargin,a.showFovCircle,a.leadScale,a.latency };
-        if (rage::settings.enabled) { out.enabled = false; out.recoilControl = false; out.recoilVisual = false; }
         return out;
     }
 
@@ -27,7 +25,6 @@ namespace base_ui {
         LiveTriggerSettings out{t.enabled,t.key,t.mode,t.delay,t.headOnly,t.hitchance,
             t.humanised,t.humanReaction,t.humanWhiff*.01f,
             t.wallbang,t.wallThickness};
-        if (rage::settings.enabled) out.enabled = false;
         return out;
     }
 

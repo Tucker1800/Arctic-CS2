@@ -8,7 +8,6 @@
 #include <shlobj.h>
 #endif
 #include "Settings.hpp"
-#include "src/rage/RageSettings.hpp"
 #include "src/aim/AimProfilesJson.hpp"
 #include "src/misc/HitSounds.hpp"
 #include "../menu/Menu_State.hpp"
@@ -32,23 +31,6 @@ namespace {
 void DrawFeatureLibrary(float scale, float width, float height) {
     struct Entry { const char* category; const char* name; const char* description; };
     static constexpr Entry entries[] = {
-        {"Ragebot", "Enable Ragebot", "Enables Ragebot. Its controls require both this toggle and the safety-net override."},
-        {"Ragebot", "Aim key / mode", "Choose the activation key and whether it uses hold or toggle."},
-        {"Ragebot", "Hitboxes", "Choose eligible head, neck, chest, stomach and pelvis hitboxes."},
-        {"Ragebot", "FOV / max distance", "Limits eligible targets by angle and distance."},
-        {"Ragebot", "Prefer head", "Gives head aim points a higher targeting score."},
-        {"Ragebot", "Force body aim", "Excludes head and neck. Uses selected body hitboxes, or chest, stomach and pelvis when none are selected."},
-        {"Ragebot", "Multi-point / point spread", "Controls the number and spacing of aim points sampled around hitboxes."},
-        {"Ragebot", "Min damage / min hitchance", "Sets the minimum damage and estimated hit chance for a shot."},
-        {"Ragebot", "Auto fire / auto scope / auto stop", "Controls automatic firing, scoping and stopping."},
-        {"Ragebot", "Shot delay / spread cone", "Sets firing delay and the spread estimate used by targeting."},
-        {"Ragebot", "Wallbang / wall damage", "Enables penetration checks and adjusts the wall-damage estimate."},
-        {"Ragebot", "Enable Anti-Aim", "Unlocks Anti-Aim controls independently when the safety-net override is enabled."},
-        {"Ragebot", "Pitch / yaw / yaw offset", "Chooses the pitch and yaw modes and adjusts their angles."},
-        {"Ragebot", "Jitter / desync limit", "Controls yaw variation and the configured desync limit."},
-        {"Ragebot", "Active while firing", "Allows Anti-Aim to remain active while firing."},
-        {"Ragebot", "Enable Resolver / mode", "Unlocks Resolver controls independently with the safety-net override. Choose Estimate, Brute force or Hybrid."},
-        {"Ragebot", "Backtrack / window", "Enables historical target positions and sets their maximum age."},
         {"Targeting", "Global Override / weapon categories", "Unlocks separate Legit profiles for Rifles, SMGs, Pistols, Snipers, Shotguns and LMGs. With it off, all weapons inherit Global."},
         {"Targeting", "Enable Aimbot", "Automatically assists with aiming at a selected target."},
         {"Targeting", "Aim key / mode", "Choose the input and whether activation uses hold or toggle."},
@@ -157,7 +139,7 @@ void DrawFeatureLibrary(float scale, float width, float height) {
         searchDraw->AddLine({glass.x+4.5f*unit,glass.y+4.5f*unit},
                             {glass.x+9.f*unit,glass.y+9.f*unit},searchInk,1.6f*unit);
         ImGui::PopStyleVar(2);
-        static constexpr const char* categories[] = {"All", "Ragebot", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
+        static constexpr const char* categories[] = {"All", "Targeting", "Aim movement", "Triggerbot", "Player visuals", "Player details", "Player indicators", "Visual effects", "Chams", "Camera & view", "World", "Skin Studio", "Utilities", "Player List", "Settings"};
         auto lower = [](std::string value) {
             for (char& c : value)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -365,7 +347,6 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscThirdPerson", miscThirdPerson);
     visit("miscUnlockLoadout", miscUnlockLoadout);
     visit("miscCameraFov", miscCameraFov);
-    rage::Visit(rage::settings, visit);
     colour("colour.boxFill", espBoxFillColour);
     colour("colour.tint", espTintColour);
     colour("colour.name", espPalette.name);
@@ -698,12 +679,6 @@ bool ApplyConfig(const ConfigJson& j) {
         if (!values.contains("miscCameraFov"))
             values["miscCameraFov"] = 90.f;
 
-        {
-            rage::Settings rageDefaults;
-            rage::Visit(rageDefaults, [&](const char* key, const auto& value) {
-                if (!values.contains(key)) values[key] = value;
-            });
-        }
         if (!values.contains("aim.targetLock"))
             values["aim.targetLock"] = false;
         // New aim settings retain their defaults when loading older profiles.
@@ -804,8 +779,6 @@ bool ApplyConfig(const ConfigJson& j) {
                 } else if (key == "miscCameraFov") {
                     low = 20;
                     high = 160;
-                } else if (rage::Bounds(key, low, high)) {
-                    // handled by rage::Bounds
                 } else if (key == "miscHitSoundVolume")
                     high = 100;
                 else if (key == "miscCrosshair")
