@@ -64,7 +64,10 @@ MH_STATUS WINAPI MH_Uninitialize(void);
 // gets STATUS_PROCEDURE_NOT_FOUND and skips the wait. The mapper now caches
 // those addresses before calling ArcticInit; set this to 0 if you are using a
 // different loader that resolves late.
-#define ARCTIC_ERASE_HEADERS 1
+// 0: the PEB entry names a real path and the image is section-backed, so a valid
+// DOS/NT header is consistent with the loader list. Erasing it left a MEM_IMAGE
+// region that does not parse as a PE while the PEB still points at it.
+#define ARCTIC_ERASE_HEADERS 0
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
