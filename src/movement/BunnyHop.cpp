@@ -231,8 +231,8 @@ namespace bunny_hop {
             const auto window = gameWindow.load();
             const auto offsets = runtime_offsets::Current();
             const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            if (!input || !window || stopping.load() || !requested.load() || menuOpen.load() ||
-                runtime_diagnostics::Bypassed() || GetForegroundWindow() != window ||
+            if (!input || stopping.load() || !requested.load() ||
+                runtime_diagnostics::Bypassed() ||
                 !jumpHeld || !offsets ||
                 !build_compatibility::UsesGatherMovement(offsets->build) || !Supported(*offsets)) {
                 Reset();
@@ -389,7 +389,7 @@ namespace bunny_hop {
 
             // Rotating the axes by the accumulated turn reproduces the planned wish
             // without touching the camera.
-            const auto axes = strafe::movement_axes({keyForward, keyLeft}, turn, wishSpeedScale);
+            const auto axes = strafe::movement_axes({keyForward, keyLeft}, turn, 1.0f); // ARCTIC-SINGLE-SCALE
             const float rawMag = std::sqrt(rawAxes.x * rawAxes.x + rawAxes.y * rawAxes.y);
             const float axisScale = (rawMag > 1.f) ? rawMag : ((sample.maxSpeed > 1.f) ? sample.maxSpeed : 250.f);
             frame->applied = { axes.x * axisScale, axes.y * axisScale };
@@ -494,9 +494,8 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             if (!originalCurrentMove) return;
             { static std::atomic<unsigned long long> stamp{ 0 }; const auto now = GetTickCount64(); if (now - stamp.load() >= 1000) { stamp = now; LogLine("curmove slot=" + std::to_string(slot) + " active=" + std::to_string(active ? 1 : 0) + " fg=" + std::to_string((int)(GetForegroundWindow() == gameWindow.load()))); } }
             const auto window = gameWindow.load();
-            if (!input || !active || slot != 0 || activeStrafeFrame || !window || menuOpen.load() || stopping.load() ||
-                (!airStrafeRequested.load() && !requested.load() && !g_slowWalkRequested.load()) || runtime_diagnostics::Bypassed() ||
-                GetForegroundWindow() != window) {
+    { static std::atomic<unsigned long long> __cmpf{ 0 }; const auto __now=GetTickCount64(); if(__now-__cmpf.load()>=1000){ __cmpf=__now; LogLine(std::string("CMPF in=")+(input?"1":"0")+" act="+(active?"1":"0")+" slot="+std::to_string(slot)+" af="+(activeStrafeFrame?"1":"0")+" win="+(gameWindow.load()?"1":"0")+" fg="+((GetForegroundWindow()==gameWindow.load())?"1":"0")+" stop="+(stopping.load()?"1":"0")+" as="+(airStrafeRequested.load()?"1":"0")+" rq="+(requested.load()?"1":"0")+" byp="+(runtime_diagnostics::Bypassed()?"1":"0")); } }
+    if (!input || !active || slot != 0 || activeStrafeFrame) {
                 originalCurrentMove(input, slot, active);
                 return;
             }
@@ -621,8 +620,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             if (runtime_diagnostics::Bypassed() || !command) return Action::None;
             ++calls;
             const auto window = gameWindow.load();
-            if (stopping.load() || !requested.load() || menuOpen.load() || !window ||
-                GetForegroundWindow() != window || !(GetAsyncKeyState(VK_SPACE) & 0x8000)) {
+            if (stopping.load() || !requested.load() || !(GetAsyncKeyState(VK_SPACE) & 0x8000)) {
                 Reset(); return Action::None;
             }
             const auto offsets = runtime_offsets::Current();
@@ -674,7 +672,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
         airStrafeRequested = airStrafe;
         std::lock_guard<std::mutex> lock(stateMutex);
         gameWindow = window; requested = enabled; menuOpen = open;
-        if (!enabled || open || !window || stopping.load()) { Reset(); return; }
+        if (!enabled || open || stopping.load()) { Reset(); return; }
         const auto offsets = runtime_offsets::Current();
         if (!offsets) { Reset(); return; }
         if (!build_compatibility::UsesFrameMovement(offsets->build)) return;

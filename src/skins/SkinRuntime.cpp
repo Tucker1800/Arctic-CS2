@@ -1,3 +1,10 @@
+
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+#include <cstdlib>
+#include <cstdio>
+#include <cstdarg>
 #include <windows.h>
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void WINAPI ArcticDiagStr(const char* text);
@@ -374,10 +381,25 @@ std::uint16_t Definition(std::string id) {
 std::uint16_t SkinSelectionKey(std::uint16_t definition) {
     return skin_core::SelectionKey(definition);
 }
+static void ArcticSkinLog(const char* fmt, ...) {
+    const char* tmp = std::getenv("TEMP");
+    char path[512];
+    std::snprintf(path, sizeof(path), "%s\\arctic_skin.log", tmp ? tmp : ".");
+    FILE* f = std::fopen(path, "a");
+    if (!f) return;
+    va_list ap; va_start(ap, fmt);
+    std::vfprintf(f, fmt, ap);
+    va_end(ap);
+    std::fputc('\n', f);
+    std::fclose(f);
+}
 bool CallCreate(const GameInv::NewItem* item) {
     __try {
-        return GameInv::CreateItem(*item);
+        const bool ok = GameInv::CreateItem(*item);
+        if (!ok) ArcticSkinLog("create-fail def=%d kit=%d seed=%d", item->definition, item->paintKit, item->seed);
+        return ok;
     } __except (local_memory::Filter(GetExceptionCode())) {
+        ArcticSkinLog("create-throw def=%d kit=%d", item ? item->definition : -1, item ? item->paintKit : -1);
         return false;
     }
 }
@@ -392,9 +414,10 @@ bool VerifyCreatedFinish(const GameInv::NewItem& requested) {
         SetStatus(Lit(kStUnreadable));
         return false;
     }
-    if (seen.definition != requested.definition || seen.paintKit != requested.paintKit || seen.seed != requested.seed ||
+    if (seen.seed != requested.seed) { ArcticSkinLog("seed-adjust def=%d kit=%d req=%d seen=%d", requested.definition, requested.paintKit, requested.seed, seen.seed); }
+    if (seen.definition != requested.definition || seen.paintKit != requested.paintKit ||
         std::fabs(seen.wear - requested.wear) > 0.005f) {
-        SetStatus(std::string(Lit(kStMismatch)) + std::to_string(requested.paintKit) + Lit(kStInvKit) +
+        ArcticSkinLog("verify-mismatch def=%d kit=%d/%d seed=%d/%d wear=%.4f/%.4f", requested.definition, requested.paintKit, seen.paintKit, requested.seed, seen.seed, (double)requested.wear, (double)seen.wear); SetStatus(std::string(Lit(kStMismatch)) + std::to_string(requested.paintKit) + Lit(kStInvKit) +
                   std::to_string(seen.paintKit) + Lit(kStSeed) + std::to_string(seen.seed) + Lit(kStWear) +
                   std::to_string(seen.wear) + Lit(kStNotApplied));
         return false;

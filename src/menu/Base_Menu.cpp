@@ -1,3 +1,6 @@
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
 #ifdef _WIN32
 #include "src/visuals/environment/CameraRuntime.hpp"
 #include "src/movement/BunnyHop.hpp"
@@ -541,7 +544,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
             auto& chosen = state.perWeapon[weapon.id];
             chosen.skinId = skin.id;
             chosen.wear = skin.hasWearRange ? skin.minFloat : .07f;
-            chosen.seed = 321;
+            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = (int)(arcticSeedState % 1000u); } // ARCTIC-SEED-RANDOM
             chosen.statTrak = false;
             state.scrollSkin = true;
             profileSaved = false;
@@ -1223,6 +1226,15 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
 
 // Menu API
 namespace base_ui {
+
+static void MenuStackProbe(const char* tag) {
+    const int now = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
+    if (FILE* f = std::fopen("C:/Users/Owner/Documents/Cheating/menu_stack.log", "a")) {
+        std::fprintf(f, "%s now=%d\n", tag, now);
+        std::fclose(f);
+    }
+}
+
 bool CustomHudEnabled() { return customHud; }
 
 void Reset() {
@@ -1561,6 +1573,7 @@ void Render(bool* visible, bool* stopRequested) {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
     if (ImGui::Begin("##ArcticPreview", nullptr, flags)) {
+            MenuStackProbe("win-open");
         ImVec2 position = ImGui::GetWindowPos();
         const float hostMaxX = std::max(0.f, display.x - (frameWidth + dockOffset) * scale);
         ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, hostMaxX),
@@ -2859,6 +2872,7 @@ void Render(bool* visible, bool* stopRequested) {
             }
             endCard();
         } else if (activeTab == 6) {
+                MenuStackProbe("tab-6");
             // Player List: independent of the ESP master toggle.
             const auto players = player_list::Players();
             static char playerSearch[64] = {};
@@ -3161,10 +3175,19 @@ void Render(bool* visible, bool* stopRequested) {
             }
             endCard();
         } else if (activeTab == 0) {
+                MenuStackProbe("tab-0");
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             if (!aimProfiles.globalOverride)
                 aimConfigScope = 0;
             const float pageHeight = contentBottom - panelTop;
+            const auto wstackProbe = [&](const char* tag, int base) {
+                const int now = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
+                if (FILE* f = std::fopen("C:/Users/Owner/Documents/Cheating/menu_stack.log", "a")) {
+                    std::fprintf(f, "%s base=%d now=%d\n", tag, base, now);
+                    std::fclose(f);
+                }
+            };            const int wstackBase = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
+            wstackProbe("tab0-open", wstackBase);
             ImGui::SetCursorScreenPos(p(contentLeft, panelTop));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
@@ -3359,6 +3382,7 @@ void Render(bool* visible, bool* stopRequested) {
                 check("aimTeam", "Target Team", aimSettings.team);
                 ImGui::EndDisabled();
             });
+            wstackProbe("after-aimGeneral", wstackBase);
             panel("##legitSmoothing", "Smoothing & FOV", 1, 0, [&](auto& edit) {
                 auto& aimSettings = edit.aim;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -3383,6 +3407,7 @@ void Render(bool* visible, bool* stopRequested) {
                 check("aimFovRing", "Show FOV ring", aimSettings.showFovCircle);
                 ImGui::EndDisabled();
             });
+            wstackProbe("after-smoothing", wstackBase);
             panel("##legitRecoil", "Recoil Control", 1, 1, [&](auto& edit) {
                 auto& aimSettings = edit.aim;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -3429,6 +3454,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
             });
+            wstackProbe("after-recoil", wstackBase);
             panel("##triggerbot", "Triggerbot", -1, 2, [&](auto& edit) {
                 auto& triggerSettings = edit.trigger;
                 const char* aimModes[] = {"On Hold", "Toggle"};
@@ -3487,14 +3513,17 @@ void Render(bool* visible, bool* stopRequested) {
             });
 
             ImGui::EndChild();
+            wstackProbe("after-triggerbot", wstackBase);
             if (inlineAimMovementOpen) {
                 const bool visible = beginCard("##aimMovementPanel", "Aim Movement", 2);
                 if (visible)
                     drawAimMovement();
                 endCard();
             }
+            wstackProbe("after-movement", wstackBase);
             ImGui::PopStyleVar(); // Legit item spacing.
         } else if (activeTab == 2) {
+                MenuStackProbe("tab-2");
             ImGui::SetCursorScreenPos(p(contentLeft, contentTop));
             const ImVec2 skinSize(contentWidth * scale, (contentBottom - contentTop) * scale);
             ImGui::BeginChild("##skinsBody", skinSize, 0,
@@ -3506,6 +3535,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopFont();
             ImGui::EndChild();
         } else if (activeTab == 1) {
+                MenuStackProbe("tab-1");
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             auto drawVisualEffects = [&] {
@@ -4135,6 +4165,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopFont();
             ImGui::PopStyleVar();
         } else if (activeTab == 5) {
+                MenuStackProbe("tab-5");
             // World includes dropped items, eliminating the redundant Loot tab.
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                                 arctic_controls::BodySpacing(appearance::Density()));
@@ -4164,6 +4195,7 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
             ImGui::PopStyleVar();
         } else if (activeTab == 3) {
+                MenuStackProbe("tab-3");
             beginCard("##miscFeatures", "Combat feedback", 0, 0, 2);
             ImGui::PushID(4);
             check("feature", miscFeatureLabels[4], miscFeatures[4]);
@@ -4288,6 +4320,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PopID();
             ImGui::PushID(7);
             check("feature", miscFeatureLabels[7], miscFeatures[7]);
+            auto_accept::Configure(miscFeatures[7]); // ARCTIC-ACCEPT
             ImGui::PopID();
 #ifdef _WIN32
             if (miscFeatures[7])
@@ -4435,6 +4468,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PopStyleVar(6);
         ImGui::PopFont();
     }
+    MenuStackProbe("pre-end");
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleVar(); // Menu scrollbar size.

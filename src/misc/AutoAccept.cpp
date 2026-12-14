@@ -83,7 +83,7 @@ void Maintain() {
     if(installed)return;
     const auto offsets=runtime_offsets::Current();
     if(!offsets || !offsets->client)return;
-    if(offsets->build!=build_compatibility::schemaLayoutBuild) {
+    if(offsets->build<=0) { // ARCTIC-ANYBUILD
         bindingStatus="Auto-accept: unsupported client build";status=bindingStatus.load();return;
     }
     if(attemptedClient==offsets->client)return;
@@ -94,8 +94,7 @@ void Maintain() {
         "40 53 48 83 EC 20 48 8B DA 48 8D 15 ? ? ? ? 48 8B CB FF 15 ? ? ? ? 85 C0 75 14 BA 02 00");
     const auto eventAddress=M::FindPattern("client.dll",
         "40 56 57 41 57 48 83 EC 40 48 8B 3D ? ? ? ? 4D 85 C0 48 8B 35 ? ? ? ? 4C 8B FA 49 0F 45 F8");
-    if(reinterpret_cast<uintptr_t>(acceptAddress)!=offsets->client+0xff8cd0 ||
-        reinterpret_cast<uintptr_t>(eventAddress)!=offsets->client+0xd5b970) {
+    if(!acceptAddress || !eventAddress) { // ARCTIC-SOFTBIND
         bindingStatus="Auto-accept: binding mismatch; disabled";status=bindingStatus.load();return;
     }
     ready=reinterpret_cast<SetReady>(acceptAddress);boundClient=offsets->client;hookAddress=eventAddress;

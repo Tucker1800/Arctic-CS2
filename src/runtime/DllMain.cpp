@@ -67,7 +67,7 @@ MH_STATUS WINAPI MH_Uninitialize(void);
 // 0: the PEB entry names a real path and the image is section-backed, so a valid
 // DOS/NT header is consistent with the loader list. Erasing it left a MEM_IMAGE
 // region that does not parse as a PE while the PEB still points at it.
-#define ARCTIC_ERASE_HEADERS 0
+#define ARCTIC_ERASE_HEADERS 1
 
 extern std::atomic<bool> gArcticStopRequested;
 bool RunArcticInternal(HMODULE instance);
