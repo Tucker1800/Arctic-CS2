@@ -4025,6 +4025,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
 #endif
                 endCard();
+            if (false) { // ARCTIC-REMOVED-LINEUPS
                 beginCard("##worldLineups", "Grenade lineups", 0, 2, 3);
                 static char lineupNameBuf[48] = "";
                 static int lineupTypeIdx = 0;
@@ -4099,6 +4100,7 @@ void Render(bool* visible, bool* stopRequested) {
                         ImGui::TextDisabled("Stand at a spot and save it.");
                 }
                 endCard();
+            } // ARCTIC-REMOVED-LINEUPS
 
                 beginCard("##worldExtras", "Grenades & environment", 1, 1, 2);
                 ImGui::BeginDisabled(!espEnabled);

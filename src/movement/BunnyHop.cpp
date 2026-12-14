@@ -406,7 +406,9 @@ namespace bunny_hop {
             // Rotating the axes by the accumulated turn reproduces the planned wish
             // without touching the camera.
             const auto axes = strafe::movement_axes({keyForward, keyLeft}, turn, wishSpeedScale);
-            frame->applied = {axes.x, axes.y};
+            const float rawMag = std::sqrt(rawAxes.x * rawAxes.x + rawAxes.y * rawAxes.y);
+            const float axisScale = (rawMag > 1.f) ? rawMag : ((sample.maxSpeed > 1.f) ? sample.maxSpeed : 250.f);
+            frame->applied = { axes.x * axisScale, axes.y * axisScale };
             if (!std::isfinite(frame->applied.x) || !std::isfinite(frame->applied.y)) {
                 ++noPlan;
                 return;
