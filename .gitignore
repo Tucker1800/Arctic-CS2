@@ -68,9 +68,13 @@ dis.txt
 /combined_source.txt
 *.bak_*
 
-/combined_source.txt
-*.bak_*
-
 # Local public profile assets
 /assets/profile-name.txt
 /assets/profile-avatar.png
+
+# Local review snapshots, exports and diagnostic reports
+/UI-review-*/
+/portkit-arctic-move.txt
+/build-errors.txt
+/particle-api-probe.txt
+/work/last-base.txt
