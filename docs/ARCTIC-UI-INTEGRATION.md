@@ -38,9 +38,9 @@ base_ui::Configure(); // Sets global ImGui style; apply your own style overrides
 base_ui::SetTitle("CS2", "EXTERNAL");
 ImGuiIO& io = ImGui::GetIO();
 ImFont* regular = io.Fonts->AddFontFromFileTTF(
-    (uiRoot + "/Fonts/Ubuntu-Regular.ttf").c_str(), 18.f);
+    (uiRoot + "/Fonts/Inter-Regular.ttf").c_str(), 18.f);
 ImFont* bold = io.Fonts->AddFontFromFileTTF(
-    (uiRoot + "/Fonts/Ubuntu-Bold.ttf").c_str(), 20.f);
+    (uiRoot + "/Fonts/Inter-Bold.ttf").c_str(), 20.f);
 if (regular) io.FontDefault = regular;
 if (bold) base_ui::SetTitleFont(bold);
 
@@ -83,5 +83,5 @@ Your callback returns an ImTextureID plus image dimensions. It must preserve the
 - The DX11/WIC adapter is source for your Windows build. It has **not been compiled or run on Windows here**.
 - No GLFW, Metal, Cocoa, macOS launcher or Mac binary is required by this package.
 
-The third-party ImGui licence and Ubuntu font notices are included. Ubuntu font licence: https://ubuntu.com/legal/font-licence
+The third-party ImGui licence and the Inter SIL Open Font License (Fonts/Inter-OFL.txt) are included.
 Catalogue source: https://github.com/ByMykel/CSGO-API

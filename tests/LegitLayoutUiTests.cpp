@@ -11,8 +11,8 @@ ImGuiWindow* findWindow(const char* id, bool body=false) {
 int main() {
  setenv("ARCTIC_PAGE","legit",1);setenv("ARCTIC_CONFIG_DIR","/tmp/arctic-legit-ui-tests",1);
  ImGui::CreateContext();auto& io=ImGui::GetIO();io.IniFilename=nullptr;io.DisplaySize={1240,720};io.DeltaTime=1.f/60;
- io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;io.Fonts->AddFontFromFileTTF("Fonts/Ubuntu-Regular.ttf",18);
- base_ui::SetTitleFont(io.Fonts->AddFontFromFileTTF("Fonts/Ubuntu-Bold.ttf",20));base_ui::Configure();
+ io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;io.Fonts->AddFontFromFileTTF("Fonts/Inter-Regular.ttf",18);
+ base_ui::SetTitleFont(io.Fonts->AddFontFromFileTTF("Fonts/Inter-Bold.ttf",20));base_ui::Configure();
  bool visible=true,quit=false;auto frame=[&]{ImGui::NewFrame();base_ui::Render(&visible,&quit);ImGui::Render();};
  for(int i=0;i<15;++i)frame();
  const auto before=arctic_settings::CaptureConfig();

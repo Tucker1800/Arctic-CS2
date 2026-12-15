@@ -27,6 +27,7 @@
 #include "imgui_impl_win32.h"
 #include "imgui_impl_dx11.h"
 #include "src/menu/CArcticMenu.hpp"
+#include "src/menu/EspVisualStyle.hpp"
 #include "src/legacy-host/Renderer.hpp"
 #include "src/visuals/esp/EspOverlay.hpp"
 #include "src/catalogue/Catalogue_Images_Dx11.h"
@@ -313,9 +314,11 @@ int RunArcticOverlay(HINSTANCE instance) {
         if (!std::filesystem::exists(path, ec) || ec) return nullptr;
         return io.Fonts->AddFontFromFileTTF(path.string().c_str(), size);
         };
-    regular = loadFont("Ubuntu-Regular.ttf", 18.f);
-    bold = loadFont("Ubuntu-Bold.ttf", 20.f);
+    regular = loadFont("Inter-Regular.ttf", 18.f);
+    bold = loadFont("Inter-Bold.ttf", 20.f);
     if (!regular) regular = io.Fonts->AddFontDefault();
+    esp_style::mediumFont = loadFont("Inter-Medium.ttf", 20.f);
+    esp_style::semiBoldFont = loadFont("Inter-SemiBold.ttf", 20.f);
     ConfigureArcticMenuFonts(regular, bold);
 
     gArcticOverlayStage = kStageBackends;

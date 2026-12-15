@@ -15,7 +15,7 @@ inline constexpr const char* Page = R"HTML(<!doctype html>
 :root{color-scheme:dark;--accent:#ff0066;--text:#f3f3f5;--muted:#9d9da6;--border:rgba(255,255,255,.13);--cardline:rgba(255,255,255,.09);--ct:#7fc8ff;--t:#ffc75c}
 *{box-sizing:border-box}
 html{height:100%;background:#0a0a0b}
-body{margin:0;height:100%;color:var(--text);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:auto;
+body{margin:0;height:100%;color:var(--text);font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:auto;
  background:radial-gradient(900px 620px at 12% -12%,rgba(255,0,102,.12),transparent 62%),radial-gradient(900px 720px at 112% 112%,rgba(110,145,255,.08),transparent 60%),#0a0a0b}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(80% 70% at 50% 40%,#000,transparent)}
 .stage{height:100dvh;min-height:600px;overflow:hidden}
@@ -432,7 +432,7 @@ function draw(now=performance.now()){
   if(layers.names){
    const name=String(p.name||"Player").slice(0,28);
    const label=name+(layers.health?" · "+Math.round(Number(p.health))+" HP":"");
-   ctx.font="bold 13px system-ui";ctx.lineWidth=3;ctx.strokeStyle="#0b0b0d";
+   ctx.font="bold 13px Inter, system-ui";ctx.lineWidth=3;ctx.strokeStyle="#0b0b0d";
    const labW=ctx.measureText(label).width;
    const labX=Math.min(Math.max(pos.x-labW/2,4),Math.max(4,W-labW-4));
    const labY=pos.y-14;
