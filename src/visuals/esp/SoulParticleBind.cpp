@@ -220,7 +220,7 @@ void InstallParticleApi() {
         api.setEntityBinding = Vt<decltype(api.setEntityBinding)>(reinterpret_cast<void*>(mgr), kSetEntityBinding);
     }
     { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"install mgr=0x%llx c=0x%llx s=0x%llx b=0x%llx\n",(unsigned long long)mgr,(unsigned long long)(uintptr_t)api.createEffect,(unsigned long long)(uintptr_t)api.setControlPoint,(unsigned long long)(uintptr_t)api.setEntityBinding); std::fclose(f);} }
-    { void** vd=nullptr; uintptr_t fd=0; const bool r1=local_memory::Read(mgr,&vd,sizeof vd); const bool r2=(vd && local_memory::Read(reinterpret_cast<uintptr_t>(vd)+10*8,&fd,sizeof fd)); const auto s9=runtime_offsets::Current(); FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"diag r1=%d r2=%d vt=0x%llx fn=0x%llx base=0x%llx\n",r1?1:0,r2?1:0,(unsigned long long)(uintptr_t)vd,(unsigned long long)fd,(unsigned long long)(s9?s9->particles:0)); std::fclose(f);} }
+    { uintptr_t vtA=0, fnA=0; const bool r1=local_memory::Read(mgr-8,&vtA,sizeof vtA); const bool r2=(vtA && local_memory::Read(vtA+10*8,&fnA,sizeof fnA)); const auto s8=runtime_offsets::Current(); const bool inp=(s8 && fnA>=s8->particles && fnA<s8->particles+0x4000000); FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"m8 r1=%d r2=%d vt=0x%llx fn=0x%llx inp=%d\n",r1?1:0,r2?1:0,(unsigned long long)vtA,(unsigned long long)fnA,inp?1:0); std::fclose(f);} }
     SetParticleApi(api);
 
     char line[192];
