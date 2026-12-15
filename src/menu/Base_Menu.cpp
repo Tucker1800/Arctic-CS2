@@ -2883,9 +2883,13 @@ void Render(bool* visible, bool* stopRequested) {
                 const float padding = arctic_controls::LayoutGrid(ui::CARD_PAD);
                 ImGui::SetCursorScreenPos({x, y});
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {padding, padding});
-                ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, appearance::Round(9.f) * unit);
+                ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, arctic_controls::LayoutGrid(ui::CARD_RADIUS));
+                ImGui::PushStyleColor(ImGuiCol_ChildBg,
+                    arctic_theme::Translucent(arctic_theme::Panel(), appearance::options.opacity));
+                ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
                 const bool visibleCard = ImGui::BeginChild(id, {width, h},
                     ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+                ImGui::PopStyleColor(2);
                 ImGui::PopStyleVar(2);
                 if (visibleCard) {
                     const auto at = ImGui::GetCursorScreenPos();
