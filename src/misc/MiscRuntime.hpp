@@ -1,4 +1,5 @@
 #pragma once
+#include "src/runtime/Lazy_Static.h"
 #include <windows.h>
 #include <algorithm>
 #include <cstdint>
@@ -136,7 +137,7 @@ namespace misc_runtime {
             if (!hit_sounds::IsWaveFile(path.filename().string())) path.clear();
         }
 
-        static std::string cachedName;
+        auto& cachedName = arctic::lazyStatic<std::string>();
         static float cachedVolume = -1.f;
         static std::filesystem::file_time_type cachedStamp{};
         std::error_code ec;

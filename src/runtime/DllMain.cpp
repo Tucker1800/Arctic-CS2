@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include <exception>
 #include <string>
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1088,7 +1089,7 @@ void diag(const char* text);
 extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     gLogEnabled = LogEnabled();
     {
-        static std::string crtProbe;
+        auto& crtProbe = arctic::lazyStatic<std::string>();
         crtProbe.reserve(31);
         crtProbe.resize(20);
         Log("crtprobe data=%p size=%zu cap=%zu\r\n", (void*)crtProbe.data(), crtProbe.size(), crtProbe.capacity());

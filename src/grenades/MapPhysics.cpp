@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "src/grenades/MapPhysics.hpp"
 #include "src/grenades/grenade_collision_mesh.h"
 #include "grenade_engine_trace.hpp" // ARCTIC-GRENADE-ENGINE-TRACE
@@ -444,7 +445,7 @@ constexpr size_t kMinMapTriangles = 20000;
 
 std::shared_ptr<const CollisionMesh> GetMapMesh(const std::string& map, std::string& error) {
     static std::mutex mutex;
-    static std::map<std::string, std::shared_ptr<const CollisionMesh>> cache;
+    auto& cache = arctic::lazyStatic<std::map<std::string, std::shared_ptr<const CollisionMesh>>>();
     std::lock_guard<std::mutex> lock(mutex);
     const auto it = cache.find(map);
     if (it != cache.end()) {

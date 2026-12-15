@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "src/visuals/esp/SkeletonPose.hpp"
 #include "../../game-state/RadarFeed.hpp"
 #include "src/visuals/esp/SoundEsp.hpp"
@@ -365,7 +366,7 @@ namespace {
                 collisionError = "geometry requires absolute local paths / a registered module";return;
             }
             static std::future<void> physicsDumpJob;
-            static std::string physicsDumpFor;
+            auto& physicsDumpFor = arctic::lazyStatic<std::string>();
             std::error_code physicsEc;
             // A discarded future blocks in its destructor, so keep it: otherwise
             // every pass stalls the render thread until the dump finishes.

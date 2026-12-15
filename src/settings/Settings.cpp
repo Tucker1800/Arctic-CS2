@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "src/settings/Environment.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #ifdef _WIN32
@@ -1336,11 +1337,11 @@ void RenderProfileConfigMenu(float scale) {
         {popupWidth,std::max(1.f,viewport->WorkSize.y-16.f*scale)});
     if (ImGui::BeginPopup(popup,ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoMove|
                                 ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoScrollbar)) {
-        static std::string startupDefault;
-        static std::string renameFrom;
+        auto& startupDefault = arctic::lazyStatic<std::string>();
+        auto& renameFrom = arctic::lazyStatic<std::string>();
         static char renameText[49]{};
         static bool focusRename = false;
-        static std::string confirmName;
+        auto& confirmName = arctic::lazyStatic<std::string>();
         static bool confirmDelete = false;
         if (ImGui::IsWindowAppearing()) {
             confirmName.clear();

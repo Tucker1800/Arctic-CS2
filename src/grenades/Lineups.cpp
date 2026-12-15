@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "src/grenades/Lineups.hpp"
 #include <algorithm>
 #include <cmath>
@@ -78,7 +79,7 @@ void Save() {
 const std::vector<Entry>& All() { ensureLoaded(); return entries; }
 
 const std::string& CurrentMap() {
-    static std::string cached;
+    auto& cached = arctic::lazyStatic<std::string>();
     cached = currentMap();
     return cached;
 }

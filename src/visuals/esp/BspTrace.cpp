@@ -1,3 +1,4 @@
+#include "src/runtime/Lazy_Static.h"
 #include "src/visuals/esp/BspTrace.hpp"
 #include <algorithm>
 #include <atomic>
@@ -224,7 +225,7 @@ bool Blocked(aim_core::Vec3 eye, aim_core::Vec3 point) {
 }
 
 const char* DebugPath() {
-    static std::string cached;
+    auto& cached = arctic::lazyStatic<std::string>();
     if (cached.empty()) cached = gameDir();
     return cached.c_str();
 }
