@@ -1229,7 +1229,7 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     // does not block, and the manual and kernel paths need the entry thread to exit
     // so the mapper can join it and unmap. Nothing runs inline on the mapper's
     // thread, so an injector that waits on it sees a return instead of a timeout.
-    const HANDLE thread = CreateThread(nullptr, 0, OverlayThread, self, 0, nullptr);
+    const HANDLE thread = CreateThread(nullptr, 8u * 1024u * 1024u, OverlayThread, self, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     gThread.store(thread, std::memory_order_release);
     Log("shim: thread=%p\r\n", thread);
     Log("mods d3d11=%p dxgi=%p\r\n", GetModuleHandleW(L"d3d11.dll"), GetModuleHandleW(L"dxgi.dll"));

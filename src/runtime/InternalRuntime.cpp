@@ -29,6 +29,7 @@
 #include "src/runtime/SdlMenuInput.hpp"
 #include "src/visuals/chams/Chams.hpp"
 #include "src/skins/SkinRuntime.hpp"
+#include "src/steam/SteamWeb.hpp"
 #include <algorithm>
 #include <cmath>
 #include "src/visuals/environment/Sky.hpp"
@@ -48,6 +49,7 @@
 #include "src/resources/resource.h"
 #include <fstream>
 #include "src/catalogue/Catalogue_Data.h"
+
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 extern "C" void WINAPI ArcticLogText(const char* text);
@@ -524,6 +526,15 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     ArcticCrashText("iso6: init ok");
     ArcticLogText("init: ok");
     return true;
+
+    std::thread([] {
+        Sleep(4000); // let the Steam client settle
+        steam::http::initialize();
+        steam::friends::initialize();
+        steam::user::initialize();
+        steam::utils::initialize();
+        steam::http::self_test("<your-endpoint>/ping"); // absolute URL with scheme
+    }).detach();
 }
 // `focused` is computed once per Present by the caller; re-deriving it here
 // cost two more foreground-window syscalls every frame.

@@ -1234,21 +1234,6 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
 // Menu API
 namespace base_ui {
 
-struct PanelHeightSample {
-    float accepted = 0.f;
-    float pending = 0.f;
-    int samples = 0;
-    int lastFrame = -1;
-};
-static std::map<std::string, PanelHeightSample> naturalPanelHeights;
-
-static void MenuStackProbe(const char* tag) {
-    const int now = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
-    if (FILE* f = std::fopen("C:/Users/Owner/Documents/Cheating/menu_stack.log", "a")) {
-        std::fprintf(f, "%s now=%d\n", tag, now);
-        std::fclose(f);
-    }
-}
 
 bool CustomHudEnabled() { return customHud; }
 
@@ -1589,7 +1574,6 @@ void Render(bool* visible, bool* stopRequested) {
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse;
     if (ImGui::Begin("##ArcticPreview", nullptr, flags)) {
-            MenuStackProbe("win-open");
         ImVec2 position = ImGui::GetWindowPos();
         const float hostMaxX = std::max(0.f, display.x - (frameWidth + dockOffset) * scale);
         ImGui::SetWindowPos(ImVec2(std::clamp(position.x, 0.f, hostMaxX),
@@ -1724,7 +1708,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{12.f*scale,12.f*scale});
         ImGui::PushStyleColor(ImGuiCol_PopupBg,arctic_theme::Header());
         ImGui::PushStyleColor(ImGuiCol_Border,arctic_theme::Border());
-        if (MenuStackProbe("pre-headerpower"); ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
+        if ( ImGui::BeginPopup("##headerPowerConfirm",ImGuiWindowFlags_AlwaysAutoResize)) {
 #ifdef _WIN32
             ImGui::TextUnformatted("Detach cheat?");
             ImGui::TextDisabled("Unloads the cheat until you re-inject.");
@@ -1993,8 +1977,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleColor(ImGuiCol_PopupBg, arctic_theme::Header());
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(), .14f));
-            ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(), .23f));
-            MenuStackProbe("pre-profilesettings"); if (ImGui::BeginPopup("##profileSettings", ImGuiWindowFlags_NoMove |
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(), .23f)); if (ImGui::BeginPopup("##profileSettings", ImGuiWindowFlags_NoMove |
                                   ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_AlwaysAutoResize)) {
                 const float portraitSize = 38.f*scale;
@@ -2132,8 +2115,7 @@ void Render(bool* visible, bool* stopRequested) {
         ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
         ImGui::PushStyleColor(ImGuiCol_Header, arctic_theme::Translucent(arctic_theme::Accent(),.20f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, arctic_theme::Translucent(arctic_theme::Accent(),.14f));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(),.23f));
-        MenuStackProbe("pre-sidebarconfig"); if (ImGui::BeginPopup("##sidebarConfigOptions", ImGuiWindowFlags_NoMove)) {
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, arctic_theme::Translucent(arctic_theme::Accent(),.23f)); if (ImGui::BeginPopup("##sidebarConfigOptions", ImGuiWindowFlags_NoMove)) {
             if (configNames.empty())
                 ImGui::TextDisabled("No saved configs");
             for (const auto& name : configNames) {
@@ -2391,7 +2373,7 @@ void Render(bool* visible, bool* stopRequested) {
 
         // Closes any card left open when the frame scope exits, so an exception
         // unwinding past endCard() cannot desync the ImGui child stack.
-        MenuStackProbe("pre-guard"); struct CardGuard {
+        struct CardGuard {
             int* open;
             float scale;
             bool* body;
@@ -2414,7 +2396,6 @@ void Render(bool* visible, bool* stopRequested) {
         std::string scrollPanelId;
         float scrollPanelChrome = 0;
         const CardGuard cardGuard{&openCards, scale, &panelBodyOpen};
-        MenuStackProbe("post-guard"); if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"after-guard\n");fclose(_bf);}
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
@@ -2426,16 +2407,14 @@ void Render(bool* visible, bool* stopRequested) {
             int samples = 0;
             int lastFrame = -1;
         };
-        static std::map<std::string, PanelHeightSample> naturalPanelHeights;
+        auto& naturalPanelHeights = arctic::lazyStatic<std::map<std::string, PanelHeightSample>>();
         std::vector<arctic_presentation::Column> columns;
-        MenuStackProbe("pre-columns");
         try {
-        { char sz[64]; std::snprintf(sz, sizeof sz, "layout-size=%zu", static_cast<size_t>(layout.size())); MenuStackProbe(sz); }
-        for (const auto& ids : layout) { MenuStackProbe("iter"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"colsz=%zu\n",ids.size());fclose(p);} }
+        
+        for (const auto& ids : layout) { { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"colsz=%zu\n",ids.size());fclose(p);} }
             if (ids.empty()) { columns.push_back(arctic_presentation::Column{}); continue; }
-            arctic_presentation::Column panels; { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("col-open\n",p);fclose(p);} } MenuStackProbe("after-panels");
-            for (const auto& name : ids) { MenuStackProbe("inner");
-                { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"prefind n=%zu\n",name.size());fclose(p);} } MenuStackProbe("pre-find"); { char mb[64]; std::snprintf(mb, sizeof mb, "map-size=%zu", naturalPanelHeights.size()); MenuStackProbe(mb); } { char nb[128]; std::snprintf(nb, sizeof nb, "name=%s len=%zu", name.c_str(), name.size()); MenuStackProbe(nb); } const auto measured = naturalPanelHeights.find(name); MenuStackProbe("in-columns"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("postfind\n",p);fclose(p);} }
+            arctic_presentation::Column panels; { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("col-open\n",p);fclose(p);} }
+            for (const auto& name : ids) {   const auto measured = naturalPanelHeights.find(name); 
                 // Measured body height takes precedence over the first-frame estimate.
                 const float desired = measured != naturalPanelHeights.end() ? measured->second.accepted
                     : 260.f;
@@ -2443,16 +2422,13 @@ void Render(bool* visible, bool* stopRequested) {
                 panels.push_back({name, desired, false});
             }
             columns.push_back(std::move(panels));
-        MenuStackProbe("post-columns");
         }
-} catch (...) { MenuStackProbe("layout-throw"); }
-MenuStackProbe("post-loop");
+} catch (...) { }
 #if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         static arctic_presentation::AlignedPreviewCache previewLayoutCache;
         const auto& naturalFrames = previewLayoutCache.Get(columns, contentLeft, panelTop,
                                                            settingsWidth, contentBottom-panelTop);
 #else
-        MenuStackProbe("pre-arrange");
         { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc2.log","a")){fputs("STAG-postmap\n",p);fclose(p);} } const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
                                                                  settingsWidth, contentBottom-panelTop);
 #endif
@@ -2631,8 +2607,7 @@ MenuStackProbe("post-loop");
                            std::clamp(editedColourPopupPos.y, 12.f, std::max(12.f, display.y - 480 * scale - 12))),
                     ImGuiCond_Appearing);
             }
-            arctic_colour::PopupStyle pickerStyle(scale);
-            MenuStackProbe("pre-livecolour"); if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
+            arctic_colour::PopupStyle pickerStyle(scale); if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                 if (editedColour) {
                     ImGui::PushFont(titleFont ? titleFont : ImGui::GetFont(), 14 * scale);
                     ImGui::TextUnformatted("Colour");
@@ -2839,7 +2814,6 @@ MenuStackProbe("post-loop");
             ImGui::PopID();
         };
         if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"before-search tab=%d\n",activeTab);fclose(_bf);} { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc2.log","a")){fputs("STAG-presearch\n",p);fclose(p);} } if (settingsSearch[0]) {
-                MenuStackProbe("search");
             beginCard("##menuSearchResults", "Entire menu", -1);
             if (searchResponse.results.empty()) {
                 ImGui::TextDisabled("No matches. Search Aimbot, Visuals, World, Radar, Misc, Players or Skins.");
@@ -2957,7 +2931,6 @@ MenuStackProbe("post-loop");
             }
             endProfileCard();
         } else if (activeTab == 6) {
-                MenuStackProbe("tab-6");
             // Player List: independent of the ESP master toggle.
             const auto players = player_list::Players();
             static char playerSearch[64] = {};
@@ -3259,8 +3232,7 @@ MenuStackProbe("post-loop");
                 }
             }
             endCard();
-        } else if (activeTab == 0) { if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"enter-tab0\n");fclose(_bf);}
-                MenuStackProbe("tab-0");
+        } else if (activeTab == 0) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             if (!aimProfiles.globalOverride)
                 aimConfigScope = 0;
@@ -3277,8 +3249,7 @@ MenuStackProbe("post-loop");
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
             legitRevealPending = false;
-            ImGui::SetNextWindowScroll({0.f, 0.f});
-            if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"legitpage-begin\n");fclose(_bf);} ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
+            ImGui::SetNextWindowScroll({0.f, 0.f}); ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
                               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar(2);
@@ -3608,7 +3579,6 @@ MenuStackProbe("post-loop");
             wstackProbe("after-movement", wstackBase);
             ImGui::PopStyleVar(); // Legit item spacing.
         } else if (activeTab == 2) {
-                MenuStackProbe("tab-2");
             ImGui::SetCursorScreenPos(p(contentLeft, contentTop));
             const ImVec2 skinSize(contentWidth * scale, (contentBottom - contentTop) * scale);
             ImGui::BeginChild("##skinsBody", skinSize, 0,
@@ -3620,7 +3590,6 @@ MenuStackProbe("post-loop");
             ImGui::PopFont();
             ImGui::EndChild();
         } else if (activeTab == 1) {
-                MenuStackProbe("tab-1");
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             ImGui::PushFont(ImGui::GetFont(), arctic_controls::BodyFontSize());
             auto drawVisualEffects = [&] {
@@ -4250,7 +4219,6 @@ MenuStackProbe("post-loop");
             ImGui::PopFont();
             ImGui::PopStyleVar();
         } else if (activeTab == 5) {
-                MenuStackProbe("tab-5");
             // World includes dropped items, eliminating the redundant Loot tab.
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                                 arctic_controls::BodySpacing(appearance::Density()));
@@ -4280,7 +4248,6 @@ MenuStackProbe("post-loop");
             endCard();
             ImGui::PopStyleVar();
         } else if (activeTab == 3) {
-                MenuStackProbe("tab-3");
             beginCard("##miscFeatures", "Combat feedback", 0, 0, 2);
             ImGui::PushID(4);
             check("feature", miscFeatureLabels[4], miscFeatures[4]);
@@ -4559,7 +4526,6 @@ MenuStackProbe("post-loop");
         ImGui::PopStyleVar(6);
         ImGui::PopFont();
     }
-    MenuStackProbe("pre-end");
     ImGui::End();
     ImGui::PopStyleVar();
     ImGui::PopStyleVar(); // Menu scrollbar size.
