@@ -1,5 +1,4 @@
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include <cstdio>
 #include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
@@ -335,125 +334,34 @@ void ApplyInputJump(uintptr_t input) {
                 return;
             }
 
-            if (true) { // raw test forced
-                frame->applied = { 0.f, -wishSpeedScale }; // hard right, no planner
+            {
+                movement_policy::Vec3 view{};
+                uintptr_t services = 0;
+                float maxSpeed = 0.f;
+                if (!Read(offsets->client + viewOffset, view) ||
+                    !Read(pawn + movementOffset, services) || !services ||
+                    !Read(services + speedOffset, maxSpeed)) { ++readFail; return; }
+                if (!std::isfinite(view.y) || view.y < -180.1f || view.y > 180.1f) { ++badView; return; }
+                if (maxSpeed > 1.f && probeSpeed.load() > maxSpeed) return;
+                probeViewPitch = view.x;
+                probeViewYaw = view.y;
+                probeMaxSpeed = maxSpeed;
+                static float lastSide = -1.f;
+                probeTurn = lastSide;
+                // Accelerate along the current velocity: strafe toward whichever side
+                // the velocity already lies on, measured from the view direction.
+                const float velYaw = std::atan2(velocity.y, velocity.x) * deg;
+                const float rel = std::remainder(velYaw - view.y, 360.f);
+                if (rel > 4.f && rel < 176.f) lastSide = 1.f;
+                else if (rel < -4.f && rel > -176.f) lastSide = -1.f;
+                frame->applied = { 0.f, lastSide };
                 frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
                 if (frame->written) ++strafeWrites;
                 if (frame->written && LogDue())
-                    LogLine("raw out " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y) + " speed " + std::to_string(probeSpeed.load()));
+                    LogLine("raw out " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y) + " rel " + std::to_string(rel) + " speed " + std::to_string(probeSpeed.load()));
                 return;
             }
 
-            movement_policy::Vec3 view{};
-            movement_policy::Input sample{};
-            movement_policy::Vec2 rawAxes{};
-            uintptr_t services = 0;
-            if (!Read(offsets->client + viewOffset, view) ||
-                !Read(pawn + movementOffset, services) || !services ||
-                !Read(services + speedOffset, sample.maxSpeed)) {
-                ++readFail;
-                return;
-            }
-            Read(input + inputAxesOffset, rawAxes);
-            probeViewPitch = view.x;
-            probeViewYaw = view.y;
-            probeMaxSpeed = sample.maxSpeed;
-            if (!std::isfinite(view.x) || !std::isfinite(view.y) ||
-                view.x < -90.1f || view.x > 90.1f || view.y < -180.1f || view.y > 180.1f) {
-                ++badView;
-                return;
-            }
-
-            // The game only repopulates the axes when the key state changes, so after
-            // the first tick of a hold they carry our own output. Read the keys instead.
-            const bool keyW = (GetAsyncKeyState('W') & 0x8000) != 0;
-            const bool keyS = (GetAsyncKeyState('S') & 0x8000) != 0;
-            const bool keyA = (GetAsyncKeyState('A') & 0x8000) != 0;
-            const bool keyD = (GetAsyncKeyState('D') & 0x8000) != 0;
-            const bool keySpeed = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-            const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            if (keySpeed) return;
-
-            // Keep explicit WASD steering; when the player holds only Space,
-            // use the forward wish as a safe fallback so the planner doesn't
-            // silently return "skipped" with both direction axes at zero.
-            const float physicalForward = (keyW ? 1.f : 0.f) - (keyS ? 1.f : 0.f);
-            const float keyLeft = (keyA ? 1.f : 0.f) - (keyD ? 1.f : 0.f);
-            if (physicalForward == 0.f && keyLeft == 0.f && !jumpHeld) return;
-            const float keyForward = (physicalForward == 0.f && keyLeft == 0.f) ? 1.f : physicalForward;
-
-            strafe::Frame state{};
-            state.command = ++commandCounter;
-            state.readable = true;
-            state.enabled = true;
-            state.airborne = true;
-            state.movement_allowed = true;
-            state.alive = health > 0;
-            state.move_type = static_cast<strafe::MoveType>(moveType);
-            state.water_level = waterLevel;
-            state.velocity = { velocity.x, velocity.y };
-            state.command_yaw = view.y;
-            state.opening_forward = keyForward;
-            state.opening_left = keyLeft;
-            state.forward = keyForward;
-            state.left = keyLeft;
-            state.air_accelerate = 12.f;
-            state.speed_bound = sample.maxSpeed;
-            state.air_cap = 30.f;
-            state.friction = 1.f;
-            state.interval = 1.f / 64.f;
-            state.reserved_steps = strafe::capacity - planSlices;
-
-            float turn = 0.f;
-            const auto result = strafeController.run(state, {},
-                [&](const strafe::Plan& plan) {
-                    for (std::size_t i = 0; i < plan.count; ++i) turn += plan.turns[i].yaw_delta;
-                    return true;
-                });
-            probeTurn = turn;
-            if (result == strafe::Result::unsupported_state) { ++unsupported; return; }
-            if (result != strafe::Result::written) { ++noPlan; return; }
-
-            // Rotating the axes by the accumulated turn reproduces the planned wish
-            // without touching the camera.
-            const auto axes = strafe::movement_axes({keyForward, keyLeft}, turn, 1.0f); // ARCTIC-SINGLE-SCALE
-            const float rawMag = std::sqrt(rawAxes.x * rawAxes.x + rawAxes.y * rawAxes.y);
-            const float axisScale = 1.0f; // command axes are unit-scale; the game applies maxspeed
-            (void)rawMag;
-            frame->applied = { axes.x * axisScale, axes.y * axisScale };
-            if (LogDue()) LogLine("plan turn " + std::to_string(turn) + " scale " + std::to_string(axisScale) + " app " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y));
-            if (!std::isfinite(frame->applied.x) || !std::isfinite(frame->applied.y)) {
-                ++noPlan;
-                return;
-            }
-
-            // Both the held-key direction and the written direction are
-            // measured relative to the current horizontal velocity.
-            const float velocityAngle = std::atan2(velocity.y, velocity.x) * deg;
-            probeRelative = std::remainder(view.y + std::atan2(keyLeft, keyForward) * deg - velocityAngle, 360.f);
-            probeWish = std::remainder(probeRelative.load() + turn, 360.f);
-
-            frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
-            if (frame->written) ++strafeWrites;
-            frame->report = frame->written && LogDue();
-            #if 0
-if (frame->report)
-                LogLine("air keys " + std::to_string(keyW ? 1 : 0) + std::to_string(keyS ? 1 : 0)
-                    + std::to_string(keyA ? 1 : 0) + std::to_string(keyD ? 1 : 0)
-                    + " raw " + std::to_string(rawAxes.x) + "/" + std::to_string(rawAxes.y)
-                    + " out " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y)
-                    + " turn " + std::to_string(turn)
-                    + " wish " + std::to_string(probeWish.load())
-                    + " rel " + std::to_string(probeRelative.load())
-                    + " vyaw " + std::to_string(velocityAngle)
-                    + " view " + std::to_string(view.x) + "/" + std::to_string(view.y)
-                    + " vel " + std::to_string(velocity.x) + "/" + std::to_string(velocity.y)
-                    + " speed " + std::to_string(probeSpeed.load())
-                    + " ms " + std::to_string(probeMaxSpeed.load())
-                    + " wl " + std::to_string(waterLevel)
-                    + " rf " + std::to_string(readFail.load())
-                    + " w " + std::to_string(strafeWrites.load()));
-#endif
         }
 
         void ApplySlowWalk(uintptr_t input, const decltype(runtime_offsets::Current())& offsets) {
@@ -530,6 +438,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     auto* frame = activeStrafeFrame;
     if (frame && frame->input == input && frame->allowStrafe)
         ApplyAirStrafe(input, frame, offsets);
+    else ++noFrame;
 
     if (frame && frame->written && frame->report) {
         movement_policy::Vec2 gathered{};
@@ -784,7 +693,6 @@ void MaintainStrafe() {
 
         Action PreCreateMove(uintptr_t command) {
             if (runtime_diagnostics::Bypassed() || !command) return Action::None;
-            ++calls;
             const auto window = gameWindow.load();
             if (stopping.load() || !requested.load() || !(GetAsyncKeyState(VK_SPACE) & 0x8000)) {
                 Reset(); return Action::None;

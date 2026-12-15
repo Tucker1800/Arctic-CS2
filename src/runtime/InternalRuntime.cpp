@@ -935,6 +935,7 @@ static HRESULT STDMETHODCALLTYPE OnResizeInner(IDXGISwapChain* chain, UINT count
     // from the live chain and drop the export hook so a frame is drawn once.
     InstallPresentFromChain(chain);
     ArcticCrashText("iso6: resize hooked");
+    preview_render::Release();
     return originalResize(chain, count, width, height, format, flags);
 }
 // The game calls Present/ResizeBuffers through the swapchain vtable, which does

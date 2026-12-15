@@ -1,4 +1,4 @@
-﻿extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/visuals/chams/Chams.hpp"
@@ -43,7 +43,6 @@ void* hookAddress=nullptr;
 void* loopAddress=nullptr;
 using Loop=void(__fastcall*)(void*,void*,void*,void*);
 Loop originalLoop=nullptr;
-thread_local bool inPreviewPass=false;
 bool installed=false;
 std::atomic<bool> enabled{false};
 std::atomic<unsigned long long> matched{0},changed{0},hiddenChanged{0},visibleChanged{0},emptyHidden{0};
@@ -250,14 +249,9 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
         return original(desc,scene,view,output);
     ++matched;
-    static ULONGLONG lastPreviewTick=0;
-    bool previewPass=false;
-    if(preview_render::Active()) {
-        const ULONGLONG previewNow=GetTickCount64();
-        if(previewNow!=lastPreviewTick && preview_render::BeginPass()) { lastPreviewTick=previewNow; previewPass=true; }
-        static unsigned pv=0;
-        if((++pv%30)==0) ArcticDiagStr(previewPass?"gen: preview pass":"gen: preview no pass");
-    }
+    // Scoped pass: closes on every return path, including the style-3 early ones.
+    preview_render::Pass previewPass(preview_render::Active());
+    { static unsigned pv=0; if((++pv%30)==0) ArcticDiagStr(previewPass?"gen: preview pass":"gen: preview no pass"); }
     auto pass=[&](uintptr_t material,unsigned colour,bool hiddenPass) {
         chams::PrimitiveBuffer before{},after{};
         const bool valid=local_memory::Read(reinterpret_cast<uintptr_t>(output),&before,sizeof(before));
@@ -280,7 +274,6 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
     // Always retain a depth-tested foreground pass. With visible disabled the
     // original material covers visible pixels from the hidden-colour pass.
     const auto generated = pass(config.visible?visibleMat:0,config.visibleColour,false);
-    if(previewPass) { inPreviewPass=false; preview_render::EndPass(); }
     return generated;
  }
 }
