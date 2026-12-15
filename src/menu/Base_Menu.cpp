@@ -20,9 +20,7 @@
 #include "src/settings/Environment.hpp"
 #include "src/menu/Typography.hpp"
 #include "ColourPicker.hpp"
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
 #include "ColourSurface.hpp"
-#endif
 #include "src/menu/Typography.hpp"
 #include "src/menu/VisualEnhancements.hpp"
 #include "src/menu/Typography.hpp"
@@ -160,7 +158,7 @@ std::string searchRevealLabel;
 int searchRevealTab = -1;
 bool searchNeedsScroll = false;
 bool searchPopupPending = false;
-bool profileAppearanceSearchPending = false;
+int profileSection = -1; // -1 for normal navigation, 0 for Appearance, 1 for Config.
 int playerDetailTab = 0;
 double searchHighlightUntil = 0;
 
@@ -487,7 +485,13 @@ MenuSearchResponse SearchEntireMenu(const std::string& query) {
 }
 
 void NavigateSearchResult(const MenuSearchResult& result) {
-    profileAppearanceSearchPending = result.tab == 4 && result.section == "Profile appearance";
+    profileSection = -1;
+    if (result.tab == 4) {
+        if (result.section == "Profile appearance")
+            profileSection = 0;
+        else if (result.section == "Configurations" || result.label == "Configurations")
+            profileSection = 1;
+    }
     activeTab = result.tab;
     legitRevealPending = result.tab == 0;
     legitRevealTrigger = result.section == "Triggerbot";
@@ -518,8 +522,8 @@ void NavigateSearchResult(const MenuSearchResult& result) {
     }
     searchRevealTab = result.tab;
     searchRevealLabel = result.label;
-    searchNeedsScroll = !profileAppearanceSearchPending;
-    searchPopupPending = !profileAppearanceSearchPending;
+    searchNeedsScroll = profileSection < 0;
+    searchPopupPending = profileSection < 0;
     searchHighlightUntil = ImGui::GetTime() + 5.0;
     if (result.tab != 2)
         return;
@@ -1241,6 +1245,7 @@ static void MenuStackProbe(const char* tag) {
 bool CustomHudEnabled() { return customHud; }
 
 void Reset() {
+    profileSection = -1;
     activeTab = 0;
     ResetValues();
 }
@@ -1755,8 +1760,6 @@ void Render(bool* visible, bool* stopRequested) {
             cachedSearch = settingsSearch;
             searchResponse = SearchEntireMenu(cachedSearch);
         }
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-        static int profileSection = -1;
         const auto openProfile = [&](int section) {
             profileSection = section;
             activeTab = 4;
@@ -1765,6 +1768,7 @@ void Render(bool* visible, bool* stopRequested) {
             searchNeedsScroll = false;
             searchPopupPending = false;
         };
+#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         if (ImGui::GetFrameCount() == 1) {
             const auto section = arctic_environment::Read("ARCTIC_PREVIEW_PROFILE");
             if (section == "appearance" || section == "config")
@@ -1772,9 +1776,6 @@ void Render(bool* visible, bool* stopRequested) {
         }
 #endif
         if (submitSearch && !searchResponse.results.empty()) {
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-            profileSection = -1;
-#endif
             NavigateSearchResult(searchResponse.results.front());
             cachedSearch.clear();
         }
@@ -1888,10 +1889,7 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::InvisibleButton("##dock", {b.x - a.x, b.y - a.y}, ImGuiButtonFlags_EnableNav);
                 const bool hovered = ImGui::IsItemHovered();
                 const bool selected = (activeTab == pages[i] || (pages[i] == 1 && activeTab == 5))
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-                                      && profileSection < 0
-#endif
-                    ;
+                                      && profileSection < 0;
                 const float blend = arctic_sidebar::Transition(ImGui::GetID("dockBlend"),
                                                                selected  ? 1.f
                                                                : hovered ? .2f
@@ -1910,9 +1908,7 @@ void Render(bool* visible, bool* stopRequested) {
                 icon(glyphs[i], {(a.x + b.x) * .5f, (a.y + b.y) * .5f},
                      ImGui::GetColorU32(selected ? arctic_theme::Text() : arctic_theme::Muted()), .95f + .08f * zoom);
                 if (clicked) {
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
                     profileSection = -1;
-#endif
                     activeTab = pages[i];
                     if (activeTab == 1) {
                         visualSubtab = 0;
@@ -1945,9 +1941,7 @@ void Render(bool* visible, bool* stopRequested) {
                                 appearance::Round(8.f) * scale);
             draw->AddRect(avatarTileMin, avatarTileMax,
                           profileHovered || profileOpen
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
                               || profileSection >= 0
-#endif
                               ? ImGui::GetColorU32(arctic_theme::Accent()) : border,
                           appearance::Round(8.f) * scale);
             const ImTextureID avatarTexture = catalogue_images::GetProfileAvatar();
@@ -1979,18 +1973,6 @@ void Render(bool* visible, bool* stopRequested) {
 
             // Native popup handles outside clicks and Escape without a modal.
             static bool showProfileDetails = false;
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-            if (profileAppearanceSearchPending) {
-                profileAppearanceSearchPending = false;
-                openProfile(0);
-            }
-#else
-            static bool showProfileAppearance = false;
-            if (profileAppearanceSearchPending) {
-                showProfileAppearance = true;
-                ImGui::OpenPopup("##profileSettings");
-            }
-#endif
             ImGui::SetNextWindowPos({avatarTileMax.x + 12.f*scale, avatarTileMax.y},
                                     ImGuiCond_Always, {0.f, 1.f});
             const float profilePopupWidth = 260.f*scale;
@@ -2053,24 +2035,11 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::TextWrapped("Use your own avatar or run the Steam avatar refresh helper.");
                 }
                 bool accentPressed = false;
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
                 if (arctic_ui::ProfileMenuRow("profileAppearance", "Appearance", false, scale, true, &accentPressed)) {
                     ImGui::CloseCurrentPopup();
                     openProfile(0);
                 }
-#else
-                if (arctic_ui::ProfileMenuRow("profileAppearance","Appearance",showProfileAppearance,scale,true,&accentPressed))
-                    showProfileAppearance = !showProfileAppearance;
-#endif
                 if (accentPressed) ImGui::OpenPopup("##profileAccentPicker");
-#if !defined(ARCTIC_STANDALONE_PREVIEW) || defined(_WIN32)
-                if (profileAppearanceSearchPending) {
-                    profileAppearanceSearchPending = false;
-                    if (searchRevealLabel == "Accent colour" || searchRevealLabel == "Accent preset" ||
-                        searchRevealLabel == "Modify menu colour")
-                        ImGui::OpenPopup("##profileAccentPicker");
-                }
-#endif
                 {
                     arctic_colour::PopupStyle pickerStyle(scale);
                     if (ImGui::BeginPopup("##profileAccentPicker")) {
@@ -2107,53 +2076,10 @@ void Render(bool* visible, bool* stopRequested) {
                         ImGui::EndPopup();
                     }
                 }
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
                 if (arctic_ui::ProfileMenuRow("profileConfigRow", "Config", false, scale)) {
                     ImGui::CloseCurrentPopup();
                     openProfile(1);
                 }
-#else
-                if (showProfileAppearance) {
-                    auto& look = appearance::options;
-                    const char* styles[] = {"Plain","Gradient","Grid","Hex","Diagonal","Dots","Diamonds","Crosshatch"};
-                    ImGui::PushID("profileAppearance");
-                    ImGui::TextUnformatted("Background style");
-                    ImGui::SetNextItemWidth(-1.f);
-                    if (ImGui::Combo("##backgroundStyle", &look.background, styles, IM_ARRAYSIZE(styles)))
-                        profileSaved = false;
-                    const auto appearanceSlider = [&](const char* id, const char* label, float& value,
-                                                      float low, float high, bool percent) {
-                        ImGui::PushID(id);
-                        char displayValue[24];
-                        std::snprintf(displayValue, sizeof(displayValue), percent ? "%.0f%%" : "%.1f",
-                                      percent ? value*100.f : value);
-                        ImGui::TextUnformatted(label);
-                        ImGui::SameLine();
-                        const float valueRight = ImGui::GetCursorPosX()+ImGui::GetContentRegionAvail().x;
-                        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), valueRight-ImGui::CalcTextSize(displayValue).x));
-                        ImGui::TextDisabled("%s",displayValue);
-                        ImGui::SetNextItemWidth(-1.f);
-                        if (arctic_ui::SliderFloat("##value", &value, low, high, scale))
-                            profileSaved = false;
-                        ImGui::PopID();
-                    };
-                    appearanceSlider("backgroundTransparency", "Background transparency", look.backgroundTransparency, 0.f,1.f,true);
-                    appearanceSlider("rounding", "Corner rounding", look.rounding, 0.f,20.f,false);
-                    float panelTransparency = 1.f-look.opacity;
-                    appearanceSlider("panelTransparency", "Panel transparency",panelTransparency,0.f,.65f,true);
-                    look.opacity = 1.f-panelTransparency;
-                    appearanceSlider("featureSize", "Feature size", look.fontScale,.75f,1.f,true);
-                    float backgroundRgb[] = {look.backgroundR,look.backgroundG,look.backgroundB};
-                    ImGui::TextUnformatted("Background colour");
-                    ImGui::SetNextItemWidth(-1.f);
-                    if (ImGui::ColorEdit3("##backgroundColour",backgroundRgb,ImGuiColorEditFlags_NoInputs)) {
-                        look.backgroundR=backgroundRgb[0]; look.backgroundG=backgroundRgb[1]; look.backgroundB=backgroundRgb[2];
-                        profileSaved=false;
-                    }
-                    ImGui::PopID();
-                }
-                arctic_settings::RenderProfileConfigMenu(scale);
-#endif
                 ImGui::Separator();
                 ImGui::TextDisabled("ARCTIC / PROFILE");
                 ImGui::SameLine();
@@ -2241,10 +2167,7 @@ void Render(bool* visible, bool* stopRequested) {
         const ImGuiID lastTabId = ImGui::GetID("##lastContentTab");
         const ImGuiID tabTimeId = ImGui::GetID("##tabFadeTime");
         const int pageKey = activeTab * 8 + child
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-            + (profileSection >= 0 ? 64 + profileSection : 0)
-#endif
-            ;
+            + (profileSection >= 0 ? 64 + profileSection : 0);
         const int lastTab = tabStorage->GetInt(lastTabId, pageKey);
         const bool pageChanged = lastTab != pageKey;
         if (pageChanged)
@@ -2256,10 +2179,8 @@ void Render(bool* visible, bool* stopRequested) {
                                : 1.f;
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fade);
         const char* heading = settingsSearch[0] ? "Search results" : category.label;
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         if (!settingsSearch[0] && profileSection >= 0)
             heading = "PROFILE";
-#endif
         constexpr const char* descriptions[] = {"Aim behaviour and targeting.",
                                                 "Player and world overlays.",
                                                 "Finishes and local presets.",
@@ -2273,10 +2194,8 @@ void Render(bool* visible, bool* stopRequested) {
         const char* subtitle = settingsSearch[0]                    ? "Find settings, weapons and finishes."
                                : (activeTab == 1 || activeTab == 5) ? visualDescriptions[visualSubtab]
                                                                     : descriptions[activeTab];
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         if (!settingsSearch[0] && profileSection >= 0)
             subtitle = "Appearance and configurations.";
-#endif
         arctic_controls::PageTitle(draw, ImGui::GetFont(), p(frameInset, 97), heading, subtitle,
                                    ImGui::GetColorU32(arctic_theme::Accent()), ThemeText());
         const ImVec2 headerRight = p(bodyWidth - frameInset, 97);
@@ -2948,9 +2867,6 @@ MenuStackProbe("post-loop");
                         if (selected) {
                             // Copy before navigation clears the search buffer.
                             const MenuSearchResult chosen = result;
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
-                            profileSection = -1;
-#endif
                             NavigateSearchResult(chosen);
                             cachedSearch.clear();
                             navigated = true;
@@ -2962,7 +2878,6 @@ MenuStackProbe("post-loop");
                     ImGui::TextDisabled("Showing 200 results. Type more to refine your search.");
             }
             endCard();
-#if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         } else if (profileSection >= 0) {
             const float unit = arctic_controls::layoutScale;
             const float gap = arctic_controls::LayoutGrid(ui::CARD_GUTTER);
@@ -3033,7 +2948,6 @@ MenuStackProbe("post-loop");
                 ImGui::PopStyleColor();
             }
             endProfileCard();
-#endif
         } else if (activeTab == 6) {
                 MenuStackProbe("tab-6");
             // Player List: independent of the ESP master toggle.
