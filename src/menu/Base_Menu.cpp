@@ -1230,6 +1230,14 @@ void DrawEspPreview(ImVec2 at, ImVec2 available) {
 // Menu API
 namespace base_ui {
 
+struct PanelHeightSample {
+    float accepted = 0.f;
+    float pending = 0.f;
+    int samples = 0;
+    int lastFrame = -1;
+};
+static std::map<std::string, PanelHeightSample> naturalPanelHeights;
+
 static void MenuStackProbe(const char* tag) {
     const int now = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
     if (FILE* f = std::fopen("C:/Users/Owner/Documents/Cheating/menu_stack.log", "a")) {
@@ -2508,7 +2516,7 @@ void Render(bool* visible, bool* stopRequested) {
             if (ids.empty()) { columns.push_back(arctic_presentation::Column{}); continue; }
             arctic_presentation::Column panels; { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("col-open\n",p);fclose(p);} } MenuStackProbe("after-panels");
             for (const auto& name : ids) { MenuStackProbe("inner");
-                { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"prefind n=%zu\n",name.size());fclose(p);} } MenuStackProbe("pre-find"); { char nb[128]; std::snprintf(nb, sizeof nb, "name=%s len=%zu", name.c_str(), name.size()); MenuStackProbe(nb); } const auto measured = naturalPanelHeights.find(name); MenuStackProbe("in-columns"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("postfind\n",p);fclose(p);} }
+                { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"prefind n=%zu\n",name.size());fclose(p);} } MenuStackProbe("pre-find"); { char mb[64]; std::snprintf(mb, sizeof mb, "map-size=%zu", naturalPanelHeights.size()); MenuStackProbe(mb); } { char nb[128]; std::snprintf(nb, sizeof nb, "name=%s len=%zu", name.c_str(), name.size()); MenuStackProbe(nb); } const auto measured = naturalPanelHeights.find(name); MenuStackProbe("in-columns"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("postfind\n",p);fclose(p);} }
                 // Measured body height takes precedence over the first-frame estimate.
                 const float desired = measured != naturalPanelHeights.end() ? measured->second.accepted
                     : 260.f;
