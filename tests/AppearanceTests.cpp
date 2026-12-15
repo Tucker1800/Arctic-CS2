@@ -75,7 +75,7 @@ int main() {
     appearance::Visit(defaults, [&](const char* key, const auto&) { legacy["settings"].erase(key); });
     legacy.erase("menuLayouts");
     assert(ApplyConfig(legacy));
-    assert(appearance::options.background == 0 && appearance::options.opacity == .95f &&
+    assert(appearance::options.background == 0 && appearance::options.opacity == .98f &&
            appearance::options.fontScale == 1.f);
     assert(panel_layouts::Get()[1][0][0].empty());
     ResetAppearance();
