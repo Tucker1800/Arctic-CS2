@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -140,6 +140,7 @@
     <ClCompile Include="src\misc\AutoAccept.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
     <ClCompile Include="src\runtime\HookMemory.cpp" />
+    <ClCompile Include="src\steam\SteamWeb.cpp" />
     <ClCompile Include="src\visuals\esp\Glow.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
     <ClCompile Include="src\visuals\esp\SoulEffect.cpp" />
@@ -175,6 +176,9 @@
     <ClCompile Include="src\game-state\GameStateHud.cpp" />
     <ClCompile Include="src\menu\CArcticMenu.cpp" />
     <ClCompile Include="src\menu\Base_Menu.cpp" />
+    <ClCompile Include="src\steam\SteamWeb.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <!-- <glow:auto> -->
     <ClCompile Include="src\menu\StudioGlowPreview.cpp" />
     <!-- </glow:auto> -->
@@ -203,6 +207,7 @@
     <ClInclude Include="src\skins\SkinApplyCore.hpp" />
     <ClInclude Include="src\skins\SkinRefreshBindings.hpp" />
     <ClInclude Include="src\memory\FileSha256.hpp" />
+    <ClInclude Include="src\steam\SteamWeb.hpp" />
     <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp" />
     <ClInclude Include="src\visuals\chams\Chams.hpp" />
     <ClInclude Include="src\skins\SkinRuntime.hpp" />

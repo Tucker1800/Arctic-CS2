@@ -70,6 +70,9 @@
     <Filter Include="Hooks">
       <UniqueIdentifier>{1a6a6fb1-162f-46a1-87f6-2284d9bcbc05}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Steam">
+      <UniqueIdentifier>{855ddae9-a789-4210-a984-16341d7cea48}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\misc\AutoAccept.cpp">
@@ -406,6 +409,10 @@
     <ClCompile Include="src\visuals\esp\SoulEffect.cpp">
       <Filter>Visuals\ESP</Filter>
     </ClCompile>
+    <ClCompile Include="src\visuals\esp\SoulParticleBind.cpp" />
+    <ClCompile Include="src\steam\SteamWeb.cpp">
+      <Filter>Steam</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\resources\EmbeddedResource.h" />
@@ -447,6 +454,9 @@
     <ClInclude Include="src\grenades\MapPhysics.hpp" />
     <ClInclude Include="src\visuals\esp\SoulEffect.hpp">
       <Filter>Visuals\ESP</Filter>
+    </ClInclude>
+    <ClInclude Include="src\steam\SteamWeb.hpp">
+      <Filter>Steam</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

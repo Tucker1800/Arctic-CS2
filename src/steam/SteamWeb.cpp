@@ -1,3 +1,4 @@
+#include <string.h>
 #include "SteamWeb.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -175,7 +176,7 @@ void log_line(const char* fmt, ...) {
     char path[MAX_PATH]{};
     if (!GetTempPathA(MAX_PATH, path))
         return;
-    std::strcat_s(path, "arctic_steam.log");
+    strcat_s(path, "arctic_steam.log");
     FILE* f = nullptr;
     if (fopen_s(&f, path, "a") != 0 || !f)
         return;
