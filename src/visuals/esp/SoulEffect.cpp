@@ -118,6 +118,7 @@ bool PrecacheOnce(uintptr_t resource) {
 }
 
 void SpawnDissolve(uintptr_t pawn) {
+    { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fputs("spawn call\n",f); std::fclose(f);} }
     if (!settings.dissolve || !pawn || !EffectApiReady())
         return;
     const uintptr_t mgr = ParticleManager();
