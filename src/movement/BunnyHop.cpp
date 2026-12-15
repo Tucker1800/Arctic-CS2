@@ -522,6 +522,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
     }
 
     ++gatherCalls;
+    { static std::atomic<unsigned long long> __g{ 0 }; const auto __n = GetTickCount64(); if (__n - __g.load() >= 1000) { __g = __n; movement_policy::Vec2 __ax{}; Read(input + inputAxesOffset, __ax); LogLine(std::string("GATHER in=") + (input ? "1" : "0") + " af=" + (activeStrafeFrame ? "1" : "0") + " am=" + ((activeStrafeFrame && activeStrafeFrame->input == input) ? "1" : "0") + " as=" + (airStrafeRequested.load() ? "1" : "0") + " sp=" + (((GetAsyncKeyState(VK_SPACE) & 0x8000) != 0) ? "1" : "0") + " w=" + (((GetAsyncKeyState(0x57) & 0x8000) != 0) ? "1" : "0") + " ax=" + std::to_string(__ax.x) + "/" + std::to_string(__ax.y)); } }
     ApplyInputJump(input); // works with or without a CurrentMove frame
     ApplySlowWalk(input, offsets);
 

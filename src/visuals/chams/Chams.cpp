@@ -256,6 +256,7 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
         return original(desc,scene,view,output);
     ++matched;
+    const bool previewPass = preview_render::Active() && preview_render::BeginPass();
     auto pass=[&](uintptr_t material,unsigned colour,bool hiddenPass) {
         chams::PrimitiveBuffer before{},after{};
         const bool valid=local_memory::Read(reinterpret_cast<uintptr_t>(output),&before,sizeof(before));
@@ -277,7 +278,9 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
     if(config.behindWalls && hiddenMat) pass(hiddenMat,config.hiddenColour,true);
     // Always retain a depth-tested foreground pass. With visible disabled the
     // original material covers visible pixels from the hidden-colour pass.
-    return pass(config.visible?visibleMat:0,config.visibleColour,false);
+    const auto generated = pass(config.visible?visibleMat:0,config.visibleColour,false);
+    if(previewPass) { inPreviewPass=false; preview_render::EndPass(); }
+    return generated;
  }
 }
 
@@ -301,7 +304,6 @@ void Update() {
             status="Chams: scene hook setup failed";return;
         }
         ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
-        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
         if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
             MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
         }
@@ -314,7 +316,6 @@ void Update() {
         if(MH_CreateHook(sortAddress,reinterpret_cast<void*>(OnSort),reinterpret_cast<void**>(&originalSort))!=MH_OK) {
             MH_RemoveHook(hookAddress);status="Chams: sort hook setup failed";return;
         }
-        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
         if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
             MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
         }
