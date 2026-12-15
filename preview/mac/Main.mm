@@ -10,6 +10,7 @@
 #include "src/catalogue/Catalogue_Images.h"
 #include "src/catalogue/CharacterMaterialMaps.hpp"
 #include "src/skins/SkinRuntime.hpp"
+#include "src/visuals/esp/SoulEffect.hpp"
 #include <algorithm>
 #include <vector>
 
@@ -17,6 +18,20 @@
 namespace skin_runtime {
 CurrentItem Current() { return {}; }
 std::uint16_t DefinitionIndex(const std::string&) { return 0; }
+}
+
+namespace arctic::souls {
+namespace {
+constexpr const char* presets[] = {"Ghost wisps (ragdoll)", "Ghost wisps", "Fade dissolve"};
+}
+Settings settings;
+int PresetCount() { return IM_ARRAYSIZE(presets); }
+const char* PresetName(int index) { return index >= 0 && index < PresetCount() ? presets[index] : ""; }
+void SetParticlePreset(int index) {
+    if (index >= 0 && index < PresetCount())
+        settings.particlePreset = index;
+}
+const char* Status() { return "Mac preview settings"; }
 }
 
 namespace {

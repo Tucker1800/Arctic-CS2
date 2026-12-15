@@ -1656,6 +1656,7 @@ void Render(const PanelContext& context) {
         }
     }
 
-    renderUnhookCard();
+    if (context.renderSession)
+        renderUnhookCard();
 }
 } // namespace arctic_settings
