@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "MenuFonts.hpp"
 #include "src/menu/Typography.hpp"
 #include "../../tools/ui_rows.h"
 
@@ -44,6 +45,7 @@ inline void SetScale(float menuScale, float menuReference, float featureSize = 1
 }
 inline void PageTitle(ImDrawList* draw, ImFont* font, ImVec2 marker, const char* title,
                       const char* subtitle, ImU32 accent, ImU32 text) {
+    font = menu_fonts::Or(menu_fonts::faces.brand, font);
     marker.y += 6.f * titleScale;
     const float textLeft = marker.x + 17.f * titleScale;
     draw->AddRectFilled(marker, {marker.x + 3.f * titleScale, marker.y + 26.f * titleScale}, accent);
@@ -52,7 +54,7 @@ inline void PageTitle(ImDrawList* draw, ImFont* font, ImVec2 marker, const char*
     const float textHeight = font->CalcTextSizeA(fontSize, 10000.f, 0.f, displayTitle.c_str()).y;
     const float titleY = marker.y + (26.f * titleScale - textHeight) * .5f;
     arctic_ui::Text(draw,font, fontSize, {textLeft, titleY}, text, displayTitle.c_str());
-    arctic_ui::Text(draw,font, 12.f * titleScale, {textLeft, marker.y + 28.f * titleScale},
+    arctic_ui::Text(draw,menu_fonts::Or(menu_fonts::faces.secondary, font), 12.f * titleScale, {textLeft, marker.y + 28.f * titleScale},
                   ImGui::GetColorU32(ImGuiCol_TextDisabled), subtitle);
 }
 inline float RightEdge() {

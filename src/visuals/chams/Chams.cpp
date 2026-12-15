@@ -4,6 +4,7 @@ extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim regi
 #include "src/visuals/chams/Chams.hpp"
 #include "src/visuals/environment/Sky.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
+#include "src/runtime/PreviewRender.hpp"
 #include "src/visuals/chams/ChamsPrimitives.hpp"
 #include "src/visuals/chams/ChamsOrdering.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -38,6 +39,10 @@ DestroyKv destroyKv=nullptr;
 LoadKv loadKv=nullptr;
 CreateMaterial createMaterial=nullptr;
 void* hookAddress=nullptr;
+void* loopAddress=nullptr;
+using Loop=void(__fastcall*)(void*,void*,void*,void*);
+Loop originalLoop=nullptr;
+thread_local bool inPreviewPass=false;
 bool installed=false;
 std::atomic<bool> enabled{false};
 std::atomic<unsigned long long> matched{0},changed{0},hiddenChanged{0},visibleChanged{0},emptyHidden{0};
@@ -102,6 +107,7 @@ bool ResolveFunctions() {
         status="Chams: draw-sort entry validation failed";return false;
     }
     sortAddress=reinterpret_cast<void*>(scene+0xed4c0);
+    loopAddress=reinterpret_cast<void*>(scene+0xf3b10);
     hookAddress=reinterpret_cast<void*>(entry);
     setType=reinterpret_cast<SetType>(tier+(updated ? 0x2150b0 : 0x214f70));
     destroyKv=reinterpret_cast<DestroyKv>(tier+(updated ? 0x21b8a0 : 0x21b760));
@@ -217,6 +223,15 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 }
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
+void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
+    originalLoop(a,b,c,d);
+    if(!preview_render::Active()||inPreviewPass) return;
+    if(!preview_render::BeginPass()) return;
+    inPreviewPass=true;
+    originalLoop(a,b,c,d);
+    inPreviewPass=false;
+    preview_render::EndPass();
+}
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {
     if(runtime_diagnostics::Bypassed())return original(desc,scene,view,output);
     if(!enabled.load(std::memory_order_acquire)) return original(desc,scene,view,output);
@@ -283,9 +298,27 @@ void Update() {
             status="Chams: scene hook setup failed";return;
         }
         ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
+        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
+        if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
+            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
+        }
+        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
+        if(MH_EnableHook(loopAddress)!=MH_OK) {
+            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);MH_RemoveHook(loopAddress);
+            status="Chams: loop hook enable failed";return;
+        }
         ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_CreateHook(sortAddress,reinterpret_cast<void*>(OnSort),reinterpret_cast<void**>(&originalSort))!=MH_OK) {
             MH_RemoveHook(hookAddress);status="Chams: sort hook setup failed";return;
+        }
+        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
+        if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
+            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
+        }
+        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
+        if(MH_EnableHook(loopAddress)!=MH_OK) {
+            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);MH_RemoveHook(loopAddress);
+            status="Chams: loop hook enable failed";return;
         }
         ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_EnableHook(sortAddress)!=MH_OK) {

@@ -1649,12 +1649,13 @@ void Render(bool* visible, bool* stopRequested) {
         arctic_ui::Text(draw, ImGui::GetFont(), 12 * scale, statusAt, statusColour, pageStatus);
         ImFont* titleFont = gTitleFont ? gTitleFont : ImGui::GetFont();
         const float brandFontSize = 28.f * scale;
-        const ImVec2 brandExtent = titleFont->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
+        auto* brandFace = menu_fonts::Or(menu_fonts::faces.brand, titleFont);
+        const ImVec2 brandExtent = brandFace->CalcTextSizeA(brandFontSize, FLT_MAX, 0.f, "ARCTIC");
         const float internalFontSize = 16.f * scale;
         const auto internalExtent = ImGui::GetFont()->CalcTextSizeA(internalFontSize, FLT_MAX, 0.f, "INTERNAL");
         const float groupLeft = p(32 - dockOffset, 0).x;
         const float brandMidY = p(0, 38).y;
-        arctic_ui::Text(draw, titleFont, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(),
+        arctic_ui::Text(draw, brandFace, brandFontSize, {groupLeft, brandMidY - brandExtent.y * .5f}, ThemeText(),
                         "ARCTIC");
         const float dividerX = groupLeft + brandExtent.x + 14.f * scale;
         draw->AddLine({dividerX, brandMidY - 12.f * scale}, {dividerX, brandMidY + 12.f * scale},
@@ -1817,6 +1818,9 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto icon = [&](int index, ImVec2 centre, ImU32 colour, float factor) {
             const float scale = factor * (menuSize.y / bodyHeight);
+            constexpr ImWchar symbols[] = {0xf05b, 0xf06e, 0xf1fc, 0xf1de, 0xf02d, 0xf0ac, 0xf0c0};
+            if (index >= 0 && index < IM_ARRAYSIZE(symbols) &&
+                menu_fonts::Icon(draw, centre, 22.f * scale, colour, symbols[index])) return;
             auto q = [&](float x, float y) { return ImVec2(centre.x + x * scale, centre.y + y * scale); };
             auto line = [&](float ax, float ay, float bx, float by) {
                 draw->AddLine(q(ax, ay), q(bx, by), colour, 1.7f * scale);
@@ -3249,11 +3253,17 @@ void Render(bool* visible, bool* stopRequested) {
                     if (arctic_ui::Button("Copy SteamID", {actionWidth * .29f, actionHeight}))
                         ImGui::SetClipboardText(identity.c_str());
                     ImGui::SameLine();
+                    const auto steamAt = ImGui::GetCursorScreenPos();
+                    const bool steamIcon = menu_fonts::faces.brands && actionWidth * .40f >
+                        ImGui::CalcTextSize("Open Steam Profile").x + 48.f * scale;
                     if (arctic_ui::Button("Open Steam Profile", {actionWidth * .40f, actionHeight})) {
 #ifdef _WIN32
                         ShellExecuteA(nullptr, "open", steamUrl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #endif
                     }
+                    if (steamIcon)
+                        menu_fonts::Icon(ImGui::GetWindowDrawList(), {steamAt.x + 13.f * scale, steamAt.y + actionHeight * .5f},
+                                         16.f * scale, ImGui::GetColorU32(ImGuiCol_Text), 0xf1b6, true);
                     ImGui::EndDisabled();
                     ImGui::PopStyleColor(2);
                     ImGui::PopID();

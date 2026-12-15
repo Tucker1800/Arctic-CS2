@@ -2,6 +2,7 @@
 #include "src/menu/CArcticMenu.hpp"
 #include "src/menu/Base_Menu.h"
 #include "src/menu/InterFonts.hpp"
+#include "MenuFonts.hpp"
 #include "src/menu/EspVisualStyle.hpp"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -10,8 +11,14 @@
 // Preserve fonts provided by the host and supply missing weights from the bundle.
 void ConfigureArcticMenuFonts(ImFont* regular, ImFont* bold) {
     base_ui::Configure();
-    arctic_inter::Configure(ImGui::GetIO(), regular, bold, esp_style::mediumFont, esp_style::semiBoldFont);
-    // Headings are the bold face; this used to be named semibold and lie.
+    auto& io = ImGui::GetIO();
+    menu_fonts::Load(io);
+    const auto& faces = menu_fonts::faces;
+    regular = menu_fonts::Or(faces.label, regular);
+    bold = menu_fonts::Or(faces.heading, bold);
+    esp_style::mediumFont = menu_fonts::Or(faces.pixel, esp_style::mediumFont);
+    esp_style::semiBoldFont = menu_fonts::Or(faces.pixel, esp_style::semiBoldFont);
+    arctic_inter::Configure(io, regular, bold, esp_style::mediumFont, esp_style::semiBoldFont);
     base_ui::SetTitleFont(bold);
     base_ui::SetTitle("ARCTIC", "INTERNAL");
 }
