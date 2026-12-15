@@ -37,7 +37,7 @@ template <class T> T Vt(void* instance, int index) {
     if (!instance || index < 0 || index > 200)
         return nullptr;
     void** vtable = nullptr;
-    if (!local_memory::Read(reinterpret_cast<uintptr_t>(instance), &vtable, sizeof(vtable)) || !vtable)
+    if (!local_memory::Read(reinterpret_cast<uintptr_t>(instance) + 0x18, &vtable, sizeof(vtable)) || !vtable)
         return nullptr;
     void* fn = nullptr;
     if (!local_memory::Read(reinterpret_cast<uintptr_t>(vtable) + index * sizeof(void*), &fn, sizeof(fn)) || !fn)
@@ -76,14 +76,62 @@ void ProbeCreate(uintptr_t mgr, const char* path) {
     for (uintptr_t c : candsP) {
         uintptr_t obj = 0, vt = 0;
         if (!local_memory::Read(snapP->particles + c, &obj, sizeof obj) || !obj) continue;
-        if (!local_memory::Read(obj, &vt, sizeof vt) || !vt) continue;
-        for (int i = 6; i <= 18; ++i) {
+        if (!local_memory::Read(obj + 0x18, &vt, sizeof vt) || !vt) continue;
+        std::fprintf(f, "PATH ptr=0x%llx str=%s\n", (unsigned long long)(uintptr_t)path, path ? path : "(null)"); std::fflush(f);
+        for (int i = 0; i <= 40; ++i) { uintptr_t e = 0; if (!local_memory::Read(vt + i * 8, &e, sizeof e)) e = 0;
+            std::fprintf(f, "VT i%d e=0x%llx rva=0x%llx\n", i, (unsigned long long)e, (unsigned long long)(e >= snapP->particles ? e - snapP->particles : 0)); }
+        std::fflush(f);
+        const uintptr_t lo = snapP->particles + 0x1000, hi = snapP->particles + 0x800000;
+        for (int i = 0; i <= 40; ++i) {
             uintptr_t fn = 0;
             if (!local_memory::Read(vt + i * 8, &fn, sizeof fn) || !fn) continue;
+            if (fn < lo || fn >= hi) { std::fprintf(f, "o%05llx i%d SKIP fn=0x%llx\n", (unsigned long long)c, i, (unsigned long long)fn); std::fflush(f); continue; }
+            unsigned char pb[16] = {};
+            local_memory::Read(fn, pb, sizeof pb);
+            std::fprintf(f, "o%05llx i%d CALL fn=0x%llx rva=0x%llx b=%02x%02x%02x%02x%02x%02x%02x%02x\n",
+                (unsigned long long)c, i, (unsigned long long)fn, (unsigned long long)(fn - snapP->particles),
+                pb[0],pb[1],pb[2],pb[3],pb[4],pb[5],pb[6],pb[7]); std::fflush(f);
             unsigned hh = 0;
-            const uintptr_t r = CallNoThrow8(fn, obj, reinterpret_cast<uintptr_t>(&hh), reinterpret_cast<uintptr_t>(path), 2, 0, 0, 0, 0);
-            if (r || hh) std::fprintf(f, "o%05llx i%d r=0x%llx h=%u\n", (unsigned long long)c, i, (unsigned long long)r, hh);
+            const uintptr_t r = CallNoThrow8(fn, obj + 0x18, reinterpret_cast<uintptr_t>(path), reinterpret_cast<uintptr_t>(&hh), 2, 0, 0, 0, 0);
+            std::fprintf(f, "o%05llx i%d RET r=0x%llx h=%u\n", (unsigned long long)c, i, (unsigned long long)r, hh); std::fflush(f);
         }
+    }
+    std::fclose(f);
+}
+void ProbeRes(uintptr_t addr) {
+    if (!addr) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:/Users/Owner/Documents/Cheating/soul.log", "a") != 0 || !f) return;
+    uintptr_t obj = 0;
+    if (!local_memory::Read(addr, &obj, sizeof obj) || !obj) { std::fprintf(f, "res addr=0x%llx obj=null\n", (unsigned long long)addr); std::fclose(f); return; }
+    uintptr_t vt = 0;
+    if (!local_memory::Read(obj, &vt, sizeof vt) || !vt) { std::fprintf(f, "res obj=0x%llx vt=null\n", (unsigned long long)obj); std::fclose(f); return; }
+    std::fprintf(f, "res obj=0x%llx vt=0x%llx\n", (unsigned long long)obj, (unsigned long long)vt);
+    for (int i = 0; i < 40; ++i) {
+        uintptr_t fn = 0;
+        if (!local_memory::Read(vt + i * 8, &fn, sizeof fn) || !fn) continue;
+        MEMORY_BASIC_INFORMATION mbi{};
+        std::wstring mod;
+        if (VirtualQuery(reinterpret_cast<void*>(fn), &mbi, sizeof mbi) && mbi.AllocationBase) {
+            wchar_t buf[MAX_PATH]{};
+            if (GetModuleFileNameW(reinterpret_cast<HMODULE>(mbi.AllocationBase), buf, MAX_PATH)) mod.assign(buf);
+        }
+        std::fprintf(f, "  [%2d] %ls\n", i, mod.c_str());
+    }
+    std::fclose(f);
+}
+void ProbeVtScan(uintptr_t mgr) {
+    const auto s = runtime_offsets::Current();
+    if (!s || !s->particles || !mgr) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:/Users/Owner/Documents/Cheating/soul.log", "a") != 0 || !f) return;
+    for (int off = -0x40; off < 0x200; off += 8) {
+        uintptr_t q = 0;
+        if (!local_memory::Read(mgr + off, &q, sizeof q) || !q) continue;
+        uintptr_t fn = 0;
+        if (!local_memory::Read(q + 10 * 8, &fn, sizeof fn) || !fn) continue;
+        if (fn >= s->particles && fn < s->particles + 0x4000000)
+            std::fprintf(f, "vt off=%d q=0x%llx fn=0x%llx\n", off, (unsigned long long)q, (unsigned long long)fn);
     }
     std::fclose(f);
 }
@@ -220,6 +268,7 @@ void InstallParticleApi() {
         api.setEntityBinding = Vt<decltype(api.setEntityBinding)>(reinterpret_cast<void*>(mgr), kSetEntityBinding);
     }
     { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"install mgr=0x%llx c=0x%llx s=0x%llx b=0x%llx\n",(unsigned long long)mgr,(unsigned long long)(uintptr_t)api.createEffect,(unsigned long long)(uintptr_t)api.setControlPoint,(unsigned long long)(uintptr_t)api.setEntityBinding); std::fclose(f);} }
+    { uintptr_t vtA=0, fnA=0; const bool r1=local_memory::Read(mgr-8,&vtA,sizeof vtA); const bool r2=(vtA && local_memory::Read(vtA+10*8,&fnA,sizeof fnA)); const auto s8=runtime_offsets::Current(); const bool inp=(s8 && fnA>=s8->particles && fnA<s8->particles+0x4000000); FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"m8 r1=%d r2=%d vt=0x%llx fn=0x%llx inp=%d\n",r1?1:0,r2?1:0,(unsigned long long)vtA,(unsigned long long)fnA,inp?1:0); std::fclose(f);} }
     { uintptr_t vtA=0, fnA=0; const bool r1=local_memory::Read(mgr-8,&vtA,sizeof vtA); const bool r2=(vtA && local_memory::Read(vtA+10*8,&fnA,sizeof fnA)); const auto s8=runtime_offsets::Current(); const bool inp=(s8 && fnA>=s8->particles && fnA<s8->particles+0x4000000); FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"m8 r1=%d r2=%d vt=0x%llx fn=0x%llx inp=%d\n",r1?1:0,r2?1:0,(unsigned long long)vtA,(unsigned long long)fnA,inp?1:0); std::fclose(f);} }
     SetParticleApi(api);
 

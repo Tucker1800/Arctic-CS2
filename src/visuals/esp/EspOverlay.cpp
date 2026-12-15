@@ -1,3 +1,4 @@
+#include "src/runtime/LivePreview.hpp"
 #include "src/runtime/Lazy_Static.h"
 #include "src/visuals/esp/SkeletonPose.hpp"
 #include "../../game-state/RadarFeed.hpp"
@@ -8,7 +9,7 @@
 #include "src/visuals/esp/Glow.h"
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
-#include "src/visuals/esp/SoulEffect.hpp"
+// #include "src/visuals/esp/SoulEffect.hpp"  // soul effect off
 #include "src/aim/AimCore.hpp"
 #include "src/aim/TriggerHuman.hpp"
 #include "src/visuals/esp/BspTrace.hpp"
@@ -2176,6 +2177,7 @@ namespace esp_overlay {
         draw->PopClipRect();
     }
 
+#if 0
         ULONGLONG soulPollAt = 0;
     // Reads raw health before the alive-only filter, so the death frame is seen.
     void UpdateSouls(uintptr_t list, uintptr_t local, ULONGLONG now) {
@@ -2208,10 +2210,13 @@ namespace esp_overlay {
             arctic::souls::Observe(pawn, health, {pos.x, pos.y, pos.z}, {0.0f, 0.0f, 0.0f}, true);
         }
     }
+#endif
 
     void Render(HWND game) {
+#if 0
         arctic::souls::Init();
         arctic::souls::InstallParticleApi();
+#endif
         // arctic::souls::DumpOffsetKeys();
 
 
@@ -2299,11 +2304,13 @@ namespace esp_overlay {
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
         SyncNativeHud(base_ui::CustomHudEnabled());
         if (base_ui::CustomHudEnabled()) DrawCustomHud(draw, size, localPlayers, localTeam, haveLocal, localPosition);
+#if 0
         if (arctic::souls::settings.enabled) {
             uintptr_t soulLocal = 0;
             read(client + kLocalPawn, soulLocal);
             UpdateSouls(entityList, soulLocal, now);
         }
+#endif
         if (currentViewValid && haveLocal)DrawSoundMarkers(draw, size, now);
         if (currentViewValid && haveLocal) {
             lineups::g_highlight = lineups::Match({ localPosition.x, localPosition.y, localPosition.z }, 64.f);
@@ -2535,6 +2542,7 @@ namespace esp_overlay {
             trajectoryStatus = "Trajectory: equip a grenade to preview";
         }
 
+#if 0
         if (arctic::souls::settings.enabled)
             arctic::souls::Render([&](const aim_core::Vec3& p, float& x, float& y) {
                 ImVec2 screen{};
@@ -2544,6 +2552,7 @@ namespace esp_overlay {
                 y = screen.y;
                 return true;
             });
+#endif
 
         // Live areas are drawn whenever the camera is usable. The pass keeps
         // running while the view is invalid so areaCursor keeps advancing;
@@ -2682,6 +2691,18 @@ namespace esp_overlay {
             const ImVec2 a(head.x - half, head.y);
 
             const ImVec2 b(head.x + half, feet.y);
+
+            // Publish a well-framed player for the live preview capture. The last
+            // one drawn wins, so a fully on-screen player is preferred.
+            if (head.x > 0.f && head.x < size.x && head.y > 0.f && feet.y > 0.f && feet.y < size.y &&
+                height > 80.f)
+                live_preview::SetRect(a.x - 8.f, a.y - 8.f, (b.x - a.x) + 16.f, (b.y - a.y) + 16.f);
+
+            // Publish a well-framed player for the live preview capture. The last
+            // one drawn wins, so a fully on-screen player is preferred.
+            if (head.x > 0.f && head.x < size.x && head.y > 0.f && feet.y > 0.f && feet.y < size.y &&
+                height > 80.f)
+                live_preview::SetRect(a.x - 8.f, a.y - 8.f, (b.x - a.x) + 16.f, (b.y - a.y) + 16.f);
 
 
             // 2D box draw

@@ -12,6 +12,8 @@
 #include "SectionTabs.hpp"
 #include "src/menu/Typography.hpp"
 #include "ChamsPreview.hpp"
+#include "src/runtime/LivePreview.hpp"
+#include "src/runtime/PreviewRender.hpp"
 #include "src/menu/Typography.hpp"
 #include "PanelLayouts.hpp"
 #include "PresentationLayout.hpp"
@@ -123,7 +125,7 @@ inline studio_glow_preview::Options studioGlow;
 #include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
 #include "src/menu/Typography.hpp"
-#include "src/visuals/esp/SoulEffect.hpp"
+// #include "src/visuals/esp/SoulEffect.hpp"  // soul effect off
 
 
 namespace {
@@ -816,8 +818,14 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     // Fixed framing leaves room around the character for every ESP overlay.
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(available);
-    const ImTextureID character = catalogue_images::GetVisualsCharacter();
-    const ImTextureID mask = catalogue_images::GetVisualsCharacterMask();
+    const bool live = preview_render::Ready();
+    {
+        char lb[96];
+        std::snprintf(lb, sizeof lb, "live: panel r=%d w=%d h=%d", int(live), live_preview::UsedW(), live_preview::UsedH());
+        ArcticDiagStr(lb);
+    }
+    const ImTextureID character = live ? preview_render::Texture() : catalogue_images::GetVisualsCharacter();
+    const ImTextureID mask = live ? ImTextureID{} : catalogue_images::GetVisualsCharacterMask();
     if (!character) {
         arctic_ui::Text(draw, ImVec2(at.x + 16 * scale, at.y + available.y * .43f),
                         ImGui::GetColorU32(arctic_theme::Muted()), "Character preview asset missing");
@@ -826,7 +834,12 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     }
 
     float texW = 455.f, texH = 1077.f;
-    catalogue_images::GetSize("visuals-character", &texW, &texH);
+    if (live) {
+        texW = 100.f * preview_render::Aspect();
+        texH = 100.f;
+    } else {
+        catalogue_images::GetSize("visuals-character", &texW, &texH);
+    }
     const float aspect = texW / std::max(1.f, texH);
     const float widthLimit = std::max(1.f, available.x - 100.f * scale) / std::max(.01f, aspect);
     const float height = std::max(1.f, std::min({available.y - 64.f * scale, 460.f * scale, widthLimit}) * .85f);
@@ -863,7 +876,13 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
             }
         }
     }
-    quad(character, IM_COL32_WHITE);
+    if (live) {
+        const float u = 1.f, v = 1.f;
+        draw->AddImageQuad(character, topLeft, topRight, bottomRight, bottomLeft, ImVec2(0, 0), ImVec2(u, 0),
+                           ImVec2(u, v), ImVec2(0, v), IM_COL32_WHITE);
+    } else {
+        quad(character, IM_COL32_WHITE);
+    }
     // <glow:auto>
     if (studioGlow.enabled)
         studio_glow_preview::DrawAdditionalPreview(studioGlow, arctic_theme::Accent(), topLeft, bottomRight);
@@ -2335,7 +2354,7 @@ void Render(bool* visible, bool* stopRequested) {
             else if (child == arctic_sidebar::View)
                 defaults = {{{"##viewCamera", "##worldLineups"}, {"##viewRadar", "##worldExtras"}}};
             else if (child == arctic_sidebar::Effects)
-                defaults = {{{"##effectsCard", "##soulCard"}, {"##soundCard"}}};
+                defaults = {{{"##effectsCard"}, {"##soundCard"}}};
 
         }
         std::set<std::string> validPanels, registeredPanels;
@@ -3852,6 +3871,7 @@ void Render(bool* visible, bool* stopRequested) {
                 drawVisualEffects();
                 ImGui::EndDisabled();
                 endCard();
+#if 0
                 beginCard("##soulCard", "Soul effect", 0, 1, 1);
                 check("soulEnabled", "Soul effect", arctic::souls::settings.enabled, nullptr, true);
                 ImGui::BeginDisabled(!arctic::souls::settings.enabled);
@@ -3880,6 +3900,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::TextDisabled("%s", arctic::souls::Status());
                 ImGui::EndDisabled();
                 endCard();
+#endif
                 beginCard("##soundCard", "Sound ESP", 1, 0, 1);
                 check("soundEsp", "Sound ESP", soundSettings.enabled, nullptr, true, true, "Enable Sound ESP");
                 ImGui::BeginDisabled(!soundSettings.enabled);
@@ -4215,7 +4236,24 @@ void Render(bool* visible, bool* stopRequested) {
             }
             // Inline right-hand preview extends the window; closing it restores
             // the original compact width without affecting either settings column.
+            // Active for the whole tab, not just while the card is open, so the
+            // first frame after toggling already has a capture.
+            live_preview::SetActive(true);
+    preview_render::SetActive(true);
+            {
+                static unsigned n = 0;
+                if ((++n % 60) == 0) {
+                    char sb[96];
+                    std::snprintf(sb, sizeof sb, "live: tab=%d open=%d search=%d", activeTab,
+                                  int(characterPreviewOpen), menuSearchQuery[0]);
+                    ArcticDiagStr(sb);
+                }
+            }
             if (showPlayerPreview) {
+                // Set outside the card gate so a collapsed or culled card does not
+                // stop the capture.
+                live_preview::SetActive(true);
+    preview_render::SetActive(true);
                 const bool previewVisible = beginCard("##playerPreview", "Preview", 2);
                 if (previewVisible) {
                     const ImVec2 area = ImGui::GetContentRegionAvail();

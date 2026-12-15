@@ -44,6 +44,8 @@ void SetParticlePreset(int index);
 
 uintptr_t ParticleManagerCall();
 void ProbeCreate(uintptr_t mgr, const char* path);
+void ProbeRes(uintptr_t addr);
+void ProbeVtScan(uintptr_t mgr);
 void InstallParticleApi();
 void DumpOffsetKeys();
 void DumpParticleVtable();

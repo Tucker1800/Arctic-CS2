@@ -67,11 +67,12 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
     // A sub-pixel ring collapses into the glyph and stops separating it from a
     // bright wall, so the offset never goes below a full pixel.
     const float outline = std::clamp(std::round(size / 10.f), 1.f, 2.f);
-    for (int dy = -1; dy <= 1; ++dy)
-        for (int dx = -1; dx <= 1; ++dx)
-            if (dx || dy)
-                draw->AddText(font, size, {at.x + dx * outline, at.y + dy * outline},
-                              IM_COL32(0, 0, 0, opacity * 235 / 255), text);
+    // Cardinal offsets only. The plate carries the contrast, and four passes
+    // instead of eight halves the text draw calls that dominate the ESP frame.
+    static constexpr int kOffset[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    for (int i = 0; i < 4; ++i)
+        draw->AddText(font, size, {at.x + kOffset[i][0] * outline, at.y + kOffset[i][1] * outline},
+                      IM_COL32(0, 0, 0, opacity * 235 / 255), text);
     draw->AddText(font,size,at,colour,text);
 }
 // Optional presentation-only effects; no additional game-state reads.

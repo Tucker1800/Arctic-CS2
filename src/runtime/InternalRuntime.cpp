@@ -24,6 +24,8 @@
 #include "src/visuals/esp/PlayerListState.hpp"
 #include "src/settings/AppConfig.hpp"
 #include "src/runtime/AppActions.hpp"
+#include "src/runtime/LivePreview.hpp"
+#include "src/runtime/PreviewRender.hpp"
 #include "src/legacy-host/WindowTracker.hpp"
 #include "src/catalogue/Catalogue_Images_Dx11.h"
 #include "src/runtime/SdlMenuInput.hpp"
@@ -686,6 +688,9 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     // glow draws its own pass and does not restore the output merge stage.
     context->OMSetRenderTargets(1, &output, nullptr);
 
+    // Before the overlay, so the panel gets the game render with live materials.
+    live_preview::Capture(device.Get(), context.Get(), chain);
+    preview_render::Render(device.Get(), context.Get());
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     context->HSSetShader(hs.Get(), hsInstances, hsCount);
     context->DSSetShader(ds.Get(), dsInstances, dsCount);

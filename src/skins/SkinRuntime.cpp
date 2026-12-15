@@ -2,6 +2,16 @@
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif
+
+// Per-apply skin tracing is loud: 32 sites, several times a second, tens of MB
+// per session. Off unless /DARCTIC_SKIN_DIAG=1.
+#if ARCTIC_SKIN_DIAG
+#define SKIN_DIAG(...) ArcticDiag(__VA_ARGS__)
+#define SKIN_DIAG_STR(s) ArcticDiagStr(s)
+#else
+#define SKIN_DIAG(...) ((void)0)
+#define SKIN_DIAG_STR(s) ((void)0)
+#endif
 #include <cstdlib>
 #include <cstdio>
 #include <cstdarg>
@@ -450,7 +460,7 @@ bool InvalidateFinish(uintptr_t item) {
     } __except (local_memory::Filter(GetExceptionCode())) {
         char line[64];
         std::snprintf(line, sizeof line, "skin: inv fault item=%llu", static_cast<unsigned long long>(item));
-        ArcticDiagStr(line);
+        SKIN_DIAG_STR(line);
         return false;
     }
 }
@@ -630,7 +640,7 @@ uintptr_t CallPaintKit(uintptr_t item) {
 }
 uintptr_t __fastcall PaintKitHook(void* item) {
     static std::atomic<unsigned> total{0};
-    if ((++total & 1023) == 0) ArcticDiag("skin: hook total=%u", total.load());
+    if ((++total & 1023) == 0) SKIN_DIAG("skin: hook total=%u", total.load());
     const uintptr_t result = originalItemPaintKit ? originalItemPaintKit(item) : 0;
     if (!result)
         return result;
@@ -640,7 +650,7 @@ uintptr_t __fastcall PaintKitHook(void* item) {
         return result;
     static std::atomic<unsigned> hits{0};
     hits.fetch_add(1, std::memory_order_relaxed);
-    if (hits.load() <= 5) ArcticDiag("skin: hook glove=%u", hits.load());
+    if (hits.load() <= 5) SKIN_DIAG("skin: hook glove=%u", hits.load());
     int have = 0;
     if (Read(result, have) && have == want)
         return result;
@@ -838,7 +848,7 @@ bool RestoreWeaponInner(uintptr_t weapon, const WeaponBackup& saved) {
         std::snprintf(b, sizeof b, "skin: restore w=%p i=%p comp=%d knife=%d",
                       reinterpret_cast<void*>(weapon), reinterpret_cast<void*>(saved.item),
                       int(updateCompositeOwner), int(skin_core::IsKnife(saved.definition)));
-        ArcticDiagStr(b);
+        SKIN_DIAG_STR(b);
     }
     std::uint64_t current = 0;
     std::uint16_t definition = 0;
@@ -872,7 +882,7 @@ bool RestoreWeaponInner(uintptr_t weapon, const WeaponBackup& saved) {
                           static_cast<unsigned long long>(saved.originalCustomData),
                           static_cast<unsigned long long>(saved.high),
                           static_cast<unsigned long long>(saved.account));
-            ArcticDiagStr(b);
+            SKIN_DIAG_STR(b);
             CallBuild(saved.item, weapon);
         }
         SkinBindings bindings;
@@ -890,8 +900,8 @@ bool RestoreWeaponInner(uintptr_t weapon, const WeaponBackup& saved) {
         if (updateCompositeOwner && invalidated)
             RefreshComposite(weapon);
     }
-    ArcticDiag("skin: rw mesh n=%zu", saved.meshMasks.size());
-    ArcticDiagStr((std::string("skin: rw item=") + std::to_string(saved.item)).c_str());
+    SKIN_DIAG("skin: rw mesh n=%zu", saved.meshMasks.size());
+    SKIN_DIAG_STR((std::string("skin: rw item=") + std::to_string(saved.item)).c_str());
     for (const auto& entry : saved.meshMasks) {
         std::uint64_t mask = 0;
         uintptr_t owner = 0;
@@ -1081,7 +1091,7 @@ void ApplyGloves(uintptr_t pawn, int team) {
     if (const auto kit = CallPaintKit(view)) {
         int id = 0;
         if (Read(kit, id))
-            ArcticDiag("skin: glove kit=%d want=%d def=%d", id, glove->paintKit, gloveDef);
+            SKIN_DIAG("skin: glove kit=%d want=%d def=%d", id, glove->paintKit, gloveDef);
     }
 
     appliedAt = GetTickCount64();
@@ -1091,20 +1101,20 @@ void ApplyGloves(uintptr_t pawn, int team) {
 void ApplyOwnedWeapons(int stage = 0) {
     SkinBindings bindings;
     if ((!buildSkin && !updateCompositeOwner) || !ResolveBindings(bindings)) {
-        ArcticDiagStr("skin: bail bindings");
+        SKIN_DIAG_STR("skin: bail bindings");
         return;
     }
     uintptr_t pawn = 0, list = 0, services = 0;
     std::uint8_t team = 0;
     if (!Read(bindings.client + bindings.pawn, pawn) || !pawn || !Read(pawn + 999, team) || (team != 2 && team != 3) ||
         !Read(bindings.client + bindings.list, list) || !list || !Read(pawn + 4848, services) || !services) {
-        ArcticDiagStr("skin: bail pointers");
+        SKIN_DIAG_STR("skin: bail pointers");
         return;
     }
-    ArcticDiag("skin: enter pawn=%p list=%p svc=%p team=%d", (void*)pawn, (void*)list, (void*)services, int(team));
+    SKIN_DIAG("skin: enter pawn=%p list=%p svc=%p team=%d", (void*)pawn, (void*)list, (void*)services, int(team));
     applyExamined.store(0, std::memory_order_relaxed);
     applyChosen.store(0, std::memory_order_relaxed);
-    ArcticDiagStr("skin: counters reset");
+    SKIN_DIAG_STR("skin: counters reset");
     // [PERF] Build the equipped-item lookup once instead of rescanning the whole
     // local inventory for every owned weapon. Later ids win, matching the
     // previous in-order overwrite.
@@ -1112,7 +1122,7 @@ void ApplyOwnedWeapons(int stage = 0) {
     for (const auto& entry : localItems)
         if (entry.second.equip && entry.second.team == team)
             equippedByKey[SkinSelectionKey(entry.second.data.definition)] = &entry.second.data;
-    ArcticDiag("skin: equipped=%zu", equippedByKey.size());
+    SKIN_DIAG("skin: equipped=%zu", equippedByKey.size());
     std::vector<ApplyTarget> targets;
     targets.reserve(66);
     std::uint32_t handles[65]{};
@@ -1129,7 +1139,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                 handles[handleCount++] = handle;
         }
     }
-    ArcticDiagStr((std::string("skin: handles=") + std::to_string(handleCount) + " owned=" + std::to_string(ownedCount) + " active=" + std::to_string(active)).c_str());
+    SKIN_DIAG_STR((std::string("skin: handles=") + std::to_string(handleCount) + " owned=" + std::to_string(ownedCount) + " active=" + std::to_string(active)).c_str());
     for (int i = 0; i < handleCount; ++i) {
         const uintptr_t weapon = Resolve(list, handles[i]);
         if (!weapon)
@@ -1142,7 +1152,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         target.knife = skin_core::IsKnife(target.definition);
         targets.push_back(target);
     }
-    ArcticDiagStr((std::string("skin: targets=") + std::to_string(targets.size())).c_str());
+    SKIN_DIAG_STR((std::string("skin: targets=") + std::to_string(targets.size())).c_str());
     ApplyGloves(pawn, team);
     for (const auto& target : targets) {
         const auto weapon = target.entity;
@@ -1150,11 +1160,11 @@ void ApplyOwnedWeapons(int stage = 0) {
         auto definition = target.definition;
         const bool knife = target.knife;
         applyExamined.fetch_add(1, std::memory_order_relaxed);
-        ArcticDiagStr((std::string("skin: t def=") + std::to_string(definition) + " knife=" + std::to_string(int(knife))).c_str());
+        SKIN_DIAG_STR((std::string("skin: t def=") + std::to_string(definition) + " knife=" + std::to_string(int(knife))).c_str());
         if (!skin_core::StageMatches(stage, knife))
             continue;
         const auto selectKey = knife ? std::uint16_t(42) : definition;
-        ArcticDiagStr("skin: key");
+        SKIN_DIAG_STR("skin: key");
         const GameInv::NewItem* chosen = nullptr;
         if (auto live = liveSelections.find({team, selectKey}); live != liveSelections.end())
             chosen = &live->second;
@@ -1166,10 +1176,10 @@ void ApplyOwnedWeapons(int stage = 0) {
             for (const auto& entry : liveSelections)
                 if (entry.first.second == selectKey) { chosen = &entry.second; break; }
         if (chosen) {
-            ArcticDiagStr("skin: resolved");
+            SKIN_DIAG_STR("skin: resolved");
             applyChosen.fetch_add(1, std::memory_order_relaxed);
         }
-        ArcticDiagStr((std::string("skin: chosen kit=") + std::to_string(chosen ? chosen->paintKit : -1)).c_str());
+        SKIN_DIAG_STR((std::string("skin: chosen kit=") + std::to_string(chosen ? chosen->paintKit : -1)).c_str());
         if (chosen && knife && !skin_core::KnifeModel(chosen->definition)) {
             SetStatus(Lit(kStKnifePath));
             continue;
@@ -1180,7 +1190,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                                                                  GetTickCount64() < retry->second.second)
                 continue;
         if (!chosen) {
-            ArcticDiagStr("skin: restore");
+            SKIN_DIAG_STR("skin: restore");
             if (auto prior = backups.find(weapon); prior != backups.end())
                 if (RestoreWeapon(weapon, prior->second))
                     backups.erase(prior);
@@ -1217,7 +1227,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                 Read(weapon + 6320, wear) && wear == chosen->wear && Read(weapon + 6324, stat) &&
                 stat == (chosen->statTrak ? chosen->statTrakKills : -1)) {
                 const auto hud = HudWeapon(pawn, weapon, list);
-        ArcticDiagStr("skin: finish ok");
+        SKIN_DIAG_STR("skin: finish ok");
                 if (knife && !EnsureKnifeSubclass(weapon, chosen->definition, prior->second))
                     continue;
                 if (!ApplyMesh(weapon, prior->second.appliedMesh, prior->second) ||
@@ -1240,7 +1250,7 @@ void ApplyOwnedWeapons(int stage = 0) {
             }
         }
         WeaponBackup saved;
-        ArcticDiagStr("skin: fresh path");
+        SKIN_DIAG_STR("skin: fresh path");
         saved.item = item;
         saved.definition = definition;
         saved.id = id;
@@ -1265,7 +1275,7 @@ void ApplyOwnedWeapons(int stage = 0) {
                 continue;
             saved.customAttributes = reinterpret_cast<uintptr_t>(tier0.alloc(16 * sizeof(Attribute)));
             if (!saved.customAttributes || saved.customAttributes == ~uintptr_t(0)) {
-                ArcticDiagStr("skin: bad attribute buffer");
+                SKIN_DIAG_STR("skin: bad attribute buffer");
                 continue;
             }
         }
@@ -1308,7 +1318,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         finish.attributes = vector;
         std::memcpy(finish.name, chosen->customName.data(),
                     std::min(chosen->customName.size(), sizeof(finish.name) - 1));
-        ArcticDiagStr("skin: writing finish");
+        SKIN_DIAG_STR("skin: writing finish");
         const bool wrote =
             finish.account && skin_core::WriteFinish(weapon, item, finish, [](uintptr_t address, const auto& value) {
                 return local_memory::Write(address, &value, sizeof(value));
@@ -1322,7 +1332,7 @@ void ApplyOwnedWeapons(int stage = 0) {
         const auto hud = HudWeapon(pawn, weapon, list);
         auto& tracked = backups[weapon];
         tracked.lastHud = hud;
-        ArcticDiagStr("skin: refresh start");
+        SKIN_DIAG_STR("skin: refresh start");
         tracked.materialReady = RefreshAppearance(item, weapon, hud, *chosen, tracked);
         tracked.nextMaterialAttempt = tracked.materialReady ? 0 : GetTickCount64() + 1000;
         if (!tracked.materialReady) {
@@ -1894,7 +1904,7 @@ void Queue(ItemRequest request) {
     SetStatusLocked(Lit(kStQueued));
 }
 void Update() {
-    { static unsigned dbg = 0; if ((++dbg % 50) == 0) ArcticDiagStr("skin: update reached"); }
+    { static unsigned dbg = 0; if ((++dbg % 50) == 0) SKIN_DIAG_STR("skin: update reached"); }
     if (stopping)
         return;
     const auto now = GetTickCount64();
@@ -1916,7 +1926,7 @@ void Update() {
 
 
     // Radar, Night Mode and sound ESP need the callback without any skin selection.
-    ArcticDiagStr((std::string("skin: upd inst=") + std::to_string(int(installed)) + " att=" + std::to_string(skinSetupAttempts) + " attd=" + std::to_string(int(attempted)) + " bind=" + std::to_string(int(skinBindingsReady.load())) + " extra=" + std::to_string(int(frameExtras)) + " inv=" + std::to_string(int(inventoryInitialized.load()))).c_str());
+    SKIN_DIAG_STR((std::string("skin: upd inst=") + std::to_string(int(installed)) + " att=" + std::to_string(skinSetupAttempts) + " attd=" + std::to_string(int(attempted)) + " bind=" + std::to_string(int(skinBindingsReady.load())) + " extra=" + std::to_string(int(frameExtras)) + " inv=" + std::to_string(int(inventoryInitialized.load()))).c_str());
     if ((frameExtras || sound_esp::NeedsTick()) && !installed && !stopping && ResolveFrameAddress())
         TryInstallFrameHook();
 
@@ -1962,7 +1972,7 @@ void Update() {
         return;
     }
     if (!TryInstallFrameHook()) {
-        ArcticDiagStr("skin: hook install failed");
+        SKIN_DIAG_STR("skin: hook install failed");
         return;
     }
 
@@ -2002,7 +2012,7 @@ void Update() {
                 paintKitHookInstalled = true;
         }
         if (!paintKitHookInstalled)
-            ArcticDiagStr("skin: paint hook failed");
+            SKIN_DIAG_STR("skin: paint hook failed");
     }
     if (snapshot->build == build_compatibility::fixedLayoutBuild) {
         const auto module = GetModuleHandleW(wideClient);

@@ -114,6 +114,8 @@ bool PrecacheOnce(uintptr_t resource) {
 }
 
 void SpawnDissolve(uintptr_t pawn) {
+    { static bool prd=false; if(!prd){ prd=true; ProbeRes(ResourceSystem()); } }
+    { static bool vsd=false; if(!vsd){ vsd=true; ProbeVtScan(ParticleManager()); } }
     if (!EffectApiReady()) InstallParticleApi();
     if (!EffectApiReady()) InstallParticleApi();
     { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fputs("spawn call\n",f); std::fclose(f);} }
