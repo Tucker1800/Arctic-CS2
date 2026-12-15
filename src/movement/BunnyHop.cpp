@@ -1,4 +1,4 @@
-﻿extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include <cstdio>
 #include "src/runtime/ModuleNames.h"
@@ -328,13 +328,14 @@ void ApplyInputJump(uintptr_t input) {
             probeSpeed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
             if (flags & 1u) {
 #if 0
-                if (LogDue()) LogLine("ground speed " + std::to_string(probeSpeed.load()));
+                if (LogDue()) LogLine("ground speed " + std::to_string(probeSpeed.load()));
+
 #endif
                 ++readFail;
                 return;
             }
 
-            if (strafeRawTest.load()) {
+            if (true) { // raw test forced
                 frame->applied = { 0.f, -wishSpeedScale }; // hard right, no planner
                 frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
                 if (frame->written) ++strafeWrites;
@@ -419,6 +420,7 @@ void ApplyInputJump(uintptr_t input) {
             const float rawMag = std::sqrt(rawAxes.x * rawAxes.x + rawAxes.y * rawAxes.y);
             const float axisScale = (rawMag > 1.f) ? rawMag : ((sample.maxSpeed > 1.f) ? sample.maxSpeed : 250.f);
             frame->applied = { axes.x * axisScale, axes.y * axisScale };
+            if (LogDue()) LogLine("plan turn " + std::to_string(turn) + " scale " + std::to_string(axisScale) + " app " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y));
             if (!std::isfinite(frame->applied.x) || !std::isfinite(frame->applied.y)) {
                 ++noPlan;
                 return;
@@ -548,6 +550,7 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             }
             StrafeFrame frame{ input };
             frame.allowStrafe = airStrafeRequested.load();
+            frame.report = true;
             activeStrafeFrame = &frame;
             originalCurrentMove(input, slot, active);
             activeStrafeFrame = nullptr;

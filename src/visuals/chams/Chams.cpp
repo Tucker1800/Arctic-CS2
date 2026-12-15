@@ -5,6 +5,7 @@ extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim regi
 #include "src/visuals/environment/Sky.hpp"
 #include "src/visuals/chams/ChamsMaterials.hpp"
 #include "src/runtime/PreviewRender.hpp"
+extern "C" void WINAPI ArcticDiagStr(const char* text);
 #include "src/visuals/chams/ChamsPrimitives.hpp"
 #include "src/visuals/chams/ChamsOrdering.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -224,9 +225,11 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
+    { static unsigned n=0; if((++n%120)==0) ArcticDiagStr("loop: enter"); }
     originalLoop(a,b,c,d);
     if(!preview_render::Active()||inPreviewPass) return;
-    if(!preview_render::BeginPass()) return;
+    if(!preview_render::BeginPass()) { ArcticDiagStr("loop: beginpass fail"); return; }
+    { static unsigned m=0; if((++m%120)==0) ArcticDiagStr("loop: pass"); }
     inPreviewPass=true;
     originalLoop(a,b,c,d);
     inPreviewPass=false;
