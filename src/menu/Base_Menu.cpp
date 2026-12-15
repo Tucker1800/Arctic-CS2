@@ -2408,7 +2408,7 @@ void Render(bool* visible, bool* stopRequested) {
         std::string scrollPanelId;
         float scrollPanelChrome = 0;
         const CardGuard cardGuard{&openCards, scale, &panelBodyOpen};
-        MenuStackProbe("post-guard");
+        MenuStackProbe("post-guard"); if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"after-guard\n");fclose(_bf);}
         ImVec2 libraryButtonAt{};
         float libraryButtonWidth = 0.f;
 
@@ -2422,11 +2422,14 @@ void Render(bool* visible, bool* stopRequested) {
         };
         static std::map<std::string, PanelHeightSample> naturalPanelHeights;
         std::vector<arctic_presentation::Column> columns;
-        for (const auto& ids : layout) {
-            if (ids.empty()) continue;
-            arctic_presentation::Column panels;
-            for (const auto& name : ids) {
-                const auto measured = naturalPanelHeights.find(name);
+        MenuStackProbe("pre-columns");
+        try {
+        { char sz[64]; std::snprintf(sz, sizeof sz, "layout-size=%zu", static_cast<size_t>(layout.size())); MenuStackProbe(sz); }
+        for (const auto& ids : layout) { MenuStackProbe("iter"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"colsz=%zu\n",ids.size());fclose(p);} }
+            if (ids.empty()) { columns.push_back(arctic_presentation::Column{}); continue; }
+            arctic_presentation::Column panels; { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("col-open\n",p);fclose(p);} } MenuStackProbe("after-panels");
+            for (const auto& name : ids) { MenuStackProbe("inner");
+                { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fprintf(p,"prefind n=%zu\n",name.size());fclose(p);} } MenuStackProbe("pre-find"); { char nb[128]; std::snprintf(nb, sizeof nb, "name=%s len=%zu", name.c_str(), name.size()); MenuStackProbe(nb); } const auto measured = naturalPanelHeights.find(name); MenuStackProbe("in-columns"); { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc3.log","a")){fputs("postfind\n",p);fclose(p);} }
                 // Measured body height takes precedence over the first-frame estimate.
                 const float desired = measured != naturalPanelHeights.end() ? measured->second.accepted
                     : 260.f;
@@ -2436,17 +2439,19 @@ void Render(bool* visible, bool* stopRequested) {
             columns.push_back(std::move(panels));
         MenuStackProbe("post-columns");
         }
+} catch (...) { MenuStackProbe("layout-throw"); }
+MenuStackProbe("post-loop");
 #if defined(ARCTIC_STANDALONE_PREVIEW) && !defined(_WIN32)
         static arctic_presentation::AlignedPreviewCache previewLayoutCache;
         const auto& naturalFrames = previewLayoutCache.Get(columns, contentLeft, panelTop,
                                                            settingsWidth, contentBottom-panelTop);
 #else
         MenuStackProbe("pre-arrange");
-        const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
+        { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc2.log","a")){fputs("STAG-postmap\n",p);fclose(p);} } const auto naturalFrames = arctic_presentation::ArrangeAligned(columns, contentLeft, panelTop,
                                                                  settingsWidth, contentBottom-panelTop);
 #endif
 
-        auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
+        { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc2.log","a")){fputs("STAG-postarrange\n",p);fclose(p);} } auto beginCard = [&](const char* id, const char* title, int column, int row = 0, int rows = 1) {
             const bool preview = column == 2;
             const bool movable = !preview && !settingsSearch[0] && validPanels.count(id);
             if (movable) {
@@ -2525,7 +2530,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, cardFill);
             ImGui::PushStyleColor(ImGuiCol_Border, arctic_theme::Border());
             if (childVisible && floatingTitle) {
-                ImGui::PushFont(titleFont, arctic_presentation::HeadingSize * scale);
+                ImGui::PushFont(titleFont ? titleFont : ImGui::GetFont(), arctic_presentation::HeadingSize * scale);
                 const auto content = ImGui::GetCursorScreenPos();
                 const ImVec2 label(content.x + 11.f * scale, content.y);
                 ImU32 ink = ThemeText();
@@ -2599,7 +2604,7 @@ void Render(bool* visible, bool* stopRequested) {
         auto section = [&](const char* title) {
             ImGui::Spacing();
             const auto at = ImGui::GetCursorScreenPos();
-            ImGui::PushFont(titleFont, arctic_presentation::HeadingSize * scale);
+            ImGui::PushFont(titleFont ? titleFont : ImGui::GetFont(), arctic_presentation::HeadingSize * scale);
             ImGui::SetCursorScreenPos({at.x+11.f*scale,at.y});
             ImGui::TextUnformatted(title);
             ImGui::GetWindowDrawList()->AddRectFilled(at,
@@ -2623,7 +2628,7 @@ void Render(bool* visible, bool* stopRequested) {
             arctic_colour::PopupStyle pickerStyle(scale);
             MenuStackProbe("pre-livecolour"); if (ImGui::BeginPopup("##LiveColourPicker", ImGuiWindowFlags_NoMove)) {
                 if (editedColour) {
-                    ImGui::PushFont(titleFont, 14 * scale);
+                    ImGui::PushFont(titleFont ? titleFont : ImGui::GetFont(), 14 * scale);
                     ImGui::TextUnformatted("Colour");
                     ImGui::PopFont();
                     ImGui::TextDisabled("%s", editedColourTitle.c_str());
@@ -2827,7 +2832,7 @@ void Render(bool* visible, bool* stopRequested) {
             reveal(title);
             ImGui::PopID();
         };
-        if (settingsSearch[0]) {
+        if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"before-search tab=%d\n",activeTab);fclose(_bf);} { if(FILE*p=fopen("C:/Users/Owner/Documents/Cheating/bc2.log","a")){fputs("STAG-presearch\n",p);fclose(p);} } if (settingsSearch[0]) {
                 MenuStackProbe("search");
             beginCard("##menuSearchResults", "Entire menu", -1);
             if (searchResponse.results.empty()) {
@@ -3048,7 +3053,7 @@ void Render(bool* visible, bool* stopRequested) {
                     ImGui::Dummy({side, side});
                     ImGui::SameLine();
                     ImGui::BeginGroup();
-                    ImGui::PushFont(titleFont, 15.f * scale);
+                    ImGui::PushFont(titleFont ? titleFont : ImGui::GetFont(), 15.f * scale);
                     ImGui::TextUnformatted(chosen->name.c_str());
                     ImGui::PopFont();
                     const char* team = chosen->team == 3 ? "CT" : chosen->team == 2 ? "T" : "Unknown";
@@ -3178,7 +3183,7 @@ void Render(bool* visible, bool* stopRequested) {
                 }
             }
             endCard();
-        } else if (activeTab == 0) {
+        } else if (activeTab == 0) { if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"enter-tab0\n");fclose(_bf);}
                 MenuStackProbe("tab-0");
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, arctic_controls::BodySpacing(appearance::Density()));
             if (!aimProfiles.globalOverride)
@@ -3197,7 +3202,7 @@ void Render(bool* visible, bool* stopRequested) {
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
             legitRevealPending = false;
             ImGui::SetNextWindowScroll({0.f, 0.f});
-            ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
+            if(FILE*_bf=fopen("C:/Users/Owner/Documents/Cheating/bc.log","a")){fprintf(_bf,"legitpage-begin\n");fclose(_bf);} ImGui::BeginChild("##legitPage", {settingsWidth * scale, pageHeight * scale}, 0,
                               ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar |
                                   ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::PopStyleVar(2);
