@@ -2,8 +2,7 @@
 #include "imgui.h"
 #include <string>
 
-// Shared menu typography entry point. The menu is flat text; the black ring is
-// applied on ESP labels instead (see esp_style::OutlinedLabel).
+// Menu text stays flat. Overlay labels use a drop shadow in EspVisualStyle.hpp.
 namespace arctic_ui {
 inline constexpr ImU32 kInk = IM_COL32(255, 255, 255, 255);
 inline ImFont* headingFont = nullptr;
