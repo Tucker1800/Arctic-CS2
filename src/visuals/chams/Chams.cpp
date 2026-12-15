@@ -1,4 +1,4 @@
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+﻿extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include "src/runtime/ModuleNames.h"
 #include "src/visuals/chams/Chams.hpp"
@@ -225,15 +225,9 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
-    { static unsigned n=0; if((++n%120)==0) ArcticDiagStr("loop: enter"); }
+    // The scene/generate hook owns the preview pass. This stays installed only
+    // so the address is proven; it must not begin a second, nested pass.
     originalLoop(a,b,c,d);
-    if(!preview_render::Active()||inPreviewPass) return;
-    if(!preview_render::BeginPass()) { ArcticDiagStr("loop: beginpass fail"); return; }
-    { static unsigned m=0; if((++m%120)==0) ArcticDiagStr("loop: pass"); }
-    inPreviewPass=true;
-    originalLoop(a,b,c,d);
-    inPreviewPass=false;
-    preview_render::EndPass();
 }
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {
     if(runtime_diagnostics::Bypassed())return original(desc,scene,view,output);
@@ -256,7 +250,14 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
         return original(desc,scene,view,output);
     ++matched;
-    const bool previewPass = preview_render::Active() && preview_render::BeginPass();
+    static ULONGLONG lastPreviewTick=0;
+    bool previewPass=false;
+    if(preview_render::Active()) {
+        const ULONGLONG previewNow=GetTickCount64();
+        if(previewNow!=lastPreviewTick && preview_render::BeginPass()) { lastPreviewTick=previewNow; previewPass=true; }
+        static unsigned pv=0;
+        if((++pv%30)==0) ArcticDiagStr(previewPass?"gen: preview pass":"gen: preview no pass");
+    }
     auto pass=[&](uintptr_t material,unsigned colour,bool hiddenPass) {
         chams::PrimitiveBuffer before{},after{};
         const bool valid=local_memory::Read(reinterpret_cast<uintptr_t>(output),&before,sizeof(before));
@@ -315,14 +316,6 @@ void Update() {
         ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_CreateHook(sortAddress,reinterpret_cast<void*>(OnSort),reinterpret_cast<void**>(&originalSort))!=MH_OK) {
             MH_RemoveHook(hookAddress);status="Chams: sort hook setup failed";return;
-        }
-        if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
-            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
-        }
-        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
-        if(MH_EnableHook(loopAddress)!=MH_OK) {
-            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);MH_RemoveHook(loopAddress);
-            status="Chams: loop hook enable failed";return;
         }
         ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_EnableHook(sortAddress)!=MH_OK) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "MenuTheme.hpp"
+#include "MenuFonts.hpp"
 #include <cstdio>
 #include <ctime>
 
@@ -21,8 +22,8 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
 // Screen-space branding, independent of menu visibility and game state.
 inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent(), bool rgb = arctic_theme::rgbEnabled, bool showClock = false) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
-    char label[96]{};
-    const char* text = "Arctic Internal";
+    constexpr char name[] = "Arctic Internal";
+    char stats[64]{};
     static std::time_t lastClockSecond = 0;
     static char clockLabel[8]{};
     if (showClock) {
@@ -38,47 +39,44 @@ inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent()
             lastClockSecond = now;
         }
     }
-    if (showFps || showClock) {
-        if (showFps && showClock)
-            std::snprintf(label, sizeof(label), "%s  %.0f FPS  %s", text, ImGui::GetIO().Framerate, clockLabel);
-        else if (showFps)
-            std::snprintf(label, sizeof(label), "%s  %.0f FPS", text, ImGui::GetIO().Framerate);
-        else
-            std::snprintf(label, sizeof(label), "%s  %s", text, clockLabel);
-        text = label;
-    }
-    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    if (showFps && showClock)
+        std::snprintf(stats, sizeof(stats), "%.0f FPS  %s", ImGui::GetIO().Framerate, clockLabel);
+    else if (showClock)
+        std::snprintf(stats, sizeof(stats), "%s", clockLabel);
+    else if (showFps)
+        std::snprintf(stats, sizeof(stats), "%.0f FPS", ImGui::GetIO().Framerate);
+
+    const auto& faces = menu_fonts::faces;
+    auto* label = menu_fonts::Or(faces.label, ImGui::GetFont());
+    auto* brand = menu_fonts::Or(faces.brand, menu_fonts::Or(faces.heading, label));
+    const float size = ImGui::GetFontSize();
+    const float nameWidth = brand->CalcTextSizeA(size, 10000.f, 0.f, name).x;
+    constexpr float gap = 8.f;
+    float statsOffset = nameWidth;
 #if defined(ARCTIC_BETA) && ARCTIC_BETA
-    constexpr char betaName[] = "Arctic Internal";
-    constexpr char betaBadge[] = "BETA";
-    const char* stats = text + sizeof(betaName) - 1;
-    const ImVec2 nameSize = ImGui::CalcTextSize(betaName);
-    const ImVec2 badgeSize = ImGui::CalcTextSize(betaBadge);
-    const float badgeWidth = badgeSize.x + 12.f;
-    const float badgeHeight = badgeSize.y + 4.f;
-    const float badgeGap = 8.f;
-    const float width = nameSize.x + badgeGap + badgeWidth + ImGui::CalcTextSize(stats).x + 38.f;
-#else
-    const float width = textSize.x + 38.f;
+    constexpr char badge[] = "BETA";
+    auto* badgeFont = menu_fonts::Or(faces.heading, brand);
+    const float badgeWidth = badgeFont->CalcTextSizeA(size, 10000.f, 0.f, badge).x + 12.f;
+    statsOffset += gap + badgeWidth;
 #endif
-    const float height = textSize.y + 22.f;
+    const float statsWidth = *stats ? gap + label->CalcTextSizeA(size, 10000.f, 0.f, stats).x : 0.f;
+    const float width = statsOffset + statsWidth + 38.f;
+    const float height = size + 22.f;
     const ImVec2 topLeft(viewport->Pos.x + WatermarkInset,
                         viewport->Pos.y + WatermarkInset);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
     DrawWatermarkPanel(draw, topLeft, width, height, rgb ? arctic_theme::Spectrum(topLeft) : accent);
     const ImVec2 pen(topLeft.x + 23.f, topLeft.y + 11.f);
     const ImU32 white = ImGui::ColorConvertFloat4ToU32(arctic_theme::Text());
+    draw->AddText(brand, size, pen, white, name);
 #if defined(ARCTIC_BETA) && ARCTIC_BETA
-    draw->AddText(pen, white, betaName);
-    const ImVec2 badgeMin(pen.x + nameSize.x + badgeGap, topLeft.y + (height - badgeHeight) * .5f);
-    const ImVec2 badgeMax(badgeMin.x + badgeWidth, badgeMin.y + badgeHeight);
+    const ImVec2 badgeMin(pen.x + nameWidth + gap, pen.y - 2.f);
+    const ImVec2 badgeMax(badgeMin.x + badgeWidth, badgeMin.y + size + 4.f);
     const ImVec4 badgeColour = arctic_theme::Translucent(ImVec4(1.f, 0.f, .4f, 1.f), .97f);
     draw->AddRectFilled(badgeMin, badgeMax, ImGui::ColorConvertFloat4ToU32(badgeColour), appearance::Round(3.f));
-    draw->AddText(ImVec2(badgeMin.x + 6.f, badgeMin.y + 2.f), IM_COL32_WHITE, betaBadge);
-    if (*stats)
-        draw->AddText(ImVec2(badgeMax.x, pen.y), white, stats);
-#else
-    draw->AddText(pen, white, text);
+    draw->AddText(badgeFont, size, {badgeMin.x + 6.f, pen.y}, IM_COL32_WHITE, badge);
 #endif
+    if (*stats)
+        draw->AddText(label, size, {pen.x + statsOffset + gap, pen.y}, white, stats);
 }
 }

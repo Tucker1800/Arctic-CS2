@@ -418,7 +418,8 @@ void ApplyInputJump(uintptr_t input) {
             // without touching the camera.
             const auto axes = strafe::movement_axes({keyForward, keyLeft}, turn, 1.0f); // ARCTIC-SINGLE-SCALE
             const float rawMag = std::sqrt(rawAxes.x * rawAxes.x + rawAxes.y * rawAxes.y);
-            const float axisScale = (rawMag > 1.f) ? rawMag : ((sample.maxSpeed > 1.f) ? sample.maxSpeed : 250.f);
+            const float axisScale = 1.0f; // command axes are unit-scale; the game applies maxspeed
+            (void)rawMag;
             frame->applied = { axes.x * axisScale, axes.y * axisScale };
             if (LogDue()) LogLine("plan turn " + std::to_string(turn) + " scale " + std::to_string(axisScale) + " app " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y));
             if (!std::isfinite(frame->applied.x) || !std::isfinite(frame->applied.y)) {
@@ -553,7 +554,11 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             frame.allowStrafe = airStrafeRequested.load();
             frame.report = true;
             activeStrafeFrame = &frame;
+            { const auto __o = runtime_offsets::Current(); if (__o) ApplyAirStrafe(input, &frame, __o); }
+            { const auto __o = runtime_offsets::Current(); if (__o) ApplyAirStrafe(input, &frame, __o); }
             originalCurrentMove(input, slot, active);
+    { static std::atomic<unsigned long long> __p{ 0 }; const auto __n = GetTickCount64(); if (__n - __p.load() >= 250) { __p = __n; movement_policy::Vec2 __b{}; Read(input + inputAxesOffset, __b); LogLine("POSTMOVE ax=" + std::to_string(__b.x) + "/" + std::to_string(__b.y)); } }
+    { static std::atomic<unsigned long long> __d{ 0 }; const auto __n = GetTickCount64(); if (__n - __d.load() >= 1000) { __d = __n; const auto o = runtime_offsets::Current(); if (o && o->globals.count("dwLocalPlayerPawn")) { uintptr_t pw = 0, sv = 0; const auto po = o->OptionalField("C_BasePlayerPawn::m_pMovementServices"); if (po && Read(o->client + o->Global("dwLocalPlayerPawn"), pw) && pw && Read(pw + po, sv) && sv) { std::string s = "SVC"; for (int k = 0; k < 0x140; k += 4) { float v = 0.f; Read(sv + k, v); if (v != 0.f && std::fabs(v) < 5000.f) { s += " " + std::to_string(k) + "=" + std::to_string(v); } } LogLine(s); } } } }
             activeStrafeFrame = nullptr;
         }
 
