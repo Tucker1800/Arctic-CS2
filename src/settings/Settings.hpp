@@ -38,6 +38,7 @@ struct PanelContext {
     std::function<void(const char*, const char*, bool&)> check;
     std::function<void(const char*)> section, reveal;
     std::function<float()> placeLibraryButton;
+    bool renderSession = true;
 };
 void Render(const PanelContext& context);
 } // namespace arctic_settings
