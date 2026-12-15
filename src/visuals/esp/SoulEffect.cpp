@@ -1,3 +1,6 @@
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
 #include "SoulEffect.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -77,6 +80,12 @@ uintptr_t ParticleManager() {
         mgr = GlobalPtr("dwParticleManager");
     if (!mgr)
         mgr = GlobalPtr("particle_manager");
+    if (!mgr) {
+        const auto snap = runtime_offsets::Current();
+        uintptr_t slot = 0;
+        if (snap && snap->particles && local_memory::Read(snap->particles + 0x5FD8C0, &slot, sizeof slot))
+            mgr = slot;
+    }
     return mgr;
 }
 
@@ -112,12 +121,14 @@ void SpawnDissolve(uintptr_t pawn) {
     if (!settings.dissolve || !pawn || !EffectApiReady())
         return;
     const uintptr_t mgr = ParticleManager();
+    { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"gate diss=%d pawn=%d ready=%d mgr=0x%llx\n",settings.dissolve?1:0,pawn?1:0,EffectApiReady()?1:0,(unsigned long long)mgr); std::fclose(f);} }
     if (!mgr)
         return;
     PrecacheOnce(ResourceSystem());
 
     unsigned handle = 0;
     g_api.createEffect(reinterpret_cast<void*>(mgr), &handle, settings.particlePath, 2, 0, 0, 0, 0);
+    { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"create mgr=0x%llx h=%u\n",(unsigned long long)mgr,handle); std::fclose(f);} }
     if (!handle)
         return;
 
@@ -127,6 +138,7 @@ void SpawnDissolve(uintptr_t pawn) {
     DefaultPos at{0x7f7fffff7f7fffffll, 0x7f7fffff};
     g_api.setEntityBinding(reinterpret_cast<void*>(mgr), handle, 0, pawn, 1, nullptr, &at, 1, 0);
     g_api.setEntityBinding(reinterpret_cast<void*>(mgr), handle, 1, pawn, 1, nullptr, &at, 1, 0);
+    { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"bound h=%u\n",handle); std::fclose(f);} }
 }
 
 struct Wisp {
@@ -302,7 +314,7 @@ void Observe(uintptr_t pawn, int health, const aim_core::Vec3& origin, const aim
     if (!died)
         return;
 
-    if (settings.onlyMyKills && !killedByLocal) {
+    if (!killedByLocal) {
         g_tracked.erase(it);
         return;
     }

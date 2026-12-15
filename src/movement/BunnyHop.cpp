@@ -1,5 +1,6 @@
+﻿extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
-extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
+#include <cstdio>
 #include "src/runtime/ModuleNames.h"
 #include "src/movement/BunnyHop.hpp"
 #include "src/runtime/DiagnosticMode.hpp"
@@ -85,6 +86,7 @@ namespace bunny_hop {
         uintptr_t ownedAddress = 0;
         bool ownsButton = false;
         bool jumpWasHeld = false;
+        bool ownedTriple = false;
 
         void LogLine(std::string text);
         void SetStatus(std::string text) {
@@ -159,7 +161,9 @@ namespace bunny_hop {
                 return false;
             ownedState.value = state.value & inJump;
             ownsButton = true;
-            if (!triple) return true;
+            ownedTriple = triple;
+            if (!triple)
+                return true;
             if (!local_memory::Write(address + buttonPressed, &state.pressed, sizeof(state.pressed)))
                 return false;
             ownedState.pressed = state.pressed & inJump;
@@ -169,28 +173,33 @@ namespace bunny_hop {
             return true;
         }
 
+
         bool ReleaseOwned() {
             if (ownsButton && ownedOffsets && Supported(*ownedOffsets)) {
                 const auto address = ownedAddress;
-                const bool triple = build_compatibility::UsesFrameMovement(ownedOffsets->build);
+                const bool triple = ownedTriple;
                 JumpState current;
-                if (!address || !ReadJumpState(address, triple, current)) return false;
+                if (!address || !ReadJumpState(address, triple, current))
+                    return false;
                 const bool stillOwned = (current.value & inJump) == ownedState.value &&
-                    (!triple || ((current.pressed & inJump) == ownedState.pressed &&
-                        (current.released & inJump) == ownedState.released));
+                                        (!triple || ((current.pressed & inJump) == ownedState.pressed &&
+                                                     (current.released & inJump) == ownedState.released));
                 if (stillOwned) {
                     current.value &= ~inJump;
                     current.pressed &= ~inJump;
                     current.released |= inJump;
-                    if (!StoreJumpState(address, triple, current)) return false;
+                    if (!StoreJumpState(address, triple, current))
+                        return false;
                 }
             }
             ownsButton = false;
+            ownedTriple = false;
             ownedOffsets.reset();
             ownedAddress = 0;
             ownedState = {};
             return true;
         }
+
 
         bool Reset() {
             const bool released = ReleaseOwned();
@@ -205,7 +214,8 @@ namespace bunny_hop {
             const auto address = inputAddress ? inputAddress : JumpAddress(*offsets);
             if (!address) { Reset(); return; }
             if (ownsButton && (ownedOffsets != offsets || ownedAddress != address) && !ReleaseOwned()) return;
-            const bool triple = build_compatibility::UsesFrameMovement(offsets->build);
+            // was: const bool triple = build_compatibility::UsesFrameMovement(offsets->build);
+            const bool triple = (inputAddress != 0) || build_compatibility::UsesFrameMovement(offsets->build);
             JumpState current;
             if (!ReadJumpState(address, triple, current)) { Reset(); return; }
             ownedOffsets = offsets;
@@ -226,47 +236,61 @@ namespace bunny_hop {
             else ++releases;
         }
 
-        void ApplyInputJump(uintptr_t input) {
-            std::lock_guard<std::mutex> lock(stateMutex);
-            const auto window = gameWindow.load();
-            const auto offsets = runtime_offsets::Current();
-            const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            if (!input || stopping.load() || !requested.load() ||
-                runtime_diagnostics::Bypassed() ||
-                !jumpHeld || !offsets ||
-                !build_compatibility::UsesGatherMovement(offsets->build) || !Supported(*offsets)) {
-                Reset();
-                return;
-            }
-            if (!offsets->globals.contains("dwLocalPlayerPawn") ||
-                !offsets->fields.contains("C_BaseEntity::m_iHealth") ||
-                !offsets->fields.contains("C_BaseEntity::m_fFlags") ||
-                !MovementTypeField(*offsets)) {
-                Reset();
-                return;
-            }
-            if (sampledOffsets != offsets) {
-                if (!Reset()) return;
-                sampledOffsets = offsets;
-            }
-            uintptr_t pawn = 0;
-            int health = 0;
-            std::uint32_t flags = 0;
-            std::uint8_t moveType = 0;
-            if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
-                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
-                !Read(pawn + offsets->OptionalField("C_BaseEntity::m_fFlags"), flags) ||
-                !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
-                Reset();
-                return;
-            }
-            ++calls;
-            // Use the physical edge: the pressed mask can still contain our
-            // own synthetic press from the preceding gathered command.
-            const bool freshPress = jumpHeld && !jumpWasHeld;
-            jumpWasHeld = jumpHeld;
-            WriteJump(offsets, HeldJumpAction((flags & 1u) != 0, freshPress), input + inputButtonsOffset);
-        }
+void ApplyInputJump(uintptr_t input) {
+    static std::atomic<unsigned long long> applyStamp{ 0 };
+    auto ApplyLog = [](const char* tag, const std::string& extra) {
+        const auto now = GetTickCount64();
+        if (now - applyStamp.load() < 1000) return;
+        applyStamp = now;
+        LogLine(std::string("APPLY ") + tag + (extra.empty() ? std::string() : (" " + extra)));
+    };
+    std::lock_guard<std::mutex> lock(stateMutex);
+    const auto offsets = runtime_offsets::Current();
+    const bool jumpHeld = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+    if (!input || stopping.load() || !requested.load() || runtime_diagnostics::Bypassed() || !jumpHeld || !offsets) {
+        Reset();
+        std::string why;
+        if (!input) why = "input0";
+        else if (stopping.load()) why = "stopping";
+        else if (!requested.load()) why = "rq0";
+        else if (runtime_diagnostics::Bypassed()) why = "byp1";
+        else if (!jumpHeld) why = "space0";
+        else why = "off0";
+        ApplyLog("early", why);
+        return;
+    }
+    if (!build_compatibility::UsesGatherMovement(offsets->build)) { Reset(); ApplyLog("nogather", std::to_string(offsets->build)); return; }
+    if (!Supported(*offsets)) {
+        Reset();
+        ApplyLog("nosupport", "b=" + std::to_string(offsets->build) + " rdy=" + std::to_string(offsets->bhopReady ? 1 : 0) + " layout=" + std::to_string(build_compatibility::SupportsMovementLayout(offsets->build) ? 1 : 0));
+        return;
+    }
+    if (!offsets->globals.contains("dwLocalPlayerPawn") || !offsets->fields.contains("C_BaseEntity::m_iHealth") || !offsets->fields.contains("C_BaseEntity::m_fFlags") || !MovementTypeField(*offsets)) { Reset(); ApplyLog("missing", "globals/fields"); return; }
+    if (sampledOffsets != offsets) {
+        if (!Reset()) { ApplyLog("resetfail", ""); return; }
+        sampledOffsets = offsets;
+    }
+    uintptr_t pawn = 0;
+    int health = 0;
+    std::uint32_t flags = 0;
+    std::uint8_t moveType = 0;
+    if (!Read(offsets->client + offsets->Global("dwLocalPlayerPawn"), pawn) || !pawn ||
+        !Read(pawn + offsets->OptionalField("C_BaseEntity::m_iHealth"), health) || health <= 0 || health > 100 ||
+        !Read(pawn + offsets->OptionalField("C_BaseEntity::m_fFlags"), flags) ||
+        !Read(pawn + MovementTypeField(*offsets), moveType) || moveType != 2) {
+        Reset();
+        ApplyLog("read", "pawn=" + std::to_string(pawn != 0 ? 1 : 0) + " hp=" + std::to_string(health) + " mt=" + std::to_string((int)moveType));
+        return;
+    }
+    ++calls;
+    const bool freshPress = jumpHeld && !jumpWasHeld;
+    jumpWasHeld = jumpHeld;
+    const Action action = HeldJumpAction((flags & 1u) != 0, freshPress);
+    WriteJump(offsets, action, input + inputButtonsOffset);
+    JumpState after{};
+    ReadJumpState(input + inputButtonsOffset, true, after);
+    ApplyLog("write", std::string("g=") + ((flags & 1u) ? "1" : "0") + " act=" + (action == Action::Press ? "P" : action == Action::Release ? "R" : "-") + " fp=" + (freshPress ? "1" : "0") + " val=" + std::to_string(after.value & inJump) + " prs=" + std::to_string(after.pressed & inJump) + " rel=" + std::to_string(after.released & inJump));
+}
 
         void ApplyAirStrafe(uintptr_t input, StrafeFrame* frame,
                             const decltype(runtime_offsets::Current())& offsets) {
@@ -303,7 +327,9 @@ namespace bunny_hop {
             }
             probeSpeed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
             if (flags & 1u) {
-                if (LogDue()) LogLine("ground speed " + std::to_string(probeSpeed.load()));
+#if 0
+                if (LogDue()) LogLine("ground speed " + std::to_string(probeSpeed.load()));
+#endif
                 ++readFail;
                 return;
             }
@@ -407,7 +433,8 @@ namespace bunny_hop {
             frame->written = local_memory::Write(input + inputAxesOffset, &frame->applied, sizeof(frame->applied));
             if (frame->written) ++strafeWrites;
             frame->report = frame->written && LogDue();
-            if (frame->report)
+            #if 0
+if (frame->report)
                 LogLine("air keys " + std::to_string(keyW ? 1 : 0) + std::to_string(keyS ? 1 : 0)
                     + std::to_string(keyA ? 1 : 0) + std::to_string(keyD ? 1 : 0)
                     + " raw " + std::to_string(rawAxes.x) + "/" + std::to_string(rawAxes.y)
@@ -423,6 +450,7 @@ namespace bunny_hop {
                     + " wl " + std::to_string(waterLevel)
                     + " rf " + std::to_string(readFail.load())
                     + " w " + std::to_string(strafeWrites.load()));
+#endif
         }
 
         void ApplySlowWalk(uintptr_t input, const decltype(runtime_offsets::Current())& offsets) {
@@ -460,34 +488,53 @@ namespace bunny_hop {
     if (!std::isfinite(out.x) || !std::isfinite(out.y)) return;
     if (local_memory::Write(input + inputAxesOffset, &out, sizeof(out))) { outF = out.x; outL = out.y; haveOut = true; applied = true; }
 }
-void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
-            if (!originalGatherMovement) return;
-            const uintptr_t ret = reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, unsigned)>(originalGatherMovement)(input, slot);
-            const auto offsets = runtime_offsets::Current();
-            auto* frame = activeStrafeFrame;
-            if (!frame) ++noFrame;
-            const bool frameOk = frame && !frame->written && frame->input == input && slot == 0;
-            const bool raOk = offsets && CurrentModules(*offsets) &&
-                reinterpret_cast<uintptr_t>(_ReturnAddress()) == offsets->client +
-                    (offsets->build >= build_compatibility::movementGatherBuild ? 0xb6086c :
-                     offsets->build == build_compatibility::novemberUpdateBuild ? 0xb5bd1c : 0xb5b27c);
-            if (!frameOk || !raOk) {
-                ++wrongReturn;
-                return;
-            }
-            ++gatherCalls;
-            ApplyInputJump(input);
-            ApplySlowWalk(input, offsets);
-            // CurrentMove copies these axes into the command after this callback.
-            if (frame->allowStrafe) ApplyAirStrafe(input, frame, offsets);
 
-            if (frame->written && frame->report) {
-                movement_policy::Vec2 gathered{};
-                if (Read(input + inputAxesOffset, gathered))
-                    LogLine("strafe input readback " + std::to_string(gathered.x) + "/" + std::to_string(gathered.y)
-                        + " requested " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y));
-            }
-        }
+        bool IsGatherCallSite(uintptr_t retAddr, uintptr_t gather) {
+    if (retAddr < 5)
+        return false;
+    const auto* p = reinterpret_cast<const unsigned char*>(retAddr - 5);
+    if (p[0] != 0xE8)
+        return false; // direct call rel32
+    int32_t rel = 0;
+    std::memcpy(&rel, p + 1, 4);
+    return retAddr + static_cast<std::intptr_t>(rel) == gather;
+}
+
+void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
+    if (!originalGatherMovement)
+        return;
+    reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, unsigned)>(originalGatherMovement)(input, slot);
+
+    const auto offsets = runtime_offsets::Current();
+    if (!offsets || !CurrentModules(*offsets) || slot != 0 || !input)
+        return;
+
+    const auto ret = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+    const auto gather = reinterpret_cast<std::uintptr_t>(strafeGatherAddress);
+    const auto client = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
+    const bool callOk =
+        IsGatherCallSite(ret, gather) || (client && ret >= client && ret < client + 0x4000000); // loose fallback
+    if (!callOk) {
+        ++wrongReturn;
+        return;
+    }
+
+    ++gatherCalls;
+    ApplyInputJump(input); // works with or without a CurrentMove frame
+    ApplySlowWalk(input, offsets);
+
+    auto* frame = activeStrafeFrame;
+    if (frame && frame->input == input && frame->allowStrafe)
+        ApplyAirStrafe(input, frame, offsets);
+
+    if (frame && frame->written && frame->report) {
+        movement_policy::Vec2 gathered{};
+        if (Read(input + inputAxesOffset, gathered))
+            LogLine("strafe input readback " + std::to_string(gathered.x) + "/" + std::to_string(gathered.y) +
+                    " requested " + std::to_string(frame->applied.x) + "/" + std::to_string(frame->applied.y));
+    }
+}
+
 
         void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
     
@@ -522,99 +569,209 @@ void __fastcall OnGatherMovement(uintptr_t input, unsigned slot) {
             strafeInstalled = false;
         }
 
-        void MaintainStrafe() {
-            // Stop() retains enabled trampolines until the runtime callback drain.
-            if (strafeInstalled) return;
-            const auto offsets = runtime_offsets::Current();
-            const bool inputBhop = requested.load() && offsets &&
-                build_compatibility::UsesGatherMovement(offsets->build);
-            if ((!airStrafeRequested.load() && !inputBhop && !g_slowWalkRequested.load()) || stopping.load()) {
-                UninstallStrafe();
-                return;
-            }
-            if (!offsets || !build_compatibility::UsesGatherMovement(offsets->build)) {
-                UninstallStrafe();
-                return;
-            }
-            uintptr_t currentMoveRva = 0, gatherMovementRva = 0;
-            std::uint32_t expectedStamp = 0, expectedImage = 0;
-            const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
+        bool TextRange(uintptr_t base, uintptr_t& outBase, std::size_t& outSize) {
             IMAGE_DOS_HEADER dos{};
+            if (!Read(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 || dos.e_lfanew > 0x1000)
+                return false;
+            const uintptr_t ntAddr = base + dos.e_lfanew;
             IMAGE_NT_HEADERS64 nt{};
-            if (!client || !Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE ||
-                dos.e_lfanew <= 0 || dos.e_lfanew > 4096 || !Read(client + dos.e_lfanew, nt) ||
-                nt.Signature != IMAGE_NT_SIGNATURE) {
-                UninstallStrafe();
-                return;
+            if (!Read(ntAddr, nt) || nt.Signature != IMAGE_NT_SIGNATURE)
+                return false;
+            const uintptr_t secAddr = ntAddr + 4 + sizeof(IMAGE_FILE_HEADER) + nt.FileHeader.SizeOfOptionalHeader;
+            for (WORD i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
+                IMAGE_SECTION_HEADER sh{};
+                if (!Read(secAddr + i * sizeof(IMAGE_SECTION_HEADER), sh))
+                    return false;
+                if (sh.Characteristics & IMAGE_SCN_MEM_EXECUTE) {
+                    outBase = base + sh.VirtualAddress;
+                    outSize = sh.Misc.VirtualSize;
+                    return outSize > 0x1000;
+                }
             }
-            // Selected by module stamp, not build number: a relink keeps the layout
-            // and the image size while changing the stamp, and the resolver's build
-            // can lag the module actually loaded. The prefix reads below are the
-            // real gate.
-            switch (nt.FileHeader.TimeDateStamp) {
-            case 0x6b171503u: // relink of the 14201 layout, identical image size
-                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
-                expectedStamp = 0x6b171503u; expectedImage = 0x2996000u;
-                break;
-            case 0x6b04b843u:
-                currentMoveRva = 0xb60580; gatherMovementRva = 0xb5ae80;
-                expectedStamp = 0x6b04b843u; expectedImage = 0x2996000u;
-                break;
-            case 0x6afd14c1u:
-                currentMoveRva = 0xb5ba30; gatherMovementRva = 0xb56340;
-                expectedStamp = 0x6afd14c1u; expectedImage = 0x298d000u;
-                break;
-            case 0x6af4a59cu:
-                currentMoveRva = 0xb5af90; gatherMovementRva = 0xb558a0;
-                expectedStamp = 0x6af4a59cu; expectedImage = 0x298a000u;
-                break;
-            default:
-                UninstallStrafe();
-                return;
+            return false;
+        }
+
+        std::vector<std::size_t> FindAll(uintptr_t textBase, std::size_t textSize, const int* pat, std::size_t n) {
+            std::vector<std::size_t> hits;
+            const auto* p = reinterpret_cast<const unsigned char*>(textBase);
+            if (!p || n == 0)
+                return hits;
+            for (std::size_t i = 0; i + n <= textSize; ++i) {
+                bool ok = true;
+                for (std::size_t j = 0; j < n; ++j) {
+                    if (pat[j] >= 0 && p[i + j] != static_cast<unsigned char>(pat[j])) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    hits.push_back(i);
+                    if (hits.size() > 256)
+                        break;
+                }
             }
-            if (nt.FileHeader.TimeDateStamp != expectedStamp || nt.OptionalHeader.SizeOfImage != expectedImage) {
+            return hits;
+        }
+
+        bool CallsTarget(uintptr_t textBase, std::size_t textSize, std::size_t fnOffset, std::size_t scanLimit,
+                         uintptr_t target) {
+            const auto* p = reinterpret_cast<const unsigned char*>(textBase);
+            std::size_t end = fnOffset + scanLimit;
+            if (end > textSize)
+                end = textSize;
+            for (std::size_t k = fnOffset; k + 5 <= end; ++k) {
+                if (p[k] != 0xE8)
+                    continue;
+                int32_t rel = 0;
+                std::memcpy(&rel, p + k + 1, 4);
+                if (textBase + k + 5 + static_cast<std::uintptr_t>(static_cast<std::intptr_t>(rel)) == target)
+                    return true;
+            }
+            return false;
+        }
+
+
+void MaintainStrafe() {
+            if (strafeInstalled)
+                return;
+            if (stopping.load()) {
                 UninstallStrafe();
                 return;
             }
 
-            constexpr std::uint64_t movePrefix = 0x000012cc850fd285ull;
-            constexpr std::uint64_t gatherPrefix = 0x244c894810245489ull; // 89 54 24 10 48 89 4C 24
-            std::uint64_t move = 0, gather = 0;
-            if (!Read(client + currentMoveRva, move) || move != movePrefix ||
-                !Read(client + gatherMovementRva, gather) || gather != gatherPrefix) {
+            const auto offsets = runtime_offsets::Current();
+            const bool wantGather = offsets && build_compatibility::UsesGatherMovement(offsets->build);
+            const bool anyWant = requested.load() || airStrafeRequested.load() || g_slowWalkRequested.load();
+            if (!anyWant || !wantGather) {
                 UninstallStrafe();
                 return;
             }
-            strafeMoveAddress = reinterpret_cast<void*>(client + currentMoveRva);
-            strafeGatherAddress = reinterpret_cast<void*>(client + gatherMovementRva);
-            LogLine("hook create gather");
-            const auto gatherCreated = MH_CreateHook(strafeGatherAddress,
-                reinterpret_cast<void*>(OnGatherMovement), reinterpret_cast<void**>(&originalGatherMovement));
+
+            const auto client = reinterpret_cast<uintptr_t>(GetModuleHandleW(arctic::names::ClientDll()));
+            if (!client) {
+                UninstallStrafe();
+                return;
+            }
+
+            IMAGE_DOS_HEADER dos{};
+            IMAGE_NT_HEADERS64 nt{};
+            if (!Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 ||
+                dos.e_lfanew > 0x1000 || !Read(client + dos.e_lfanew, nt) || nt.Signature != IMAGE_NT_SIGNATURE) {
+                UninstallStrafe();
+                return;
+            }
+            const std::uint32_t stamp = nt.FileHeader.TimeDateStamp;
+            const std::uint32_t imageSize = nt.OptionalHeader.SizeOfImage;
+
+            uintptr_t textBase = 0;
+            std::size_t textSize = 0;
+            if (!TextRange(client, textBase, textSize)) {
+                UninstallStrafe();
+                return;
+            }
+
+            uintptr_t gatherFn = 0, moveFn = 0;
+            switch (stamp) {
+            case 0x6b171503u:
+            case 0x6b04b843u:
+                gatherFn = client + 0xb5ae80;
+                moveFn = client + 0xb60580;
+                break;
+            case 0x6afd14c1u:
+                gatherFn = client + 0xb56340;
+                moveFn = client + 0xb5ba30;
+                break;
+            case 0x6af4a59cu:
+                gatherFn = client + 0xb558a0;
+                moveFn = client + 0xb5af90;
+                break;
+            default:
+                break;
+            }
+
+            // Drop a stale fast-path entry if the prologue drifted.
+            std::uint64_t probe = 0;
+            if (gatherFn && (!Read(gatherFn, probe) || probe != 0x244c894810245489ull))
+                gatherFn = 0;
+            if (moveFn && (!Read(moveFn, probe) || (probe & 0xFFFFFFFFull) != 0x850fd285ull))
+                moveFn = 0;
+
+            if (!gatherFn) {
+                const int gsig[] = {0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4C, 0x24, 0x08};
+                const int msig[] = {0x85, 0xD2, 0x0F, 0x85};
+                const auto ghits = FindAll(textBase, textSize, gsig, 9);
+                const auto mhits = FindAll(textBase, textSize, msig, 4);
+                LogLine("scan stamp=" + std::to_string(stamp) + " img=" + std::to_string(imageSize) +
+                        " gatherHits=" + std::to_string(ghits.size()) + " moveHits=" + std::to_string(mhits.size()));
+                for (std::size_t g : ghits) {
+                    const uintptr_t gAddr = textBase + g;
+                    for (std::size_t m : mhits) {
+                        if (m >= g)
+                            break;
+                        if (g - m > 0x8000)
+                            continue;
+                        if (CallsTarget(textBase, textSize, m, 0x8000, gAddr)) {
+                            gatherFn = gAddr;
+                            moveFn = textBase + m;
+                            break;
+                        }
+                    }
+                    if (gatherFn)
+                        break;
+                }
+                if (!gatherFn && !ghits.empty())
+                    gatherFn = textBase + ghits.front(); // last resort
+                if (!moveFn && !mhits.empty() && gatherFn) {
+                    // best-effort move function: the nearest test/jne before a call to gather failed,
+                    // so leave moveFn null rather than hook a wrong function.
+                }
+            }
+
+            if (!gatherFn) {
+                LogLine("install failed: gather not found stamp=" + std::to_string(stamp));
+                UninstallStrafe();
+                return;
+            }
+
+            strafeGatherAddress = reinterpret_cast<void*>(gatherFn);
+            if (MH_CreateHook(strafeGatherAddress, reinterpret_cast<void*>(OnGatherMovement),
+                              reinterpret_cast<void**>(&originalGatherMovement)) != MH_OK ||
+                !originalGatherMovement) {
+                LogLine("install failed: MH_CreateHook gather");
+                UninstallStrafe();
+                return;
+            }
             ArcticRegisterHook(strafeGatherAddress, reinterpret_cast<void*>(originalGatherMovement));
-            ArcticRegisterHook(strafeGatherAddress, reinterpret_cast<void*>(originalGatherMovement));
-            if (gatherCreated != MH_OK) {
+
+            if (moveFn) {
+                strafeMoveAddress = reinterpret_cast<void*>(moveFn);
+                if (MH_CreateHook(strafeMoveAddress, reinterpret_cast<void*>(OnCurrentMove),
+                                  reinterpret_cast<void**>(&originalCurrentMove)) == MH_OK &&
+                    originalCurrentMove) {
+                    ArcticRegisterHook(strafeMoveAddress, reinterpret_cast<void*>(originalCurrentMove));
+                } else {
+                    strafeMoveAddress = nullptr;
+                    originalCurrentMove = nullptr;
+                }
+            }
+
+            if (MH_QueueEnableHook(strafeGatherAddress) != MH_OK) {
                 UninstallStrafe();
                 return;
             }
-            LogLine("hook create move");
-            const auto moveCreated = MH_CreateHook(strafeMoveAddress,
-                reinterpret_cast<void*>(OnCurrentMove), reinterpret_cast<void**>(&originalCurrentMove));
-            ArcticRegisterHook(strafeMoveAddress, reinterpret_cast<void*>(originalCurrentMove));
-            ArcticRegisterHook(strafeMoveAddress, reinterpret_cast<void*>(originalCurrentMove));
-            if (moveCreated != MH_OK) {
+            if (strafeMoveAddress)
+                MH_QueueEnableHook(strafeMoveAddress); // optional
+            if (MH_ApplyQueued() != MH_OK) {
                 UninstallStrafe();
                 return;
             }
-            // Enable both detours in one MinHook thread suspension.
-            LogLine("hook enable");
-            if (MH_QueueEnableHook(strafeGatherAddress) != MH_OK ||
-                MH_QueueEnableHook(strafeMoveAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
-                UninstallStrafe();
-                return;
-            }
-            LogLine("install ok");
+
+            char gbuf[32]{};
+    std::snprintf(gbuf, sizeof gbuf, "0x%llX", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(strafeGatherAddress) - client));
+    LogLine("install ok stamp=" + std::to_string(stamp) + " gather=" + std::string(gbuf) + " move=" + std::to_string(strafeMoveAddress ? 1 : 0));
             strafeInstalled = true;
         }
+
 
         Action PreCreateMove(uintptr_t command) {
             if (runtime_diagnostics::Bypassed() || !command) return Action::None;

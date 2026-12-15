@@ -2869,12 +2869,17 @@ void Render(bool* visible, bool* stopRequested) {
             const float rightColumn = right - width;
             const float tabTop = p(0, 174).y;
             const float tabBottom = tabTop + 45.f * unit;
-            if (arctic_tabs::Button("Appearance", arctic_tabs::Icon::Appearance, {left, tabTop},
-                    {left + width, tabBottom}, profileSection == 0, settingsLeft[0], unit))
-                openProfile(0);
-            if (arctic_tabs::Button("Config", arctic_tabs::Icon::Profiles, {rightColumn, tabTop},
-                    {right, tabBottom}, profileSection == 1, settingsLeft[0], unit))
-                openProfile(1);
+            const auto profileTab = [&](int section, const char* label, arctic_tabs::Icon icon, float x) {
+                // Each subtab needs its own tabHighlight animation state.
+                ImGui::PushID(label);
+                const bool clicked = arctic_tabs::Button(label, icon, {x, tabTop}, {x + width, tabBottom},
+                                                        profileSection == section, settingsLeft[0], unit);
+                ImGui::PopID();
+                if (clicked)
+                    openProfile(section);
+            };
+            profileTab(0, "Appearance", arctic_tabs::Icon::Appearance, left);
+            profileTab(1, "Config", arctic_tabs::Icon::Profiles, rightColumn);
 
             const float top = tabBottom + 25.f * unit;
             const float height = std::max(1.f, p(0, contentBottom).y - top);
@@ -3852,7 +3857,6 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::BeginDisabled(!arctic::souls::settings.enabled);
                 check("soulDissolve", "Dissolve corpse", arctic::souls::settings.dissolve, nullptr, true);
                 check("soulWisps", "Rising wisps", arctic::souls::settings.wisps, nullptr, true);
-                check("soulOnlyKills", "Only my kills", arctic::souls::settings.onlyMyKills, nullptr, true);
                 {
                     static ImVec4 soulColour = ImVec4(0.62f, 0.78f, 1.00f, 1.0f);
                     colourRow("soulColour", "Soul colour", soulColour);

@@ -30,7 +30,7 @@ uintptr_t GlobalDeref(const char* name) {
 }
 
 // ARCTIC-SOUL-VT: indices are build-dependent. Confirm with DumpParticleVtable().
-enum : int { kCreateEffect = 12, kSetControlPoint = 14, kSetEntityBinding = 15 };
+enum : int { kCreateEffect = 10, kSetControlPoint = 11, kSetEntityBinding = 12 };
 
 template <class T> T Vt(void* instance, int index) {
     if (!instance || index < 0 || index > 200)
@@ -41,6 +41,10 @@ template <class T> T Vt(void* instance, int index) {
     void* fn = nullptr;
     if (!local_memory::Read(reinterpret_cast<uintptr_t>(vtable) + index * sizeof(void*), &fn, sizeof(fn)) || !fn)
         return nullptr;
+    const auto snapV = runtime_offsets::Current();
+    if (!snapV || !snapV->particles) return nullptr;
+    const auto fnAddr = reinterpret_cast<uintptr_t>(fn);
+    if (fnAddr < snapV->particles || fnAddr >= snapV->particles + 0x4000000) return nullptr;
     return reinterpret_cast<T>(fn);
 }
 
@@ -63,10 +67,27 @@ uintptr_t ParticleManagerCall() {
 }
 void InstallParticleApi() {
     uintptr_t mgr = ParticleManagerCall();
+    {
+        static uintptr_t lastMgrSlot = 1;
+        uintptr_t curSlot = 0;
+        const auto s3 = runtime_offsets::Current();
+        if (s3 && s3->particles && local_memory::Read(s3->particles + 0x5FD8A8, &curSlot, sizeof curSlot) && curSlot != lastMgrSlot) {
+            lastMgrSlot = curSlot;
+            wchar_t p3[MAX_PATH]{}; GetTempPathW(MAX_PATH, p3); wcscat_s(p3, L"arctic_vt3.log");
+            FILE* f3 = nullptr;
+            if (_wfopen_s(&f3, p3, L"a") == 0 && f3) { std::fprintf(f3, "5fd8a8=0x%llx mgr=0x%llx\n", (unsigned long long)curSlot, (unsigned long long)mgr); std::fclose(f3); }
+        }
+    }
     if (!mgr)
         mgr = GlobalDeref("dwParticleManager");
     if (!mgr)
         mgr = GlobalDeref("particle_manager");
+    if (!mgr) {
+        const auto snF = runtime_offsets::Current();
+        uintptr_t slot = 0;
+        if (snF && snF->particles && local_memory::Read(snF->particles + 0x5FD8C0, &slot, sizeof slot))
+            mgr = slot;
+    }
 
     ParticleApi api{};
         {
@@ -81,15 +102,41 @@ void InstallParticleApi() {
                 if (_wfopen_s(&f, path, L"w") == 0 && f) {
                     std::fprintf(f, "mgr=0x%llx particles=0x%llx client=0x%llx off=0x%llx\n",
                         (unsigned long long)mgr, (unsigned long long)(sn ? sn->particles : 0), (unsigned long long)(sn ? sn->client : 0), (unsigned long long)off);
-                    for (int base2 = 0; base2 < 2; ++base2) {
-                        const uintptr_t start = base2 ? 0x3A8260 : 0x5FD880;
-                        std::fprintf(f, "bytes@%x:\n", static_cast<unsigned>(start));
-                        for (int r = 0; r < 5; ++r) {
-                            unsigned char bb[16]{};
-                            if (!sn || !sn->particles || !local_memory::Read(sn->particles + start + r * 16, bb, 16)) break;
-                            std::fprintf(f, "%04x:", static_cast<unsigned>(start + r * 16));
-                            for (int k = 0; k < 16; ++k) std::fprintf(f, " %02x", bb[k]);
-                            std::fprintf(f, "\n");
+                    for (uintptr_t a = 0x5FD880; a < 0x5FD9C0; a += 8) {
+                        uintptr_t value = 0;
+                        if (!sn || !sn->particles || !local_memory::Read(sn->particles + a, &value, sizeof value) || !value) {
+                            std::fprintf(f, "%05llx: -\n", (unsigned long long)a);
+                            continue;
+                        }
+                        uintptr_t vt = 0;
+                        local_memory::Read(value, &vt, sizeof vt);
+                        std::wstring mod;
+                        const wchar_t* modName = L"none";
+                        MEMORY_BASIC_INFORMATION mbi{};
+                        if (vt && VirtualQuery(reinterpret_cast<void*>(vt), &mbi, sizeof mbi) && mbi.AllocationBase) {
+                            wchar_t buf[MAX_PATH]{};
+                            if (GetModuleFileNameW(reinterpret_cast<HMODULE>(mbi.AllocationBase), buf, MAX_PATH)) {
+                                const wchar_t* slash = wcsrchr(buf, L'\\');
+                                mod.assign(slash ? slash + 1 : buf);
+                                modName = mod.c_str();
+                            }
+                        }
+                        std::fprintf(f, "%05llx: obj=0x%llx vt=0x%llx %ls\n",
+                            (unsigned long long)a, (unsigned long long)value, (unsigned long long)vt, modName);
+                    }
+                    const auto sn2 = runtime_offsets::Current();
+                    const uintptr_t cands[] = {0x5FD8A0, 0x5FD8B0, 0x5FD8B8, 0x5FD8C0, 0x5FD8C8, 0x5FD8D0, 0x5FD928};
+                    for (uintptr_t a2 : cands) {
+                        uintptr_t obj = 0, vt2 = 0;
+                        if (!sn || !sn->particles || !local_memory::Read(sn->particles + a2, &obj, sizeof obj) || !obj) continue;
+                        if (!local_memory::Read(obj, &vt2, sizeof vt2) || !vt2) continue;
+                        std::fprintf(f, "== %05llx vt=0x%llx\n", (unsigned long long)a2, (unsigned long long)vt2);
+                        for (int i = 0; i < 24; ++i) {
+                            uintptr_t fn = 0;
+                            if (!local_memory::Read(vt2 + i * 8, &fn, sizeof fn) || !fn) { std::fprintf(f, "  [%2d] -\n", i); continue; }
+                            const bool inp = fn >= (uintptr_t)sn->particles && fn < (uintptr_t)sn->particles + 0x4000000;
+                            std::fprintf(f, "  [%2d] %s+0x%llx\n", i, inp ? "particles" : "other",
+                                (unsigned long long)(inp ? fn - (uintptr_t)sn->particles : fn));
                         }
                     }
                     std::fclose(f);
@@ -121,6 +168,22 @@ void InstallParticleApi() {
                             }
                         }
                         std::fprintf(f, "%d: %ls+0x%llx\n", i, modName, static_cast<unsigned long long>(rva));
+                    }
+                    const auto sn = runtime_offsets::Current();
+                    const auto sn2 = runtime_offsets::Current();
+                    const uintptr_t cands2[] = {0x5FD8A0, 0x5FD8B0, 0x5FD8B8, 0x5FD8C0, 0x5FD8C8, 0x5FD8D0, 0x5FD928};
+                    for (uintptr_t a2 : cands2) {
+                        uintptr_t obj = 0, vt2 = 0;
+                        if (!sn2 || !sn2->particles || !local_memory::Read(sn2->particles + a2, &obj, sizeof obj) || !obj) continue;
+                        if (!local_memory::Read(obj, &vt2, sizeof vt2) || !vt2) continue;
+                        std::fprintf(f, "== %05llx vt=0x%llx\n", (unsigned long long)a2, (unsigned long long)vt2);
+                        for (int i = 0; i < 24; ++i) {
+                            uintptr_t fn = 0;
+                            if (!local_memory::Read(vt2 + i * 8, &fn, sizeof fn) || !fn) { std::fprintf(f, "  [%2d] -\n", i); continue; }
+                            const bool inp = fn >= (uintptr_t)sn2->particles && fn < (uintptr_t)sn2->particles + 0x4000000;
+                            std::fprintf(f, "  [%2d] %s+0x%llx\n", i, inp ? "particles" : "other",
+                                (unsigned long long)(inp ? fn - (uintptr_t)sn2->particles : fn));
+                        }
                     }
                     std::fclose(f);
                 }
