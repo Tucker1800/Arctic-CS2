@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "src/menu/EspLayout.hpp"
 #include "EspVisualStyle.hpp"
 #include <cstdio>
@@ -46,8 +46,15 @@ inline void Box(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 color, int style, fl
         shade.y *= .85f;
         shade.z *= .85f;
         const ImU32 cornerColor = ImGui::ColorConvertFloat4ToU32(shade);
-        draw->AddRect(a, b, IM_COL32(0, 0, 0, 65), 0.f, 0, line + scale);
+        // Outer and inner black rings like the rounded style. A single centred
+        // stroke is half hidden behind the colour line at these widths.
+        const float thin = scale;
+        const float offset = (line + thin) * .5f;
+        draw->AddRect({a.x - offset, a.y - offset}, {b.x + offset, b.y + offset}, outline, 0.f, 0, thin);
         draw->AddRect(a, b, color, 0.f, 0, line);
+        const ImVec2 innerMin(a.x + offset, a.y + offset), innerMax(b.x - offset, b.y - offset);
+        if (RectValid(innerMin, innerMax))
+            draw->AddRect(innerMin, innerMax, outline, 0.f, 0, thin);
         for (int ix = 0; ix < 2; ++ix)
             for (int iy = 0; iy < 2; ++iy) {
                 const ImVec2 corner(ix ? b.x : a.x, iy ? b.y : a.y);
@@ -208,7 +215,7 @@ inline void LayoutBar(ImDrawList* draw, esp_layout::Rect rect, esp_layout::Edge 
 
     char text[12];
     std::snprintf(text, sizeof(text), "%d", std::clamp(int(std::lround(value)), 0, 100));
-    ImFont* font = ImGui::GetFont();
+    ImFont* font = esp_style::LabelFont();
     const float size = 10.f * scale;
     const ImVec2 measured = font->CalcTextSizeA(size, FLT_MAX, 0, text);
     const float x = vertical ? (edge == esp_layout::Left ? rect.min.x - measured.x * .5f - 4.f * scale

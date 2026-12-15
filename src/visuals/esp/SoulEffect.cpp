@@ -75,11 +75,7 @@ uintptr_t GlobalAddr(const char* name) {
 }
 
 uintptr_t ParticleManager() {
-    uintptr_t mgr = GlobalPtr("dwParticleSystemMgr");
-    if (!mgr)
-        mgr = GlobalPtr("dwParticleManager");
-    if (!mgr)
-        mgr = GlobalPtr("particle_manager");
+    uintptr_t mgr = ParticleManagerCall();
     if (!mgr) {
         const auto snap = runtime_offsets::Current();
         uintptr_t slot = 0;
@@ -118,6 +114,8 @@ bool PrecacheOnce(uintptr_t resource) {
 }
 
 void SpawnDissolve(uintptr_t pawn) {
+    if (!EffectApiReady()) InstallParticleApi();
+    if (!EffectApiReady()) InstallParticleApi();
     { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fputs("spawn call\n",f); std::fclose(f);} }
     if (!settings.dissolve || !pawn || !EffectApiReady())
         return;
@@ -128,6 +126,7 @@ void SpawnDissolve(uintptr_t pawn) {
     PrecacheOnce(ResourceSystem());
 
     unsigned handle = 0;
+    { static bool probed = false; if (!probed) { probed = true; ProbeCreate(mgr, settings.particlePath); } }
     g_api.createEffect(reinterpret_cast<void*>(mgr), &handle, settings.particlePath, 2, 0, 0, 0, 0);
     { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"create mgr=0x%llx h=%u\n",(unsigned long long)mgr,handle); std::fclose(f);} }
     if (!handle)

@@ -32,4 +32,5 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 mkdir -p "$app/Contents/Resources"
 cp -R "$root/Licenses" "$app/Contents/Resources/"
+cp "$root/Fonts/Inter-OFL.txt" "$app/Contents/Resources/"
 echo "Built: $app"

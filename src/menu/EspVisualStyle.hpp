@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "imgui.h"
 #include <array>
 #include <algorithm>
@@ -14,16 +14,16 @@ inline ImFont* LabelFont(bool bold = false) {
     ImFont* font = bold ? semiBoldFont : mediumFont;
     return font ? font : ImGui::GetFont();
 }
-inline constexpr float PlayerLabelSize = 11.f;
+inline constexpr float PlayerLabelSize = 12.f;
 inline constexpr float WeaponIconSize = 13.f;
 // Keep distant labels readable while allowing a smaller footprint on short boxes.
 // Projected height avoids dependence on game-specific distance units.
 inline float DynamicLabelScale(float projectedHeight) {
     if (!std::isfinite(projectedHeight)) return 1.f;
     if (projectedHeight < 60.f)
-        return std::clamp(projectedHeight / 60.f, .82f, 1.f) * .9f;
+        return std::clamp(projectedHeight / 60.f, .9f, 1.f);
     const float t = std::clamp((projectedHeight - 60.f) / 360.f, 0.f, 1.f);
-    return .9f + .9f * t * t * (3.f - 2.f * t);
+    return 1.f + .5f * t * t * (3.f - 2.f * t);
 }
 // Fill the projected cuboid silhouette once, so overlapping faces do not
 // multiply opacity. Reject partial/invalid projections at the near plane.
@@ -55,14 +55,23 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const ImVec2 at(std::floor(centreX-measured.x*.5f),std::floor(y));
     const unsigned opacity = (colour >> IM_COL32_A_SHIFT) & 255u;
+    // Light backing: separates text from bright surfaces without a heavy box.
+    // Shared here so names, weapons and distances all match.
+    const float padX = std::max(3.f * scale, 2.f);
+    const float padY = std::max(2.f * scale, 1.f);
+    draw->AddRectFilled({at.x - padX, at.y - padY},
+                        {at.x + measured.x + padX, at.y + measured.y + padY},
+                        IM_COL32(0, 0, 0, opacity * 85u / 255u), 2.f * scale);
     // Solid ring on every side, thickness scaled by the glyph size so labels stay
     // readable against any background instead of leaning on a directional shadow.
-    const float outline = std::clamp(std::round(size / 11.f), 1.f, 3.f) * .75f;
+    // A sub-pixel ring collapses into the glyph and stops separating it from a
+    // bright wall, so the offset never goes below a full pixel.
+    const float outline = std::clamp(std::round(size / 10.f), 1.f, 2.f);
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
             if (dx || dy)
                 draw->AddText(font, size, {at.x + dx * outline, at.y + dy * outline},
-                              IM_COL32(0, 0, 0, opacity * 200 / 255), text);
+                              IM_COL32(0, 0, 0, opacity * 235 / 255), text);
     draw->AddText(font,size,at,colour,text);
 }
 // Optional presentation-only effects; no additional game-state reads.

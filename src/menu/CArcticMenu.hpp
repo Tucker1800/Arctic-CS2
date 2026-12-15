@@ -2,7 +2,7 @@
 
 // Shared ImGui menu used by the Windows runtime and standalone Mac preview.
 struct ImFont;
-void ConfigureArcticMenuFonts(ImFont* regular, ImFont* semibold);
+void ConfigureArcticMenuFonts(ImFont* regular, ImFont* bold);
 
 class CArcticMenu final
 {

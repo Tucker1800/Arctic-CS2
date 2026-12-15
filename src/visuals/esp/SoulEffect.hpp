@@ -42,6 +42,8 @@ int PresetCount();
 const char* PresetName(int index);
 void SetParticlePreset(int index);
 
+uintptr_t ParticleManagerCall();
+void ProbeCreate(uintptr_t mgr, const char* path);
 void InstallParticleApi();
 void DumpOffsetKeys();
 void DumpParticleVtable();

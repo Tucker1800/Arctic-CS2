@@ -1,3 +1,4 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include "SoulEffect.hpp"
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
@@ -58,6 +59,34 @@ uintptr_t CallNoThrow(uintptr_t fn) {
     using Fn = uintptr_t(__fastcall*)();
     __try { return reinterpret_cast<Fn>(fn)(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+uintptr_t CallNoThrow8(uintptr_t fn, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d,
+                       uintptr_t e, uintptr_t f, uintptr_t g, uintptr_t h) {
+    using Fn = uintptr_t(__fastcall*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t,
+                                      uintptr_t, uintptr_t, uintptr_t);
+    __try { return reinterpret_cast<Fn>(fn)(a, b, c, d, e, f, g, h); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+void ProbeCreate(uintptr_t mgr, const char* path) {
+    (void)mgr;
+    const auto snapP = runtime_offsets::Current();
+    if (!snapP || !snapP->particles || !path) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:/Users/Owner/Documents/Cheating/soul.log", "a") != 0 || !f) return;
+    const uintptr_t candsP[] = {0x5FD8A0, 0x5FD8B0, 0x5FD8B8, 0x5FD8C0, 0x5FD8C8, 0x5FD8D0, 0x5FD928};
+    for (uintptr_t c : candsP) {
+        uintptr_t obj = 0, vt = 0;
+        if (!local_memory::Read(snapP->particles + c, &obj, sizeof obj) || !obj) continue;
+        if (!local_memory::Read(obj, &vt, sizeof vt) || !vt) continue;
+        for (int i = 6; i <= 18; ++i) {
+            uintptr_t fn = 0;
+            if (!local_memory::Read(vt + i * 8, &fn, sizeof fn) || !fn) continue;
+            unsigned hh = 0;
+            const uintptr_t r = CallNoThrow8(fn, obj, reinterpret_cast<uintptr_t>(&hh), reinterpret_cast<uintptr_t>(path), 2, 0, 0, 0, 0);
+            if (r || hh) std::fprintf(f, "o%05llx i%d r=0x%llx h=%u\n", (unsigned long long)c, i, (unsigned long long)r, hh);
+        }
+    }
+    std::fclose(f);
+}
 uintptr_t ParticleManagerCall() {
     const auto snap = runtime_offsets::Current();
     if (!snap || !snap->particles) return 0;
@@ -78,10 +107,6 @@ void InstallParticleApi() {
             if (_wfopen_s(&f3, p3, L"a") == 0 && f3) { std::fprintf(f3, "5fd8a8=0x%llx mgr=0x%llx\n", (unsigned long long)curSlot, (unsigned long long)mgr); std::fclose(f3); }
         }
     }
-    if (!mgr)
-        mgr = GlobalDeref("dwParticleManager");
-    if (!mgr)
-        mgr = GlobalDeref("particle_manager");
     if (!mgr) {
         const auto snF = runtime_offsets::Current();
         uintptr_t slot = 0;
@@ -194,6 +219,8 @@ void InstallParticleApi() {
         api.setControlPoint = Vt<decltype(api.setControlPoint)>(reinterpret_cast<void*>(mgr), kSetControlPoint);
         api.setEntityBinding = Vt<decltype(api.setEntityBinding)>(reinterpret_cast<void*>(mgr), kSetEntityBinding);
     }
+    { FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"install mgr=0x%llx c=0x%llx s=0x%llx b=0x%llx\n",(unsigned long long)mgr,(unsigned long long)(uintptr_t)api.createEffect,(unsigned long long)(uintptr_t)api.setControlPoint,(unsigned long long)(uintptr_t)api.setEntityBinding); std::fclose(f);} }
+    { void** vd=nullptr; uintptr_t fd=0; const bool r1=local_memory::Read(mgr,&vd,sizeof vd); const bool r2=(vd && local_memory::Read(reinterpret_cast<uintptr_t>(vd)+10*8,&fd,sizeof fd)); const auto s9=runtime_offsets::Current(); FILE* f=fopen("C:/Users/Owner/Documents/Cheating/soul.log","a"); if(f){ std::fprintf(f,"diag r1=%d r2=%d vt=0x%llx fn=0x%llx base=0x%llx\n",r1?1:0,r2?1:0,(unsigned long long)(uintptr_t)vd,(unsigned long long)fd,(unsigned long long)(s9?s9->particles:0)); std::fclose(f);} }
     SetParticleApi(api);
 
     char line[192];

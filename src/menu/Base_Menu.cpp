@@ -2186,7 +2186,7 @@ void Render(bool* visible, bool* stopRequested) {
                                                                     : descriptions[activeTab];
         if (!settingsSearch[0] && profileSection >= 0)
             subtitle = "Appearance and configurations.";
-        arctic_controls::PageTitle(draw, ImGui::GetFont(), p(frameInset, 97), heading, subtitle,
+        arctic_controls::PageTitle(draw, gTitleFont ? gTitleFont : ImGui::GetFont(), p(frameInset, 97), heading, subtitle,
                                    ImGui::GetColorU32(arctic_theme::Accent()), ThemeText());
         const ImVec2 headerRight = p(bodyWidth - frameInset, 97);
         auto headerToggle = [&](const char* id, const char* label, bool* value) {

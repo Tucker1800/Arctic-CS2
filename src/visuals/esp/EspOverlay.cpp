@@ -1838,7 +1838,7 @@ namespace esp_overlay {
             d->AddRect(p(x, y), p(x + w, y + h), border, r * s);
         }
         void label(float x, float y, float sz, const char* v, ImU32 c, bool center = false) const {
-            ImFont* f = ImGui::GetFont(); ImVec2 at = p(x, y);
+            ImFont* f = esp_style::LabelFont(); ImVec2 at = p(x, y);
             if (center) at.x -= f->CalcTextSizeA(sz * s, FLT_MAX, 0, v).x * .5f;
             d->AddText(f, sz * s, at, c, v);
         }
@@ -2866,7 +2866,7 @@ namespace esp_overlay {
                 const auto& layout = settings.layout[esp_layout::Name];
                 const auto name = UppercaseLabel(p.name);
                 const float nameScale = layout.scale * esp_style::DynamicLabelScale(layoutHeight);
-                const float textSize = esp_style::PlayerLabelSize * nameScale;
+                const float textSize = std::max(esp_style::PlayerLabelSize * nameScale, 12.f);
                 const float x = layoutCenterX + layout.x * layoutHeight;
                 const float top = layoutBox.min.y - 3.f * esp_layout::SpacingScale(layoutBox, 1.f) + layout.y * layoutHeight;
                 const float width = esp_style::LabelFont()->CalcTextSizeA(textSize, FLT_MAX, 0, name.c_str()).x + 14.f * nameScale;
@@ -2878,7 +2878,7 @@ namespace esp_overlay {
                 const float centreX = (layoutBox.min.x + layoutBox.max.x) * .5f;
                 rect.min.x = centreX - width * .5f;
                 rect.max.x = centreX + width * .5f;
-                esp_style::PlayerName(draw, esp_style::LabelFont(), textSize, name.c_str(), centreX,
+                esp_style::PlayerName(draw, esp_style::LabelFont(true), textSize, name.c_str(), centreX,
                                       rect.min.y, settings.nameColour,
                                       settings.nameAccent, nameScale);
             }

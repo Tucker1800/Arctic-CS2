@@ -1,15 +1,18 @@
 // Adapter between the existing Windows host and the portable UI.
 #include "src/menu/CArcticMenu.hpp"
 #include "src/menu/Base_Menu.h"
+#include "src/menu/InterFonts.hpp"
+#include "src/menu/EspVisualStyle.hpp"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "src/runtime/AppActions.hpp"
 
-// Configure the shared menu fonts, falling back to ImGui for regular text.
-void ConfigureArcticMenuFonts(ImFont* regular, ImFont* semibold) {
+// Preserve fonts provided by the host and supply missing weights from the bundle.
+void ConfigureArcticMenuFonts(ImFont* regular, ImFont* bold) {
     base_ui::Configure();
-    if (regular) ImGui::GetIO().FontDefault = regular;
-    base_ui::SetTitleFont(semibold);
+    arctic_inter::Configure(ImGui::GetIO(), regular, bold, esp_style::mediumFont, esp_style::semiBoldFont);
+    // Headings are the bold face; this used to be named semibold and lie.
+    base_ui::SetTitleFont(bold);
     base_ui::SetTitle("ARCTIC", "INTERNAL");
 }
 

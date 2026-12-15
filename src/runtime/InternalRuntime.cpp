@@ -478,8 +478,10 @@ bool Initialize(IDXGISwapChain* chain, HWND window) {
     };
     auto regular = loadFont(Lit(kFontRegular), 18.f);
     auto bold = loadFont(Lit(kFontBold), 20.f);
-    esp_style::mediumFont = loadFont("Inter-Medium.ttf", 20.f);
-    esp_style::semiBoldFont = loadFont("Inter-SemiBold.ttf", 20.f);
+    // Baked near the size they are drawn at: labels run 10-18px, and a 20px
+    // atlas downscaled to 8px goes soft.
+    esp_style::mediumFont = loadFont("Inter-Medium.ttf", 16.f);
+    esp_style::semiBoldFont = loadFont("Inter-SemiBold.ttf", 16.f);
 
     // Set after the fonts, because loadFont may have corrected the root.
     ArcticLogPath("init: root", root.c_str());
