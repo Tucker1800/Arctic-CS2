@@ -70,8 +70,8 @@ inline State saved;
 inline std::mutex passMutex;
 // Test switches. kPass=false disables the pass entirely; kCopy=false keeps the
 // frame in the target instead of handing it back to the backbuffer.
-inline bool kPass = false;
-inline bool kCopy = true;
+inline bool kPass = true;
+inline bool kCopy = false;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
