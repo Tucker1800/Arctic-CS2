@@ -133,6 +133,8 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\visuals\esp\Spectator_esp.cpp" />
+    <ClCompile Include="src\visuals\esp\SpeedHud.cpp" />
     <ClCompile Include="resolver.cpp" />
     <ClCompile Include="src\loader\loader.cpp" />
     <ClCompile Include="src\memory\LocalMemory.cpp" />
@@ -140,7 +142,6 @@
     <ClCompile Include="src\misc\AutoAccept.cpp" />
     <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
     <ClCompile Include="src\runtime\HookMemory.cpp" />
-    <ClCompile Include="src\steam\SteamWeb.cpp" />
     <ClCompile Include="src\visuals\esp\Glow.cpp" />
     <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
     <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
@@ -192,6 +193,7 @@
     <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\visuals\esp\Spectator_esp.h" />
     <ClInclude Include="resolver.h" />
     <ClInclude Include="src\aim\AimProfiles.hpp" />
     <ClInclude Include="src\aim\AimProfilesJson.hpp" />

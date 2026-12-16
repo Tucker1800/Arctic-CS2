@@ -22,7 +22,7 @@ inline void DrawWatermarkPanel(ImDrawList* draw, ImVec2 topLeft, float width, fl
 // Screen-space branding, independent of menu visibility and game state.
 inline void RenderWatermark(bool showFps, ImVec4 accent = arctic_theme::Accent(), bool rgb = arctic_theme::rgbEnabled, bool showClock = false) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
-    constexpr char name[] = "Arctic Internal";
+    constexpr char name[] = "ARCTIC INTERNAL";
     char stats[64]{};
     static std::time_t lastClockSecond = 0;
     static char clockLabel[8]{};

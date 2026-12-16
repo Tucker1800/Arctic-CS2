@@ -51,6 +51,9 @@
 #include "src/resources/resource.h"
 #include <fstream>
 #include "src/catalogue/Catalogue_Data.h"
+#include "../visuals/esp/Spectator_esp.h"
+#include "src/visuals/esp/HudLayout.hpp"
+#include "src/visuals/esp/SpeedHud.hpp"
 
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -581,12 +584,27 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
-    // The scene is already in our target for this frame; paint it as the
-    // backdrop instead of copying it back into the backbuffer.
-    if (preview_render::Ready()) {
-        ImGui::GetBackgroundDrawList()->AddImage(preview_render::Texture(),
-            ImVec2(0.f, 0.f), ImGui::GetIO().DisplaySize, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f));
-    }
+                // ARCTIC-SPECTATOR-BEGIN
+                {
+                    const bool specOn = spectator_esp::enabled();
+                    const bool speedOn = arctic_menu::miscSpeedHud;
+                    // Toggling either panel off returns it to its default slot.
+                    static bool lastSpec = false, lastSpeed = false;
+                    if (specOn != lastSpec) { hud_layout::Reset(hud_layout::Spectator); lastSpec = specOn; }
+                    if (speedOn != lastSpeed) { hud_layout::Reset(hud_layout::Speed); lastSpeed = speedOn; }
+                    if (speedOn) {
+                        speed_hud::tick();
+                        const ImVec2 sp = hud_layout::Place(hud_layout::Speed, speed_hud::Size(),
+                                                            specOn ? spectator_esp::Size() : ImVec2(0.f, 0.f), specOn);
+                        speed_hud::draw(ImGui::GetForegroundDrawList(), sp);
+                        hud_layout::Drag(hud_layout::Speed, sp, ImVec2(sp.x + speed_hud::Size().x, sp.y + speed_hud::Size().y));
+                    }
+                    if (specOn) {
+                        spectator_esp::tick();
+                        spectator_esp::draw(ImGui::GetForegroundDrawList(), speedOn);
+                    }
+                }
+                // ARCTIC-SPECTATOR-END
 
     if (arctic_menu::nightModeEnabled && !gArcticStopRequested.load()) {
         const auto* viewport = ImGui::GetMainViewport();
@@ -1535,3 +1553,4 @@ extern "C" __declspec(dllexport) void ArcticShutdownUi() {
     // the first message after the unmap kills the process.
     Cleanup();
 }
+

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -144,6 +144,7 @@
     <Lib />
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\visuals\esp\Spectator_esp.cpp" />
     <ClCompile Include="..\..\src\buffer.c" />
     <ClCompile Include="..\..\src\HDE\hde32.c">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
@@ -157,6 +158,7 @@
     <ClCompile Include="..\..\src\trampoline.c" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\visuals\esp\Spectator_esp.h" />
     <ClInclude Include="..\..\include\MinHook.h" />
     <ClInclude Include="..\..\src\buffer.h" />
     <ClInclude Include="..\..\src\HDE\hde32.h" />

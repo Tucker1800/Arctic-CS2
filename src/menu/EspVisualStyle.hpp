@@ -55,13 +55,7 @@ inline void OutlinedLabel(ImDrawList* draw, ImFont* font, float size, const char
     const ImVec2 measured=font->CalcTextSizeA(size,FLT_MAX,0,text);
     const ImVec2 at(std::floor(centreX-measured.x*.5f),std::floor(y));
     const unsigned opacity = (colour >> IM_COL32_A_SHIFT) & 255u;
-    // Light backing: separates text from bright surfaces without a heavy box.
-    // Shared here so names, weapons and distances all match.
-    const float padX = std::max(3.f * scale, 2.f);
-    const float padY = std::max(2.f * scale, 1.f);
-    draw->AddRectFilled({at.x - padX, at.y - padY},
-                        {at.x + measured.x + padX, at.y + measured.y + padY},
-                        IM_COL32(0, 0, 0, opacity * 85u / 255u), 2.f * scale);
+    // Shadow only: bare text, no backing plate.
     // Keep the shadow pixel-aligned and fade it with the label.
     draw->AddText(font, size, {at.x + 1.f, at.y + 1.f},
                   IM_COL32(0, 0, 0, opacity * 170u / 255u), text);

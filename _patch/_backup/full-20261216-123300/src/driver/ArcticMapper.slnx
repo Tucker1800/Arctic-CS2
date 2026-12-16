@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="ArcticMapper.vcxproj" Id="7c1e4a11-9d2b-4e77-9a3c-1f0b6d5c2e90" />
+</Solution>

@@ -76,6 +76,7 @@
 #include <atomic>
 #include "src/grenades/Lineups.hpp"
 #include "src/grenades/LineupsDraw.hpp"
+#include "src/runtime/LivePreview.hpp"
 namespace base_ui { bool CustomHudEnabled(); }
 
 // Always-on crash channel exported by the shim (writes %TEMP%\arctic_early.log).
@@ -2659,6 +2660,25 @@ namespace esp_overlay {
                 visual_enhancements::Line(draw, start, feet, settings.snapColour, settings.snapStyle);
             }
             if (!project(top, size, head)) continue;
+            {
+                // Feed the preview from the pawn nearest the screen centre,
+                // so the card does not flicker between players.
+                static int pvFrame = -1;
+                static float pvBest = 3.4e38f;
+                if (pvFrame != ImGui::GetFrameCount()) { pvFrame = ImGui::GetFrameCount(); pvBest = 3.4e38f; }
+                const float pad = std::max(6.f, (feet.y - head.y) * .12f);
+                const float mx = (head.x + feet.x) * .5f, my = (head.y + feet.y) * .5f;
+                const float d2 = (mx - size.x * .5f) * (mx - size.x * .5f) + (my - size.y * .5f) * (my - size.y * .5f);
+                if (d2 < pvBest) {
+                    pvBest = d2;
+                    const float x0 = std::max(0.f, head.x - pad), y0 = std::max(0.f, head.y - pad);
+                    const float x1 = std::min(size.x, feet.x + pad), y1 = std::min(size.y, feet.y + pad);
+                    if (x1 - x0 >= 8.f && y1 - y0 >= 16.f) {
+                        live_preview::SetRect(x0, y0, x1 - x0, y1 - y0);
+                        live_preview::SetActive(true);
+                    }
+                }
+            }
             if (glow::studioGlow.enabled) {
                 const float gh = feet.y - head.y;
                 if (gh > 4.f) {
@@ -2799,16 +2819,16 @@ namespace esp_overlay {
             m.barsUpdated = now;
             const bool showArmor = settings.armorBar && (armor > 0 || m.shownArmor > .1f);
             const float conceptScale = esp_style::DynamicLabelScale(layoutBox.max.y-layoutBox.min.y);
-            const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, settings.barStyle == 3, conceptScale, settings.barValues, settings.armorBarStyle, settings.armorBarValues);
-            if (settings.barStyle == 3 || settings.armorBarStyle == 3) visual_enhancements::DrawConceptTracks(draw, bars);
+            const auto bars = esp_layout::PlaceBars(layoutBox, settings.layout, settings.health, showArmor, 1.f, false, conceptScale, settings.barValues, settings.armorBarStyle, settings.armorBarValues);
+            // concept tracks removed (Dual style dropped)
             if (settings.health)
                 visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Health], bars.edges[esp_layout::Health],
                                                m.shownHealth, settings.healthColour, settings.barStyle, settings.barValues,
-                                               settings.layout[esp_layout::Health].scale * (settings.barStyle == 3 ? conceptScale : 1.f), true);
+                                               settings.layout[esp_layout::Health].scale * 1.f, true);
             if (showArmor)
                 visual_enhancements::LayoutBar(draw, bars.bounds[esp_layout::Armor], bars.edges[esp_layout::Armor],
                                                m.shownArmor, settings.armorColour, settings.armorBarStyle, settings.armorBarValues,
-                                               settings.layout[esp_layout::Armor].scale * (settings.armorBarStyle == 3 ? conceptScale : 1.f), false);
+                                               settings.layout[esp_layout::Armor].scale * 1.f, false);
             const float layoutHeight = layoutBox.max.y - layoutBox.min.y;
             const float layoutCenterX = (layoutBox.min.x + layoutBox.max.x) * .5f;
             std::optional<esp_layout::Rect> nameBounds;

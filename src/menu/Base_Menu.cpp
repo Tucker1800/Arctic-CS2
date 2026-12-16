@@ -125,6 +125,7 @@ inline studio_glow_preview::Options studioGlow;
 #include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
 #include "src/menu/Typography.hpp"
+#include "../visuals/esp/Spectator_esp.h"
 // #include "src/visuals/esp/SoulEffect.hpp"  // soul effect off
 
 
@@ -649,7 +650,9 @@ void ResetValues() {
     miscWeaponScoreboard = false;
     miscBrowserRadar = false;
     miscPreserveKillfeed = miscDynamicLight = false;
-    miscSpeedCounter = miscSpeedGraph = false;
+    miscSpeedCounter = miscSpeedGraph = miscSpeedHud = false;
+        // ARCTIC-SPECTATOR
+        spectator_esp::enabled() = false;
     spectatorHudX = 1.f;
     spectatorHudY = 0.f;
     miscSpeedHudX = 1.f;
@@ -818,13 +821,13 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     // Fixed framing leaves room around the character for every ESP overlay.
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(available);
-    const bool live = preview_render::Ready();
+    const bool live = live_preview::Ready();
     {
         char lb[96];
         std::snprintf(lb, sizeof lb, "live: panel r=%d w=%d h=%d", int(live), live_preview::UsedW(), live_preview::UsedH());
         ArcticDiagStr(lb);
     }
-    const ImTextureID character = live ? preview_render::Texture() : catalogue_images::GetVisualsCharacter();
+    const ImTextureID character = live ? live_preview::Texture() : catalogue_images::GetVisualsCharacter();
     const ImTextureID mask = live ? ImTextureID{} : catalogue_images::GetVisualsCharacterMask();
     if (!character) {
         arctic_ui::Text(draw, ImVec2(at.x + 16 * scale, at.y + available.y * .43f),
@@ -835,7 +838,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
 
     float texW = 455.f, texH = 1077.f;
     if (live) {
-        texW = 100.f * preview_render::Aspect();
+        texW = 100.f * live_preview::Aspect();
         texH = 100.f;
     } else {
         catalogue_images::GetSize("visuals-character", &texW, &texH);
@@ -877,7 +880,7 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
         }
     }
     if (live) {
-        const float u = 1.f, v = 1.f;
+        const float u = live_preview::UsedU(), v = live_preview::UsedV();
         draw->AddImageQuad(character, topLeft, topRight, bottomRight, bottomLeft, ImVec2(0, 0), ImVec2(u, 0),
                            ImVec2(u, v), ImVec2(0, v), IM_COL32_WHITE);
     } else {
@@ -3728,19 +3731,21 @@ void Render(bool* visible, bool* stopRequested) {
                          ImGui::EndDisabled();
                      });
                      check("name", "Player name", espLeft[1], &espPalette.name);
-                     const char* barStyles[] = {"Classic", "Gradient", "Segmented", "Dual"};
+                     const char* barStyles[] = {"Classic", "Gradient", "Segmented"};
+                     if (espBarStyle > 2) espBarStyle = 2;
+                     if (espArmorBarStyle > 2) espArmorBarStyle = 2;
                      const bool healthOpen = accordion("##healthAccordion", revealOptions("Health bar style") ||
                                                                                 revealOptions("Health bar values"));
                      check("health", "Health bar", espLeft[2], &espPalette.health, false, true, nullptr, true);
                      arctic_ui::ExpandedOptions("##healthOptions", healthOpen, scale, [&] {
-                         select("barStyle", "Health bar style", barStyles, 4, espBarStyle, nullptr, false, "Bar style");
+                         select("barStyle", "Health bar style", barStyles, 3, espBarStyle, nullptr, false, "Bar style");
                          check("barValues", "Health bar values", espBarValues, nullptr, false, true, "Show values");
                      });
                      const bool armourOpen = accordion("##armourAccordion", revealOptions("Armour bar style") ||
                                                                                 revealOptions("Armour bar values"));
                      check("armorBar", "Armour bar", espArmorBar, &espArmorColour, false, true, nullptr, true);
                      arctic_ui::ExpandedOptions("##armourOptions", armourOpen, scale, [&] {
-                         select("barStyle", "Armour bar style", barStyles, 4, espArmorBarStyle, nullptr, false,
+                         select("barStyle", "Armour bar style", barStyles, 3, espArmorBarStyle, nullptr, false,
                                 "Bar style");
                          check("barValues", "Armour bar values", espArmorBarValues, nullptr, false, true,
                                "Show values");
@@ -4423,6 +4428,7 @@ void Render(bool* visible, bool* stopRequested) {
             endCard();
             beginCard("##miscMatch", "Match utilities", 0, 1, 2);
             check("spectators", "Spectator list", espDetails[4], &espPalette.details[4]);
+            spectator_esp::enabled() = espDetails[4];
             ImGui::PushID(2);
             check("feature", miscFeatureLabels[2], miscFeatures[2]);
             ImGui::PopID();
@@ -4458,8 +4464,8 @@ void Render(bool* visible, bool* stopRequested) {
             beginCard("##miscHud", "HUD", 1, 1, 2);
 // bound to menu state so the overlay can read it.
             check("customHud", "Enable custom HUD", customHud, nullptr, false, false);
-            check("speedCounter", "Speed counter", miscSpeedCounter);
-            check("speedHistory", "Speed history", miscSpeedGraph);
+            check("speedHud", "Speed counter", miscSpeedHud);
+
             check("preserveKillfeed", "Preserve killfeed", miscPreserveKillfeed);
             check("weaponScoreboard", "Weapon scoreboard", miscWeaponScoreboard);
             check("showWatermark", "Show watermark", miscShowWatermark);

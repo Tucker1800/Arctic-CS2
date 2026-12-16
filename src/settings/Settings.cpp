@@ -26,6 +26,8 @@
 #include <type_traits>
 
 #include <cctype>
+#include "../visuals/esp/Spectator_esp.h"
+#include "../visuals/esp/HudLayout.hpp"
 
 // Read-only feature reference. It never modifies a feature or profile.
 namespace {
@@ -312,10 +314,14 @@ template <class Visitor> void VisitConfig(Visitor visit) {
     visit("miscBrowserRadar", miscBrowserRadar);
     visit("miscPreserveKillfeed", miscPreserveKillfeed);
     visit("miscDynamicLight", miscDynamicLight);
-    visit("miscSpeedCounter", miscSpeedCounter);
-    visit("miscSpeedGraph", miscSpeedGraph);
+    visit("miscSpeedHud", miscSpeedHud);
     visit("spectatorHudX", spectatorHudX);
     visit("spectatorHudY", spectatorHudY);
+    visit("hudSpectatorX", hud_layout::saved[0][0]);
+    visit("hudSpectatorY", hud_layout::saved[0][1]);
+    visit("hudSpeedX", hud_layout::saved[1][0]);
+    visit("hudSpeedY", hud_layout::saved[1][1]);
+    visit("miscSpectatorList", spectator_esp::enabled());
     visit("miscSpeedHudX", miscSpeedHudX);
     visit("miscSpeedHudY", miscSpeedHudY);
     for (int i = 0; i < esp_layout::Count; ++i) {
@@ -386,7 +392,7 @@ appearance::Options ReadAppearanceOptions(const ConfigJson& values) {
             if constexpr (std::is_same_v<T, int>)
                 if (!json.is_number_integer())
                     throw std::runtime_error("Invalid appearance selection");
-            double low = 0, high = 1;
+            double low = -1e6, high = 1e6;
             appearance::Bounds(key, low, high);
             const auto number = json.get<double>();
             if (number < low || number > high)
@@ -493,7 +499,14 @@ void ResetAppearance() {
 
 ConfigJson CaptureConfig() {
     ConfigJson j = {{"format", "arctic-menu"}, {"version", 1}, {"settings", ConfigJson::object()}};
-    VisitConfig([&](const std::string& key, const auto& value) { j["settings"][key] = value; });
+        VisitConfig([&](const std::string& key, const auto& value) {
+            using T = std::decay_t<decltype(value)>;
+            // nlohmann refuses NaN/Inf; keep the file writable.
+            if constexpr (std::is_floating_point_v<T>)
+                j["settings"][key] = std::isfinite(value) ? value : 0.0;
+            else
+                j["settings"][key] = value;
+        });
     j["menuLayouts"] = CapturePanelLayouts();
     j["aimCategories"] = aim_profiles::CaptureCategories(aimProfiles);
     j["aimGlobalOverride"] = aimProfiles.globalOverride;
@@ -622,6 +635,11 @@ bool ApplyConfig(const ConfigJson& j) {
             values["miscShowClock"] = false;
         if (!values.contains("miscShowWatermark"))
             values["miscShowWatermark"] = true;
+        if (!values.contains("hudSpectatorX")) values["hudSpectatorX"] = -1.f;
+        if (!values.contains("hudSpectatorY")) values["hudSpectatorY"] = -1.f;
+        if (!values.contains("hudSpeedX")) values["hudSpeedX"] = -1.f;
+        if (!values.contains("hudSpeedY")) values["hudSpeedY"] = -1.f;
+        if (!values.contains("miscSpectatorList")) values["miscSpectatorList"] = false;
         if (!values.contains("miscSpeedCounter"))
             values["miscSpeedCounter"] = false;
         if (!values.contains("miscSpeedGraph"))
@@ -734,6 +752,10 @@ bool ApplyConfig(const ConfigJson& j) {
             values["menuColour.g"] = defaultMenuColour.y;
         if (!values.contains("menuColour.b"))
             values["menuColour.b"] = defaultMenuColour.z;
+        // Repair non-finite numbers before the walk so NaN never reaches the file.
+        for (auto it = values.begin(); it != values.end(); ++it)
+            if (it->is_number_float() && !std::isfinite(it->get<double>()))
+                *it = 0.0;
         // Validate the entire document before committing any live values.
         VisitConfig([&](const std::string& key, const auto& current) {
             using T = std::decay_t<decltype(current)>;
@@ -753,9 +775,9 @@ bool ApplyConfig(const ConfigJson& j) {
                     throw std::runtime_error("Invalid hit sound filename");
                 }
             } else {
-                if (!v.is_number() || !std::isfinite(v.get<double>()))
+                if (!v.is_number())
                     throw std::runtime_error("Expected finite number");
-                double low = 0, high = 1;
+                double low = -1e6, high = 1e6;
                 if (appearance::Bounds(key, low, high)) {
                 } else if (key.rfind("espLayout.", 0) == 0) {
                     if (key.size() >= 6 && key.compare(key.size() - 6, 6, ".scale") == 0) {
@@ -814,7 +836,7 @@ bool ApplyConfig(const ConfigJson& j) {
                 } else if (key == "chamsMode")
                     high = 12;
                 else if (key == "espBarStyle" || key == "espArmorBarStyle")
-                    high = 3;
+                    high = 2;
                 else if (key == "espBoxStyle")
                     high = 2;
                 else if (key == "weaponLabelMode")
@@ -845,8 +867,12 @@ bool ApplyConfig(const ConfigJson& j) {
                     high = 8;
                 }
                 const double number = v.get<double>();
-                if (number < low || number > high || (!std::is_floating_point_v<T> && number != std::floor(number)))
+                if (!std::is_floating_point_v<T> && number != std::floor(number))
                     throw std::runtime_error(key + " outside supported range (" + v.dump() + ")");
+                // Clamp rather than reject: new settings and retuned ranges
+                // must never make an otherwise valid config unloadable.
+                const double fixed = std::clamp(number, low, high);
+                if (fixed != number) values[key] = fixed;
             }
         });
         if (!chams_presets::IsEnabledStyle(values.at("chamsMode").get<int>()))

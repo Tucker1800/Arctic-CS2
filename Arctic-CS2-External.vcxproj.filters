@@ -406,12 +406,12 @@
     <ClCompile Include="src\grenades\Lineups.cpp" />
     <ClCompile Include="src\visuals\environment\Sky.cpp" />
     <ClCompile Include="src\grenades\MapPhysics.cpp" />
-    <ClCompile Include="src\visuals\esp\SoulEffect.cpp">
-      <Filter>Visuals\ESP</Filter>
-    </ClCompile>
-    <ClCompile Include="src\visuals\esp\SoulParticleBind.cpp" />
     <ClCompile Include="src\steam\SteamWeb.cpp">
       <Filter>Steam</Filter>
+    </ClCompile>
+    <ClCompile Include="src\steam\SteamWeb.cpp" />
+    <ClCompile Include="src\visuals\esp\Spectator_esp.cpp">
+      <Filter>Visuals\ESP</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -452,11 +452,11 @@
     </ClInclude>
     <ClInclude Include="src\visuals\environment\Sky.hpp" />
     <ClInclude Include="src\grenades\MapPhysics.hpp" />
-    <ClInclude Include="src\visuals\esp\SoulEffect.hpp">
-      <Filter>Visuals\ESP</Filter>
-    </ClInclude>
     <ClInclude Include="src\steam\SteamWeb.hpp">
       <Filter>Steam</Filter>
+    </ClInclude>
+    <ClInclude Include="src\visuals\esp\Spectator_esp.hpp">
+      <Filter>Visuals\ESP</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

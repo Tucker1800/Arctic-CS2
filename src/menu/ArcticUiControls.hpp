@@ -421,7 +421,7 @@ inline bool DropdownButton(const char* id, const char* label, float width, float
         ImGui::GetWindowDrawList()->AddPolyline(points,6,ImGui::GetColorU32(arctic_theme::Text()),
                                                ImDrawFlags_Closed,1.5f*scale);
     }
-    DrawChevron({max.x - 12.f * scale, (min.y + max.y) * .5f}, true, ImGui::GetColorU32(arctic_theme::Muted()));
+    (void)max; // no chevron: the ellipsis already marks a dropdown
     ImGui::PopStyleColor(3);
     ImGui::PopStyleVar(3);
     ImGui::PopFont();
@@ -489,7 +489,7 @@ inline bool AccordionTrigger(const char* id, ImVec2 at, float width, float heigh
     const ImU32 ink = ImGui::GetColorU32(open      ? arctic_theme::Accent()
                                          : hovered ? arctic_theme::Text()
                                                    : arctic_theme::Muted());
-    DrawChevron({at.x + AccordionIndent() * .5f, at.y + height * .5f}, open, ink);
+    (void)ink; // no chevron: the ellipsis already marks a dropdown
     ImGui::SetCursorScreenPos(saved);
     return open;
 }

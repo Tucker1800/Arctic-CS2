@@ -224,11 +224,16 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
-    { static unsigned n=0; if((++n%120)==0){ char tb[48]; wsprintfA(tb,"loop thread %u",GetCurrentThreadId()); ArcticDiagStr(tb); } }
-    // Exactly one call: the loop consumes scene state and a second walk faults.
-    if(!preview_render::Active() || preview_render::InPass()) { originalLoop(a,b,c,d); return; }
+    // Cheap path first: two worker threads call this, and the diagnostic sink
+    // is shared, so nothing unthrottled goes out per call.
+    if(!preview_render::Enabled() || !preview_render::Active() || preview_render::InPass()) { originalLoop(a,b,c,d); return; }
     preview_render::Pass pass;
-    if(!pass) { ArcticDiagStr("loop: beginpass fail"); originalLoop(a,b,c,d); return; }
+    if(!pass) {
+        static unsigned f=0;
+        if((++f%120)==0) ArcticDiagStr("loop: beginpass fail");
+        originalLoop(a,b,c,d);
+        return;
+    }
     originalLoop(a,b,c,d);
 }
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {

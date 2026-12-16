@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Beta|x64">
+      <Configuration>Beta</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{AABDBA90-0B09-46B3-A823-3CF899680123}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>ArcticExternal</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <TargetName>ArcticCS2Internal</TargetName>
+    <ProjectName>Arctic-CS2-Internal</ProjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Beta|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Beta|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Beta|x64'">
+    <OutDir>$(ProjectDir)x64\Beta\</OutDir>
+    <IntDir>$(ProjectDir)x64\Beta\obj\</IntDir>
+    <TargetName>ArcticCS2Internal-Beta</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:char8_t- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>Disabled</Optimization>
+    </ClCompile>
+    <Link>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;ws2_32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:char8_t- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <SDLCheck>true</SDLCheck>
+      <SpectreMitigation>Spectre</SpectreMitigation>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <SDLCheck>true</SDLCheck>
+      <SpectreMitigation>Spectre</SpectreMitigation>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+    </ClCompile>
+    <Link>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- A kernel SEC_IMAGE map places the view wherever the memory manager likes,
+           so the image has to carry a relocation section for that to be possible. -->
+      <FixedBaseAddress>false</FixedBaseAddress>
+      <DynamicBase>true</DynamicBase>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Beta|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:char8_t- %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)third_party\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>ARCTIC_BETA=1;ARCTIC_LOGGING=1;ARCTIC_KEEP_LOG=1;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <SDLCheck>true</SDLCheck>
+      <SpectreMitigation>Spectre</SpectreMitigation>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <SDLCheck>true</SDLCheck>
+      <SpectreMitigation>Spectre</SpectreMitigation>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+    </ClCompile>
+    <Link>
+      <GenerateMapFile>true</GenerateMapFile>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;winmm.lib;d3d11.lib;dxgi.lib;d3dcompiler.lib;user32.lib;gdi32.lib;imm32.lib;dcomp.lib;windowscodecs.lib;ole32.lib;shell32.lib;uuid.lib;dwmapi.lib;mincore.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- A kernel SEC_IMAGE map places the view wherever the memory manager likes,
+           so the image has to carry a relocation section for that to be possible. -->
+      <FixedBaseAddress>false</FixedBaseAddress>
+      <DynamicBase>true</DynamicBase>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="resolver.cpp" />
+    <ClCompile Include="src\loader\loader.cpp" />
+    <ClCompile Include="src\memory\LocalMemory.cpp" />
+    <ClCompile Include="src\movement\BunnyHop.cpp" />
+    <ClCompile Include="src\misc\AutoAccept.cpp" />
+    <ClCompile Include="src\memory\RuntimeOffsets.cpp" />
+    <ClCompile Include="src\runtime\HookMemory.cpp" />
+    <ClCompile Include="src\steam\SteamWeb.cpp" />
+    <ClCompile Include="src\visuals\esp\Glow.cpp" />
+    <ClCompile Include="src\visuals\esp\NativeRadar.cpp" />
+    <ClCompile Include="src\visuals\esp\SoundEsp.cpp" />
+    <ClCompile Include="src\visuals\chams\Chams.cpp" />
+    <ClCompile Include="src\skins\SkinRuntime.cpp" />
+    <ClCompile Include="src\visuals\esp\Occlusion.cpp" />
+    <ClCompile Include="src\visuals\esp\BspTrace.cpp" />
+    <ClCompile Include="src\grenades\Lineups.cpp" />
+    <ClCompile Include="src\visuals\environment\NightMode.cpp" />
+    <ClCompile Include="src\visuals\environment\Sky.cpp" />
+    <ClCompile Include="src\grenades\grenade_imgui.cpp" />
+    <ClCompile Include="src\grenades\grenade_prediction.cpp" />
+    <ClCompile Include="src\grenades\grenade_effects.cpp" />
+    <ClCompile Include="src\grenades\grenade_collision_mesh.cpp" />
+    <ClCompile Include="src\grenades\MapPhysics.cpp" />
+    <ClCompile Include="src\visuals\esp\Spectator_esp.cpp" />
+    <ClCompile Include="third_party\lootline\game_inventory.cpp" />
+    <ClCompile Include="src\runtime\ModuleQuiescence.cpp" />
+    <ClCompile Include="src\runtime\InternalRuntime.cpp" />
+    <ClCompile Include="src\runtime\SdlMenuInput.cpp" />
+    <ClCompile Include="src\runtime\InternalScreenshot.cpp" />
+    <ClCompile Include="src\runtime\DllMain.cpp" />
+    <ClCompile Include="third_party\minhook\src\buffer.c" />
+    <ClCompile Include="third_party\minhook\src\hook.c" />
+    <ClCompile Include="third_party\minhook\src\trampoline.c" />
+    <ClCompile Include="third_party\minhook\src\hde\hde64.c" />
+    <ClCompile Include="src\visuals\esp\EspOverlay.cpp" />
+    <ClCompile Include="src\settings\AppConfig.cpp" />
+    <ClCompile Include="src\legacy-host\WindowTracker.cpp" />
+    <ClCompile Include="src\game-state\GameState.cpp" />
+    <ClCompile Include="src\game-state\GsiServer.cpp" />
+    <ClCompile Include="src\game-state\GameStateHud.cpp" />
+    <ClCompile Include="src\menu\CArcticMenu.cpp" />
+    <ClCompile Include="src\menu\Base_Menu.cpp" />
+    <ClCompile Include="src\steam\SteamWeb.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <!-- <glow:auto> -->
+    <ClCompile Include="src\menu\StudioGlowPreview.cpp" />
+    <!-- </glow:auto> -->
+    <ClCompile Include="src\menu\AimProfileRuntime.cpp" />
+    <ClCompile Include="src\settings\Settings.cpp" />
+    <ClCompile Include="src\catalogue\Catalogue_Images.cpp" />
+    <ClCompile Include="src\catalogue\Catalogue_Images_Dx11.cpp" />
+    <ClCompile Include="third_party\imgui\imgui.cpp" />
+    <ClCompile Include="third_party\imgui\imgui_draw.cpp" />
+    <ClCompile Include="third_party\imgui\imgui_tables.cpp" />
+    <ClCompile Include="third_party\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="third_party\imgui\imgui_impl_win32.cpp" />
+    <ClCompile Include="third_party\imgui\imgui_impl_dx11.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="resolver.h" />
+    <ClInclude Include="src\aim\AimProfiles.hpp" />
+    <ClInclude Include="src\aim\AimProfilesJson.hpp" />
+    <ClInclude Include="src\aim\AimSerialization.hpp" />
+    <ClInclude Include="src\aim\TriggerCore.hpp" />
+    <ClInclude Include="src\memory\PatternCache.hpp" />
+    <ClInclude Include="src\resources\EmbeddedResource.h" />
+    <ClInclude Include="src\resources\resource.h" />
+    <ClInclude Include="src\runtime\HookMemory.h" />
+    <ClInclude Include="src\runtime\XorStr.hpp" />
+    <ClInclude Include="src\skins\SkinApplyCore.hpp" />
+    <ClInclude Include="src\skins\SkinRefreshBindings.hpp" />
+    <ClInclude Include="src\memory\FileSha256.hpp" />
+    <ClInclude Include="src\steam\SteamWeb.hpp" />
+    <ClInclude Include="src\visuals\chams\ChamsMaterials.hpp" />
+    <ClInclude Include="src\visuals\chams\Chams.hpp" />
+    <ClInclude Include="src\skins\SkinRuntime.hpp" />
+    <ClInclude Include="src\visuals\environment\NightMode.hpp" />
+    <ClInclude Include="src\visuals\environment\Sky.hpp" />
+    <ClInclude Include="src\visuals\environment\CameraRuntime.hpp" />
+    <ClInclude Include="src\grenades\grenade_imgui.h" />
+    <ClInclude Include="src\grenades\grenade_prediction.h" />
+    <ClInclude Include="src\grenades\grenade_collision_mesh.h" />
+    <ClInclude Include="src\grenades\MapPhysics.hpp" />
+    <ClInclude Include="src\visuals\esp\Glow.h" />
+    <ClInclude Include="src\visuals\esp\Spectator_esp.hpp" />
+    <ClInclude Include="Strafe.hpp" />
+    <ClInclude Include="third_party\lootline\game_inventory.h" />
+    <ClInclude Include="third_party\lootline\ArcticLootlineAdapter.hpp" />
+    <ClInclude Include="src\visuals\chams\ChamsPrimitives.hpp" />
+    <ClInclude Include="src\visuals\chams\ChamsOrdering.hpp" />
+    <ClInclude Include="src\runtime\ModuleQuiescence.hpp" />
+    <ClInclude Include="src\menu\CArcticMenu.hpp" />
+    <ClInclude Include="src\menu\Base_Menu.h" />
+    <!-- <glow:auto> -->
+    <ClInclude Include="src\menu\StudioGlowPreview.hpp" />
+    <!-- </glow:auto> -->
+    <ClInclude Include="src\menu\Menu_State.hpp" />
+    <ClInclude Include="src\menu\ArcticUiControls.hpp" />
+    <ClInclude Include="src\menu\Skin_Changer.h" />
+    <ClInclude Include="src\menu\EspVisualStyle.hpp" />
+    <ClInclude Include="src\settings\Settings.hpp" />
+    <ClInclude Include="src\resources\CsgoWeaponIcons.h" />
+    <ClInclude Include="src\menu\MenuTheme.hpp" />
+    <ClInclude Include="src\menu\VisualEnhancements.hpp" />
+    <ClInclude Include="src\aim\AimCore.hpp" />
+    <ClInclude Include="src\movement\BunnyHop.hpp" />
+    <ClInclude Include="src\movement\BunnyHopTick.hpp" />
+    <ClInclude Include="src\memory\RuntimeOffsets.hpp" />
+    <ClInclude Include="src\memory\BuildCompatibility.hpp" />
+    <ClInclude Include="src\memory\RuntimeOffsetCore.hpp" />
+    <ClInclude Include="src\misc\MiscOffsets.hpp" />
+    <ClInclude Include="src\misc\MiscRuntime.hpp" />
+    <ClInclude Include="src\misc\VelocityHud.hpp" />
+    <ClInclude Include="src\misc\HitSounds.hpp" />
+    <ClInclude Include="src\visuals\esp\EspOverlay.hpp" />
+    <ClInclude Include="src\settings\AppConfig.hpp" />
+    <ClInclude Include="src\legacy-host\Renderer.hpp" />
+    <ClInclude Include="src\legacy-host\WindowTracker.hpp" />
+    <ClInclude Include="src\game-state\GameState.hpp" />
+    <ClInclude Include="src\game-state\GsiServer.hpp" />
+    <ClInclude Include="third_party\json.hpp" />
+    <ClInclude Include="third_party\imgui\imconfig.h" />
+    <ClInclude Include="third_party\imgui\imgui.h" />
+    <ClInclude Include="third_party\imgui\imgui_impl_dx11.h" />
+    <ClInclude Include="third_party\imgui\imgui_impl_win32.h" />
+    <ClInclude Include="third_party\imgui\imgui_internal.h" />
+    <ClInclude Include="third_party\imgui\imstb_rectpack.h" />
+    <ClInclude Include="third_party\imgui\imstb_textedit.h" />
+    <ClInclude Include="third_party\imgui\imstb_truetype.h" />
+    <ClInclude Include="third_party\minhook\src\MinHook.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ArcticAssets Include="assets\**\*;Fonts\**\*;catalogue\**\*;Licenses\**\*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\resources\CsgoFontResource.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\catalogue\Catalogue_Data.h" />
+    <ClInclude Include="src\catalogue\Catalogue_Downloads.h" />
+    <ClInclude Include="src\catalogue\Catalogue_Images.h" />
+    <ClInclude Include="src\catalogue\Catalogue_Images_Dx11.h" />
+    <ClInclude Include="src\grenades\grenade_effects.h" />
+    <ClInclude Include="src\grenades\grenade_trail.h" />
+    <None Include="src\legacy-host\Main.cpp" />
+    <None Include="src\legacy-host\Renderer.cpp" />
+    <ClInclude Include="src\memory\LocalMemory.hpp" />
+    <ClInclude Include="src\menu\Watermark.h" />
+    <ClInclude Include="src\movement\Movement_Policy.hpp" />
+    <ClInclude Include="src\resources\CsgoFontResource.h" />
+    <ClInclude Include="src\runtime\AppActions.hpp" />
+    <ClInclude Include="src\runtime\SdlMenuInput.hpp" />
+    <ClInclude Include="src\skins\MusicKits.hpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\resources\OffsetsResource.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyArcticAssets" AfterTargets="Build">
+    <Copy SourceFiles="Runtime-Offsets.json" DestinationFiles="$(OutDir)Runtime-Offsets.json" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="third_party\games8th-reference\LICENSE" DestinationFiles="$(OutDir)GAMES8TH-REFERENCE-LICENSE.txt" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="third_party\minhook\LICENSE.txt" DestinationFiles="$(OutDir)MINHOOK-LICENSE.txt" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ArcticAssets)" DestinationFiles="@(ArcticAssets->'$(OutDir)%(Identity)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
