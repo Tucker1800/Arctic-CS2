@@ -21,6 +21,7 @@ inline ID3D11Device* dev = nullptr;
 inline ID3D11DeviceContext* ctx = nullptr;
 inline ULONGLONG activeUntil = 0;
 inline ULONGLONG passStart = 0;
+inline ULONGLONG lastPassTick = 0;
 inline bool inPass = false;
 inline UINT width = 384, height = 640;
 
@@ -63,7 +64,7 @@ inline State saved;
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
 inline bool Active() { return GetTickCount64() < detail::activeUntil; }
 inline bool InPass() { return detail::inPass; }
-inline bool Ready() { return detail::view && detail::target && detail::depthView; }
+inline bool Ready() { return detail::view && detail::target && detail::depthView && detail::lastPassTick && GetTickCount64() - detail::lastPassTick < 1000u; }
 inline ImTextureID Texture() { return reinterpret_cast<ImTextureID>(detail::view.Get()); }
 inline float Aspect() { return float(detail::width) / float(detail::height); }
 
@@ -74,6 +75,7 @@ inline void SetSize(float w, float h) {
     const UINT nh = UINT(h < 8.f ? 8.f : (h > 1024.f ? 1024.f : h));
     if (nw == detail::width && nh == detail::height) return;
     detail::width = nw; detail::height = nh;
+    detail::lastPassTick = 0;
     detail::texture.Reset(); detail::target.Reset(); detail::view.Reset();
     detail::depthTexture.Reset(); detail::depthView.Reset();
 }
@@ -81,7 +83,7 @@ inline void SetSize(float w, float h) {
 inline void Release() {
     detail::texture.Reset(); detail::target.Reset(); detail::view.Reset();
     detail::depthTexture.Reset(); detail::depthView.Reset();
-    detail::inPass = false; detail::passStart = 0; detail::dev = nullptr; detail::ctx = nullptr;
+    detail::inPass = false; detail::passStart = 0; detail::lastPassTick = 0; detail::dev = nullptr; detail::ctx = nullptr;
 }
 
 inline bool Ensure(ID3D11Device* device) {
@@ -145,6 +147,7 @@ inline bool BeginPass() {
 inline void EndPass() {
     if (!detail::inPass || !detail::ctx) return;
     detail::saved.Restore(detail::ctx);
+    detail::lastPassTick = GetTickCount64();
     detail::inPass = false;
     detail::passStart = 0;
 }

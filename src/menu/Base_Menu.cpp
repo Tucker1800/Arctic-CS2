@@ -818,7 +818,6 @@ void DrawVisualsCharacterPreview(ImVec2 at, ImVec2 available) {
     // Fixed framing leaves room around the character for every ESP overlay.
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(available);
-    preview_render::SetSize(available.x, available.y);
     const bool live = preview_render::Ready();
     {
         char lb[96];
