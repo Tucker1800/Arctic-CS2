@@ -74,6 +74,7 @@ namespace bunny_hop {
         strafe_solver::Vec2 lastAxes{};
         unsigned long long livenessStamp = 0, livenessCount = 0, probeStamp = 0, dumpStamp = 0;
         bool dumpLayout = false;
+        unsigned layoutHits = 0;
 
         struct Sample { strafe_solver::Vec2 velocity{}; };
 
@@ -135,56 +136,56 @@ namespace bunny_hop {
                    ((GetAsyncKeyState('D') & 0x8000) ? 1.f : 0.f);
             return forward != 0.f || left != 0.f;
         }
-        bool LayoutSample(uintptr_t input, bool space, bool& locked) {
-            locked = false;
+        bool Plausible(uintptr_t address, bool space) {
+            std::uint64_t word = 0;
+            if (!Read(address, word)) return false;
+            if (word & ~0xFFFFull) return false;
+            if (((word & inJump) != 0) != space) return false;
+            strafe_solver::Vec2 axes{};
+            if (!Read(address + (cmdAxes - cmdButtons), axes)) return false;
+            return std::isfinite(axes.x) && std::isfinite(axes.y) &&
+                std::fabs(axes.x) <= 1.5f && std::fabs(axes.y) <= 1.5f;
+        }
+        // Held keys are a stronger signal than the jump bit, so they are
+        // preferred while available, but never required: the default base is
+        // used from the first tick and calibration only moves it on sustained
+        // disagreement.
+        bool LayoutScan(uintptr_t input, bool space) {
             float forward = 0.f, left = 0.f;
-            if (!ExpectedKeys(forward, left)) return false;
+            const bool keys = ExpectedKeys(forward, left);
             for (std::uintptr_t b = cmdButtons; b <= scanLimit; b += 8) {
-                std::uint64_t word = 0;
-                if (!Read(input + b, word)) continue;
-                if (word & ~0xFFFFull) continue;
-                if (((word & inJump) != 0) != space) continue;
-                strafe_solver::Vec2 axes{};
-                if (!Read(input + b + (cmdAxes - cmdButtons), axes)) continue;
-                if (std::fabs(axes.x - forward) > 0.02f || std::fabs(axes.y - left) > 0.02f) continue;
                 const auto base = b - cmdButtons;
-                if (base == candidateBase) ++candidateHits;
-                else { candidateBase = base; candidateHits = 1; }
-                if (candidateHits >= 2) {
-                    commandBase = base;
-                    layoutLocked = true;
-                    locked = true;
+                if (base == commandBase) continue;
+                const auto address = input + b;
+                if (!Plausible(address, space)) continue;
+                if (keys) {
+                    strafe_solver::Vec2 axes{};
+                    if (!Read(address + (cmdAxes - cmdButtons), axes)) continue;
+                    if (std::fabs(axes.x - forward) > 0.02f || std::fabs(axes.y - left) > 0.02f) continue;
                 }
+                commandBase = base;
+                LogLine("layout moved base=" + Hex(base));
                 return true;
             }
             return false;
         }
         bool LayoutReady(uintptr_t input) {
-            if (layoutLocked) {
-                float forward = 0.f, left = 0.f;
-                const bool keys = ExpectedKeys(forward, left);
-                strafe_solver::Vec2 axes{};
-                const bool ok = Read(input + commandBase + cmdAxes, axes) &&
-                    std::isfinite(axes.x) && std::isfinite(axes.y) &&
-                    (!keys || (std::fabs(axes.x - forward) <= 0.05f &&
-                               std::fabs(axes.y - left) <= 0.05f));
-                if (ok) { layoutMisses = 0; return true; }
-                if (++layoutMisses < 8) return true; // ride out a bad sample
-                layoutLocked = false;
-                layoutMisses = 0;
-                candidateBase = 0;
-                candidateHits = 0;
-                LogLine("layout lost; rescanning");
-            }
             const bool space = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            bool locked = false;
-            if (LayoutSample(input, space, locked) && locked)
-                LogLine("layout locked base=" + Hex(commandBase));
-                if (GetTickCount64() - dumpStamp > 3000) {
-                    dumpStamp = GetTickCount64();
+            if (Plausible(input + commandBase + cmdButtons, space)) {
+                layoutMisses = 0;
+                if (!layoutLocked && ++layoutHits >= 3) {
+                    layoutLocked = true;
+                    LogLine("layout confirmed base=" + Hex(commandBase));
                     dumpLayout = true;
                 }
-            return layoutLocked;
+                return true;
+            }
+            layoutHits = 0;
+            ++badLayout;
+            if (++layoutMisses < 8) return true;
+            layoutMisses = 0;
+            LayoutScan(input, space);
+            return true;
         }
 
         // ---- writes ---------------------------------------------------------

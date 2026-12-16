@@ -66,7 +66,8 @@ struct State {
     }
 };
 inline State saved;
-// The loop runs on more than one worker thread; the pass is exclusive.inline std::mutex passMutex;
+// The loop runs on more than one worker thread; the pass is exclusive.
+inline std::mutex passMutex;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
