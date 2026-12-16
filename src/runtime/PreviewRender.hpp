@@ -8,6 +8,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <imgui.h>
+extern "C" void WINAPI ArcticDiagStr(const char* text);
 
 namespace preview_render {
 namespace detail {
@@ -119,6 +120,7 @@ inline bool Ensure(ID3D11Device* device) {
 inline void Render(ID3D11Device* device, ID3D11DeviceContext* context) {
     if (!Active() || !device || !context) return;
     detail::ctx = context;
+    { static unsigned r=0; if((++r%120)==0){ char tb[48]; wsprintfA(tb,"render thread %u",GetCurrentThreadId()); ArcticDiagStr(tb); } }
     Ensure(device);
 }
 

@@ -224,8 +224,13 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
-    // The scene/generate hook owns the preview pass. This stays installed only
-    // so the address is proven; it must not begin a second, nested pass.
+    { static unsigned n=0; if((++n%120)==0){ char tb[48]; wsprintfA(tb,"loop thread %u",GetCurrentThreadId()); ArcticDiagStr(tb); } }
+    originalLoop(a,b,c,d);
+    // Primitives are only rasterised in the loop, so the pass must wrap the
+    // loop; binding it for a generate call alone never puts pixels in target.
+    if(!preview_render::Active() || preview_render::InPass()) return;
+    preview_render::Pass pass;
+    if(!pass) { ArcticDiagStr("loop: beginpass fail"); return; }
     originalLoop(a,b,c,d);
 }
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {
@@ -249,9 +254,7 @@ std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* outpu
        !local_memory::Read(player.pawn+844,&health,sizeof(health)) || health<=0 || health>100)
         return original(desc,scene,view,output);
     ++matched;
-    // Scoped pass: closes on every return path, including the style-3 early ones.
-    preview_render::Pass previewPass(preview_render::Active());
-    { static unsigned pv=0; if((++pv%30)==0) ArcticDiagStr(previewPass?"gen: preview pass":"gen: preview no pass"); }
+    { static unsigned pv=0; if((++pv%30)==0) ArcticDiagStr(preview_render::InPass()?"gen: in pass":"gen: no pass"); }
     auto pass=[&](uintptr_t material,unsigned colour,bool hiddenPass) {
         chams::PrimitiveBuffer before{},after{};
         const bool valid=local_memory::Read(reinterpret_cast<uintptr_t>(output),&before,sizeof(before));
