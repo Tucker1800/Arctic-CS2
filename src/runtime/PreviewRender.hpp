@@ -68,6 +68,10 @@ struct State {
 inline State saved;
 // The loop runs on more than one worker thread; the pass is exclusive.
 inline std::mutex passMutex;
+// Test switches. kPass=false disables the pass entirely; kCopy=false keeps the
+// frame in the target instead of handing it back to the backbuffer.
+inline bool kPass = false;
+inline bool kCopy = true;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
@@ -140,6 +144,7 @@ inline void Render(ID3D11Device* device, ID3D11DeviceContext* context, IDXGISwap
 }
 
 inline bool BeginPass() {
+    if (!detail::kPass) return false;
     // Only one thread may own the pass: save/restore is not re-entrant.
     if (!detail::passMutex.try_lock()) return false;
     if (detail::inPass) {
@@ -166,7 +171,7 @@ inline void EndPass() {
     detail::lastPassTick = GetTickCount64();
     detail::passMutex.unlock();
     // Hand the frame back: the loop drew into our target, the game needs its own.
-    if (detail::chain && detail::texture) {
+    if (detail::kCopy && detail::chain && detail::texture) {
         Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
         if (SUCCEEDED(detail::chain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf()))) && back)
             detail::ctx->CopyResource(back.Get(), detail::texture.Get());
