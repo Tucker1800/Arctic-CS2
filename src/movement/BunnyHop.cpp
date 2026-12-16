@@ -72,7 +72,8 @@ namespace bunny_hop {
         bool layoutLocked = false, ownsJump = false, haveLastAxes = false;
         int lastSide = 0;
         strafe_solver::Vec2 lastAxes{};
-        unsigned long long livenessStamp = 0, livenessCount = 0, probeStamp = 0;
+        unsigned long long livenessStamp = 0, livenessCount = 0, probeStamp = 0, dumpStamp = 0;
+        bool dumpLayout = false;
 
         struct Sample { strafe_solver::Vec2 velocity{}; };
 
@@ -179,6 +180,10 @@ namespace bunny_hop {
             bool locked = false;
             if (LayoutSample(input, space, locked) && locked)
                 LogLine("layout locked base=" + Hex(commandBase));
+                if (GetTickCount64() - dumpStamp > 3000) {
+                    dumpStamp = GetTickCount64();
+                    dumpLayout = true;
+                }
             return layoutLocked;
         }
 
@@ -217,6 +222,27 @@ namespace bunny_hop {
         }
         bool WriteAxes(uintptr_t input, strafe_solver::Vec2 axes) {
             return local_memory::Write(input + commandBase + cmdAxes, &axes, sizeof axes);
+        }
+        int JumpBit(uintptr_t input) {
+            std::uint64_t value = 0;
+            if (!Read(input + commandBase + cmdButtons, value)) return -1;
+            return (value & inJump) ? 1 : 0;
+        }
+        // One-shot survey: every small word with its 0x18 pair, so the real
+        // CBaseUserCmdPB can be identified instead of guessed at.
+        void DumpLayout(uintptr_t input, bool space, float forward, float left) {
+            LogLine("dump space=" + std::to_string(space ? 1 : 0) +
+                " f=" + std::to_string(forward) + " l=" + std::to_string(left));
+            for (std::uintptr_t b = 0x00; b <= 0x300; b += 8) {
+                std::uint64_t word = 0;
+                if (!Read(input + b, word)) continue;
+                if (word & ~0xFFFFull) continue;
+                strafe_solver::Vec2 axes{};
+                const bool pair = Read(input + b + (cmdAxes - cmdButtons), axes) &&
+                    std::fabs(axes.x - forward) <= 0.02f && std::fabs(axes.y - left) <= 0.02f;
+                LogLine("dump +" + Hex(b) + " w=" + Hex(word) +
+                    " j=" + (((word & inJump) != 0) ? "1" : "0") + " pair=" + (pair ? "1" : "0"));
+            }
         }
         void Apply(uintptr_t input) {
             std::lock_guard<std::mutex> lock(stateMutex);
@@ -272,6 +298,12 @@ namespace bunny_hop {
 
             const bool grounded = (flags & 1u) != 0;
             const bool space = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+            if (dumpLayout) {
+                float df = 0.f, dl = 0.f;
+                ExpectedKeys(df, dl);
+                DumpLayout(input, space, df, dl);
+                dumpLayout = false;
+            }
 
             if (bhop) {
                 if (machine.Update(space, grounded) && WriteJump(input, machine.edge()))
@@ -564,7 +596,8 @@ namespace bunny_hop {
                 " side=" + std::to_string(lastSide) +
                 " speed=" + std::to_string(probeSpeed.load()) +
                 " yaw=" + std::to_string(probeYaw.load()) +
-                " max=" + std::to_string(probeMaxSpeed.load()));
+                " max=" + std::to_string(probeMaxSpeed.load()) +
+                " jr=" + std::to_string(JumpBit(lastInput)));
         }
         if (menuOpen.load() || !gameWindow.load() || GetForegroundWindow() != gameWindow.load()) {
             {

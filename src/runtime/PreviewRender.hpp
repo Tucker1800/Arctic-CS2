@@ -8,6 +8,7 @@
 // size and format. A scoped guard restores device state on every exit path.
 #include <d3d11.h>
 #include <dxgi.h>
+#include <mutex>
 #include <wrl/client.h>
 #include <imgui.h>
 extern "C" void WINAPI ArcticDiagStr(const char* text);
@@ -65,6 +66,7 @@ struct State {
     }
 };
 inline State saved;
+// The loop runs on more than one worker thread; the pass is exclusive.inline std::mutex passMutex;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
@@ -137,12 +139,14 @@ inline void Render(ID3D11Device* device, ID3D11DeviceContext* context, IDXGISwap
 }
 
 inline bool BeginPass() {
+    // Only one thread may own the pass: save/restore is not re-entrant.
+    if (!detail::passMutex.try_lock()) return false;
     if (detail::inPass) {
         if (GetTickCount64() - detail::passStart < 500) return false;
         detail::saved.Restore(detail::ctx);
         detail::inPass = false;
     }
-    if (!detail::dev || !detail::ctx || !detail::target) return false;
+    if (!detail::dev || !detail::ctx || !detail::target) { detail::passMutex.unlock(); return false; }
     detail::saved.Save(detail::ctx);
     ID3D11RenderTargetView* out = detail::target.Get();
     detail::ctx->OMSetRenderTargets(1, &out, detail::saved.dsv);
@@ -159,6 +163,7 @@ inline void EndPass() {
     detail::inPass = false;
     detail::passStart = 0;
     detail::lastPassTick = GetTickCount64();
+    detail::passMutex.unlock();
     // Hand the frame back: the loop drew into our target, the game needs its own.
     if (detail::chain && detail::texture) {
         Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
