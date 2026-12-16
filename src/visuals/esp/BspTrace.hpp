@@ -8,6 +8,7 @@ bool Load(const char* mapName);   // call on map change; safe to call repeatedly
 void Unload();
 inline bool g_ready = false;
 inline bool Ready() { return g_ready; }
+bool LeafSolid(aim_core::Vec3 point); // single-point solidity, no sampling
 bool Blocked(aim_core::Vec3 eye, aim_core::Vec3 point);
 // Length of the solid span along the segment; 0 when clear.
 float Thickness(aim_core::Vec3 eye, aim_core::Vec3 point);

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -72,15 +73,22 @@ bool fetchBsp(const char* map, std::vector<std::uint8_t>& out) {
 #ifdef _WIN32
     const std::string base = gameDir();
     if (base.empty()) return false;
-    const std::string dir = base + "\\pak01_dir.vpk";
+    const char* tails[] = { "\\game\\csgo", "\\csgo", "" };
+    std::string dir;
+    for (const char* tail : tails) {
+        const std::string candidate = base + tail;
+        if (GetFileAttributesA((candidate + "\\pak01_dir.vpk").c_str()) != INVALID_FILE_ATTRIBUTES) { dir = candidate; break; }
+    }
+    if (dir.empty()) return false;
+    const std::string vpk = dir + "\\pak01_dir.vpk";
     std::vector<std::uint8_t> head;
-    if (!readFile(dir, 0, 12, head)) return false;
+    if (!readFile(vpk, 0, 12, head)) return false;
     if (head[0] != 0x34 || head[1] != 0x12 || head[2] != 0xAA || head[3] != 0x55) return false;
     std::uint32_t treeSize = 0;
     std::memcpy(&treeSize, head.data() + 8, 4);
     if (treeSize == 0 || treeSize > 64u * 1024u * 1024u) return false;
     std::vector<std::uint8_t> tree;
-    if (!readFile(dir, 12, treeSize, tree)) return false;
+    if (!readFile(vpk, 12, treeSize, tree)) return false;
 
     const std::string want(map ? map : "");
     std::size_t at = 0;
@@ -112,10 +120,10 @@ bool fetchBsp(const char* map, std::vector<std::uint8_t>& out) {
                 if (ext != "bsp" || name != want || path != "maps") continue;
                 if (length == 0 || length > 256u * 1024u * 1024u) return false;
                 if (archive == 0x7FFF)
-                    return readFile(dir, 12 + treeSize + offset, length, out);
+                    return readFile(vpk, 12 + treeSize + offset, length, out);
                 char arc[32];
                 std::snprintf(arc, sizeof(arc), "\\pak01_%03u.vpk", archive);
-                return readFile(base + arc, offset, length, out);
+                return readFile(dir + arc, offset, length, out);
             }
         }
     }
@@ -138,6 +146,8 @@ bool Load(const char* mapName) {
 
     std::vector<std::uint8_t> data;
     if (!fetchBsp(mapName, data)) return false;
+    { try { std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/bspdiag.txt", std::ios::app); lg << "Load(" << (mapName ? mapName : "") << ") fetched=" << data.size() << "\n"; } catch (...) {} }
+    { try { std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/bspdiag.txt", std::ios::app); lg << "Load(" << (mapName ? mapName : "") << ") fetched=" << data.size() << "\n"; } catch (...) {} }
     if (data.size() < 64 || std::memcmp(data.data(), "VBSP", 4) != 0) return false;
 
     std::uint32_t lumps = 0;
@@ -173,7 +183,7 @@ bool Load(const char* mapName) {
     return true;
 }
 
-bool LeafSolid(aim_core::Vec3 p) {
+bool LeafSolidAt(aim_core::Vec3 p) {
     std::int32_t node = 0;
     int guard = 0;
     while (node >= 0 && guard++ < 256 && std::size_t(node) < nodes.size()) {
@@ -202,7 +212,7 @@ float Thickness(aim_core::Vec3 eye, aim_core::Vec3 point) {
     for (int i = 1; i < steps; ++i) {
         const float t = float(i) / float(steps);
         const aim_core::Vec3 p{ eye.x + dx*t, eye.y + dy*t, eye.z + dz*t };
-        const bool solid = LeafSolid(p);
+        const bool solid = LeafSolidAt(p);
         if (solid && !inside) { inside = true; enter = t; }
         else if (!solid && inside) { inside = false; worst = std::max(worst, (t - enter) * len); }
     }
@@ -219,7 +229,7 @@ bool Blocked(aim_core::Vec3 eye, aim_core::Vec3 point) {
     const int steps = std::min(256, std::max(1, int(len / 8.f)));
     for (int i = 1; i < steps; ++i) {
         const float t = float(i) / float(steps);
-        if (LeafSolid({ eye.x + dx*t, eye.y + dy*t, eye.z + dz*t })) return true;
+        if (LeafSolidAt({ eye.x + dx*t, eye.y + dy*t, eye.z + dz*t })) return true;
     }
     return false;
 }
@@ -230,4 +240,5 @@ const char* DebugPath() {
     return cached.c_str();
 }
 
+bool LeafSolid(aim_core::Vec3 p) { return LeafSolidAt(p); }
 } // namespace bsp_trace

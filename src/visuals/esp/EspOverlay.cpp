@@ -25,6 +25,7 @@
 #include "imgui.h"
 #include "src/resources/CsgoWeaponIcons.h"
 #include "src/grenades/grenade_prediction.h"
+#include "src/grenades/grenade_engine_trace.hpp"
 #include "src/grenades/grenade_effects.h"
 #include "src/grenades/grenade_trail.h"
 #include "src/grenades/grenade_collision_mesh.h"
@@ -2429,13 +2430,18 @@ namespace esp_overlay {
                             const gr::Vec3 seg{ b.x - a.x, b.y - a.y, b.z - a.z };
                             if (r->normal.dot(seg) > 0.f) r->normal = r->normal * -1.f;
                         }
+                        if (r && r->hit) return r;
+                        { static int d2 = 0; if ((d2++ % 300) == 0) { try { std::ofstream lg("C:/Users/Owner/Documents/Cheating/Arctic-CS2/bspdiag.txt", std::ios::app); lg << "fallback bspReady=" << bsp_trace::Ready() << "\n"; } catch (...) {} } }
+                        // Empty or degenerate mesh: fall back to the BSP so walls still exist.
+                        { gr::Vec3 e{}, n{}; float fr = 1.0f;
+                          if (gr::EngineHull(a, b, radius, e, n, fr)) { gr::TraceResult t{}; t.hit = true; t.fraction = fr; t.end_pos = e; t.normal = n; return t; } }
                         return r;
                         };
                 }
-                else collision = gr::MakeAutoProvider(localPosition.z);
+                else collision = gr::MakeEngineProvider(); // BSP fallback: real walls, no exported assets
                 gr::Vec3 launch = origin;
                 bool launchAvailable = true;
-                if (collisionMesh) {
+                if (collision.hull) {
                     // Keep the estimated release offset from passing through a nearby wall.
                     const auto release = collision.hull(eye, origin, gr::kHullRadius);
                     launchAvailable = bool(release);
