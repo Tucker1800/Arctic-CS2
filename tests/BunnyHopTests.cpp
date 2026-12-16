@@ -1,56 +1,79 @@
-#include "src/movement/BunnyHopTick.hpp"
-#include "src/movement/Movement_Policy.hpp"
 #include <cassert>
+#include <cmath>
+#include "src/movement/BunnyHopTick.hpp"
+#include "src/movement/StrafeSolver.hpp"
+
+namespace {
+bool near(float a, float b, float eps = 2e-3f) { return std::fabs(a - b) <= eps; }
+}
 
 int main() {
     using namespace bunny_hop;
-    assert(HeldJumpAction(false,true)==Action::None); // Predicted takeoff preserves the manual edge.
-    assert(HeldJumpAction(true,true)==Action::None);
-    assert(HeldJumpAction(false,false)==Action::Release);
-    assert(HeldJumpAction(true,false)==Action::Press);
-    TickGate gate;
-    assert(gate.Sample(1,2,3,10,true)==Action::Press);
-    assert(gate.Sample(1,2,3,10,true)==Action::None);
-    assert(gate.Sample(1,2,3,10,false)==Action::Release);
-    assert(gate.Sample(1,2,4,10,true)==Action::Press);
 
-    using namespace movement_policy;
-    Input in{};
-    in.valid=true;in.commandNumber=1;in.buttons=Jump;in.velocity.z=-100;
-    in.traceValid=true;in.gravity=800;in.gravityScale=1;in.standableNormal=.7f;
-    in.mins={-16,-16,0};in.maxs={16,16,72};
-    Options options{};options.bhop=true;
-    DirectionState directions;
-    int traces=0;
-    Trace hit{.5f,{0,0,1},{0,0,0}};
-    auto trace=[&](Vec3 start,Vec3 end,Vec3 mins,Vec3 maxs)->std::optional<Trace> {
-        ++traces;
-        assert(end.z<start.z && mins.z==0 && maxs.z==72);
-        if(in.buttons&Duck)assert(start.z==-9.f);
-        return hit;
-    };
-    auto plan=Build(in,options,directions,trace);
-    assert(traces==1 && (plan.clearButtons&Jump) && plan.count==2);
-    assert(!plan.steps[0].pressed && plan.steps[0].when==31.f/64.f);
-    assert(plan.steps[1].pressed && plan.steps[1].when==32.f/64.f);
-    assert(plan.steps[0].button==Jump && plan.steps[1].button==Jump);
-    in.buttons|=Duck;in.duckAmount=1;in.maxs.z=54;
-    assert(Build(in,options,directions,trace).count==2);
-    in.buttons=Jump;in.duckAmount=0;in.maxs.z=72;
-    hit.normal={.6f,0,.6f}; // A steep surface cannot schedule a landing jump.
-    assert(Build(in,options,directions,trace).count==0);
-    hit.normal={0,0,1};hit.fraction=1;
-    assert(Build(in,options,directions,trace).count==0);
-    hit.fraction=.001f;
-    plan=Build(in,options,directions,trace);
-    assert(plan.count==1 && plan.steps[0].when==1.f/64.f);
-    in.jumpPressed=true;traces=0;
-    plan=Build(in,options,directions,trace);
-    assert(!plan.Changed() && traces==0);
-    in.jumpPressed=false;in.autoBunnyhop=true;
-    assert(!Build(in,options,directions,trace).Changed() && traces==0);
-    in.autoBunnyhop=false;in.moveType=9;
-    assert(!Build(in,options,directions,trace).Changed());
-    in.moveType=7;
-    assert(!Build(in,options,directions,trace).Changed());
+    // Legacy surface stays intact for the frame-movement path.
+    assert(HeldJumpAction(false, true) == Action::None);
+    assert(HeldJumpAction(true, true) == Action::None);
+    assert(HeldJumpAction(false, false) == Action::Release);
+    assert(HeldJumpAction(true, false) == Action::Press);
+
+    TickGate gate;
+    assert(gate.Sample(1, 2, 3, 10, true) == Action::Press);
+    assert(gate.Sample(1, 2, 3, 10, true) == Action::None);
+    assert(gate.Sample(1, 2, 3, 10, false) == Action::Release);
+    assert(gate.Sample(1, 2, 4, 10, true) == Action::Press);
+
+    // Jump machine: press on the ground, hold through the takeoff command,
+    // release once genuinely airborne, press again on landing.
+    JumpMachine jump;
+    assert(jump.Update(false, false));
+    assert(!jump.edge().value && !jump.edge().released);
+    assert(jump.Update(true, true));
+    auto edge = jump.edge();
+    assert(edge.value && edge.pressed && !edge.released);
+    assert(!jump.Update(true, true));                 // held on ground, no rewrite
+    assert(jump.Update(true, false));                 // takeoff grace keeps the press
+    edge = jump.edge();
+    assert(edge.value && !edge.pressed && !edge.released);
+    assert(jump.Update(true, false));                 // second airborne tick releases
+    edge = jump.edge();
+    assert(!edge.value && !edge.pressed && edge.released);
+    assert(!jump.Update(true, false));                // stays released
+    assert(jump.Update(true, true));                  // landing presses again
+    edge = jump.edge();
+    assert(edge.value && edge.pressed);
+    assert(jump.Update(false, true));                 // key up clears
+    edge = jump.edge();
+    assert(!edge.value && !edge.released);
+    jump.Reset();
+    assert(!jump.owns());
+
+    using namespace strafe_solver;
+
+    // 400 u/s, 250 wish speed at 64 Hz: the wish must sit just past
+    // perpendicular so the projection lands on cap - impulse.
+    const float budget = 12.f * (1.f / 64.f) * 250.f;
+    const float cosine = (air_cap - budget) / 400.f;
+    Vec2 out{};
+    assert(axes({ 400.f, 0.f }, 0.f, budget, 1, out));
+    assert(near(out.x, cosine));
+    assert(near(out.x, -0.0422f) && near(out.y, 0.9991f));
+    assert(axes({ 400.f, 0.f }, 0.f, budget, -1, out));
+    assert(near(out.x, cosine) && near(out.y, -0.9991f));
+    // The old cap * 0.5 projection would have produced this instead.
+    assert(!near(out.x, air_cap * 0.5f / 400.f));
+
+    // Too slow to matter: aim along the view.
+    assert(axes({ 5.f, 0.f }, 90.f, budget, 1, out));
+    assert(near(out.x, 1.f) && near(out.y, 0.f));
+
+    // Yaw is applied: a wish 90 degrees left of a yaw-90 view is pure forward.
+    assert(axes({ 0.f, 400.f }, 90.f, budget, 1, out));
+    assert(near(out.x, cosine) && near(out.y, 0.9991f));
+
+    assert(choose_side({ 1.f, 0.f }, 0.f, 0, 0) == 1);    // aligned, no history
+    assert(choose_side({ 1.f, 0.f }, 90.f, 0, 0) == 1);   // velocity right of view
+    assert(choose_side({ 0.f, 1.f }, 0.f, 0, 0) == -1);   // velocity left of view
+    assert(choose_side({ 1.f, 0.f }, 90.f, -1, 1) == -1); // held key wins
+    assert(choose_side({ 1.f, 0.f }, 0.f, 0, -1) == -1);  // dead band keeps history
+    return 0;
 }

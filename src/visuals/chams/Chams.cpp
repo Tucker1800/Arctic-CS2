@@ -68,7 +68,7 @@ uintptr_t CheckedModule(const wchar_t* name,DWORD timestamp,DWORD imageSize,DWOR
        (nt.FileHeader.TimeDateStamp!=timestamp && nt.FileHeader.TimeDateStamp!=alternateTimestamp) || nt.OptionalHeader.SizeOfImage!=imageSize) return 0;
     return base;
 }
-void cdiag(const char*) {} // File diagnostics disabled.
+void cdiag(const char* text) { ArcticDiagStr(text); }
 
 // Checks if the given pointer points to an executable memory region. This is used to validate that function pointers we are hooking into are valid and executable.
 bool Executable(uintptr_t p) {
@@ -225,12 +225,10 @@ void __fastcall OnSort(void* system,void* view,void* entries,std::uint32_t count
 // Hooked function that intercepts the scene generation process. It checks if chams are enabled and if the current player is valid. If so, it applies the chams materials to the player's model based on the configuration settings. The function also tracks statistics about how many models were matched and changed.
 void __fastcall OnLoop(void* a,void* b,void* c,void* d) {
     { static unsigned n=0; if((++n%120)==0){ char tb[48]; wsprintfA(tb,"loop thread %u",GetCurrentThreadId()); ArcticDiagStr(tb); } }
-    originalLoop(a,b,c,d);
-    // Primitives are only rasterised in the loop, so the pass must wrap the
-    // loop; binding it for a generate call alone never puts pixels in target.
-    if(!preview_render::Active() || preview_render::InPass()) return;
+    // Exactly one call: the loop consumes scene state and a second walk faults.
+    if(!preview_render::Active() || preview_render::InPass()) { originalLoop(a,b,c,d); return; }
     preview_render::Pass pass;
-    if(!pass) { ArcticDiagStr("loop: beginpass fail"); return; }
+    if(!pass) { ArcticDiagStr("loop: beginpass fail"); originalLoop(a,b,c,d); return; }
     originalLoop(a,b,c,d);
 }
 std::int64_t __fastcall OnGenerate(void* desc,void* scene,void* view,void* output) {

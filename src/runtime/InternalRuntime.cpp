@@ -690,7 +690,7 @@ void Draw(IDXGISwapChain* chain, bool focused) {
 
     // Before the overlay, so the panel gets the game render with live materials.
     live_preview::Capture(device.Get(), context.Get(), chain);
-    preview_render::Render(device.Get(), context.Get());
+    preview_render::Render(device.Get(), context.Get(), chain);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
     context->HSSetShader(hs.Get(), hsInstances, hsCount);
     context->DSSetShader(ds.Get(), dsInstances, dsCount);
