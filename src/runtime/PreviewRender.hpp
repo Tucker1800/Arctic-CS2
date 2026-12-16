@@ -71,7 +71,7 @@ inline std::mutex passMutex;
 // Test switches. kPass=false disables the pass entirely; kCopy=false keeps the
 // frame in the target instead of handing it back to the backbuffer.
 inline bool kPass = true;
-inline bool kCopy = false;
+inline bool kCopy = true;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
@@ -165,17 +165,23 @@ inline bool BeginPass() {
 
 inline void EndPass() {
     if (!detail::inPass || !detail::ctx) return;
-    detail::saved.Restore(detail::ctx);
     detail::inPass = false;
     detail::passStart = 0;
     detail::lastPassTick = GetTickCount64();
-    detail::passMutex.unlock();
-    // Hand the frame back: the loop drew into our target, the game needs its own.
     if (detail::kCopy && detail::chain && detail::texture) {
+        // A resource still bound as a render target cannot be a copy
+        // destination, so unbind before the copy and restore after it.
+        detail::ctx->OMSetRenderTargets(0, nullptr, nullptr);
         Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
-        if (SUCCEEDED(detail::chain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf()))) && back)
-            detail::ctx->CopyResource(back.Get(), detail::texture.Get());
+        if (SUCCEEDED(detail::chain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf()))) && back) {
+            D3D11_TEXTURE2D_DESC bd{};
+            back->GetDesc(&bd);
+            if (bd.Width == detail::width && bd.Height == detail::height && bd.Format == detail::format)
+                detail::ctx->CopyResource(back.Get(), detail::texture.Get());
+        }
     }
+    detail::saved.Restore(detail::ctx);
+    detail::passMutex.unlock();
 }
 
 struct Pass {
