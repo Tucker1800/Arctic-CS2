@@ -581,6 +581,12 @@ void Draw(IDXGISwapChain* chain, bool focused) {
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    // The scene is already in our target for this frame; paint it as the
+    // backdrop instead of copying it back into the backbuffer.
+    if (preview_render::Ready()) {
+        ImGui::GetBackgroundDrawList()->AddImage(preview_render::Texture(),
+            ImVec2(0.f, 0.f), ImGui::GetIO().DisplaySize, ImVec2(0.f, 0.f), ImVec2(1.f, 1.f));
+    }
 
     if (arctic_menu::nightModeEnabled && !gArcticStopRequested.load()) {
         const auto* viewport = ImGui::GetMainViewport();

@@ -1,16 +1,26 @@
 // Movement input adapter.
 //
-// Everything happens in the gathered-input hook, in one pass, so the jump bit
-// and the movement axes are written once per command.
+// Writes the jump bit and the movement axes twice per tick: once immediately
+// before the movement function runs, and once after the gather has rebuilt the
+// command from the keyboard. Whichever runs last before the command is read is
+// the one that counts, so the position of the consumer no longer matters.
 //
-// The hook object is created once and never removed while the process lives.
-// MH_RemoveHook frees the trampoline without suspending threads, and this
-// function runs every tick, so removing it during a rebind frees code that a
-// game thread may be executing. Only Stop() removes it, after the host drain.
+// Writes go to every plausible button/axis pair rather than one assumed base,
+// so a shifted CBaseUserCmdPB cannot silently send them to a dead copy.
+//
+// Hook objects are created once and never removed while the process lives:
+// MH_RemoveHook frees the trampoline without suspending threads.
 extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim registry
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <string>
+#include <vector>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <intrin.h>
+#include <windows.h>
 #include "src/runtime/ModuleNames.h"
 #include "src/runtime/DiagnosticMode.hpp"
 #include "src/movement/BunnyHop.hpp"
@@ -19,13 +29,6 @@ extern "C" void ArcticRegisterHook(void* target, void* trampoline); // shim regi
 #include "src/memory/LocalMemory.hpp"
 #include "src/memory/RuntimeOffsets.hpp"
 #include "third_party/minhook/include/MinHook.h"
-#include <intrin.h>
-#include <atomic>
-#include <cmath>
-#include <mutex>
-#include <string>
-#include <vector>
-#include <windows.h>
 
 namespace bunny_hop {
     std::atomic<bool> g_slowWalkRequested{ false };
@@ -38,46 +41,48 @@ namespace bunny_hop {
 
     namespace {
         using GatherMovement = void(__fastcall*)(uintptr_t, unsigned);
+        using CurrentMove = void(__fastcall*)(uintptr_t, unsigned, bool);
         GatherMovement originalGather = nullptr;
+        CurrentMove originalMove = nullptr;
         void* gatherAddress = nullptr;
+        void* moveAddress = nullptr;
         bool installed = false, forceScan = false;
         std::vector<void*> tried;
         unsigned failedAttempts = 0;
 
         constexpr std::uint64_t inJump = 0x2ull;
-        // CUserCmd -> embedded CBaseUserCmdPB. The button triple is value,
-        // pressed, released; the axes pair follows 0x18 later and is
-        // forward, then side (left-positive).
         constexpr std::uintptr_t cmdButtons = 0x30;
         constexpr std::uintptr_t cmdAxes = 0x48;
         constexpr std::uintptr_t cmdBase = 0x228;
         constexpr std::uintptr_t scanLimit = 0x400;
+        constexpr unsigned maxTargets = 3;
         constexpr float tickInterval = 1.f / 64.f;
         constexpr float airAccelerate = 12.f;
         constexpr std::uint64_t gatherPrologue = 0x244c894810245489ull;
+        constexpr std::uint32_t movePrologue = 0x850fd285u;
 
         std::atomic<bool> requested{ false }, menuOpen{ true }, stopping{ false };
         std::atomic<HWND> gameWindow{ nullptr };
         std::atomic<bool> airStrafeRequested{ false };
 
-        std::atomic<unsigned long long> gatherCalls{ 0 }, jumpWrites{ 0 }, strafeWrites{ 0 },
-            wrongReturn{ 0 }, readFail{ 0 }, noPawn{ 0 }, badLayout{ 0 }, badState{ 0 };
+        std::atomic<unsigned long long> gatherCalls{ 0 }, moveCalls{ 0 }, jumpWrites{ 0 },
+            strafeWrites{ 0 }, wrongReturn{ 0 }, readFail{ 0 }, noPawn{ 0 }, badTarget{ 0 }, badState{ 0 };
         std::atomic<float> probeSpeed{ 0.f }, probeYaw{ 0.f }, probeMaxSpeed{ 0.f };
+        std::atomic<unsigned> probeTargets{ 0 };
 
         std::mutex stateMutex, statusMutex, logMutex;
         std::string status = "Bhop: off";
         JumpMachine machine;
-        std::uintptr_t commandBase = cmdBase, candidateBase = 0, lastInput = 0;
-        unsigned candidateHits = 0, layoutMisses = 0;
-        bool layoutLocked = false, ownsJump = false, haveLastAxes = false;
+        std::uintptr_t commandBase = cmdBase, lastInput = 0;
+        bool ownsJump = false, haveLastAxes = false, dumpLayout = false;
         int lastSide = 0;
         strafe_solver::Vec2 lastAxes{};
-        unsigned long long livenessStamp = 0, livenessCount = 0, probeStamp = 0, dumpStamp = 0;
-        bool dumpLayout = false;
-        unsigned layoutHits = 0;
+        unsigned long long livenessStamp = 0, livenessCount = 0, probeStamp = 0;
 
-        struct Sample { strafe_solver::Vec2 velocity{}; };
-
+        struct Targets {
+            std::uintptr_t base[maxTargets]{};
+            unsigned count = 0;
+        };
         template<class T> bool Read(uintptr_t address, T& value) {
             return local_memory::Read(address, &value, sizeof(value));
         }
@@ -124,11 +129,7 @@ namespace bunny_hop {
                 CurrentModules(offsets) &&
                 Read(offsets.engine + offsets.Global("dwBuildNumber"), build) && build == offsets.build;
         }
-
-        // ---- command layout -------------------------------------------------
-        // The hardcoded base is a fallback only. The real offsets are found by
-        // comparing the command buffer against the held keys, so a build that
-        // shifts CBaseUserCmdPB cannot silently write into the wrong fields.
+        // ---- target discovery ------------------------------------------------
         bool ExpectedKeys(float& forward, float& left) {
             forward = ((GetAsyncKeyState('W') & 0x8000) ? 1.f : 0.f) -
                       ((GetAsyncKeyState('S') & 0x8000) ? 1.f : 0.f);
@@ -146,51 +147,52 @@ namespace bunny_hop {
             return std::isfinite(axes.x) && std::isfinite(axes.y) &&
                 std::fabs(axes.x) <= 1.5f && std::fabs(axes.y) <= 1.5f;
         }
-        // Held keys are a stronger signal than the jump bit, so they are
-        // preferred while available, but never required: the default base is
-        // used from the first tick and calibration only moves it on sustained
-        // disagreement.
-        bool LayoutScan(uintptr_t input, bool space) {
+        bool Matches(uintptr_t address, float forward, float left) {
+            strafe_solver::Vec2 axes{};
+            if (!Read(address + (cmdAxes - cmdButtons), axes)) return false;
+            return std::fabs(axes.x - forward) <= 0.02f && std::fabs(axes.y - left) <= 0.02f;
+        }
+        void Push(Targets& out, std::uintptr_t base) {
+            if (out.count >= maxTargets) return;
+            for (unsigned i = 0; i < out.count; ++i)
+                if (out.base[i] == base) return;
+            out.base[out.count++] = base;
+        }
+        // The remembered base always goes first so it is always written. Others
+        // are added while they still look like a command: exact key match when
+        // keys are held, sanity only otherwise.
+        void Collect(uintptr_t input, bool space, Targets& out) {
+            out.count = 0;
             float forward = 0.f, left = 0.f;
             const bool keys = ExpectedKeys(forward, left);
-            for (std::uintptr_t b = cmdButtons; b <= scanLimit; b += 8) {
+            if (Plausible(input + commandBase + cmdButtons, space) &&
+                (!keys || Matches(input + commandBase + cmdButtons, forward, left)))
+                Push(out, commandBase);
+            for (std::uintptr_t b = cmdButtons; b <= scanLimit && out.count < maxTargets; b += 8) {
                 const auto base = b - cmdButtons;
                 if (base == commandBase) continue;
                 const auto address = input + b;
                 if (!Plausible(address, space)) continue;
-                if (keys) {
-                    strafe_solver::Vec2 axes{};
-                    if (!Read(address + (cmdAxes - cmdButtons), axes)) continue;
-                    if (std::fabs(axes.x - forward) > 0.02f || std::fabs(axes.y - left) > 0.02f) continue;
-                }
-                commandBase = base;
-                LogLine("layout moved base=" + Hex(base));
-                return true;
+                if (keys && !Matches(address, forward, left)) continue;
+                Push(out, base);
             }
-            return false;
+            // A key match at a new base is the strongest signal we get.
+            if (keys && out.count > 1 && out.base[1] != commandBase) commandBase = out.base[1];
         }
-        bool LayoutReady(uintptr_t input) {
-            const bool space = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-            if (Plausible(input + commandBase + cmdButtons, space)) {
-                layoutMisses = 0;
-                if (!layoutLocked && ++layoutHits >= 3) {
-                    layoutLocked = true;
-                    LogLine("layout confirmed base=" + Hex(commandBase));
-                    dumpLayout = true;
-                }
-                return true;
+        void DumpLayout(uintptr_t input, bool space, float forward, float left) {
+            LogLine("dump space=" + std::to_string(space ? 1 : 0) +
+                " f=" + std::to_string(forward) + " l=" + std::to_string(left));
+            for (std::uintptr_t b = 0x00; b <= 0x300; b += 8) {
+                std::uint64_t word = 0;
+                if (!Read(input + b, word)) continue;
+                if (word & ~0xFFFFull) continue;
+                LogLine("dump +" + Hex(b) + " w=" + Hex(word) +
+                    " j=" + (((word & inJump) != 0) ? "1" : "0") +
+                    " pair=" + (Matches(input + b, forward, left) ? "1" : "0"));
             }
-            layoutHits = 0;
-            ++badLayout;
-            if (++layoutMisses < 8) return true;
-            layoutMisses = 0;
-            LayoutScan(input, space);
-            return true;
         }
-
-        // ---- writes ---------------------------------------------------------
-        bool WriteJump(uintptr_t input, const JumpMachine::Edge& edge) {
-            const auto address = input + commandBase + cmdButtons;
+        // ---- writes ----------------------------------------------------------
+        bool WriteJumpAt(uintptr_t address, const JumpMachine::Edge& edge) {
             std::uint64_t value = 0, pressed = 0, released = 0;
             if (!Read(address, value) || !Read(address + 8, pressed) || !Read(address + 0x10, released))
                 return false;
@@ -203,15 +205,23 @@ namespace bunny_hop {
             if (!local_memory::Write(address, &value, sizeof value)) return false;
             if (!local_memory::Write(address + 8, &pressed, sizeof pressed)) return false;
             if (!local_memory::Write(address + 0x10, &released, sizeof released)) return false;
-            lastInput = input;
-            ++jumpWrites;
             return true;
         }
-        void ReleaseJump(uintptr_t input) {
+        void WriteJump(uintptr_t input, const Targets& targets, const JumpMachine::Edge& edge) {
+            bool any = false;
+            for (unsigned i = 0; i < targets.count; ++i)
+                if (WriteJumpAt(input + targets.base[i] + cmdButtons, edge)) any = true;
+            if (any) { lastInput = input; ++jumpWrites; }
+        }
+        void ReleaseJump(uintptr_t input, const Targets& targets) {
             if (!ownsJump) return;
-            const auto address = (input ? input : lastInput) + commandBase + cmdButtons;
-            std::uint64_t value = 0, pressed = 0, released = 0;
-            if (Read(address, value) && Read(address + 8, pressed) && Read(address + 0x10, released)) {
+            const auto at = input ? input : lastInput;
+            if (!at) { ownsJump = false; return; }
+            for (unsigned i = 0; i < targets.count; ++i) {
+                const auto address = at + targets.base[i] + cmdButtons;
+                std::uint64_t value = 0, pressed = 0, released = 0;
+                if (!Read(address, value) || !Read(address + 8, pressed) || !Read(address + 0x10, released))
+                    continue;
                 value &= ~inJump;
                 pressed &= ~inJump;
                 released |= inJump;
@@ -221,29 +231,17 @@ namespace bunny_hop {
             }
             ownsJump = false;
         }
-        bool WriteAxes(uintptr_t input, strafe_solver::Vec2 axes) {
-            return local_memory::Write(input + commandBase + cmdAxes, &axes, sizeof axes);
-        }
-        int JumpBit(uintptr_t input) {
-            std::uint64_t value = 0;
-            if (!Read(input + commandBase + cmdButtons, value)) return -1;
-            return (value & inJump) ? 1 : 0;
-        }
-        // One-shot survey: every small word with its 0x18 pair, so the real
-        // CBaseUserCmdPB can be identified instead of guessed at.
-        void DumpLayout(uintptr_t input, bool space, float forward, float left) {
-            LogLine("dump space=" + std::to_string(space ? 1 : 0) +
-                " f=" + std::to_string(forward) + " l=" + std::to_string(left));
-            for (std::uintptr_t b = 0x00; b <= 0x300; b += 8) {
-                std::uint64_t word = 0;
-                if (!Read(input + b, word)) continue;
-                if (word & ~0xFFFFull) continue;
-                strafe_solver::Vec2 axes{};
-                const bool pair = Read(input + b + (cmdAxes - cmdButtons), axes) &&
-                    std::fabs(axes.x - forward) <= 0.02f && std::fabs(axes.y - left) <= 0.02f;
-                LogLine("dump +" + Hex(b) + " w=" + Hex(word) +
-                    " j=" + (((word & inJump) != 0) ? "1" : "0") + " pair=" + (pair ? "1" : "0"));
+        bool WriteAxes(uintptr_t input, const Targets& targets, strafe_solver::Vec2 axes) {
+            bool any = false;
+            for (unsigned i = 0; i < targets.count; ++i) {
+                const auto address = input + targets.base[i] + cmdAxes;
+                strafe_solver::Vec2 current{};
+                if (Read(address, current) &&
+                    std::fabs(current.x - axes.x) <= 0.001f &&
+                    std::fabs(current.y - axes.y) <= 0.001f) continue;
+                if (local_memory::Write(address, &axes, sizeof axes)) any = true;
             }
+            return any;
         }
         void Apply(uintptr_t input) {
             std::lock_guard<std::mutex> lock(stateMutex);
@@ -253,8 +251,11 @@ namespace bunny_hop {
             const bool bhop = requested.load() && focused && !menuOpen.load();
             const bool strafe = airStrafeRequested.load();
             const bool slow = g_slowWalkRequested.load();
+            Targets targets{};
+            targets.base[0] = commandBase;
+            targets.count = 1;
             if (stopping.load() || runtime_diagnostics::Bypassed() || (!bhop && !strafe && !slow)) {
-                ReleaseJump(input);
+                ReleaseJump(input, targets);
                 machine.Reset();
                 return;
             }
@@ -275,50 +276,55 @@ namespace bunny_hop {
             int health = 0;
             std::uint32_t flags = 0;
             std::uint8_t moveType = 0, water = 0;
-            Sample sample{};
-            strafe_solver::Vec2 view{};
+            strafe_solver::Vec2 velocity{}, view{};
             float maxSpeed = 0.f, surface = 1.f;
             if (!Read(offsets->client + pawnOffset, pawn) || !pawn) {
                 ++noPawn;
-                ReleaseJump(input);
+                ReleaseJump(input, targets);
                 machine.Reset();
                 return;
             }
             if (!Read(pawn + healthOffset, health) || health <= 0 || health > 100 ||
                 !Read(pawn + flagsOffset, flags) ||
                 !Read(pawn + moveTypeOffset, moveType) ||
-                !Read(pawn + velocityOffset, sample.velocity) ||
+                !Read(pawn + velocityOffset, velocity) ||
                 (waterOffset && !Read(pawn + waterOffset, water))) {
                 ++readFail;
-                ReleaseJump(input);
+                ReleaseJump(input, targets);
                 machine.Reset();
                 return;
             }
-            if (moveType != 2) { ++badState; ReleaseJump(input); machine.Reset(); return; }
-            if (!LayoutReady(input)) { ++badLayout; ReleaseJump(input); return; }
+            if (moveType != 2) { ++badState; machine.Reset(); return; }
 
             const bool grounded = (flags & 1u) != 0;
             const bool space = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+
+            Collect(input, space, targets);
+            probeTargets = targets.count;
+            if (targets.count == 0) {
+                ++badTarget;
+                ReleaseJump(input, targets);
+                return;
+            }
             if (dumpLayout) {
                 float df = 0.f, dl = 0.f;
                 ExpectedKeys(df, dl);
                 DumpLayout(input, space, df, dl);
                 dumpLayout = false;
             }
-
             if (bhop) {
-                if (machine.Update(space, grounded) && WriteJump(input, machine.edge()))
+                if (machine.Update(space, grounded)) {
+                    WriteJump(input, targets, machine.edge());
                     ownsJump = machine.value();
+                }
             } else {
-                ReleaseJump(input);
+                ReleaseJump(input, targets);
                 machine.Reset();
             }
 
             strafe_solver::Vec2 native{};
-            if (!Read(input + commandBase + cmdAxes, native) ||
+            if (!Read(input + targets.base[0] + cmdAxes, native) ||
                 !std::isfinite(native.x) || !std::isfinite(native.y)) { ++readFail; return; }
-            // The gather rewrites the axes from the physical keys every command,
-            // so a read matching our last write means the gather skipped it.
             const bool ours = haveLastAxes &&
                 std::fabs(native.x - lastAxes.x) <= 0.01f && std::fabs(native.y - lastAxes.y) <= 0.01f;
             strafe_solver::Vec2 out = native;
@@ -343,7 +349,7 @@ namespace bunny_hop {
                     if (Read(pawn + frictionOffset, friction) && friction > 0.f && friction <= 10.f)
                         surface = friction;
                 }
-                const float speed = std::hypot(sample.velocity.x, sample.velocity.y);
+                const float speed = std::hypot(velocity.x, velocity.y);
                 // Above max speed is the normal bhop case, not a reason to stop.
                 const bool usable = std::isfinite(view.y) && std::fabs(view.y) <= 180.1f &&
                     std::isfinite(maxSpeed) && maxSpeed > 1.f && maxSpeed <= 1000.f &&
@@ -351,9 +357,9 @@ namespace bunny_hop {
                 if (usable) {
                     const float budget = airAccelerate * tickInterval * maxSpeed * surface;
                     const int pressedSide = native.y > 0.5f ? 1 : native.y < -0.5f ? -1 : 0;
-                    const int side = strafe_solver::choose_side(sample.velocity, view.y, pressedSide, lastSide);
+                    const int side = strafe_solver::choose_side(velocity, view.y, pressedSide, lastSide);
                     strafe_solver::Vec2 solved{};
-                    if (strafe_solver::axes(sample.velocity, view.y, budget, side, solved)) {
+                    if (strafe_solver::axes(velocity, view.y, budget, side, solved)) {
                         out = solved;
                         write = true;
                         lastSide = side;
@@ -365,14 +371,13 @@ namespace bunny_hop {
             }
 
             if (write && (std::fabs(out.x - native.x) > 0.001f || std::fabs(out.y - native.y) > 0.001f)) {
-                if (WriteAxes(input, out)) {
+                if (WriteAxes(input, targets, out)) {
                     lastAxes = out;
                     haveLastAxes = true;
                     ++strafeWrites;
                 }
             }
         }
-
         bool CallSiteOk(uintptr_t ret, uintptr_t gather) {
             if (ret < 5) return false;
             const auto* p = reinterpret_cast<const unsigned char*>(ret - 5);
@@ -397,6 +402,15 @@ namespace bunny_hop {
             Apply(input);
         }
 
+        // Pre-write: runs before the movement function touches the command.
+        void __fastcall OnCurrentMove(uintptr_t input, unsigned slot, bool active) {
+            if (originalMove && slot == 0 && active && input && installed) {
+                ++moveCalls;
+                Apply(input);
+            }
+            if (originalMove)
+                reinterpret_cast<CurrentMove>(originalMove)(input, slot, active);
+        }
         bool TextRange(uintptr_t base, uintptr_t& outBase, std::size_t& outSize) {
             IMAGE_DOS_HEADER dos{};
             if (!Read(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 || dos.e_lfanew > 0x1000)
@@ -436,20 +450,19 @@ namespace bunny_hop {
             return hits;
         }
 
-        bool Prologue(uintptr_t address) {
-            std::uint64_t probe = 0;
-            return Read(address, probe) && probe == gatherPrologue;
-        }
-
-        // A real entry point is preceded by padding or a return, not by the
-        // tail of another instruction. The bare prologue matches ~240 places.
         bool FunctionStart(uintptr_t address) {
             unsigned char before = 0;
             if (!Read(address - 1, before)) return false;
             return before == 0xCC || before == 0xC3 || before == 0x90 || before == 0x00;
         }
-
-        // Every known gather entry point sits in the 0xa00000-0xd00000 range.
+        bool GatherPrologue(uintptr_t address) {
+            std::uint64_t probe = 0;
+            return Read(address, probe) && probe == gatherPrologue;
+        }
+        bool MovePrologue(uintptr_t address) {
+            std::uint32_t probe = 0;
+            return Read(address, probe) && probe == movePrologue;
+        }
         std::uintptr_t FindGather(std::uintptr_t client) {
             std::uintptr_t textBase = 0;
             std::size_t textSize = 0;
@@ -461,12 +474,48 @@ namespace bunny_hop {
                 const auto address = textBase + hit;
                 if (std::find(tried.begin(), tried.end(), reinterpret_cast<void*>(address)) != tried.end())
                     continue;
-                if (!Prologue(address)) continue;
-                if (!FunctionStart(address)) continue;
+                if (!GatherPrologue(address) || !FunctionStart(address)) continue;
                 const auto rva = static_cast<std::uintptr_t>(address - client);
                 if (rva >= 0xa00000ull && rva <= 0xd00000ull) return address;
             }
             return 0;
+        }
+        bool HookGather(std::uintptr_t gather) {
+            gatherAddress = reinterpret_cast<void*>(gather);
+            if (MH_CreateHook(gatherAddress, reinterpret_cast<void*>(OnGatherMovement),
+                              reinterpret_cast<void**>(&originalGather)) != MH_OK || !originalGather) {
+                LogLine("install failed: gather hook");
+                gatherAddress = nullptr;
+                originalGather = nullptr;
+                return false;
+            }
+            ArcticRegisterHook(gatherAddress, reinterpret_cast<void*>(originalGather));
+            if (MH_QueueEnableHook(gatherAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
+                LogLine("install failed: gather enable");
+                MH_DisableHook(gatherAddress);
+                gatherAddress = nullptr;
+                originalGather = nullptr;
+                return false;
+            }
+            return true;
+        }
+        void HookMove(std::uintptr_t move) {
+            if (moveAddress || !move) return;
+            moveAddress = reinterpret_cast<void*>(move);
+            if (MH_CreateHook(moveAddress, reinterpret_cast<void*>(OnCurrentMove),
+                              reinterpret_cast<void**>(&originalMove)) != MH_OK || !originalMove) {
+                LogLine("move hook failed; post-write only");
+                moveAddress = nullptr;
+                originalMove = nullptr;
+                return;
+            }
+            ArcticRegisterHook(moveAddress, reinterpret_cast<void*>(originalMove));
+            if (MH_QueueEnableHook(moveAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
+                LogLine("move enable failed; post-write only");
+                MH_DisableHook(moveAddress);
+                moveAddress = nullptr;
+                originalMove = nullptr;
+            }
         }
 
         bool EnsureHooks() {
@@ -478,58 +527,47 @@ namespace bunny_hop {
             if (!Read(client, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0 ||
                 dos.e_lfanew > 0x1000 || !Read(client + dos.e_lfanew, nt) ||
                 nt.Signature != IMAGE_NT_SIGNATURE) return false;
-            std::uintptr_t gather = 0;
+            std::uintptr_t gather = 0, move = 0;
             if (!forceScan) {
                 switch (nt.FileHeader.TimeDateStamp) {
                 case 0x6b171503u:
-                case 0x6b04b843u: gather = client + 0xb5ae80; break;
-                case 0x6afd14c1u: gather = client + 0xb56340; break;
-                case 0x6af4a59cu: gather = client + 0xb558a0; break;
+                case 0x6b04b843u: gather = client + 0xb5ae80; move = client + 0xb60580; break;
+                case 0x6afd14c1u: gather = client + 0xb56340; move = client + 0xb5ba30; break;
+                case 0x6af4a59cu: gather = client + 0xb558a0; move = client + 0xb5af90; break;
                 default: break;
                 }
-                if (gather && !Prologue(gather)) gather = 0;
-                if (gather && std::find(tried.begin(), tried.end(), reinterpret_cast<void*>(gather)) != tried.end())
+                if (gather && (!GatherPrologue(gather) ||
+                    std::find(tried.begin(), tried.end(), reinterpret_cast<void*>(gather)) != tried.end()))
                     gather = 0;
+                if (move && !MovePrologue(move)) move = 0;
             }
             if (!gather) { gather = FindGather(client); forceScan = false; }
             if (!gather) { LogLine("install failed: gather not found"); return false; }
             tried.push_back(reinterpret_cast<void*>(gather));
-            gatherAddress = reinterpret_cast<void*>(gather);
-            if (MH_CreateHook(gatherAddress, reinterpret_cast<void*>(OnGatherMovement),
-                              reinterpret_cast<void**>(&originalGather)) != MH_OK || !originalGather) {
-                LogLine("install failed: MH_CreateHook");
-                gatherAddress = nullptr;
-                originalGather = nullptr;
-                return false;
-            }
-            ArcticRegisterHook(gatherAddress, reinterpret_cast<void*>(originalGather));
-            if (MH_QueueEnableHook(gatherAddress) != MH_OK || MH_ApplyQueued() != MH_OK) {
-                LogLine("install failed: enable");
-                MH_DisableHook(gatherAddress); // keep the trampoline alive
-                gatherAddress = nullptr;
-                originalGather = nullptr;
-                return false;
-            }
+            if (!HookGather(gather)) return false;
+            HookMove(move);
             installed = true;
-            layoutLocked = false;
-            layoutMisses = 0;
-            candidateBase = 0;
-            candidateHits = 0;
             livenessCount = gatherCalls.load();
             livenessStamp = GetTickCount64();
-            LogLine("install ok gather=" + Hex(static_cast<std::uintptr_t>(gather - client)));
+            LogLine("install ok gather=" + Hex(static_cast<std::uintptr_t>(gather - client)) +
+                " move=" + (move ? Hex(static_cast<std::uintptr_t>(move - client)) : std::string("-")));
             return true;
         }
 
         void Uninstall(bool remove) {
+            if (moveAddress) {
+                MH_DisableHook(moveAddress);
+                if (remove) MH_RemoveHook(moveAddress);
+                moveAddress = nullptr;
+            }
             if (gatherAddress) {
                 MH_DisableHook(gatherAddress);
                 if (remove) MH_RemoveHook(gatherAddress);
                 gatherAddress = nullptr;
             }
+            originalMove = nullptr;
             originalGather = nullptr;
             installed = false;
-            layoutLocked = false;
             ownsJump = false;
             haveLastAxes = false;
             machine.Reset();
@@ -542,7 +580,10 @@ namespace bunny_hop {
         requested = enabled;
         menuOpen = open;
         if (!enabled || open || stopping.load()) {
-            ReleaseJump(0);
+            Targets targets{};
+            targets.base[0] = commandBase;
+            targets.count = 1;
+            ReleaseJump(0, targets);
             machine.Reset();
             lastSide = 0;
         }
@@ -567,7 +608,6 @@ namespace bunny_hop {
             return;
         }
         if (!EnsureHooks()) { SetStatus("Bhop: waiting for input hook"); return; }
-        // A hook that never fires is a wrong entry point, not a slow game.
         const auto calls = gatherCalls.load();
         if (calls != livenessCount) {
             livenessCount = calls;
@@ -586,10 +626,12 @@ namespace bunny_hop {
         if (GetTickCount64() - probeStamp > 1000) {
             probeStamp = GetTickCount64();
             LogLine("tick calls=" + std::to_string(gatherCalls.load()) +
+                " move=" + std::to_string(moveCalls.load()) +
                 " jump=" + std::to_string(jumpWrites.load()) +
                 " axes=" + std::to_string(strafeWrites.load()) +
+                " targets=" + std::to_string(probeTargets.load()) +
                 " no-pawn=" + std::to_string(noPawn.load()) +
-                " bad-layout=" + std::to_string(badLayout.load()) +
+                " bad-target=" + std::to_string(badTarget.load()) +
                 " bad-state=" + std::to_string(badState.load()) +
                 " read-fail=" + std::to_string(readFail.load()) +
                 " bad-ret=" + std::to_string(wrongReturn.load()) +
@@ -597,20 +639,21 @@ namespace bunny_hop {
                 " side=" + std::to_string(lastSide) +
                 " speed=" + std::to_string(probeSpeed.load()) +
                 " yaw=" + std::to_string(probeYaw.load()) +
-                " max=" + std::to_string(probeMaxSpeed.load()) +
-                " jr=" + std::to_string(JumpBit(lastInput)));
+                " max=" + std::to_string(probeMaxSpeed.load()));
         }
         if (menuOpen.load() || !gameWindow.load() || GetForegroundWindow() != gameWindow.load()) {
             {
                 std::lock_guard<std::mutex> lock(stateMutex);
-                ReleaseJump(0);
+                Targets targets{};
+                targets.base[0] = commandBase;
+                targets.count = 1;
+                ReleaseJump(0, targets);
             }
             SetStatus("Bhop: paused for menu/focus");
             return;
         }
         SetStatus(std::string("Bhop: ") + (wantBhop ? "armed" : "off") +
-            (wantStrafe ? " | strafe armed" : "") + " | layout " +
-            (layoutLocked ? Hex(commandBase) : std::string("scanning")));
+            (wantStrafe ? " | strafe armed" : "") + " | base " + Hex(commandBase));
     }
 
     bool Stop() {
@@ -619,7 +662,10 @@ namespace bunny_hop {
         airStrafeRequested = false;
         {
             std::lock_guard<std::mutex> lock(stateMutex);
-            ReleaseJump(0);
+            Targets targets{};
+            targets.base[0] = commandBase;
+            targets.count = 1;
+            ReleaseJump(0, targets);
         }
         Uninstall(true);
         return true;
@@ -628,17 +674,11 @@ namespace bunny_hop {
     std::string Status() {
         std::lock_guard<std::mutex> lock(statusMutex);
         return status + " | calls " + std::to_string(gatherCalls.load()) +
+            " | move " + std::to_string(moveCalls.load()) +
             " | jump " + std::to_string(jumpWrites.load()) +
             " | axes " + std::to_string(strafeWrites.load()) +
-            " | no-pawn " + std::to_string(noPawn.load()) +
-            " | bad-ret " + std::to_string(wrongReturn.load()) +
-            " | read-fail " + std::to_string(readFail.load()) +
-            " | bad-layout " + std::to_string(badLayout.load()) +
-            " | bad-state " + std::to_string(badState.load()) +
-            " | base " + (layoutLocked ? Hex(commandBase) : std::string("-")) +
-            " | side " + std::to_string(lastSide) +
-            " | speed " + std::to_string(probeSpeed.load()) +
-            " | yaw " + std::to_string(probeYaw.load()) +
-            " | max " + std::to_string(probeMaxSpeed.load());
+            " | targets " + std::to_string(probeTargets.load()) +
+            " | base " + Hex(commandBase) +
+            " | speed " + std::to_string(probeSpeed.load());
     }
 } // namespace bunny_hop

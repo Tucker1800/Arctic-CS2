@@ -28,6 +28,8 @@ inline IDXGISwapChain* chain = nullptr;
 inline ULONGLONG activeUntil = 0;
 inline ULONGLONG passStart = 0;
 inline ULONGLONG lastPassTick = 0;
+inline ULONGLONG passTick = 0;
+inline ULONGLONG copiedTick = 0;
 inline bool inPass = false;
 inline UINT width = 0, height = 0;
 inline DXGI_FORMAT format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -71,7 +73,7 @@ inline std::mutex passMutex;
 // Test switches. kPass=false disables the pass entirely; kCopy=false keeps the
 // frame in the target instead of handing it back to the backbuffer.
 inline bool kPass = true;
-inline bool kCopy = true;
+inline bool kCopy = false;
 } // namespace detail
 
 inline void SetActive(bool on) { detail::activeUntil = on ? GetTickCount64() + 1500u : 0u; }
@@ -141,6 +143,20 @@ inline void Render(ID3D11Device* device, ID3D11DeviceContext* context, IDXGISwap
     detail::retiredView.Reset();
     { static unsigned r=0; if((++r%120)==0){ char tb[48]; wsprintfA(tb,"render thread %u",GetCurrentThreadId()); ArcticDiagStr(tb); } }
     Ensure(device);
+    // The frame is finished here, so the copy cannot race a worker thread.
+    if (detail::kCopy && detail::passTick && detail::passTick != detail::copiedTick &&
+        detail::texture && swapChain) {
+        detail::copiedTick = detail::passTick;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
+        if (SUCCEEDED(swapChain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf()))) && back) {
+            D3D11_TEXTURE2D_DESC bd{};
+            back->GetDesc(&bd);
+            if (bd.Width == detail::width && bd.Height == detail::height && bd.Format == detail::format) {
+                context->OMSetRenderTargets(0, nullptr, nullptr);
+                context->CopyResource(back.Get(), detail::texture.Get());
+            }
+        }
+    }
 }
 
 inline bool BeginPass() {
@@ -168,18 +184,7 @@ inline void EndPass() {
     detail::inPass = false;
     detail::passStart = 0;
     detail::lastPassTick = GetTickCount64();
-    if (detail::kCopy && detail::chain && detail::texture) {
-        // A resource still bound as a render target cannot be a copy
-        // destination, so unbind before the copy and restore after it.
-        detail::ctx->OMSetRenderTargets(0, nullptr, nullptr);
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> back;
-        if (SUCCEEDED(detail::chain->GetBuffer(0, IID_PPV_ARGS(back.GetAddressOf()))) && back) {
-            D3D11_TEXTURE2D_DESC bd{};
-            back->GetDesc(&bd);
-            if (bd.Width == detail::width && bd.Height == detail::height && bd.Format == detail::format)
-                detail::ctx->CopyResource(back.Get(), detail::texture.Get());
-        }
-    }
+    detail::passTick = detail::lastPassTick;
     detail::saved.Restore(detail::ctx);
     detail::passMutex.unlock();
 }
