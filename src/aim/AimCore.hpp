@@ -56,12 +56,6 @@ namespace aim_core {
         return LookAt(eye, p, out);
     }
 
-    // call this when the locked target dies or leaves the cone
-    void OnTargetLost(std::uint64_t now) {
-        ClearTarget();
-        reacquireAt = now + 90 + (rng.Next() % 180); // 90-270 ms human re-acquisition
-    }
-    // then in Ready(): if (now < reacquireAt) return false;
 
     // ---------------------------------------------------------------- rng
     // Same seed => same humanisation, reproducible per target.
@@ -180,7 +174,8 @@ namespace aim_core {
     struct Gate {
         bool down = false, latched = false;
         int previousMode = -1;
-        std::uint64_t target = 0, since = 0, jitterMs = 0;
+        std::uint64_t target = 0, since = 0, jitterMs = 0, reacquireAt = 0;
+        Rng reacquireRng{ 0xD1CEB0BAull };
         void ClearTarget() { target = since = 0; }
         void Reset(bool held = false) { down = held; latched = false; previousMode = -1; ClearTarget(); }
         bool Active(bool allowed, bool held, int mode) {
@@ -192,8 +187,15 @@ namespace aim_core {
             if (!active) ClearTarget();
             return active;
         }
+        // Brief human re-acquisition pause after the locked target is lost.
+        void OnTargetLost(std::uint64_t now) {
+            ClearTarget();
+            reacquireAt = now + 90 + (reacquireRng.Next() % 180); // 90-270 ms
+        }
+
         bool Ready(std::uint64_t identity, std::uint64_t now, int delayMs) {
             if (!identity) { ClearTarget(); return false; }
+            if (now < reacquireAt) return false;
             if (target != identity || now < since) { target = identity; since = now; jitterMs = 40 + (identity * 0x9E3779B97F4A7C15ull >> 33) % 160; }
             return now - since >= std::uint64_t(std::clamp(delayMs, 0, 500)) + jitterMs;
         }
