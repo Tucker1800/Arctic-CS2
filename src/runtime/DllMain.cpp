@@ -487,14 +487,13 @@ bool ValidateBase(HMODULE& self) {
         if (probe.State != MEM_COMMIT) {
             // A lazy mapper can leave the tail uncommitted. Commit the hole
             // rather than refusing an otherwise valid mapping.
-            const std::size_t want = static_cast(imageBase + size) - p;
+            const std::size_t want = static_cast<std::size_t>(imageBase + size) - p;
             const std::size_t span = probe.RegionSize < want ? probe.RegionSize : want;
-            if (!VirtualAlloc(reinterpret_cast(p), span, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
+            if (!VirtualAlloc(reinterpret_cast<void*>(p), span, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
                 LogEarly("base: hole in image");
                 return false;
             }
-        }
-        covered = (p - imageBase) + probe.RegionSize;
+        }        covered = (p - imageBase) + probe.RegionSize;
         p += probe.RegionSize;
     }
     LogEarly("base: image fully committed");
@@ -638,78 +637,6 @@ void LogExports(HMODULE self) {
     }
 }
 
-// The export directory dies with the headers, and a mapper has to resolve these
-// names before ArcticInit. Log them so a failed resolution is diagnosable.
-void LogExports(HMODULE self) {
-    if (!self)
-        return;
-    const auto* dos = reinterpret_cast(self);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return;
-    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE)
-        return;
-    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
-        return;
-    const auto* exp = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
-    const auto* names = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfNames);
-    const auto* funcs = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfFunctions);
-    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
-    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
-        const auto* name = reinterpret_cast(reinterpret_cast(self) + names[i]);
-        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
-    }
-}
-
-// The export directory dies with the headers, and a mapper has to resolve these
-// names before ArcticInit. Log them so a failed resolution is diagnosable.
-void LogExports(HMODULE self) {
-    if (!self)
-        return;
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return;
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE)
-        return;
-    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
-        return;
-    const auto* exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(reinterpret_cast<const BYTE*>(self) + dir.VirtualAddress);
-    const auto* names = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfNames);
-    const auto* funcs = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfFunctions);
-    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
-    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
-        const auto* name = reinterpret_cast<const char*>(reinterpret_cast<const BYTE*>(self) + names[i]);
-        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
-    }
-}
-
-// The export directory dies with the headers, and a mapper has to resolve these
-// names before ArcticInit. Log them so a failed resolution is diagnosable.
-void LogExports(HMODULE self) {
-    if (!self)
-        return;
-    const auto* dos = reinterpret_cast(self);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return;
-    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE)
-        return;
-    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
-    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
-        return;
-    const auto* exp = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
-    const auto* names = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfNames);
-    const auto* funcs = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfFunctions);
-    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
-    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
-        const auto* name = reinterpret_cast(reinterpret_cast(self) + names[i]);
-        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
-    }
-}
-
 // The debug directory carries the PDB GUID/age and normally an absolute build
 // path, so a scanner that finds the image also fingerprints the exact binary
 // and the author's folder layout. Clear the CodeView payload.
@@ -771,17 +698,17 @@ void EraseHeaders(HMODULE self) {
 int InstallCfgCheck(HMODULE self) {
     if (!self)
         return 1;
-    const auto* dos = reinterpret_cast(self);
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE)
         return 1;
-    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE)
         return 1;
     const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
     if (!dir.VirtualAddress || dir.Size < 0x80)
         return 1;
-    auto* cfg = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
-    auto* slot = reinterpret_cast(cfg->GuardCFCheckFunctionPointer);
+    auto* cfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
+    auto* slot = reinterpret_cast<void**>(cfg->GuardCFCheckFunctionPointer);
     if (!slot)
         return 1;
     PROCESS_MITIGATION_CONTROL_FLOW_GUARD_POLICY policy{};
@@ -791,17 +718,17 @@ int InstallCfgCheck(HMODULE self) {
     if (*slot && !policyOn)
         return 1;
     const auto ntdll = GetModuleHandleW(L"ntdll.dll");
-    void* check = ntdll ? reinterpret_cast(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
+    void* check = ntdll ? reinterpret_cast<void*>(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
     if (!check && ntdll) {
-        const auto* ndos = reinterpret_cast(ntdll);
+        const auto* ndos = reinterpret_cast<const IMAGE_DOS_HEADER*>(ntdll);
         const auto* nnt =
-            reinterpret_cast(reinterpret_cast(ntdll) + ndos->e_lfanew);
+            reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(ntdll) + ndos->e_lfanew);
         const auto& ndir = nnt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
         if (ndir.VirtualAddress && ndir.Size >= sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64)) {
             auto* ncfg =
-                reinterpret_cast(reinterpret_cast(ntdll) + ndir.VirtualAddress);
+                reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(ntdll) + ndir.VirtualAddress);
             if (ncfg->GuardCFCheckFunctionPointer)
-                check = *reinterpret_cast(ncfg->GuardCFCheckFunctionPointer);
+                check = *reinterpret_cast<void**>(ncfg->GuardCFCheckFunctionPointer);
         }
     }
     if (!check) {
@@ -1303,13 +1230,6 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         return FALSE;
     }
 
-    // Before anything erases the headers, so a mis-inject leaves a valid image.
-    if (!IsHostProcess()) {
-        Log("shim: foreign host, unloading\r\n");
-        CloseLog();
-        gAttached = false;
-        return FALSE;
-    }
 
     if (!loaderMapped) {
         InstallTerminateHandler();

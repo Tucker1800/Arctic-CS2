@@ -507,7 +507,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
             auto& chosen = state.perWeapon[weapon.id];
             chosen.skinId = skin.id;
             chosen.wear = skin.hasWearRange ? skin.minFloat : .07f;
-            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = int(arcticSeedState % 1000u); } // ARCTIC-SEED // ARCTIC-SEED-RANDOM
+            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = int(arcticSeedState % 1000u); }
             chosen.statTrak = false;
             state.scrollSkin = true;
             profileSaved = false;
