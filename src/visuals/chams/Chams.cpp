@@ -307,14 +307,9 @@ void Update() {
             status="Chams: scene hook setup failed";return;
         }
         ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
-        if(MH_CreateHook(loopAddress,reinterpret_cast<void*>(OnLoop),reinterpret_cast<void**>(&originalLoop))!=MH_OK) {
-            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);status="Chams: loop hook setup failed";return;
-        }
-        ArcticRegisterHook(loopAddress, reinterpret_cast<void*>(originalLoop));
-        if(MH_EnableHook(loopAddress)!=MH_OK) {
-            MH_RemoveHook(hookAddress);MH_RemoveHook(sortAddress);MH_RemoveHook(loopAddress);
-            status="Chams: loop hook enable failed";return;
-        }
+        // Loop hook removed: it only feeds the menu live preview, and it is the
+        // one chams offset without signature validation. Generate and sort
+        // carry the actual passes.
         ArcticRegisterHook(sortAddress, reinterpret_cast<void*>(originalSort));
         if(MH_CreateHook(sortAddress,reinterpret_cast<void*>(OnSort),reinterpret_cast<void**>(&originalSort))!=MH_OK) {
             MH_RemoveHook(hookAddress);status="Chams: sort hook setup failed";return;
