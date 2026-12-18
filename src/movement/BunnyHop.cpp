@@ -138,9 +138,11 @@ namespace bunny_hop {
             return forward != 0.f || left != 0.f;
         }
         bool Plausible(uintptr_t address, bool space) {
-            std::uint64_t word = 0;
-            if (!Read(address, word)) return false;
+            std::uint64_t word = 0, pressed = 0, released = 0;
+            if (!Read(address, word) || !Read(address + 8, pressed) || !Read(address + 0x10, released)) return false;
             if (word & ~0xFFFFull) return false;
+            if (pressed & ~0xFFFFull) return false;
+            if (released & ~0xFFFFull) return false;
             if (((word & inJump) != 0) != space) return false;
             strafe_solver::Vec2 axes{};
             if (!Read(address + (cmdAxes - cmdButtons), axes)) return false;
@@ -249,8 +251,8 @@ namespace bunny_hop {
             if (!offsets || !CurrentModules(*offsets)) { ++readFail; return; }
             const bool focused = gameWindow.load() && GetForegroundWindow() == gameWindow.load();
             const bool bhop = requested.load() && focused && !menuOpen.load();
-            const bool strafe = airStrafeRequested.load();
-            const bool slow = g_slowWalkRequested.load();
+            const bool strafe = airStrafeRequested.load() && focused && !menuOpen.load();
+            const bool slow = g_slowWalkRequested.load() && focused && !menuOpen.load();
             Targets targets{};
             targets.base[0] = commandBase;
             targets.count = 1;

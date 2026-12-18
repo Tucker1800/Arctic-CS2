@@ -1416,7 +1416,14 @@ namespace esp_overlay {
                     std::hypot(point.x - position.x, point.y - position.y, point.z - position.z)>160.f)continue;
                 aim_core::Angles target;
                 if (!aim_core::LookAt(eye, { point.x,point.y,point.z }, target))continue;
-                const float error = aim_core::Error(current, target);
+                float error = aim_core::Error(current, target);
+                // Adaptive hitbox: head wins near-ties when its angular size makes
+                // it a reliable hit; body-first biases the torso hitboxes.
+                if (i == 0) {
+                    const float headDeg = aim_core::AngularSize(eye, { point.x,point.y,point.z }, 3.5f);
+                    if (settings.hitboxPriority == 1) error *= 0.55f;
+                    else if (settings.hitboxPriority == 0 && headDeg > 0.40f) error *= 0.75f;
+                } else if (settings.hitboxPriority == 2) error *= 0.85f;
                 if (error < closest) { closest = error;closestAngles = target;closestHitbox = i; }
             }
             // Preference changes ranking within the existing FOV/team gates.
@@ -1425,7 +1432,10 @@ namespace esp_overlay {
                 best = &candidate;desired = closestAngles;chosenHitbox = closestHitbox;
             }
         }
-        if (!best) { aimGate.ClearTarget();aimStatus = "Aimbot: no eligible target in FOV";return; }
+        if (!best) {
+            if (aimGate.target) aimGate.OnTargetLost(now); else aimGate.ClearTarget();
+            aimStatus = "Aimbot: no eligible target in FOV";return;
+        }
         if (!aimGate.Ready(best->pawnHandle, now, settings.humanisation > 0.f ? 0 : settings.reactionDelay)) {
             aimStatus = "Aimbot: reaction delay";return;
         }
@@ -1695,7 +1705,14 @@ namespace esp_overlay {
         } else {
             triggerHuman.Reset();
             triggerHumanHandle = 0;
-            delayReady = triggerGate.Ready(handle, now, static_cast<int>(std::ceil(settings.delay)));
+            // Per-target delay jitter (0.85x-1.15x) so shots are not metronomic.
+            static std::uint32_t jitterHandle = 0;
+            static float jitterFactor = 1.f;
+            if (jitterHandle != handle) {
+                jitterHandle = handle;
+                jitterFactor = 0.85f + 0.30f * ((handle * 2654435761u & 0xFFFFu) / 65535.f);
+            }
+            delayReady = triggerGate.Ready(handle, now, static_cast<int>(std::ceil(settings.delay * jitterFactor)));
         }
         if (bsp_trace::Ready()) {
             const auto _scene = offsets->OptionalField("C_BaseEntity::m_pGameSceneNode");

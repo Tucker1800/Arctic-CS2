@@ -80,14 +80,17 @@ bool Executable(uintptr_t p) {
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Keep the scene and material bindings paired with the matching tier0 build.
-    const auto novemberScene=CheckedModule(L"scenesystem.dll",0x6b04a8d8,0x978000,0x6afcfdfc);
+    const auto decemberScene=CheckedModule(L"scenesystem.dll",0x6b208d96,0x978000);
+    const auto novemberScene=decemberScene ? decemberScene : CheckedModule(L"scenesystem.dll",0x6b04a8d8,0x978000,0x6afcfdfc);
     const auto updatedScene=novemberScene ? novemberScene : CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
     const bool updated=updatedScene!=0;
     const auto scene=updated ? updatedScene : CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
-    const auto material=novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
+    const auto material=decemberScene ? CheckedModule(L"materialsystem2.dll",0x6b208c75,0x1a6000)
+        : novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
         : updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
         : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
-    const auto tier=updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
+    const auto tier=decemberScene ? CheckedModule(arctic::names::Tier0Dll(),0x6b208bd6,0x525000)
+        : updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
         : CheckedModule(arctic::names::Tier0Dll(),0x6ada3248,0x401000,0x6ae91cdb);
     {
         auto raw=[&](const wchar_t* n,DWORD& ts,DWORD& sz){ts=sz=0;const auto b=reinterpret_cast<uintptr_t>(GetModuleHandleW(n));IMAGE_DOS_HEADER d{};IMAGE_NT_HEADERS64 t{};if(!b||!local_memory::Read(b,&d,sizeof(d))||d.e_lfanew<0||!local_memory::Read(b+d.e_lfanew,&t,sizeof(t)))return;ts=t.FileHeader.TimeDateStamp;sz=t.OptionalHeader.SizeOfImage;};
@@ -298,7 +301,7 @@ void Update() {
     if(!installed) {
         if(GetTickCount64()<retryAfter) return;
         retryAfter=GetTickCount64()+3000;
-        if(!ResolveFunctions()) return;
+        if(!ResolveFunctions()) { cdiag(status.c_str()); return; }
         ArcticRegisterHook(hookAddress, reinterpret_cast<void*>(original));
         if(MH_CreateHook(hookAddress,reinterpret_cast<void*>(OnGenerate),reinterpret_cast<void**>(&original))!=MH_OK) {
             status="Chams: scene hook setup failed";return;
