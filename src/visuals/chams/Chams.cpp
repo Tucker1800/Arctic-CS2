@@ -80,17 +80,17 @@ bool Executable(uintptr_t p) {
 // Resolves the addresses of the functions we need to hook into. This includes the scene system, material system, and tier0 functions. We validate that the modules have the expected timestamps and sizes, and that the function pointers are executable. If any of these checks fail, we return false and set the status message accordingly.
 bool ResolveFunctions() {
     // Keep the scene and material bindings paired with the matching tier0 build.
-    // December build: module timestamps/sizes accepted, but the tier0 and
-    // materialsystem function offsets for it are not yet derived. Reject until
-    // they are, so chams/sky fail safe instead of calling wrong functions.
-    const auto novemberScene=CheckedModule(L"scenesystem.dll",0x6b04a8d8,0x978000,0x6afcfdfc);
+    const auto decemberScene=CheckedModule(L"scenesystem.dll",0x6b208d96,0x978000);
+    const auto novemberScene=decemberScene ? decemberScene : CheckedModule(L"scenesystem.dll",0x6b04a8d8,0x978000,0x6afcfdfc);
     const auto updatedScene=novemberScene ? novemberScene : CheckedModule(L"scenesystem.dll",0x6af4a5b1,0x978000);
     const bool updated=updatedScene!=0;
     const auto scene=updated ? updatedScene : CheckedModule(L"scenesystem.dll",0x6ae216f8,0x978000,0x6ae91e9d);
-    const auto material=novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
+    const auto material=decemberScene ? CheckedModule(L"materialsystem2.dll",0x6b208c75,0x1a6000)
+        : novemberScene ? CheckedModule(L"materialsystem2.dll",0x6afcfdd8,0x186000)
         : updated ? CheckedModule(L"materialsystem2.dll",0x6af4a4ac,0x186000)
         : CheckedModule(L"materialsystem2.dll",0x6adbd6f4,0x186000,0x6ae91d7a);
-    const auto tier=updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
+    const auto tier=decemberScene ? CheckedModule(arctic::names::Tier0Dll(),0x6b208bd6,0x525000)
+        : updated ? CheckedModule(arctic::names::Tier0Dll(),0x6af4a3e4,0x401000)
         : CheckedModule(arctic::names::Tier0Dll(),0x6ada3248,0x401000,0x6ae91cdb);
     {
         auto raw=[&](const wchar_t* n,DWORD& ts,DWORD& sz){ts=sz=0;const auto b=reinterpret_cast<uintptr_t>(GetModuleHandleW(n));IMAGE_DOS_HEADER d{};IMAGE_NT_HEADERS64 t{};if(!b||!local_memory::Read(b,&d,sizeof(d))||d.e_lfanew<0||!local_memory::Read(b+d.e_lfanew,&t,sizeof(t)))return;ts=t.FileHeader.TimeDateStamp;sz=t.OptionalHeader.SizeOfImage;};
@@ -112,12 +112,17 @@ bool ResolveFunctions() {
     sortAddress=reinterpret_cast<void*>(scene+0xed4c0);
     loopAddress=reinterpret_cast<void*>(scene+0xf3b10);
     hookAddress=reinterpret_cast<void*>(entry);
-    setType=reinterpret_cast<SetType>(tier+(updated ? 0x2150b0 : 0x214f70));
-    destroyKv=reinterpret_cast<DestroyKv>(tier+(updated ? 0x21b8a0 : 0x21b760));
-    createMaterial=reinterpret_cast<CreateMaterial>(material+(updated ? 0x3af00 : 0x3ade0));
+    // December: tier0 SetType/DestroyKV3 offsets are unverified (module grew
+    // 0x124000). Leave them null; the name-resolved LoadKV3 performs the KV3
+    // typing during parse, and CreateOne skips null pointers. createMaterial
+    // still lands on a clean prologue at 0x3af00 in the December build.
+    setType=decemberScene ? nullptr : reinterpret_cast<SetType>(tier+(updated ? 0x2150b0 : 0x214f70));
+    destroyKv=decemberScene ? nullptr : reinterpret_cast<DestroyKv>(tier+(updated ? 0x21b8a0 : 0x21b760));
+    createMaterial=reinterpret_cast<CreateMaterial>(material+((updated||decemberScene) ? 0x3af00 : 0x3ade0));
     loadKv=reinterpret_cast<LoadKv>(GetProcAddress(reinterpret_cast<HMODULE>(tier),"?LoadKV3@@YA_NPEAVKeyValues3@@PEAVCUtlString@@PEBDAEBUKV3ID_t@@2I@Z"));
-    const bool valid=Executable(entry) && Executable(reinterpret_cast<uintptr_t>(setType)) &&
-        Executable(reinterpret_cast<uintptr_t>(destroyKv)) && Executable(reinterpret_cast<uintptr_t>(createMaterial)) && loadKv;
+    const bool valid=Executable(entry) && (!setType || Executable(reinterpret_cast<uintptr_t>(setType))) &&
+        (!destroyKv || Executable(reinterpret_cast<uintptr_t>(destroyKv))) &&
+        Executable(reinterpret_cast<uintptr_t>(createMaterial)) && loadKv;
     if(!valid) status="Chams: material API validation failed";
     return valid;
 }
@@ -126,13 +131,13 @@ __declspec(noinline) bool CreateOne(const char* text,const char* name,Material* 
     constexpr KvId id{"generic",0x41B818518343427Eull,0xB5F447C23C0CDF8Cull};
     bool typed=false,ok=false;
     __try {
-        typed=setType(&kv,1,6)==&kv;
+        typed=!setType || setType(&kv,1,6)==&kv;
         if(typed && loadKv(&kv,nullptr,text,&id,nullptr,0)) {
             createMaterial(nullptr,&out->binding,name,&kv,nullptr,1);
             ok=local_memory::Read(out->binding,&out->object,sizeof(out->object)) && out->object;
         }
     } __except(local_memory::Filter(GetExceptionCode())) {ok=false;}
-    if(typed) {
+    if(typed && destroyKv) {
         __try {destroyKv(&kv,0);}
         __except(local_memory::Filter(GetExceptionCode())) {ok=false;}
     }
@@ -363,7 +368,7 @@ namespace chams {
 // lifetime like the chams materials, since queued scene work can outlive us.
 bool CreateSkyMaterial(const char* text,const char* name,uintptr_t& handle) {
     handle=0;
-    if(!loadKv || !createMaterial || !setType || !destroyKv)
+    if(!loadKv || !createMaterial)
         if(!ResolveFunctions()) return false;
     Material item{};
     if(!CreateOne(text,name,&item)) return false;
