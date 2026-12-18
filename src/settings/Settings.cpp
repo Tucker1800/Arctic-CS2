@@ -1050,6 +1050,26 @@ bool SaveConfig(const std::string& requested) {
         return false;
     }
 }
+extern "C" void WINAPI ArcticDiagStr(const char* text);
+namespace {
+    // A config-load access violation is not a C++ exception: without this guard
+    // it terminates the process instead of reporting "Config load failed".
+    int LogConfigFault(EXCEPTION_POINTERS* info) {
+        char buffer[160];
+        std::snprintf(buffer, sizeof buffer, "config apply fault rip=%p address=%p\n",
+            info->ExceptionRecord->ExceptionAddress,
+            reinterpret_cast<void*>(info->ExceptionRecord->ExceptionInformation[1]));
+        ArcticDiagStr(buffer);
+        return EXCEPTION_EXECUTE_HANDLER;
+    }
+}
+bool ReadConfigFileGuarded(const std::filesystem::path& path) {
+    __try { return ReadConfigFile(path); }
+    __except (LogConfigFault(GetExceptionInformation())) {
+        configStatus = "Config load faulted; some values may be partially applied.";
+        return false;
+    }
+}
 bool LoadConfig(const std::string& requested) {
     try {
         const std::string name = requested;
@@ -1057,7 +1077,7 @@ bool LoadConfig(const std::string& requested) {
             configStatus = "Invalid config name.";
             return false;
         }
-        if (!ReadConfigFile(ConfigDirectory() / (name + ".json")))
+        if (!ReadConfigFileGuarded(ConfigDirectory() / (name + ".json")))
             return false;
         selectedConfig = name;
         std::snprintf(configName, sizeof(configName), "%s", name.c_str());
