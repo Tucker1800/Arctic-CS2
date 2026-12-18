@@ -65,6 +65,17 @@ namespace aim_core {
 
     // ---------------------------------------------------------------- rng
     // Same seed => same humanisation, reproducible per target.
+    // Smooth per-tick velocity before feeding Lead; raw per-tick samples spike.
+    struct VelFilter {
+        Vec3 vel{};
+        void Update(Vec3 measured, float dt) {
+            const float a = 1.f - std::exp(-12.f * dt);
+            vel.x += (measured.x - vel.x) * a;
+            vel.y += (measured.y - vel.y) * a;
+            vel.z += (measured.z - vel.z) * a;
+        }
+    };
+
     struct Rng {
         std::uint64_t state;
         explicit Rng(std::uint64_t seed = 0x9E3779B97F4A7C15ull) : state(seed ? seed : 1ull) {}
@@ -121,8 +132,8 @@ namespace aim_core {
     };
 
     inline Angles CompensateRecoil(Angles target, Angles punch, float horizontal, float vertical) {
-        return { ClampPitch(target.pitch - punch.pitch * .01f * vertical),
-                 Wrap(target.yaw - punch.yaw * .01f * horizontal) };
+        return { ClampPitch(target.pitch - punch.pitch * .02f * vertical),
+                 Wrap(target.yaw - punch.yaw * .02f * horizontal) };
     }
 
     inline bool TeamAllowed(bool players, bool enemiesOnly, bool includeTeam, int local, int target) {
@@ -169,7 +180,7 @@ namespace aim_core {
     struct Gate {
         bool down = false, latched = false;
         int previousMode = -1;
-        std::uint64_t target = 0, since = 0;
+        std::uint64_t target = 0, since = 0, jitterMs = 0;
         void ClearTarget() { target = since = 0; }
         void Reset(bool held = false) { down = held; latched = false; previousMode = -1; ClearTarget(); }
         bool Active(bool allowed, bool held, int mode) {
@@ -183,8 +194,8 @@ namespace aim_core {
         }
         bool Ready(std::uint64_t identity, std::uint64_t now, int delayMs) {
             if (!identity) { ClearTarget(); return false; }
-            if (target != identity || now < since) { target = identity; since = now; }
-            return now - since >= std::uint64_t(std::clamp(delayMs, 0, 500));
+            if (target != identity || now < since) { target = identity; since = now; jitterMs = 40 + (identity * 0x9E3779B97F4A7C15ull >> 33) % 160; }
+            return now - since >= std::uint64_t(std::clamp(delayMs, 0, 500)) + jitterMs;
         }
     };
 

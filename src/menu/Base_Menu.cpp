@@ -8,75 +8,47 @@
 #include "MenuRgb.hpp"
 #include "src/menu/Typography.hpp"
 #include "NestedSidebar.hpp"
-#include "src/menu/Typography.hpp"
 #include "SectionTabs.hpp"
-#include "src/menu/Typography.hpp"
 #include "ChamsPreview.hpp"
 #include "src/runtime/LivePreview.hpp"
 #include "src/runtime/PreviewRender.hpp"
-#include "src/menu/Typography.hpp"
 #include "PanelLayouts.hpp"
 #include "PresentationLayout.hpp"
 #include <map>
-#include "src/menu/Typography.hpp"
 #include "src/settings/Environment.hpp"
-#include "src/menu/Typography.hpp"
 #include "ColourPicker.hpp"
 #include "ColourSurface.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/menu/VisualEnhancements.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/PlayerListState.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/PlayerStats.hpp"
-#include "src/menu/Typography.hpp"
 #include <bitset>
-#include "src/menu/Typography.hpp"
 #include "src/misc/HitSounds.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/runtime/Lazy_Static.h"
-#include "src/menu/Typography.hpp"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 extern "C" __declspec(dllexport) unsigned long __stdcall ArcticStop();
-#include "src/menu/Typography.hpp"
 #include <shellapi.h>
-#include "src/menu/Typography.hpp"
 #pragma comment(lib, "shell32.lib")
 #include "src/visuals/esp/EspOverlay.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/misc/MiscRuntime.hpp"
-#include "src/menu/Typography.hpp"
 #include <shlobj.h>
-#include "src/menu/Typography.hpp"
 #include "src/game-state/GsiServer.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/misc/NativeUtilityEffects.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/misc/AutoAccept.hpp"
-#include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Base_Menu.h"
-#include "src/menu/Typography.hpp"
 #include "src/grenades/Lineups.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/grenades/LineupsDraw.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/visuals/esp/BspTrace.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/grenades/grenade_prediction.h"
-#include "src/menu/Typography.hpp"
 #include "src/menu/ArcticUiControls.hpp"
-#include "src/menu/Typography.hpp"
 // <glow:auto>
 #include "src/menu/StudioGlowPreview.hpp"
-#include "src/menu/Typography.hpp"
 #ifdef _WIN32
 #include "src/visuals/esp/Glow.h"
-#include "src/menu/Typography.hpp"
 #else
 namespace glow {
 inline studio_glow_preview::Options studioGlow;
@@ -84,47 +56,28 @@ inline studio_glow_preview::Options studioGlow;
 #endif
 // </glow:auto>
 #include "src/menu/Skin_Changer.h"
-#include "src/menu/Typography.hpp"
 #include "imgui.h"
-#include "src/menu/Typography.hpp"
 #include <functional>
-#include "src/menu/Typography.hpp"
 #include "src/resources/CsgoWeaponIcons.h"
-#include "src/menu/Typography.hpp"
 #include "src/menu/EspVisualStyle.hpp"
-#include "src/menu/Typography.hpp"
 #include "src/menu/EspEditorHistory.hpp"
-#include "src/menu/Typography.hpp"
 #include <algorithm>
-#include "src/menu/Typography.hpp"
 #include <array>
-#include "src/menu/Typography.hpp"
 #include <initializer_list>
-#include "src/menu/Typography.hpp"
 #include <string>
-#include "src/menu/Typography.hpp"
 #include <string_view>
-#include "src/menu/Typography.hpp"
 #include <cstdlib>
-#include "src/menu/Typography.hpp"
 #include <cstdio>
-#include "src/menu/Typography.hpp"
 #include <sstream>
-#include "src/menu/Typography.hpp"
 #include <vector>
-#include "src/menu/Typography.hpp"
 #include <cmath>
-#include "src/menu/Typography.hpp"
 #ifndef _WIN32
 #include <strings.h>
-#include "src/menu/Typography.hpp"
 #endif
 #include "src/menu/Menu_State.hpp"
 #include "src/menu/LegitLayout.hpp"
 #include "imgui_internal.h"
-#include "src/menu/Typography.hpp"
 #include "src/settings/Settings.hpp"
-#include "src/menu/Typography.hpp"
 #include "../visuals/esp/Spectator_esp.h"
 // #include "src/visuals/esp/SoulEffect.hpp"  // soul effect off
 
@@ -554,7 +507,7 @@ void NavigateSearchResult(const MenuSearchResult& result) {
             auto& chosen = state.perWeapon[weapon.id];
             chosen.skinId = skin.id;
             chosen.wear = skin.hasWearRange ? skin.minFloat : .07f;
-            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = (int)(ImGui::GetTime() * 997.0) % 1000; } // ARCTIC-SEED // ARCTIC-SEED-RANDOM
+            { static unsigned arcticSeedState = 0x9E3779B9u; arcticSeedState = arcticSeedState * 1664525u + 1013904223u; chosen.seed = int(arcticSeedState % 1000u); } // ARCTIC-SEED // ARCTIC-SEED-RANDOM
             chosen.statTrak = false;
             state.scrollSkin = true;
             profileSaved = false;
@@ -3278,14 +3231,8 @@ void Render(bool* visible, bool* stopRequested) {
             if (!aimProfiles.globalOverride)
                 aimConfigScope = 0;
             const float pageHeight = contentBottom - panelTop;
-            const auto wstackProbe = [&](const char* tag, int base) {
-                const int now = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
-                if (FILE* f = std::fopen("C:/Users/Owner/Documents/Cheating/menu_stack.log", "a")) {
-                    std::fprintf(f, "%s base=%d now=%d\n", tag, base, now);
-                    std::fclose(f);
-                }
-            };            const int wstackBase = ImGui::GetCurrentContext()->CurrentWindowStack.Size;
-            wstackProbe("tab0-open", wstackBase);
+
+
             ImGui::SetCursorScreenPos(p(contentLeft, panelTop));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.f);
@@ -3479,7 +3426,7 @@ void Render(bool* visible, bool* stopRequested) {
                 check("aimTeam", "Target Team", aimSettings.team);
                 ImGui::EndDisabled();
             });
-            wstackProbe("after-aimGeneral", wstackBase);
+
             panel("##legitSmoothing", "Smoothing & FOV", 1, 0, [&](auto& edit) {
                 auto& aimSettings = edit.aim;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -3504,7 +3451,7 @@ void Render(bool* visible, bool* stopRequested) {
                 check("aimFovRing", "Show FOV ring", aimSettings.showFovCircle);
                 ImGui::EndDisabled();
             });
-            wstackProbe("after-smoothing", wstackBase);
+
             panel("##legitRecoil", "Recoil Control", 1, 1, [&](auto& edit) {
                 auto& aimSettings = edit.aim;
                 ImGui::BeginDisabled(!aimSettings.enabled);
@@ -3551,7 +3498,7 @@ void Render(bool* visible, bool* stopRequested) {
                 ImGui::EndDisabled();
                 ImGui::EndDisabled();
             });
-            wstackProbe("after-recoil", wstackBase);
+
             panel("##triggerbot", "Triggerbot", -1, 2, [&](auto& edit) {
                 auto& triggerSettings = edit.trigger;
                 const char* aimModes[] = {"On Hold", "Toggle"};
@@ -3610,14 +3557,14 @@ void Render(bool* visible, bool* stopRequested) {
             });
 
             ImGui::EndChild();
-            wstackProbe("after-triggerbot", wstackBase);
+
             if (inlineAimMovementOpen) {
                 const bool visible = beginCard("##aimMovementPanel", "Aim Movement", 2);
                 if (visible)
                     drawAimMovement();
                 endCard();
             }
-            wstackProbe("after-movement", wstackBase);
+
             ImGui::PopStyleVar(); // Legit item spacing.
         } else if (activeTab == 2) {
             ImGui::SetCursorScreenPos(p(contentLeft, contentTop));

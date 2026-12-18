@@ -59,7 +59,7 @@ MH_STATUS WINAPI MH_Uninitialize(void);
 // Self-release the mapping instead of returning to the injector. Off for a kernel
 // mapper: it owns the section and unmaps after the thread exits. Turn on only for
 // a usermode mapper that does not unmap on its own.
-#define ARCTIC_SELF_UNMAP 0
+#define ARCTIC_SELF_UNMAP 1
 // Erasing the headers removes the export directory, so a driver that resolves
 // ArcticStop / ArcticWaitIdle / ArcticDetach by name after the entry point ran
 // gets STATUS_PROCEDURE_NOT_FOUND and skips the wait. The mapper now caches
@@ -99,7 +99,7 @@ PRUNTIME_FUNCTION gExcTable = nullptr;
 // blind MH_ALL_HOOKS remove then answers NOT_CREATED, which the old code read as
 // "still in use" and answered by leaking the image on every single detach. With
 // a target list, already-gone is benign and the unmap stays valid.
-constexpr int kMaxHooks = 64;
+constexpr int kMaxHooks = 128;
 void* gHookTargets[kMaxHooks]{};
 // Trampoline per target. Harden drops trampoline pages to execute-only and
 // MinHook writes into the buffer it frees, so removal has to make them
@@ -485,8 +485,14 @@ bool ValidateBase(HMODULE& self) {
             return false;
         }
         if (probe.State != MEM_COMMIT) {
-            LogEarly("base: hole in image");
-            return false;
+            // A lazy mapper can leave the tail uncommitted. Commit the hole
+            // rather than refusing an otherwise valid mapping.
+            const std::size_t want = static_cast(imageBase + size) - p;
+            const std::size_t span = probe.RegionSize < want ? probe.RegionSize : want;
+            if (!VirtualAlloc(reinterpret_cast(p), span, MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
+                LogEarly("base: hole in image");
+                return false;
+            }
         }
         covered = (p - imageBase) + probe.RegionSize;
         p += probe.RegionSize;
@@ -608,6 +614,102 @@ void MarkImageValidTarget(HMODULE self) {
     }
 }
 
+// The export directory dies with the headers, and a mapper has to resolve these
+// names before ArcticInit. Log them so a failed resolution is diagnosable.
+void LogExports(HMODULE self) {
+    if (!self)
+        return;
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return;
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE)
+        return;
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
+        return;
+    const auto* exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(reinterpret_cast<const BYTE*>(self) + dir.VirtualAddress);
+    const auto* names = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfNames);
+    const auto* funcs = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfFunctions);
+    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
+    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
+        const auto* name = reinterpret_cast<const char*>(reinterpret_cast<const BYTE*>(self) + names[i]);
+        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
+    }
+}
+
+// The export directory dies with the headers, and a mapper has to resolve these
+// names before ArcticInit. Log them so a failed resolution is diagnosable.
+void LogExports(HMODULE self) {
+    if (!self)
+        return;
+    const auto* dos = reinterpret_cast(self);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return;
+    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE)
+        return;
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
+        return;
+    const auto* exp = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
+    const auto* names = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfNames);
+    const auto* funcs = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfFunctions);
+    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
+    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
+        const auto* name = reinterpret_cast(reinterpret_cast(self) + names[i]);
+        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
+    }
+}
+
+// The export directory dies with the headers, and a mapper has to resolve these
+// names before ArcticInit. Log them so a failed resolution is diagnosable.
+void LogExports(HMODULE self) {
+    if (!self)
+        return;
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return;
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE)
+        return;
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
+        return;
+    const auto* exp = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(reinterpret_cast<const BYTE*>(self) + dir.VirtualAddress);
+    const auto* names = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfNames);
+    const auto* funcs = reinterpret_cast<const DWORD*>(reinterpret_cast<const BYTE*>(self) + exp->AddressOfFunctions);
+    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
+    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
+        const auto* name = reinterpret_cast<const char*>(reinterpret_cast<const BYTE*>(self) + names[i]);
+        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
+    }
+}
+
+// The export directory dies with the headers, and a mapper has to resolve these
+// names before ArcticInit. Log them so a failed resolution is diagnosable.
+void LogExports(HMODULE self) {
+    if (!self)
+        return;
+    const auto* dos = reinterpret_cast(self);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
+        return;
+    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE)
+        return;
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_EXPORT_DIRECTORY))
+        return;
+    const auto* exp = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
+    const auto* names = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfNames);
+    const auto* funcs = reinterpret_cast(reinterpret_cast(self) + exp->AddressOfFunctions);
+    Log("exports count=%lu - cache these before ArcticInit\r\n", exp->NumberOfNames);
+    for (DWORD i = 0; i < exp->NumberOfNames && i < 32; ++i) {
+        const auto* name = reinterpret_cast(reinterpret_cast(self) + names[i]);
+        Log("export %s rva=0x%lX\r\n", name, funcs[i]);
+    }
+}
+
 // The debug directory carries the PDB GUID/age and normally an absolute build
 // path, so a scanner that finds the image also fingerprints the exact binary
 // and the author's folder layout. Clear the CodeView payload.
@@ -666,62 +768,55 @@ void EraseHeaders(HMODULE self) {
 // A manual map skips the loader, so the image CFG check-function pointer is never
 // filled in. Point it at the process validator before marking targets: with
 // /guard:cf and a null slot, every indirect call fast-fails.
-void InstallCfgCheck(HMODULE self) {
+int InstallCfgCheck(HMODULE self) {
     if (!self)
-        return;
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        return 1;
+    const auto* dos = reinterpret_cast(self);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE)
-        return;
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        return 1;
+    const auto* nt = reinterpret_cast(reinterpret_cast(self) + dos->e_lfanew);
     if (nt->Signature != IMAGE_NT_SIGNATURE)
-        return;
+        return 1;
     const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
-    Log("shim: cfg dir va=%llX size=%lX need=%llX\r\n", (unsigned long long)dir.VirtualAddress, (unsigned long)dir.Size,
-        (unsigned long long)sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64));
-    if (!dir.VirtualAddress || dir.Size < 0x80) {
-        Log("shim: cfg no load config\r\n");
-        return;
-    }
-    auto* cfg = reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(self) + dir.VirtualAddress);
-    auto* slot = reinterpret_cast<void**>(cfg->GuardCFCheckFunctionPointer);
-    if (!slot) {
-        Log("shim: cfg no check slot\r\n");
-        return;
-    }
+    if (!dir.VirtualAddress || dir.Size < 0x80)
+        return 1;
+    auto* cfg = reinterpret_cast(reinterpret_cast(self) + dir.VirtualAddress);
+    auto* slot = reinterpret_cast(cfg->GuardCFCheckFunctionPointer);
+    if (!slot)
+        return 1;
     PROCESS_MITIGATION_CONTROL_FLOW_GUARD_POLICY policy{};
     const bool policyOn =
         GetProcessMitigationPolicy(GetCurrentProcess(), ProcessControlFlowGuardPolicy, &policy, sizeof policy) &&
         policy.EnableControlFlowGuard;
-    if (*slot && !policyOn) {
-        Log("shim: cfg check already set, policy off\r\n");
-        return;
-    }
+    if (*slot && !policyOn)
+        return 1;
     const auto ntdll = GetModuleHandleW(L"ntdll.dll");
-    void* check = ntdll ? reinterpret_cast<void*>(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
+    void* check = ntdll ? reinterpret_cast(GetProcAddress(ntdll, "LdrpValidateUserCallTarget")) : nullptr;
     if (!check && ntdll) {
-        const auto* ndos = reinterpret_cast<const IMAGE_DOS_HEADER*>(ntdll);
+        const auto* ndos = reinterpret_cast(ntdll);
         const auto* nnt =
-            reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const BYTE*>(ntdll) + ndos->e_lfanew);
+            reinterpret_cast(reinterpret_cast(ntdll) + ndos->e_lfanew);
         const auto& ndir = nnt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
         if (ndir.VirtualAddress && ndir.Size >= sizeof(IMAGE_LOAD_CONFIG_DIRECTORY64)) {
             auto* ncfg =
-                reinterpret_cast<IMAGE_LOAD_CONFIG_DIRECTORY64*>(reinterpret_cast<BYTE*>(ntdll) + ndir.VirtualAddress);
+                reinterpret_cast(reinterpret_cast(ntdll) + ndir.VirtualAddress);
             if (ncfg->GuardCFCheckFunctionPointer)
-                check = *reinterpret_cast<void**>(ncfg->GuardCFCheckFunctionPointer);
+                check = *reinterpret_cast(ncfg->GuardCFCheckFunctionPointer);
         }
     }
     if (!check) {
         Log("shim: cfg check unresolved\r\n");
-        return;
+        return policyOn ? 0 : 1;
     }
     DWORD old = 0;
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) {
         Log("shim: cfg slot not writable\r\n");
-        return;
+        return policyOn ? 0 : 1;
     }
     *slot = check;
     VirtualProtect(slot, sizeof(void*), old, &old);
     Log("shim: cfg check installed\r\n");
+    return 1;
 }
 
 // An uncaught throw inside a mapped image aborts the process. Log it and park the
@@ -859,6 +954,16 @@ void RunOverlay(HMODULE self, bool loaderMapped, bool crtReady) {
     Log("worker: exiting\r\n");
     CloseLog();
 
+    // Manual and kernel paths never see DLL_PROCESS_DETACH, so the handle would
+    // leak on every injection.
+    if (const HANDLE thread = gThread.exchange(nullptr, std::memory_order_acq_rel))
+        CloseHandle(thread);
+
+    // Manual and kernel paths never see DLL_PROCESS_DETACH, so the handle would
+    // leak on every injection.
+    if (const HANDLE thread = gThread.exchange(nullptr, std::memory_order_acq_rel))
+        CloseHandle(thread);
+
 #if ARCTIC_SELF_UNMAP
     // gCanRelease, not the local: the removal may have been a no-op because a
     // previous caller already ran the pass and leaked.
@@ -903,6 +1008,7 @@ extern "C" void WINAPI ArcticRegisterHook(void* target, void* trampoline) {
         gHookTargets[gHookCount] = target;
         gHookTramps[gHookCount] = trampoline;
         ++gHookCount;
+        ArcticHookPoolMakeExecutable(); // harden everything but the live page
     } else
         Log("hook registry full\r\n");
     UnlockHooks();
@@ -1189,30 +1295,50 @@ extern "C" BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     const bool loaderMapped = IsLoaderMapped(self);
     Log("shim: loader=%d\r\n", static_cast<int>(loaderMapped));
 
-    if (!loaderMapped) {
-        InstallTerminateHandler();
-        const bool registered = RegisterExceptionTable(self);
-        Log("shim: RtlAddFunctionTable=%d\r\n", static_cast<int>(registered));
-        if (!registered)
-            Log("shim: no exception table, unwinds will kill the process\r\n");
-
-        // Runs whether or not the table registered: a CFG fast-fail is independent
-        // of unwind support.
-        InstallCfgCheck(self);
-        MarkImageValidTarget(self);
-        StripDebugDirectory(self);
-#if ARCTIC_ERASE_HEADERS
-        // The shim exports are already cached by the driver at this point, which is
-        // what makes erasing the export directory safe.
-        EraseHeaders(self);
-#endif
-    }
-
+    // Before anything erases the headers, so a mis-inject leaves a valid image.
     if (!IsHostProcess()) {
         Log("shim: foreign host, unloading\r\n");
         CloseLog();
         gAttached = false;
         return FALSE;
+    }
+
+    // Before anything erases the headers, so a mis-inject leaves a valid image.
+    if (!IsHostProcess()) {
+        Log("shim: foreign host, unloading\r\n");
+        CloseLog();
+        gAttached = false;
+        return FALSE;
+    }
+
+    if (!loaderMapped) {
+        InstallTerminateHandler();
+        const bool registered = RegisterExceptionTable(self);
+        Log("shim: RtlAddFunctionTable=%d\r\n", static_cast<int>(registered));
+        if (!registered) {
+            // Without a table the first unwind kills the process. Refuse instead.
+            Log("shim: no exception table, aborting attach\r\n");
+            CloseLog();
+            gAttached = false;
+            return FALSE;
+        }
+
+        // Runs whether or not the table registered: a CFG fast-fail is independent
+        // of unwind support.
+        if (!InstallCfgCheck(self)) {
+            Log("shim: cfg check unresolved while instrumented, aborting attach\r\n");
+            CloseLog();
+            gAttached = false;
+            return FALSE;
+        }
+        MarkImageValidTarget(self);
+        StripDebugDirectory(self);
+        LogExports(self);
+#if ARCTIC_ERASE_HEADERS
+        // The shim exports are already cached by the driver at this point, which is
+        // what makes erasing the export directory safe.
+        EraseHeaders(self);
+#endif
     }
 
     gArcticStopRequested.store(false, std::memory_order_relaxed);
