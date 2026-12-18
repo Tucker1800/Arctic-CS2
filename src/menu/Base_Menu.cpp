@@ -4200,10 +4200,8 @@ void Render(bool* visible, bool* stopRequested) {
             }
             // Inline right-hand preview extends the window; closing it restores
             // the original compact width without affecting either settings column.
-            // Active for the whole tab, not just while the card is open, so the
-            // first frame after toggling already has a capture.
-            live_preview::SetActive(true);
-    preview_render::SetActive(true);
+            // Live capture is off: the preview draws the static 2D character
+            // image with the ESP overlay elements on top.
             {
                 static unsigned n = 0;
                 if ((++n % 60) == 0) {
