@@ -2688,6 +2688,7 @@ void Render(bool* visible, bool* stopRequested) {
         };
         auto check = [&](const char* id, const char* title, bool& value, ImVec4* colour = nullptr, bool always = false,
                          bool markProfileDirty = true, const char* display = nullptr, bool expandable = false) {
+        (void)expandable;
             if (!always && !matches(title))
                 return false;
             ImGui::PushID(id);
@@ -2707,7 +2708,7 @@ void Render(bool* visible, bool* stopRequested) {
                 {at.x, labelY - 2 * scale},
                 {std::max(at.x + 1.f, labelRight - 6.f * scale), labelY + labelFontSize + 2 * scale}, true);
             arctic_ui::Text(labelDraw, ImGui::GetFont(), labelFontSize,
-                            ImVec2(at.x + (expandable ? arctic_ui::AccordionIndent() : 0.f), labelY),
+                            ImVec2(at.x, labelY),
                             ImGui::GetColorU32(ImGuiCol_Text), display ? display : title);
             labelDraw->PopClipRect();
             const ImVec2 togglePos{rowRight - arctic_controls::Grid(ui::TOGGLE_W), arctic_controls::SwitchTop(at.y)};
@@ -2736,6 +2737,7 @@ void Render(bool* visible, bool* stopRequested) {
         auto select = [&](const char* id, const char* title, const char* const* options, int count, int& value,
                           ImVec4* colour = nullptr, bool showMore = true, const char* display = nullptr,
                           bool expandable = false) {
+        (void)expandable;
             if (!matches(title))
                 return;
             ImGui::PushID(id);
@@ -2744,7 +2746,7 @@ void Render(bool* visible, bool* stopRequested) {
             const float rowHeight = arctic_controls::Grid(arctic_controls::RowUnits());
             const float labelSize = arctic_controls::BodyFontSize();
             ImGui::PushFont(ImGui::GetFont(), labelSize);
-            ImGui::SetCursorScreenPos({rowStart.x + (expandable ? arctic_ui::AccordionIndent() : 0.f),
+            ImGui::SetCursorScreenPos({rowStart.x,
                                        rowStart.y + (rowHeight - ImGui::GetFontSize()) * .5f});
             ImGui::TextUnformatted(display ? display : title);
             ImGui::SameLine();
