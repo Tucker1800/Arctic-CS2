@@ -35,7 +35,9 @@ namespace aim_core {
     // error near the poles and makes the cone lopsided.
     inline float AngularError(Angles a, Angles b) {
         const Vec3 f = Forward(a), g = Forward(b);
-        return std::acos(std::clamp(f.x*g.x + f.y*g.y + f.z*g.z, -1.f, 1.f)) * kDeg;
+        const float dot = std::clamp(f.x * g.x + f.y * g.y + f.z * g.z, -1.f, 1.f);
+        const Vec3 c{f.y * g.z - f.z * g.y, f.z * g.x - f.x * g.z, f.x * g.y - f.y * g.x};
+        return std::atan2(std::sqrt(c.x * c.x + c.y * c.y + c.z * c.z), dot) * kDeg;
     }
     inline float Error(Angles from, Angles to) { return AngularError(from, to); }
     inline bool WithinCone(Angles from, Angles to, float radius) { return AngularError(from, to) < radius; }
@@ -53,6 +55,13 @@ namespace aim_core {
         const Vec3 p{ target.x + vel.x * seconds, target.y + vel.y * seconds, target.z + vel.z * seconds };
         return LookAt(eye, p, out);
     }
+
+    // call this when the locked target dies or leaves the cone
+    void OnTargetLost(std::uint64_t now) {
+        ClearTarget();
+        reacquireAt = now + 90 + (rng.Next() % 180); // 90-270 ms human re-acquisition
+    }
+    // then in Ready(): if (now < reacquireAt) return false;
 
     // ---------------------------------------------------------------- rng
     // Same seed => same humanisation, reproducible per target.
@@ -82,9 +91,8 @@ namespace aim_core {
     struct Hand {
         float slow = 0, fast = 0, drift = 0;
         void Step(float dt, Rng& r) {
-            const float w = r.Bell();
-            slow  += (w - slow)  * std::min(1.f, 59.7f * dt);   // ~9.5 Hz
-            fast  += (w - fast)  * std::min(1.f, 106.8f * dt);  // ~17 Hz
+            slow += (r.Bell() - slow) * std::min(1.f, 59.7f * dt);   // ~9.5 Hz
+            fast += (r.Bell() - fast) * std::min(1.f, 106.8f * dt);  // ~17 Hz
             drift += (r.Bell() - drift) * std::min(1.f, 3.46f * dt); // ~0.55 Hz
         }
         float Sample() const { return slow * 0.62f + fast * 0.34f + drift * 1.15f; }
